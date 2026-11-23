@@ -33,6 +33,30 @@ test("static website: unconfigured and saved buckets return the website contract
   await expect(card).not.toContainText(/undefined|\.length/);
 });
 
+test("manager bucket: Objects tab loads the demo object preview", async ({ page }) => {
+  const bucketPage = "/manager/buckets/alpine-documents?ctx=104";
+  const objectsPath = "/manager/buckets/alpine-documents/objects?context_id=104";
+  await open(page, bucketPage);
+
+  const contract = await api(page, objectsPath);
+  expect(contract.status).toBe(200);
+  expect(contract.data).toMatchObject({
+    prefix: "",
+    objects: expect.arrayContaining([
+      expect.objectContaining({ key: "README.txt" }),
+    ]),
+    prefixes: ["exports/"],
+    is_truncated: false,
+    next_continuation_token: null,
+  });
+
+  await page.getByRole("tab", { name: "Objects" }).click();
+  await expect(page.getByText("README.txt", { exact: true })).toBeVisible();
+  await expect(page.getByText("exports/", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Not covered by the demo/)).toHaveCount(0);
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
 test("governance: users, groups, associations, endpoints and manual declarations persist", async ({ page }) => {
   await open(page, "/admin/users");
   const created = await api(page, "/admin/users", "POST", { email: "new.user@example.com", full_name: "New User", password: "discard-this", account_links: [{ account_id: 101, portal_role: "portal_user" }] });

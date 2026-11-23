@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe. Licensed under the Apache License, Version 2.0. */
 import { describe, expect, it } from "vitest";
+import { buckets } from "./buckets";
 import { objectListing, objects } from "./objects";
 import { createSeed, newBucket, putObject } from "./state";
 import { currentUser, type DemoRequest } from "./http";
@@ -36,5 +37,35 @@ describe("demo Browser evolutions", () => {
     const first = list("max_keys=1");
     expect(first.prefixes).toEqual(["docs/empty/"]); expect(first.objects).toEqual([]);
     expect(list(`max_keys=1&continuation_token=${first.next_continuation_token}`).objects[0].key).toBe("docs/a.csv");
+  });
+});
+
+describe("demo Manager object preview", () => {
+  it("serves the Manager bucket object-listing contract", async () => {
+    const state = createSeed();
+    const path = "/manager/buckets/alpine-documents/objects";
+    const url = new URL(`https://demo.test/api${path}?context_id=104`);
+    const response = buckets({
+      state,
+      body: {},
+      method: "GET",
+      path,
+      url,
+      request: new Request(url),
+      persona: "manager",
+      user: currentUser(state, "manager"),
+    });
+
+    expect(response).toBeDefined();
+    expect(await response!.json()).toMatchObject({
+      prefix: "",
+      objects: expect.arrayContaining([
+        expect.objectContaining({ key: "README.txt" }),
+        expect.objectContaining({ key: "quarterly-report.csv" }),
+      ]),
+      prefixes: ["exports/"],
+      is_truncated: false,
+      next_continuation_token: null,
+    });
   });
 });

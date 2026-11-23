@@ -115,7 +115,7 @@ export function buckets(c: DemoRequest): Response | undefined {
     state.buckets = state.buckets.filter(b => b !== bucket); return done();
   }
   if ((resource === "stats" || resource === "detail") && method === "GET") return json(bucketView(bucket));
-  if (resource === "objects" && ceph && method === "GET") return json(objectListing(bucket, c.url));
+  if (resource === "objects" && method === "GET" && (ceph || match?.[1] === "manager")) return json(objectListing(bucket, c.url));
   if (resource === "properties" && method === "GET") return json({
     versioning_status: (bucket.config.versioning as { status: string }).status,
     object_lock: bucket.config["object-lock"], public_access_block: bucket.config["public-access-block"],
