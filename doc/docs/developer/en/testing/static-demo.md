@@ -42,7 +42,10 @@ The seed contains two Ceph endpoints, five accounts, 60 application users,
 30 buckets, 12 Storage Spaces and 3,600 current object entries, plus previous
 README versions. Each bucket has a distinct object count (21–353), with different
 workloads across accounts. Admin, Manager, Portal, Browser and Ceph use the same
-resource collections. Inventory totals and quotas follow changes; 90 days of historical
+resource collections. Admin Usage & Metrics shows the volume and object count by
+account and RGW user for the selected endpoint. The breakdown reuses the current
+bucket inventory and the same bucket assignment as the RGW user detail view.
+Inventory totals and quotas follow changes; 90 days of historical
 snapshots remain fixed until reset. Storage trends share a deterministic scenario
 with quiet days, batch imports and occasional decreases; their final point matches
 the initial inventory. Dataset sizes represent a production

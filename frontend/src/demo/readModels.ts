@@ -4,7 +4,7 @@ import type { AuditLogEntry } from "../api/audit";
 import type { BrowserUsageSummary } from "../api/browserContracts";
 import type { ExecutionContext, WorkspaceAccess } from "../api/executionContexts";
 import type { ManagerContext } from "../api/managerContext";
-import type { ManagerTrafficStats, ManagerUsageTrendBaseline } from "../api/stats";
+import type { AdminStorageStats, ManagerTrafficStats, ManagerUsageTrendBaseline } from "../api/stats";
 import type {
   UsageHistoryRecord,
   UsageHistoryResponse,
@@ -52,6 +52,53 @@ function historicalUsage(inventory: DemoState["snapshotInventory"], day: number)
     used_bytes: Math.round(inventory.reduce((total, bucket) => total + bucket.bytes, 0) * (.45 + .55 * storageProgress[day])),
     used_objects: Math.round(inventory.reduce((total, bucket) => total + bucket.objects, 0) * (.7 + .3 * storageProgress[day])),
     bucket_count: Math.round(inventory.length * (.8 + .2 * day / 89)),
+  };
+}
+
+function adminStorageStats(state: DemoState, endpointId: number | null): AdminStorageStats {
+  const accounts = state.accounts.filter(account => endpointId === null || account.storage_endpoint_id === endpointId);
+  const accountIds = new Set(accounts.map(account => account.id));
+  const s3Users = state.s3Users.filter(user => accountIds.has(user.accountId));
+  const buckets = state.buckets.filter(bucket => accountIds.has(bucket.accountId) && (endpointId === null || bucket.endpointId === endpointId));
+  const usageByAccount = new Map<number, { used_bytes: number; object_count: number; bucket_count: number }>();
+  let bytes = 0;
+  let objects = 0;
+  for (const bucket of buckets) {
+    const { used_bytes = 0, object_count = 0 } = bucketView(bucket);
+    const usage = usageByAccount.get(bucket.accountId) ?? { used_bytes: 0, object_count: 0, bucket_count: 0 };
+    usage.used_bytes += used_bytes;
+    usage.object_count += object_count;
+    usage.bucket_count++;
+    usageByAccount.set(bucket.accountId, usage);
+    bytes += used_bytes;
+    objects += object_count;
+  }
+
+  const scopedState = { ...state, buckets };
+  return {
+    total_accounts: accounts.length,
+    total_s3_users: s3Users.length,
+    account_usage: accounts.flatMap(account => {
+      const usage = usageByAccount.get(account.id);
+      return usage ? [{ account_id: account.rgw_account_id, account_name: account.name, ...usage }] : [];
+    }),
+    s3_user_usage: s3Users.flatMap(user => {
+      const stats = demoS3UserStats(scopedState, user);
+      return stats.total_buckets ? [{
+        user_id: user.id,
+        user_name: user.name,
+        rgw_user_uid: user.rgw_user_uid,
+        used_bytes: stats.total_bytes,
+        object_count: stats.total_objects,
+        bucket_count: stats.total_buckets,
+      }] : [];
+    }),
+    storage_totals: {
+      used_bytes: buckets.length ? bytes : null,
+      object_count: buckets.length ? objects : null,
+      bucket_count: buckets.length || null,
+    },
+    generated_at: state.initializedAt,
   };
 }
 
@@ -313,6 +360,10 @@ export function readModels(c: DemoRequest): Response | undefined {
   if (path === "/manager/iam/overview") { const data = required(state.iam[scopedAccount(c).id]); return json({ iam_users: data.users.length, iam_groups: data.groups.length, iam_roles: data.roles.length, iam_policies: data.policies.length, warnings: [] }); }
   if (path === "/users/me/notifications") { const items = state.notifications[user.id] ?? []; return json({ items, unread_count: items.filter(n => !n.read_at).length }); }
   if (path === "/admin/stats/summary") return json({ total_accounts: state.accounts.length, total_users: state.users.filter(u => u.role === "ui_user").length, total_admins: state.users.filter(u => u.role !== "ui_user").length, total_none_users: 0, total_active_sessions: 18, active_sessions_by_type: { ui: 15, s3: 3 }, total_s3_users: state.s3Users.length, assigned_accounts: state.accounts.filter(a => a.user_links.length).length, assigned_s3_users: demoAssignedS3UserCount(state), total_endpoints: state.endpoints.length, total_ceph_endpoints: state.endpoints.length, total_other_endpoints: 0, total_connections: state.connections.length, total_shared_connections: state.connections.filter(connection => connection.is_shared).length, total_private_connections: state.connections.filter(connection => !connection.is_shared).length });
+  if (path === "/admin/stats/storage") {
+    const endpointId = c.url.searchParams.get("endpoint_id");
+    return json(adminStorageStats(state, endpointId === null ? null : Number(endpointId)));
+  }
   if (path === "/admin/stats/s3-user") {
     const userId = Number(c.url.searchParams.get("user_id"));
     const s3User = required(state.s3Users.find(candidate => candidate.id === userId), "RGW user not found");
@@ -436,7 +487,7 @@ export function readModels(c: DemoRequest): Response | undefined {
   }
 
   // Inventory is derived from the common model; the historical series is seeded once.
-  const statsPaths = /^\/(?:admin\/(?:stats\/(?:storage|account|traffic|dashboard\/(?:storage|traffic))|usage-history(?:\/trends)?|usage-stats\/latest)|manager\/(?:stats\/(?:overview|traffic|usage-history-trends)|usage-stats\/latest|buckets\/[^/]+\/usage-stats)|portal\/(?:usage|traffic|usage-stats\/latest|storage-spaces\/[^/]+\/usage-stats)|browser\/usage-summary|ceph-admin\/endpoints\/\d+\/(?:metrics\/(?:storage|traffic)|(?:accounts|users)\/[^/]+\/metrics|usage-stats\/latest|buckets\/[^/]+\/usage-stats))$/;
+  const statsPaths = /^\/(?:admin\/(?:stats\/(?:account|traffic|dashboard\/(?:storage|traffic))|usage-history(?:\/trends)?|usage-stats\/latest)|manager\/(?:stats\/(?:overview|traffic|usage-history-trends)|usage-stats\/latest|buckets\/[^/]+\/usage-stats)|portal\/(?:usage|traffic|usage-stats\/latest|storage-spaces\/[^/]+\/usage-stats)|browser\/usage-summary|ceph-admin\/endpoints\/\d+\/(?:metrics\/(?:storage|traffic)|(?:accounts|users)\/[^/]+\/metrics|usage-stats\/latest|buckets\/[^/]+\/usage-stats))$/;
   if (statsPaths.test(path) || path === "/portal/usage-history-trends") {
     const account = path.startsWith("/browser/")
       ? scopedBrowserAccount(c)

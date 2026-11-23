@@ -27,3 +27,34 @@ test("coverage: retained screens resolve every business request", async ({ page 
   }
   expect(problems).toEqual([]);
 });
+
+test("metrics: shows the account and S3 user breakdown for the selected endpoint", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.goto("/admin/metrics");
+
+  const legend = (title: string) => page.getByText(title, { exact: true }).locator("..").getByRole("list");
+  const accountsVolume = legend("Accounts (volume)");
+  const accountsObjects = legend("Accounts (objects)");
+  const usersVolume = legend("S3 users (volume)");
+  const usersObjects = legend("S3 users (objects)");
+
+  await expect(accountsObjects.getByRole("listitem").filter({ hasText: "Helios Retail" })).toContainText("720");
+  await expect(accountsVolume.getByRole("listitem").filter({ hasText: "Helios Retail" })).toContainText("720 objects");
+  await expect(usersVolume.getByText("Helios Analytics", { exact: true })).toBeVisible();
+  await expect(usersObjects.getByRole("listitem").filter({ hasText: "Helios Analytics" })).toContainText("149");
+  await expect(accountsObjects.getByText("Northwind Research", { exact: true })).toHaveCount(0);
+  await expect(usersObjects.getByText("Northwind Reader", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Ceph endpoint", exact: true }).selectOption({ label: "Lyon · Archive" });
+  await expect(accountsVolume.getByText("Northwind Research", { exact: true })).toBeVisible();
+  await expect(accountsObjects.getByRole("listitem").filter({ hasText: "Northwind Research" })).toContainText("780");
+  await expect(usersVolume.getByText("Northwind Reader", { exact: true })).toBeVisible();
+  await expect(usersObjects.getByRole("listitem").filter({ hasText: "Northwind Reader" })).toContainText("780");
+  await expect(accountsObjects.getByText("Helios Retail", { exact: true })).toHaveCount(0);
+  await expect(usersObjects.getByText("Helios Analytics", { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
