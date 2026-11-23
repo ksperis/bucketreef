@@ -3377,7 +3377,12 @@ describe("BrowserPage interactions", () => {
         name: "Select bucket",
       }),
     );
-    await user.click(await screen.findByRole("button", { name: "bucket-2" }));
+    await user.click(
+      await within(screen.getByTestId("browser-workspace-sidebar")).findByRole(
+        "button",
+        { name: "bucket-2" },
+      ),
+    );
     await waitFor(() => {
       expect(listBrowserObjectsMock).toHaveBeenCalledWith(
         "acc-1",
@@ -3862,7 +3867,7 @@ describe("BrowserPage interactions", () => {
     expect(screen.getByLabelText("Current location")).toHaveTextContent("/manager?ctx=s3u-21215");
   });
 
-  it("marks inaccessible buckets from the visible panel list and keeps them selectable", async () => {
+  it("does not probe inactive buckets and reports access denied after selection", async () => {
     const user = userEvent.setup();
     searchBrowserBucketsMock.mockResolvedValue({
       items: [{ name: "bucket-1" }, { name: "locked-bucket" }],
@@ -3897,18 +3902,19 @@ describe("BrowserPage interactions", () => {
       initialEntry: "/browser?bucket=bucket-1",
     });
 
+    await waitFor(() => {
+      expect(
+        listBrowserObjectsMock.mock.calls.some((call) => call[1] === "bucket-1"),
+      ).toBe(true);
+    });
+    expect(
+      listBrowserObjectsMock.mock.calls.some((call) => call[1] === "locked-bucket"),
+    ).toBe(false);
+
     const inaccessibleBucketButton = await screen.findByRole("button", {
       name: /locked-bucket/i,
     });
-    await waitFor(() => {
-      expect(
-        getOtherBucketsPanel().getByText("No list access"),
-      ).toBeInTheDocument();
-    });
-    expect(inaccessibleBucketButton).toHaveAttribute(
-      "title",
-      "Listing not allowed with current credentials.",
-    );
+    expect(inaccessibleBucketButton).toHaveAttribute("title", "locked-bucket");
 
     await user.click(inaccessibleBucketButton);
     expect(
@@ -3928,7 +3934,7 @@ describe("BrowserPage interactions", () => {
     expect(screen.getAllByText("Forbidden by policy")).toHaveLength(1);
   });
 
-  it("keeps generic bucket probe failures out of the no-access state", async () => {
+  it("does not probe inactive buckets and keeps generic selected-bucket failures distinct", async () => {
     const user = userEvent.setup();
     searchBrowserBucketsMock.mockResolvedValue({
       items: [{ name: "bucket-1" }, { name: "flaky-bucket" }],
@@ -3960,13 +3966,13 @@ describe("BrowserPage interactions", () => {
     });
 
     await waitFor(() => {
-      expect(listBrowserObjectsMock).toHaveBeenCalledWith(
-        "acc-1",
-        "flaky-bucket",
-        expect.objectContaining({ maxKeys: 1 }),
-      );
+      expect(
+        listBrowserObjectsMock.mock.calls.some((call) => call[1] === "bucket-1"),
+      ).toBe(true);
     });
-    expect(getOtherBucketsPanel().queryByText("No list access")).not.toBeInTheDocument();
+    expect(
+      listBrowserObjectsMock.mock.calls.some((call) => call[1] === "flaky-bucket"),
+    ).toBe(false);
 
     const flakyBucketButton = await screen.findByRole("button", {
       name: /flaky-bucket/i,

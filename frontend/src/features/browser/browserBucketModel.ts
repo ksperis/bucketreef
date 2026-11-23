@@ -7,23 +7,11 @@ import type { BrowserBucket } from "../../api/browserContracts";
 import { extractApiError } from "../../utils/apiError";
 import type { BrowserTextFn } from "./browserI18n";
 
-export type BucketAccessStatus = "unknown" | "checking" | "available" | "unavailable";
-
-export type BucketAccessEntry = {
-  status: BucketAccessStatus;
-  detail: string | null;
-};
-
 export type BrowserListingIssue = {
   kind: "access_denied" | "request_failed";
   title: string;
   description: string;
   technicalDetail: string;
-};
-
-export const UNKNOWN_BUCKET_ACCESS: BucketAccessEntry = {
-  status: "unknown",
-  detail: null,
 };
 
 const BUCKET_LIST_ACCESS_DENIED_MESSAGE =
@@ -80,15 +68,7 @@ export function splitBucketPanelBuckets(activeBucketName: string, items: Browser
   };
 }
 
-export function resolveBucketAccessEntry(
-  bucketName: string,
-  accessByBucket: Record<string, BucketAccessEntry>
-): BucketAccessEntry {
-  return accessByBucket[bucketName] ?? UNKNOWN_BUCKET_ACCESS;
-}
-
 export function buildBrowserBucketPresentation({
-  accessByName,
   activeBucketName,
   bucketItems,
   bucketTotalCount,
@@ -101,7 +81,6 @@ export function buildBrowserBucketPresentation({
   text,
   usePortalWorkspaceLabels,
 }: {
-  accessByName: Record<string, BucketAccessEntry>;
   activeBucketName: string;
   bucketItems: BrowserBucket[];
   bucketTotalCount: number;
@@ -130,17 +109,10 @@ export function buildBrowserBucketPresentation({
   const detailsByName = new Map(
     bucketItems.map((bucket) => [bucket.name, bucket] as const),
   );
-  const currentBucketAccess = activeBucketName
-    ? resolveBucketAccessEntry(activeBucketName, accessByName)
-    : UNKNOWN_BUCKET_ACCESS;
   const { currentBucket } = splitBucketPanelBuckets(
     activeBucketName,
     bucketItems,
   );
-  const sidebarRows = bucketItems.map((bucket) => ({
-    bucket,
-    access: resolveBucketAccessEntry(bucket.name, accessByName),
-  }));
 
   let buttonLabel: string;
   if (lockedBucketName) {
@@ -171,32 +143,10 @@ export function buildBrowserBucketPresentation({
         }),
     buttonLabel,
     currentBucket,
-    currentBucketAccess,
-    currentBucketUnavailable:
-      Boolean(activeBucketName) && currentBucketAccess.status === "unavailable",
     detailsByName,
     displayNameByName,
     selectorNeedsAttention:
       hasExecutionContext && !activeBucketName && bucketTotalCount > 0,
-    sidebarRows,
+    sidebarRows: bucketItems,
   };
-}
-
-export function sanitizeBucketAccessEntries(
-  entries: Record<string, BucketAccessEntry>
-): Record<string, BucketAccessEntry> {
-  const next: Record<string, BucketAccessEntry> = {};
-  Object.entries(entries).forEach(([bucketName, entry]) => {
-    if (!entry) {
-      return;
-    }
-    next[bucketName] =
-      entry.status === "checking"
-        ? { status: "unknown", detail: null }
-        : {
-            status: entry.status,
-            detail: entry.detail ?? null,
-          };
-  });
-  return next;
 }

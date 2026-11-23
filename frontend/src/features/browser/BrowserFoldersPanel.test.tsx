@@ -16,7 +16,7 @@ describe("BrowserFoldersPanel", () => {
       <BrowserFoldersPanel
         currentBucket={null}
         activePrefix=""
-        currentBucketAccess={{ status: "unknown", detail: null }}
+        currentBucketUnavailable={false}
         treeRootNode={null}
         onClose={vi.fn()}
         onRefresh={vi.fn()}

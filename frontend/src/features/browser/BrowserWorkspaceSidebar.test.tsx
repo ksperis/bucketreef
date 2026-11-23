@@ -15,14 +15,8 @@ describe("BrowserWorkspaceSidebar", () => {
         variant="desktop"
         isPortalContext={false}
         rows={[
-          {
-            bucket: { name: "archive" },
-            access: { status: "available", detail: null },
-          },
-          {
-            bucket: { name: "reports" },
-            access: { status: "available", detail: null },
-          },
+          { name: "archive" },
+          { name: "reports" },
         ]}
         activeBucketName="reports"
         bucketFilter=""
@@ -58,6 +52,7 @@ describe("BrowserWorkspaceSidebar", () => {
     expect(activeBucket).toHaveTextContent("2");
     expect(activeBucket).toHaveAttribute("aria-current", "page");
     expect(activeBucket.querySelector("span[aria-hidden='true']")).toHaveClass("bg-primary");
+    expect(screen.queryByLabelText("Ready")).not.toBeInTheDocument();
     const viewport = container.querySelector(".shell-sidebar-scroll-compact");
     expect(viewport).toBeInTheDocument();
     expect(viewport?.firstElementChild).toHaveClass("shell-sidebar-compact-rail");
@@ -111,17 +106,14 @@ describe("BrowserWorkspaceSidebar", () => {
         isPortalContext
         rows={[
           {
-            bucket: {
-              name: "research-data",
-              display_name: "Research data",
-              icon: {
-                source: "preset",
-                preset: "media",
-                url: null,
-                updated_at: null,
-              },
+            name: "research-data",
+            display_name: "Research data",
+            icon: {
+              source: "preset",
+              preset: "media",
+              url: null,
+              updated_at: null,
             },
-            access: { status: "available", detail: null },
           },
         ]}
         activeBucketName="research-data"

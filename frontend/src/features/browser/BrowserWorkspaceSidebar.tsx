@@ -21,19 +21,13 @@ import {
   RefreshIcon,
   SearchIcon,
 } from "./browserIcons";
-import type { BucketAccessEntry, BucketAccessStatus } from "./browserBucketModel";
-
-type BrowserWorkspaceSidebarBucketRow = {
-  bucket: BrowserBucket;
-  access: BucketAccessEntry;
-};
 
 type BrowserWorkspaceSidebarProps = {
   favorites?: ReactNode;
   compact: boolean;
   variant: "desktop" | "mobile";
   isPortalContext: boolean;
-  rows: BrowserWorkspaceSidebarBucketRow[];
+  rows: BrowserBucket[];
   activeBucketName: string;
   bucketFilter: string;
   loadingBuckets: boolean;
@@ -61,24 +55,6 @@ type BrowserWorkspaceSidebarProps = {
     onClick: () => void;
   };
 };
-
-const accessIndicatorClasses: Record<BucketAccessStatus, string> = {
-  unknown: "border-slate-300 bg-slate-200 text-slate-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300",
-  checking:
-    "border-sky-300 bg-sky-200 text-sky-700 dark:border-sky-400/50 dark:bg-sky-500/30 dark:text-sky-100",
-  available:
-    "border-emerald-300 bg-emerald-200 text-emerald-700 dark:border-emerald-400/50 dark:bg-emerald-500/30 dark:text-emerald-100",
-  unavailable:
-    "border-amber-300 bg-amber-200 text-amber-800 dark:border-amber-400/50 dark:bg-amber-500/30 dark:text-amber-100",
-};
-
-const accessLabel: Record<BucketAccessStatus, string> = {
-  unknown: "Idle",
-  checking: "Checking",
-  available: "Ready",
-  unavailable: "No list access",
-};
-const unavailableBucketTitle = "Listing not allowed with current credentials.";
 
 function getBucketDisplayName(bucket: BrowserBucket, isPortalContext: boolean): string {
   if (isPortalContext) {
@@ -225,16 +201,11 @@ export default function BrowserWorkspaceSidebar({
         className={`shell-sidebar-scroll ${compact ? "shell-sidebar-scroll-compact py-2" : "px-2.5 py-3"} min-h-0 flex-1 overflow-y-auto`}
       >
         <div className={`space-y-1.5 ${compact ? "shell-sidebar-compact-rail" : ""}`}>
-          {rows.map(({ bucket, access }, rowIndex) => {
+          {rows.map((bucket, rowIndex) => {
             const isActive = bucket.name === activeBucketName;
             const displayName = getBucketDisplayName(bucket, isPortalContext);
             const description = isPortalContext ? bucket.description?.trim() : "";
-            const rowTitle =
-              access.status === "unavailable"
-                ? unavailableBucketTitle
-                : isPortalContext
-                  ? displayName
-                  : bucket.name;
+            const rowTitle = isPortalContext ? displayName : bucket.name;
             const rowClasses = compact
               ? `relative flex h-8 w-full items-center justify-center rounded-md transition ${
                   isActive ? "shell-sidebar-item-active" : "shell-sidebar-item"
@@ -258,7 +229,6 @@ export default function BrowserWorkspaceSidebar({
                 title={rowTitle}
                 aria-label={compact ? `${rowIndex + 1}. ${displayName}` : undefined}
                 aria-current={isActive ? "page" : undefined}
-                data-bucket-panel-name={bucket.name}
               >
                 <span className={compact ? "relative inline-flex items-center justify-center" : "contents"}>
                   {isPortalContext ? (
@@ -286,35 +256,22 @@ export default function BrowserWorkspaceSidebar({
                   )}
                 </span>
                 {!compact && (
-                  <>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{displayName}</span>
-                      {isPortalContext && description && (
-                        <span
-                          className="block truncate text-[11px] font-medium text-[var(--shell-muted-text)]"
-                          title={description}
-                        >
-                          {description}
-                        </span>
-                      )}
-                      {!isPortalContext && bucket.workspace_label && (
-                        <span className="block truncate text-[11px] font-medium text-[var(--shell-muted-text)]">
-                          {bucket.workspace_label}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className={`inline-flex h-2.5 w-2.5 shrink-0 rounded-full border ${accessIndicatorClasses[access.status]}`}
-                      aria-label={tr(accessLabel[access.status])}
-                      title={
-                        access.status === "unavailable"
-                          ? tr(unavailableBucketTitle)
-                          : tr(accessLabel[access.status])
-                      }
-                    >
-                      <span className="sr-only">{tr(accessLabel[access.status])}</span>
-                    </span>
-                  </>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{displayName}</span>
+                    {isPortalContext && description && (
+                      <span
+                        className="block truncate text-[11px] font-medium text-[var(--shell-muted-text)]"
+                        title={description}
+                      >
+                        {description}
+                      </span>
+                    )}
+                    {!isPortalContext && bucket.workspace_label && (
+                      <span className="block truncate text-[11px] font-medium text-[var(--shell-muted-text)]">
+                        {bucket.workspace_label}
+                      </span>
+                    )}
+                  </span>
                 )}
               </button>
             );

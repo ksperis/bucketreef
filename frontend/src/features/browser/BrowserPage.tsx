@@ -159,7 +159,7 @@ export default function BrowserPage({
     hasExecutionContext,
     browserRequestOptions,
     browserRootContextId,
-    bucketAccessContextKey,
+    browserContextKey,
     initialStoredRootUiState,
     resolvedFunctionalProfile,
     resolvedCapabilityFacts,
@@ -206,7 +206,6 @@ export default function BrowserPage({
     [searchParams],
   );
   const {
-    accessByName: bucketAccessByName,
     contextSwitchInFlight,
     bucketError,
     bucketFilter,
@@ -216,21 +215,18 @@ export default function BrowserPage({
     bucketName,
     bucketTotalCount,
     canLoadMore: canLoadMoreBucketResults,
-    getBucketAccessEntry,
     loadMore: handleBucketMenuLoadMore,
     loadingBuckets,
     prefix,
     refreshBucketList,
-    scheduleBucketAccessProbe,
     selectionReady,
     selectBucket,
     setBucketFilter,
     setBucketName,
     setPrefix,
-    updateBucketAccessEntry,
   } = useBrowserBucketCatalog({
     contextId: contextIdForApi,
-    accessContextKey: bucketAccessContextKey,
+    contextKey: browserContextKey,
     browserRootContextId,
     enabled: hasExecutionContext,
     isCephAdminContext,
@@ -247,8 +243,6 @@ export default function BrowserPage({
     buttonActionLabel: bucketButtonActionLabel,
     buttonLabel: bucketButtonLabel,
     currentBucket: currentBucketPanelItem,
-    currentBucketAccess,
-    currentBucketUnavailable,
     detailsByName: bucketDetailsByName,
     displayNameByName: bucketDisplayNameByName,
     selectorNeedsAttention: bucketSelectorNeedsAttention,
@@ -256,7 +250,6 @@ export default function BrowserPage({
   } = useMemo(
     () =>
       buildBrowserBucketPresentation({
-        accessByName: bucketAccessByName,
         activeBucketName: bucketName,
         bucketItems: bucketMenuItems,
         bucketTotalCount,
@@ -270,7 +263,6 @@ export default function BrowserPage({
         usePortalWorkspaceLabels,
       }),
     [
-      bucketAccessByName,
       bucketMenuItems,
       bucketName,
       bucketTotalCount,
@@ -420,7 +412,6 @@ export default function BrowserPage({
     enabled: hasExecutionContext,
     exactMatch: searchExactMatch,
     filter,
-    getBucketAccessEntry,
     onWarning: setWarningMessage,
     prefix,
     recursive: searchRecursive,
@@ -432,8 +423,8 @@ export default function BrowserPage({
     sortId,
     storageFilter,
     typeFilter,
-    updateBucketAccessEntry,
   });
+  const currentBucketUnavailable = objectsIssue?.kind === "access_denied";
   const {
     close: closeConfirmDialog,
     dialog: confirmDialog,
@@ -709,7 +700,7 @@ export default function BrowserPage({
     selectionReady,
     contextSwitchInFlight,
     normalizedPath,
-    accessContextKey: bucketAccessContextKey,
+    contextKey: browserContextKey,
     lockedBucketName: resolvedLockedBucketName,
   });
   const {
@@ -756,8 +747,6 @@ export default function BrowserPage({
     canLoadMore: canLoadMoreBucketResults,
     enabled: showWorkspaceSidebar,
     onLoadMore: handleBucketMenuLoadMore,
-    rows: workspaceSidebarRows,
-    scheduleAccessProbe: scheduleBucketAccessProbe,
   });
   const workspaceAccountAction = useBrowserWorkspaceAccountAction({
     selectedContext,
@@ -802,7 +791,7 @@ export default function BrowserPage({
     requestRefresh: requestObjectsRefresh,
   } = useBrowserListingRefresh({
     bucketName,
-    contextKey: bucketAccessContextKey,
+    contextKey: browserContextKey,
     enabled: hasExecutionContext,
     loadObjects,
     loadTreeChildren,
@@ -1716,7 +1705,7 @@ export default function BrowserPage({
               <BrowserFoldersPanel
                 currentBucket={currentBucketPanelItem}
                 activePrefix={normalizedPrefix}
-                currentBucketAccess={currentBucketAccess}
+                currentBucketUnavailable={currentBucketUnavailable}
                 treeRootNode={treeRootNode}
                 workspaceNoun={workspaceNoun}
                 onClose={toggleFoldersPanel}

@@ -13,7 +13,6 @@ import {
   treeToggleButtonClasses,
 } from "./browserConstants";
 import type { TreeNode } from "./browserTypes";
-import type { BucketAccessEntry } from "./browserBucketModel";
 import { useBrowserI18n, type BrowserTextFn } from "./browserI18n";
 import {
   MAX_FOLDERS_PANEL_WIDTH_PX,
@@ -39,7 +38,7 @@ type BrowserFoldersPanelResize = {
 type BrowserFoldersPanelProps = {
   currentBucket: BrowserBucket | null;
   activePrefix: string;
-  currentBucketAccess: BucketAccessEntry;
+  currentBucketUnavailable: boolean;
   treeRootNode: TreeNode | null;
   workspaceNoun?: string;
   onClose: () => void;
@@ -112,7 +111,7 @@ function renderTreeNodes(
 export default function BrowserFoldersPanel({
   currentBucket,
   activePrefix,
-  currentBucketAccess,
+  currentBucketUnavailable,
   treeRootNode,
   workspaceNoun = "bucket",
   onClose,
@@ -125,7 +124,6 @@ export default function BrowserFoldersPanel({
   const currentBucketChildren = treeRootNode?.children ?? [];
   const currentBucketLoading = Boolean(currentBucket && treeRootNode?.isLoading);
   const currentBucketHasFolders = currentBucketChildren.length > 0;
-  const currentBucketUnavailable = currentBucketAccess.status === "unavailable";
   const normalizedWorkspaceNoun = workspaceNoun.trim() || "bucket";
   const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowLeft") {

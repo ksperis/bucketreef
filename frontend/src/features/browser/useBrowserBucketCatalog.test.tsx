@@ -41,7 +41,7 @@ function bucketPage(
 function createOptions() {
   return {
     contextId: "account-a",
-    accessContextKey: "browser:account-a",
+    contextKey: "browser:account-a",
     browserRootContextId: "account-a",
     enabled: true,
     isCephAdminContext: false,
@@ -177,17 +177,17 @@ describe("useBrowserBucketCatalog", () => {
         : Promise.resolve(bucketPage(["bucket-b"])),
     );
     const { result, rerender } = renderHook(
-      ({ contextId, accessContextKey, browserRootContextId }) =>
+      ({ contextId, contextKey, browserRootContextId }) =>
         useBrowserBucketCatalog({
           ...createOptions(),
           contextId,
-          accessContextKey,
+          contextKey,
           browserRootContextId,
         }),
       {
         initialProps: {
           contextId: "account-a",
-          accessContextKey: "browser:account-a",
+          contextKey: "browser:account-a",
           browserRootContextId: "account-a",
         },
       },
@@ -201,7 +201,7 @@ describe("useBrowserBucketCatalog", () => {
     });
     rerender({
       contextId: "account-b",
-      accessContextKey: "browser:account-b",
+      contextKey: "browser:account-b",
       browserRootContextId: "account-b",
     });
     await waitFor(() => {

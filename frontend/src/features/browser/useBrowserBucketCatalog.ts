@@ -27,11 +27,10 @@ import {
   mergeBucketSearchItems,
 } from "./browserSearchHelpers";
 import { normalizePrefix } from "./browserUtils";
-import { useBrowserBucketAccess } from "./useBrowserBucketAccess";
 
 type UseBrowserBucketCatalogOptions = {
   contextId: S3ExecutionContextSelector;
-  accessContextKey: string | null;
+  contextKey: string | null;
   browserRootContextId: string | null;
   enabled: boolean;
   isCephAdminContext: boolean;
@@ -56,7 +55,7 @@ type BucketSelectionSource =
 
 export function useBrowserBucketCatalog({
   contextId,
-  accessContextKey,
+  contextKey,
   browserRootContextId,
   enabled,
   isCephAdminContext,
@@ -86,7 +85,7 @@ export function useBrowserBucketCatalog({
   const searchDebounceRef = useRef<number | null>(null);
   const searchValueRef = useRef("");
   const requestIdRef = useRef(0);
-  const activeContextKeyRef = useRef<string | null>(accessContextKey);
+  const activeContextKeyRef = useRef<string | null>(contextKey);
   const previousContextIdRef = useRef(contextId);
   const requestedPrefixRef = useRef(requestedPrefix);
   requestedPrefixRef.current = requestedPrefix;
@@ -131,21 +130,6 @@ export function useBrowserBucketCatalog({
     [setBucketName, setPrefix],
   );
 
-  const {
-    accessByName,
-    clearBucketAccessEntries,
-    getBucketAccessEntry,
-    resetBucketAccessQueue,
-    scheduleBucketAccessProbe,
-    updateBucketAccessEntry,
-  } = useBrowserBucketAccess({
-    contextId,
-    activeBucketName: bucketNameState,
-    contextKey: accessContextKey,
-    enabled,
-    requestOptions: stableRequestOptions,
-  });
-
   const resetMenu = useCallback(() => {
     setBucketMenuItems([]);
     setBucketMenuPage(1);
@@ -161,7 +145,7 @@ export function useBrowserBucketCatalog({
   );
 
   useLayoutEffect(() => {
-    activeContextKeyRef.current = enabled ? accessContextKey : null;
+    activeContextKeyRef.current = enabled ? contextKey : null;
     requestIdRef.current += 1;
     if (previousContextIdRef.current === contextId) return;
     previousContextIdRef.current = contextId;
@@ -170,7 +154,7 @@ export function useBrowserBucketCatalog({
     selectionPersistenceContextIdRef.current = browserRootContextId;
     setSelection("", "");
   }, [
-    accessContextKey,
+    contextKey,
     contextId,
     browserRootContextId,
     enabled,
@@ -182,12 +166,11 @@ export function useBrowserBucketCatalog({
       preferredBucket?: string | null;
       forceRefresh?: boolean;
     }) => {
-      const requestContextKey = enabled ? accessContextKey : null;
+      const requestContextKey = enabled ? contextKey : null;
       if (activeContextKeyRef.current !== requestContextKey) return;
       const requestId = requestIdRef.current + 1;
       requestIdRef.current = requestId;
       setSelectionReady(false);
-      resetBucketAccessQueue();
       if (isMainBrowserPath) {
         selectionPersistenceReadyRef.current = false;
         selectionPersistenceContextIdRef.current = browserRootContextId;
@@ -196,7 +179,6 @@ export function useBrowserBucketCatalog({
         resetMenu();
         setBucketTotalCount(0);
         searchValueRef.current = "";
-        clearBucketAccessEntries();
         setSelection("", "");
         setLoadingBuckets(false);
         setBucketMenuLoadingMore(false);
@@ -216,7 +198,6 @@ export function useBrowserBucketCatalog({
         setBucketMenuTotal(1);
         setBucketTotalCount(1);
         searchValueRef.current = "";
-        clearBucketAccessEntries();
         setSelection(
           lockedBucketName,
           requestedPrefixRef.current ||
@@ -343,17 +324,15 @@ export function useBrowserBucketCatalog({
       }
     },
     [
-      accessContextKey,
+      contextKey,
       contextId,
       browserRootContextId,
-      clearBucketAccessEntries,
       enabled,
       isCephAdminContext,
       isMainBrowserPath,
       lockedBucketName,
       requestIsCurrent,
       requestedBucket,
-      resetBucketAccessQueue,
       resetMenu,
       setSelection,
       stableRequestOptions,
@@ -367,7 +346,7 @@ export function useBrowserBucketCatalog({
 
   const loadBucketSearchPage = useCallback(
     async (options?: { search?: string; page?: number; append?: boolean }) => {
-      const requestContextKey = enabled ? accessContextKey : null;
+      const requestContextKey = enabled ? contextKey : null;
       if (activeContextKeyRef.current !== requestContextKey) return;
       if (!enabled) {
         resetMenu();
@@ -386,7 +365,6 @@ export function useBrowserBucketCatalog({
       const searchValue = (options?.search ?? "").trim();
       const targetPage = Math.max(1, options?.page ?? 1);
       const append = Boolean(options?.append && targetPage > 1);
-      if (!append) resetBucketAccessQueue();
       const requestId = requestIdRef.current + 1;
       requestIdRef.current = requestId;
       if (append) {
@@ -428,12 +406,11 @@ export function useBrowserBucketCatalog({
       }
     },
     [
-      accessContextKey,
+      contextKey,
       contextId,
       enabled,
       lockedBucketName,
       requestIsCurrent,
-      resetBucketAccessQueue,
       resetMenu,
       stableRequestOptions,
       usePortalWorkspaceLabels,
@@ -535,7 +512,6 @@ export function useBrowserBucketCatalog({
   );
 
   return {
-    accessByName,
     contextSwitchInFlight,
     bucketError,
     bucketFilter,
@@ -545,17 +521,14 @@ export function useBrowserBucketCatalog({
     bucketName: bucketNameState,
     bucketTotalCount,
     canLoadMore,
-    getBucketAccessEntry,
     loadMore,
     loadingBuckets,
     prefix: prefixState,
     refreshBucketList,
-    scheduleBucketAccessProbe,
     selectionReady,
     selectBucket,
     setBucketFilter,
     setBucketName,
     setPrefix,
-    updateBucketAccessEntry,
   };
 }

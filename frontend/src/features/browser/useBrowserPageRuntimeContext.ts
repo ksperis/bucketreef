@@ -58,7 +58,7 @@ export const useBrowserPageRuntimeContext = ({
   );
   const browserRootContextId =
     contextIdForApi == null ? null : String(contextIdForApi);
-  const bucketAccessContextKey =
+  const browserContextKey =
     contextIdForApi == null
       ? null
       : `${workspaceSurface}:${String(contextIdForApi)}`;
@@ -112,7 +112,7 @@ export const useBrowserPageRuntimeContext = ({
     hasExecutionContext,
     browserRequestOptions,
     browserRootContextId,
-    bucketAccessContextKey,
+    browserContextKey,
     initialStoredRootUiState,
     resolvedFunctionalProfile,
     resolvedCapabilityFacts,

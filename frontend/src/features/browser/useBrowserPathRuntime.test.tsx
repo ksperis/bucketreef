@@ -58,7 +58,7 @@ const options = () => ({
   selectionReady: true,
   contextSwitchInFlight: false,
   normalizedPath: "/browser",
-  accessContextKey: "browser:ctx-1",
+  contextKey: "browser:ctx-1",
   lockedBucketName: "",
 });
 

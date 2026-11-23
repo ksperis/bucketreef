@@ -70,10 +70,6 @@ function createOptions() {
     enabled: true,
     exactMatch: false,
     filter: "",
-    getBucketAccessEntry: vi.fn(() => ({
-      status: "unknown" as const,
-      detail: null,
-    })),
     onWarning: vi.fn(),
     prefix: "",
     recursive: false,
@@ -85,7 +81,6 @@ function createOptions() {
     sortId: "name-asc",
     storageFilter: "all",
     typeFilter: "all" as const,
-    updateBucketAccessEntry: vi.fn(),
   };
 }
 

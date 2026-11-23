@@ -4,8 +4,6 @@ import {
   buildBrowserBucketPresentation,
   extractBucketListError,
   normalizeBrowserListingIssue,
-  resolveBucketAccessEntry,
-  sanitizeBucketAccessEntries,
   splitBucketPanelBuckets,
 } from "../browserBucketModel";
 
@@ -22,31 +20,8 @@ describe("browserBucketModel", () => {
     expect(result.otherBuckets.map((bucket) => bucket.name)).toEqual(["bucket-1", "bucket-2"]);
   });
 
-  it("sanitizes transient checking entries before restoring them", () => {
-    const sanitized = sanitizeBucketAccessEntries({
-      alpha: { status: "checking", detail: null },
-      beta: { status: "unavailable", detail: "Forbidden by policy" },
-    });
-
-    expect(sanitized).toEqual({
-      alpha: { status: "unknown", detail: null },
-      beta: { status: "unavailable", detail: "Forbidden by policy" },
-    });
-  });
-
-  it("falls back to an unknown access state when a bucket has not been probed yet", () => {
-    expect(resolveBucketAccessEntry("bucket-1", {})).toEqual({
-      status: "unknown",
-      detail: null,
-    });
-  });
-
   it("projects bucket catalogue state into selector and sidebar presentation", () => {
     const result = buildBrowserBucketPresentation({
-      accessByName: {
-        alpha: { status: "available", detail: null },
-        beta: { status: "unavailable", detail: "Forbidden" },
-      },
       activeBucketName: "beta",
       bucketItems: [
         { name: "alpha", display_name: "Alpha data" },
@@ -65,18 +40,12 @@ describe("browserBucketModel", () => {
     expect(result.buttonLabel).toBe("Beta data");
     expect(result.buttonActionLabel).toBe("Select bucket");
     expect(result.currentBucket?.name).toBe("beta");
-    expect(result.currentBucketAccess.status).toBe("unavailable");
-    expect(result.currentBucketUnavailable).toBe(true);
     expect(result.selectorNeedsAttention).toBe(false);
-    expect(result.sidebarRows.map(({ bucket, access }) => [bucket.name, access.status])).toEqual([
-      ["alpha", "available"],
-      ["beta", "unavailable"],
-    ]);
+    expect(result.sidebarRows.map((bucket) => bucket.name)).toEqual(["alpha", "beta"]);
   });
 
   it("prefers the locked label over storage-space metadata", () => {
     const result = buildBrowserBucketPresentation({
-      accessByName: {},
       activeBucketName: "technical-name",
       bucketItems: [
         {

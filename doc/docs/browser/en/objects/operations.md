@@ -18,7 +18,7 @@ Select the execution context before choosing a bucket. The same bucket name may 
 1. Open `/browser` and choose the storage context.
 2. Navigate to the target bucket and prefix.
    - On `/browser`, use the left buckets panel to switch bucket directly and inspect folders for the active bucket.
-   - Non-active buckets stay collapsed; inaccessible buckets are dimmed until selected.
+   - Non-active buckets stay collapsed. S3 access errors are shown after you select a bucket and the Browser attempts to list it.
 3. Use actions as needed:
    - Use the context menu for the full action set on the current path, object, or selection.
    - Click anywhere on a row or mobile card, outside its interactive controls,

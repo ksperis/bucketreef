@@ -20,7 +20,7 @@ type UseBrowserPathRuntimeOptions = BrowserLocation & {
   selectionReady: boolean;
   contextSwitchInFlight: boolean;
   normalizedPath: string;
-  accessContextKey: string | null;
+  contextKey: string | null;
   lockedBucketName?: string;
 };
 
@@ -36,7 +36,7 @@ export function useBrowserPathRuntime({
   selectionReady,
   contextSwitchInFlight,
   normalizedPath,
-  accessContextKey,
+  contextKey,
   lockedBucketName = "",
 }: UseBrowserPathRuntimeOptions) {
   const { history, record } = useBrowserPathHistory({ bucketName });
@@ -65,7 +65,7 @@ export function useBrowserPathRuntime({
     prefix,
     lockedBucketName,
     ready: enabled && selectionReady && !contextSwitchInFlight,
-    scopeKey: [normalizedPath, accessContextKey ?? "none", lockedBucketName].join(":"),
+    scopeKey: [normalizedPath, contextKey ?? "none", lockedBucketName].join(":"),
     onNavigate: ({ bucketName: nextBucket, prefix: nextPrefix }) => {
       if (hasOpenModal()) return false;
       return requestTransition(() => {

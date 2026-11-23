@@ -31,8 +31,6 @@ import {
 } from "./browserConstants";
 import {
   normalizeBrowserListingIssue,
-  UNKNOWN_BUCKET_ACCESS,
-  type BucketAccessEntry,
   type BrowserListingIssue,
 } from "./browserBucketModel";
 import {
@@ -65,7 +63,6 @@ type UseBrowserObjectListingOptions = {
   enabled: boolean;
   exactMatch: boolean;
   filter: string;
-  getBucketAccessEntry: (bucketName: string) => BucketAccessEntry;
   onWarning: (message: string) => void;
   prefix: string;
   recursive: boolean;
@@ -77,10 +74,6 @@ type UseBrowserObjectListingOptions = {
   sortId: string;
   storageFilter: string;
   typeFilter: BrowserObjectTypeFilter;
-  updateBucketAccessEntry: (
-    bucketName: string,
-    entry: BucketAccessEntry,
-  ) => void;
 };
 
 type LoadBrowserObjectsOptions = {
@@ -116,7 +109,6 @@ export function useBrowserObjectListing({
   enabled,
   exactMatch,
   filter,
-  getBucketAccessEntry,
   onWarning,
   prefix,
   recursive,
@@ -128,7 +120,6 @@ export function useBrowserObjectListing({
   sortId,
   storageFilter,
   typeFilter,
-  updateBucketAccessEntry,
 }: UseBrowserObjectListingOptions) {
   const { text, intlLocale } = useBrowserI18n();
   const [objects, setObjects] = useState<BrowserObject[]>([]);
@@ -446,10 +437,6 @@ export function useBrowserObjectListing({
           loadedObjectsTruncated = Boolean(data.is_truncated);
           setObjectsIssue(null);
           setShowObjectsIssueTechnicalDetails(false);
-          updateBucketAccessEntry(bucketName, {
-            status: "available",
-            detail: null,
-          });
         }
 
         const currentObjects = objectsRef.current;
@@ -604,18 +591,6 @@ export function useBrowserObjectListing({
           error,
           "Unable to list objects for this prefix.",
         );
-        const previousAccess = getBucketAccessEntry(bucketName);
-        if (issue.kind === "access_denied") {
-          updateBucketAccessEntry(bucketName, {
-            status: "unavailable",
-            detail: issue.technicalDetail,
-          });
-        } else if (
-          previousAccess.status === "unavailable" ||
-          previousAccess.status === "checking"
-        ) {
-          updateBucketAccessEntry(bucketName, UNKNOWN_BUCKET_ACCESS);
-        }
         setObjectsIssue(issue);
         setShowObjectsIssueTechnicalDetails(false);
       } finally {
@@ -638,7 +613,6 @@ export function useBrowserObjectListing({
       enabled,
       exactMatch,
       filter,
-      getBucketAccessEntry,
       isVersioningEnabled,
       listDeletedObjectsForPrefix,
       onWarning,
@@ -651,7 +625,6 @@ export function useBrowserObjectListing({
       stableRequestOptions,
       storageFilter,
       typeFilter,
-      updateBucketAccessEntry,
       intlLocale,
       text,
     ],
