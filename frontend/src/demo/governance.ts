@@ -42,10 +42,11 @@ function connectionView(connection: DemoConnection) {
 
 export function accountView(c: DemoRequest, a: S3Account): S3Account {
   const buckets = c.state.buckets.filter(b => b.accountId === a.id).map(bucketView);
+  const rgwUsers = c.state.s3Users.filter(user => user.accountId === a.id);
   const endpoint = required(c.state.endpoints.find(e => e.id === a.storage_endpoint_id));
   return { ...a, storage_endpoint_name: endpoint.name, storage_endpoint_url: endpoint.endpoint_url,
     bucket_count: buckets.length, used_bytes: buckets.reduce((n, b) => n + (b.used_bytes ?? 0), 0),
-    rgw_user_count: c.state.iam[a.id]?.users.length ?? 0, rgw_user_uids: c.state.iam[a.id]?.users.map(u => u.name) ?? [], rgw_topics: [], rgw_topic_count: 0 };
+    rgw_user_count: rgwUsers.length, rgw_user_uids: rgwUsers.map(user => user.rgw_user_uid), rgw_topics: [], rgw_topic_count: 0 };
 }
 
 export function governance(c: DemoRequest): Response | undefined {

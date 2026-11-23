@@ -131,6 +131,7 @@ export type UpdateS3UserPayload = {
   quota_max_size_gb?: number | null;
   quota_max_size_unit?: QuotaSizeUnit | null;
   quota_max_objects?: number | null;
+  max_buckets?: number | null;
   tags?: TagDefinitionInput[];
   allow_bucket_quota_management?: boolean | null;
   allow_access_key_management?: boolean | null;

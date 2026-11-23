@@ -11,6 +11,7 @@ import { loadState, resetState, saveState } from "./persistence";
 import { personaIds, settings, type Persona } from "./state";
 import { disabledRequest, disabledRoute, readonlyRequest } from "./registry";
 import { readModels } from "./readModels";
+import { adminS3Users } from "./adminS3Users";
 import { governance } from "./governance";
 import { objects } from "./objects";
 import { buckets } from "./buckets";
@@ -67,7 +68,7 @@ async function dispatch(c: DemoRequest): Promise<Response> {
     for (const field of ["full_name", "ui_language", "ui_preferences", "quota_alerts_enabled"]) if (field in c.body) Object.assign(c.user, { [field]: c.body[field] });
     return json(demoUserView(c.state, c.user));
   }
-  const result = favorites(c) ?? governance(c) ?? await objects(c) ?? buckets(c) ?? portal(c) ?? iam(c) ?? openstack(c) ?? ceph(c);
+  const result = favorites(c) ?? adminS3Users(c) ?? governance(c) ?? await objects(c) ?? buckets(c) ?? portal(c) ?? iam(c) ?? openstack(c) ?? ceph(c);
   if (result) return result;
   throw new DemoError(501, `Not covered by the demo: ${c.method} ${c.path}`);
 }

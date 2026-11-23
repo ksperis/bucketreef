@@ -15,7 +15,8 @@ import { bucketView, demoGroupsForUser, GiB, settings, type DemoState, type Demo
 import { accountView } from "./governance";
 import { accountGrant, DemoError, json, page, required, scopedAccount, scopedBrowserAccount, type DemoRequest } from "./http";
 import { demoUserView } from "./userProjection";
-import { buildDemoAccessAuditRows, demoAccessAuditRightLabel, listDemoS3Users } from "./accessAudit";
+import { buildDemoAccessAuditRows, demoAccessAuditRightLabel } from "./accessAudit";
+import { demoAssignedS3UserCount, demoS3UserStats, listDemoS3Users } from "./s3Users";
 import {
   demoS3UserResources,
   resolveDemoAccountManagerBrowserAccess,
@@ -275,9 +276,9 @@ export function readModels(c: DemoRequest): Response | undefined {
         manager_access_key_expiration_enabled: false,
         manager_private_access_enabled: false,
         manager_private_access_state: null,
-        quota_max_size_gb: null,
-        quota_max_objects: null,
-        max_buckets: null,
+        quota_max_size_gb: includeLimits ? selectedS3User.quota_max_size_gb : null,
+        quota_max_objects: includeLimits ? selectedS3User.quota_max_objects : null,
+        max_buckets: includeLimits ? selectedS3User.max_buckets : null,
         max_users: null,
         max_roles: null,
         max_groups: null,
@@ -311,7 +312,12 @@ export function readModels(c: DemoRequest): Response | undefined {
   }
   if (path === "/manager/iam/overview") { const data = required(state.iam[scopedAccount(c).id]); return json({ iam_users: data.users.length, iam_groups: data.groups.length, iam_roles: data.roles.length, iam_policies: data.policies.length, warnings: [] }); }
   if (path === "/users/me/notifications") { const items = state.notifications[user.id] ?? []; return json({ items, unread_count: items.filter(n => !n.read_at).length }); }
-  if (path === "/admin/stats/summary") return json({ total_accounts: state.accounts.length, total_users: state.users.filter(u => u.role === "ui_user").length, total_admins: state.users.filter(u => u.role !== "ui_user").length, total_none_users: 0, total_active_sessions: 18, active_sessions_by_type: { ui: 15, s3: 3 }, total_s3_users: Object.values(state.iam).reduce((n, v) => n + v.users.length, 0), assigned_accounts: state.accounts.filter(a => a.user_links.length).length, assigned_s3_users: 15, total_endpoints: state.endpoints.length, total_ceph_endpoints: state.endpoints.length, total_other_endpoints: 0, total_connections: state.connections.length, total_shared_connections: state.connections.filter(connection => connection.is_shared).length, total_private_connections: state.connections.filter(connection => !connection.is_shared).length });
+  if (path === "/admin/stats/summary") return json({ total_accounts: state.accounts.length, total_users: state.users.filter(u => u.role === "ui_user").length, total_admins: state.users.filter(u => u.role !== "ui_user").length, total_none_users: 0, total_active_sessions: 18, active_sessions_by_type: { ui: 15, s3: 3 }, total_s3_users: state.s3Users.length, assigned_accounts: state.accounts.filter(a => a.user_links.length).length, assigned_s3_users: demoAssignedS3UserCount(state), total_endpoints: state.endpoints.length, total_ceph_endpoints: state.endpoints.length, total_other_endpoints: 0, total_connections: state.connections.length, total_shared_connections: state.connections.filter(connection => connection.is_shared).length, total_private_connections: state.connections.filter(connection => !connection.is_shared).length });
+  if (path === "/admin/stats/s3-user") {
+    const userId = Number(c.url.searchParams.get("user_id"));
+    const s3User = required(state.s3Users.find(candidate => candidate.id === userId), "RGW user not found");
+    return json(demoS3UserStats(state, s3User));
+  }
   const dashboardEndpoints = state.endpoints.filter(e => e.provider === "ceph" && e.service_identities.some(identity => identity.kind === "supervision" && identity.status === "ready" && identity.credentials_configured) && (e.capabilities.metrics || e.capabilities.usage));
   if (path === "/admin/stats/dashboard/scope") return json({ endpoints: dashboardEndpoints.map(e => ({ endpoint_id: e.id, name: e.name, storage_enabled: !!e.capabilities.metrics, traffic_enabled: !!e.capabilities.usage })) });
   if (path === "/browser/sts") return json({ available: false, error: "Demo uses local files" });
@@ -477,7 +483,7 @@ export function readModels(c: DemoRequest): Response | undefined {
       const aggregate = { scope_kind: "account", scope_id: String(account?.id ?? eid), scope_name: account?.name ?? "Demo Ceph", bucket_count: selected.length, buckets_with_snapshot: selected.length, missing_bucket_count: 0, partial_scan_count: 0, object_version_count: count + selected.length, current_version_count: count, noncurrent_version_count: selected.length, delete_marker_count: 0, total_bytes: bytes, current_bytes: bytes, noncurrent_bytes: 0, data_type_distribution: [{ key: "json", label: "JSON datasets", count: Math.max(0, count - selected.length * 3), bytes: bytes * .995, ratio_count: .975, ratio_bytes: .995 }, { key: "documents", label: "Documents and media", count: selected.length * 3, bytes: bytes * .005, ratio_count: .025, ratio_bytes: .005 }], storage_class_distribution: [{ key: "STANDARD", label: "Standard", count, bytes, ratio_count: 1, ratio_bytes: 1 }], size_distribution: [{ key: "large", label: "1 MiB – 1 GiB", count: count - selected.length * 4, bytes: bytes * .99, ratio_count: .967, ratio_bytes: .99 }], age_distribution: [{ key: "recent", label: "0 – 90 days", count, bytes, ratio_count: 1, ratio_bytes: 1 }], current_vs_noncurrent: [{ key: "current", label: "Current", count, bytes, ratio_count: .992, ratio_bytes: .999 }, { key: "noncurrent", label: "Previous", count: selected.length, bytes: 100 * selected.length, ratio_count: .008, ratio_bytes: .001 }], warnings: ["Historical demo snapshot; no scan is executed."], oldest_snapshot_at: state.initializedAt, newest_snapshot_at: state.initializedAt };
       return json(path.includes("/buckets/") || path.includes("/storage-spaces/") ? { snapshot: { ...aggregate, bucket_name: path.split("/").at(-2), scan_mode: "versions", version_listing_available: true, calculated_at: state.initializedAt } } : { aggregate });
     }
-    return json({ ...(dashboardKind ? { coverage, cache, measurements: Object.fromEntries(["bucket_count", "object_count", "used_bytes"].map(key => [key, { contributing_count: dashboardIds.length, complete_count: dashboardIds.length }])) } : {}), total_accounts: state.accounts.length, total_users: state.users.length, total_admins: 2, total_s3_users: 15, total_buckets: selected.length, total_bytes: bytes, total_objects: count, bucket_count: selected.length, bucket_usage: selected,
+    return json({ ...(dashboardKind ? { coverage, cache, measurements: Object.fromEntries(["bucket_count", "object_count", "used_bytes"].map(key => [key, { contributing_count: dashboardIds.length, complete_count: dashboardIds.length }])) } : {}), total_accounts: state.accounts.length, total_users: state.users.length, total_admins: 2, total_s3_users: state.s3Users.length, total_buckets: selected.length, total_bytes: bytes, total_objects: count, bucket_count: selected.length, bucket_usage: selected,
       bucket_overview: { bucket_count: selected.length, non_empty_buckets: selected.filter(b => b.object_count).length, empty_buckets: selected.filter(b => !b.object_count).length, avg_bucket_size_bytes: bytes / (selected.length || 1), avg_objects_per_bucket: count / (selected.length || 1) },
       storage_totals: { used_bytes: bytes, object_count: count, bucket_count: selected.length, owners_with_usage: state.accounts.length },
       account_usage: state.accounts.map(a => ({ account_id: String(a.id), account_name: a.name, ...accountView(c, a) })), owner_usage: state.accounts.map(a => {

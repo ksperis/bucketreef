@@ -7,6 +7,7 @@ import type {
 } from "../api/users";
 import { resolveDemoAccountGrant } from "./http";
 import { resolveDemoAccountManagerBrowserAccess } from "./managerBrowserAccess";
+import { demoS3UserResources } from "./s3Users";
 import { demoGroupsForUser, settings, type DemoState, type DemoUser } from "./state";
 
 const MANAGER_TOOLS = [
@@ -110,12 +111,7 @@ function effectiveS3UserDetails(state: DemoState, user: DemoUser) {
     ...(user.s3_user_links ?? []).map(link => link.s3_user_id),
     ...groups.flatMap(group => group.s3_user_links.map(link => link.s3_user_id)),
   ]);
-  const names = new Map<number, string>();
-  for (const account of state.accounts) {
-    for (const [index, rgwUser] of (state.iam[account.id]?.users ?? []).entries()) {
-      names.set(account.id * 100 + index, rgwUser.name);
-    }
-  }
+  const names = new Map(demoS3UserResources(state).map(rgwUser => [rgwUser.id, rgwUser.name]));
   return [...ids]
     .sort((left, right) => left - right)
     .map(id => ({ id, name: names.get(id) ?? `S3 User #${id}` }));

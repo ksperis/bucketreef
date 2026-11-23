@@ -23,6 +23,7 @@ import type { IAMRole } from "../api/managerIamRoles";
 import type { IamPolicy, InlinePolicy } from "../api/managerIamPolicies";
 import type { S3Connection } from "../api/connections";
 import type { S3ConnectionAdminItem, S3ConnectionUserDetail } from "../api/s3ConnectionsAdmin";
+import type { S3User, S3UserAccessKey } from "../api/s3Users";
 import type { UserNotification } from "../api/userNotifications";
 import type { CephAdminRgwAccountDetail } from "../api/cephAdminAccounts";
 import { createRuntimeId } from "../utils/runtimeId";
@@ -70,6 +71,18 @@ export type DemoIam = {
 };
 export type DemoUser = Omit<User, "effective_access">;
 export type DemoConnection = S3Connection & S3ConnectionAdminItem & { demo_backing_account_id: number | null };
+export type DemoS3User = Omit<
+  S3User,
+  | "user_links"
+  | "group_links"
+  | "storage_endpoint_id"
+  | "storage_endpoint_name"
+  | "storage_endpoint_url"
+  | "bucket_count"
+> & {
+  accountId: number;
+  keys: S3UserAccessKey[];
+};
 
 export function createDemoSpace(
   input: Pick<DemoSpace, "id" | "name" | "accountId" | "bucketName"> & Partial<DemoSpace>,
@@ -206,6 +219,7 @@ export type DemoState = {
   browserFavorites?: Record<number, BrowserFavorite[]>;
   initializedAt: string; nextId: number; users: DemoUser[]; groups: UiGroup[];
   accounts: (S3Account & { rgw?: Partial<CephAdminRgwAccountDetail> })[]; endpoints: StorageEndpoint[]; buckets: DemoBucket[]; spaces: DemoSpace[];
+  s3Users: DemoS3User[];
   requests: PortalAdminRequest[]; iam: Record<number, DemoIam>;
   connections: DemoConnection[];
   notifications: Record<number, UserNotification[]>;
@@ -413,8 +427,63 @@ export function createSeed(): DemoState {
       groups: [{ name: "applications", path: "/teams/" }],
       roles: [{ name: "ApplicationReadOnly", path: "/applications/", arn: `arn:aws:iam::${account.rgw_account_id}:role/ApplicationReadOnly`, max_session_duration: 3600, tags: [{ key: "environment", value: "demo" }], assume_role_policy_document: { Version: "2012-10-17", Statement: [] } }], policies: [{ name: "ReadProjectObjects", arn: `arn:aws:iam::${account.rgw_account_id}:policy/ReadProjectObjects`, document: { Version: "2012-10-17", Statement: [{ Effect: "Allow", Action: ["s3:GetObject", "s3:ListBucket"], Resource: ["*"] }] } }] };
   }
+  const s3UserSeeds = [
+    { id: 10100, accountId: 101, uid: "helios-analytics", name: "Helios Analytics" },
+    { id: 10101, accountId: 101, uid: "helios-backup", name: "Helios Backup" },
+    { id: 10200, accountId: 102, uid: "northwind-reader", name: "Northwind Reader" },
+    { id: 10300, accountId: 103, uid: "media-editor", name: "Media Editor" },
+    { id: 10400, accountId: 104, uid: "analytics-reader", name: "Analytics Reader" },
+    { id: 10500, accountId: 105, uid: "ops-backup", name: "Operations Backup" },
+  ] as const;
+  const s3Users: DemoS3User[] = s3UserSeeds.map((seed, index) => ({
+    id: seed.id,
+    accountId: seed.accountId,
+    name: seed.name,
+    description: `Demo RGW user for ${accounts.find(account => account.id === seed.accountId)!.name}.`,
+    rgw_user_uid: seed.uid,
+    rgw_tenant: "",
+    tags: [],
+    email: `${seed.uid}@example.com`,
+    created_at: at(75 - index * 4),
+    quota_max_size_gb: index === 0 ? 250 : null,
+    quota_max_objects: index === 0 ? 250000 : null,
+    max_buckets: 100,
+    allow_bucket_quota_management: null,
+    allow_access_key_management: null,
+    allow_access_key_metadata: null,
+    allow_access_key_expiration: null,
+    allow_activity_history: null,
+    allow_rgw_usage_metrics: null,
+    allow_cost_estimation: null,
+    allow_bucket_usage_stats: null,
+    allow_bucket_usage_stats_collection: null,
+    allow_multisite_endpoint_switching: null,
+    allow_manager_browser_data_access_for_all_admins: null,
+    allow_managed_private_connection_provisioning: null,
+    keys: [{
+      access_key_id: `BRDEMO${seed.id}`,
+      status: "Active",
+      created_at: at(60 - index),
+      is_ui_managed: true,
+      is_active: true,
+      is_private_access_managed: false,
+      managed_connection_id: null,
+      name: "BucketReef interface",
+      notes: "Demo-only interface key",
+      expires_at: null,
+      expiration_state: null,
+      expiration_enforced_at: null,
+      expiration_last_attempt_at: null,
+      expiration_last_error: null,
+    }],
+  }));
+  users[1].s3_user_links = [{ s3_user_id: 10100, allow_manager_browser_data_access: true }];
+  users[2].s3_user_links = [{ s3_user_id: 10200, allow_manager_browser_data_access: false }];
+  groups[1].s3_user_links = [{ s3_user_id: 10101, allow_manager_browser_data_access: false }];
+  groups[2].s3_user_links = [{ s3_user_id: 10300, allow_manager_browser_data_access: true }];
+  groups[3].s3_user_links = [{ s3_user_id: 10400, allow_manager_browser_data_access: false }];
   for (const u of users) u.group_details = groups.filter(g => g.user_details?.some(m => m.id === u.id)).map(g => ({ id: g.id, name: g.name }));
-  return { initializedAt: now.toISOString(), nextId: 1000, endpoints, accounts, users, groups, buckets, spaces, requests, iam,
+  return { initializedAt: now.toISOString(), nextId: 1000, endpoints, accounts, users, groups, buckets, spaces, s3Users, requests, iam,
     connections: [...endpoints.map((e, i): DemoConnection => ({
       id: 301 + i,
       name: `${e.name} · service connection`,

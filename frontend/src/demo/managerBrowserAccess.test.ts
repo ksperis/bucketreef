@@ -68,18 +68,18 @@ describe("demo Manager Browser access", () => {
 
     user.s3_user_links[0].allow_manager_browser_data_access = false;
     settings.manager.feature_policies.manager_browser_data_access = "targeted";
-    state.iam[account.id].users[0].allow_manager_browser_data_access_for_all_admins = true;
+    state.s3Users.find(candidate => candidate.id === rgwUserId)!.allow_manager_browser_data_access_for_all_admins = true;
     rgwUser = demoS3UserResources(state).find(candidate => candidate.id === rgwUserId)!;
     expect(resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user).sources.map(source => source.kind))
       .toEqual(["resource"]);
 
     settings.manager.feature_policies.manager_browser_data_access = "default_on";
-    state.iam[account.id].users[0].allow_manager_browser_data_access_for_all_admins = null;
+    state.s3Users.find(candidate => candidate.id === rgwUserId)!.allow_manager_browser_data_access_for_all_admins = null;
     rgwUser = demoS3UserResources(state).find(candidate => candidate.id === rgwUserId)!;
     expect(resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user).sources.map(source => source.kind))
       .toEqual(["platform"]);
 
-    state.iam[account.id].users[0].allow_manager_browser_data_access_for_all_admins = false;
+    state.s3Users.find(candidate => candidate.id === rgwUserId)!.allow_manager_browser_data_access_for_all_admins = false;
     user.s3_user_links[0].allow_manager_browser_data_access = true;
     rgwUser = demoS3UserResources(state).find(candidate => candidate.id === rgwUserId)!;
     expect(resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user).sources.map(source => source.kind))

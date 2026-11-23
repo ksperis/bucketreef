@@ -2,22 +2,13 @@ import type { FeaturePolicy } from "../api/featurePolicies";
 import type { S3Account } from "../api/accounts";
 import type { UiGroup } from "../api/groups";
 import { resolveDemoAccountGrant } from "./http";
+import { demoS3UserResources, type DemoS3UserResource } from "./s3Users";
 import { demoGroupsForUser, settings, type DemoState, type DemoUser } from "./state";
 
 export type DemoManagerBrowserAccessSource =
   | { kind: "direct" }
   | { kind: "group"; group: UiGroup }
   | { kind: "resource" | "platform" };
-
-type DemoS3UserResource = {
-  id: number;
-  name: string;
-  rgw_user_uid: string;
-  storage_endpoint_id: number;
-  storage_endpoint_name: string;
-  storage_endpoint_url: string;
-  allow_manager_browser_data_access_for_all_admins: boolean | null;
-};
 
 function resolveDemoManagerBrowserAutomaticAccess(
   policy: FeaturePolicy,
@@ -65,18 +56,7 @@ export function resolveDemoAccountManagerBrowserAccess(
   return { allowed: sources.length > 0, sources };
 }
 
-export function demoS3UserResources(state: DemoState): DemoS3UserResource[] {
-  return state.accounts.flatMap(account => (state.iam[account.id]?.users ?? []).map((rgwUser, index) => ({
-    id: account.id * 100 + index,
-    name: rgwUser.name,
-    rgw_user_uid: rgwUser.name,
-    storage_endpoint_id: account.storage_endpoint_id,
-    storage_endpoint_name: account.storage_endpoint_name,
-    storage_endpoint_url: account.storage_endpoint_url,
-    allow_manager_browser_data_access_for_all_admins:
-      rgwUser.allow_manager_browser_data_access_for_all_admins ?? null,
-  })));
-}
+export { demoS3UserResources };
 
 export function resolveDemoS3UserManagerBrowserAccess(
   state: DemoState,

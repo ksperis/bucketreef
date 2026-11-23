@@ -25,6 +25,35 @@ test("cross-workspace: real bucket form, shared configuration, persistence and r
   await expect(page.getByText("demo-created-bucket", { exact: true })).toHaveCount(0);
 });
 
+test("admin RGW users: edit details, usage and keys stay functional", async ({ page }) => {
+  await open(page, "/admin/s3-users");
+  const row = page.getByRole("row").filter({ hasText: "Helios Analytics" }).first();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Edit Helios Analytics" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "helios-analytics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
+  await expect.poll(async () => (await api(page, "/admin/stats/s3-user?user_id=10100")).status).toBe(200);
+
+  await page.getByLabel("Display name", { exact: true }).fill("Helios Analytics Demo");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "User updated." }).last()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit Helios Analytics Demo" })).toBeVisible();
+  expect((await api(page, "/admin/s3-users/10100")).data.rgw_user_uid).toBe("helios-analytics");
+
+  await page.getByRole("tab", { name: "Keys", exact: true }).click();
+  await expect(page.getByText("BRDEMO10100", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New key", exact: true }).click();
+  await expect(page.getByText("The secret is shown only once.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^DEMO_ONLY_SECRET_/)).toBeVisible();
+
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+  expect(await page.evaluate(() => window.__bucketreefDemo.responses
+    .filter(response => response.path.includes("/admin/s3-users/10100"))
+    .every(response => response.status < 500))).toBe(true);
+});
+
 test("portal-approval: request form to Admin approval to Portal collaborator", async ({ page }) => {
   await open(page, "/portal/requests?demoPersona=project-manager");
   await page.getByRole("button", { name: "Manage membership", exact: true }).click();

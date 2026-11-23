@@ -12,6 +12,7 @@ import {
   resolveDemoS3UserManagerBrowserAccess,
   type DemoManagerBrowserAccessSource,
 } from "./managerBrowserAccess";
+import { listDemoS3Users } from "./s3Users";
 import { demoGroupsForUser, type DemoState, type DemoUser } from "./state";
 
 type AuditSource = AccessAuditRight["sources"][number];
@@ -226,24 +227,4 @@ export function buildDemoAccessAuditRows(state: DemoState): AccessAuditRow[] {
   return [...rows.values()];
 }
 
-export function listDemoS3Users(state: DemoState) {
-  return demoS3UserResources(state).map(rgwUser => ({
-    ...rgwUser,
-    tags: [],
-    user_links: state.users.flatMap(user => (user.s3_user_links ?? [])
-      .filter(link => link.s3_user_id === rgwUser.id)
-      .map(link => ({
-        user_id: user.id,
-        user_email: user.email,
-        user_full_name: user.full_name,
-        allow_manager_browser_data_access: link.allow_manager_browser_data_access,
-      }))),
-    group_links: state.groups.flatMap(group => group.s3_user_links
-      .filter(link => link.s3_user_id === rgwUser.id)
-      .map(link => ({
-        group_id: group.id,
-        group_name: group.name,
-        allow_manager_browser_data_access: link.allow_manager_browser_data_access,
-      }))),
-  }));
-}
+export { listDemoS3Users };
