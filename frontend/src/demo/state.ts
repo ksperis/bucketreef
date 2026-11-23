@@ -4,7 +4,7 @@ import type { User } from "../api/users";
 import type { S3Account } from "../api/accounts";
 import type { UiGroup, UiGroupUserDetail } from "../api/groups";
 import type { StorageEndpoint } from "../api/storageEndpoints";
-import type { Bucket } from "../api/bucketContracts";
+import type { Bucket, BucketWebsiteConfiguration } from "../api/bucketContracts";
 import type { ObjectMetadata, ObjectTag } from "../api/browserContracts";
 import type {
   PortalStorageSpaceAccountMemberRole,
@@ -36,7 +36,12 @@ export type Persona = "admin" | "manager" | "member" | "project-manager" | "brow
 export const personaIds: Record<Persona, number> = { admin: 1, manager: 2, member: 3, "project-manager": 4, "browser-user": 6, "ceph-admin": 5 };
 export type DemoObjectVersion = ObjectMetadata & { version_id: string; body: Blob; imported: boolean; deleted?: boolean };
 export type DemoObject = { key: string; tags: ObjectTag[]; versions: DemoObjectVersion[] };
-export type DemoBucket = Bucket & { accountId: number; endpointId: number; objects: DemoObject[]; config: Record<string, unknown> };
+export type DemoBucket = Bucket & {
+  accountId: number;
+  endpointId: number;
+  objects: DemoObject[];
+  config: Record<string, unknown> & { website: Partial<BucketWebsiteConfiguration> };
+};
 export type DemoSpace = {
   id: string;
   name: string;

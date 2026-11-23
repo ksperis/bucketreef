@@ -1,6 +1,38 @@
 import { test, expect } from "@playwright/test";
 import { demoApi as api, openDemo as open } from "./helpers";
 
+test("static website: unconfigured and saved buckets return the website contract", async ({ page }) => {
+  const bucketPage = "/manager/buckets/alpine-documents?ctx=104";
+  const website = "/manager/buckets/alpine-documents/website?context_id=104";
+  const empty = {
+    index_document: null,
+    error_document: null,
+    redirect_all_requests_to: null,
+    routing_rules: [],
+  };
+  await open(page, bucketPage);
+  expect(await api(page, website)).toEqual({ status: 200, data: empty });
+
+  const configured = {
+    ...empty,
+    index_document: "index.html",
+    error_document: "error.html",
+    routing_rules: [{ Condition: { HttpErrorCodeReturnedEquals: "404" }, Redirect: { ReplaceKeyWith: "error.html" } }],
+  };
+  expect((await api(page, website, "PUT", configured)).status).toBe(200);
+  await open(page, bucketPage);
+  expect((await api(page, website)).data).toEqual(configured);
+
+  expect((await api(page, website, "DELETE")).status).toBe(204);
+  await open(page, bucketPage);
+  expect((await api(page, website)).data).toEqual(empty);
+  await page.getByText("Properties", { exact: true }).click();
+  const card = page.getByTestId("bucket-feature-website");
+  await expect(card.getByRole("button", { name: "Configure" })).toBeEnabled();
+  await expect(card.getByRole("status")).toHaveText("Inactive");
+  await expect(card).not.toContainText(/undefined|\.length/);
+});
+
 test("governance: users, groups, associations, endpoints and manual declarations persist", async ({ page }) => {
   await open(page, "/admin/users");
   const created = await api(page, "/admin/users", "POST", { email: "new.user@example.com", full_name: "New User", password: "discard-this", account_links: [{ account_id: 101, portal_role: "portal_user" }] });

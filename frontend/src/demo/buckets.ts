@@ -1,4 +1,4 @@
-import type { BucketTag } from "../api/bucketContracts";
+import type { BucketTag, BucketWebsiteConfiguration } from "../api/bucketContracts";
 import type { CephAdminBucket, CephAdminBucketCompareResult } from "../api/cephAdminBuckets";
 import { bucketView, demoStorageSpaceStatus, GiB, newBucket } from "./state";
 import { spaceRole, DemoError, done, json, listing, scopedAccount, scopedBrowserAccount, scopedBrowserBucket, scopedBucket, textField, type DemoRequest } from "./http";
@@ -130,6 +130,16 @@ export function buckets(c: DemoRequest): Response | undefined {
     if (method === "DELETE") { bucket.tags = []; return done(); }
   }
   if (resource === "versioning" && method === "PUT") { bucket.config.versioning = { enabled: Boolean(body.enabled), status: body.enabled ? "Enabled" : "Suspended" }; return done(); }
+  if (resource === "website" && method === "GET") {
+    // IndexedDB stores an unconfigured website as {}.
+    const website = bucket.config.website;
+    return json({
+      index_document: website.index_document ?? null,
+      error_document: website.error_document ?? null,
+      redirect_all_requests_to: website.redirect_all_requests_to ?? null,
+      routing_rules: website.routing_rules ?? [],
+    } satisfies BucketWebsiteConfiguration);
+  }
   if (resource && Object.hasOwn(bucket.config, resource)) {
     if (method === "GET") return json(bucket.config[resource]);
     if (match?.[1] === "browser") throw new DemoError(403, "Browser technical settings are read-only");
