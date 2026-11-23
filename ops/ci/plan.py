@@ -101,7 +101,7 @@ def classify(*, source: str, ref: str, protected: bool, mode: str = "auto", tag:
         raise ValueError("Private pipelines require main or dev")
     if source == "push" and mode == "auto":
         return "integration"
-    if source in {"web", "api"} and ref == "main" and mode in {"build-images", "qualify", "prepare-release", "resume-release", "docs", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo"}:
+    if source in {"web", "api"} and ref == "main" and mode in {"build-images", "qualify", "prepare-release", "resume-release", "docs", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo", "refresh-demo"}:
         return mode
     if source == "schedule" and ref == "main" and mode in {"regression", "security", "secrets-history"}:
         return mode
@@ -109,7 +109,7 @@ def classify(*, source: str, ref: str, protected: bool, mode: str = "auto", tag:
 
 
 def select(profile: str, paths: list[str] | None, *, ref: str = "main", version: bool = False) -> dict:
-    if profile not in {"pr", "integration", "build-images", "qualify", "prepare-release", "resume-release", "release", "docs", "regression", "security", "secrets-history", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo"}:
+    if profile not in {"pr", "integration", "build-images", "qualify", "prepare-release", "resume-release", "release", "docs", "regression", "security", "secrets-history", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo", "refresh-demo"}:
         raise ValueError("Unknown CI profile")
     if profile == "build-images":
         jobs = sorted(f"build-{component}" for component in COMPONENTS)
@@ -190,7 +190,9 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
         add(PUBLIC, "full validation: profile, CI change, unknown path or unavailable baseline")
         images.update(COMPONENTS)
         ceph = True
-    if profile == "bootstrap-demo":
+    if profile == "refresh-demo":
+        selected, images, ceph, full = {"ci-contract", "frontend-demo"}, set(), False, False
+    elif profile == "bootstrap-demo":
         selected, images, ceph = {"frontend-demo"}, set(), False
     elif profile == "docs":
         selected, images, ceph = set(DOCS), set(), False

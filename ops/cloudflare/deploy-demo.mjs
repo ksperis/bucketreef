@@ -1,23 +1,44 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 const PROJECT = "bucketreef-demo";
+function assertDemoManifest(manifest) {
+  if (!/^[0-9a-f]{40}$/.test(manifest?.revision) || !/^\d+\.\d+\.\d+$/.test(manifest?.version) || !Number.isSafeInteger(manifest?.pipelineId) || manifest.pipelineId <= 0) throw new Error("Demo manifest has invalid revision, version or pipeline metadata");
+}
+
 export function assertDeploymentOrder(previous, current, bootstrap) {
-  if (!/^[0-9a-f]{40}$/.test(current.revision) || !/^\d+\.\d+\.\d+$/.test(current.version) || !Number.isSafeInteger(current.pipelineId) || current.pipelineId <= 0) throw new Error("Demo artifact has invalid revision, version or pipeline metadata");
+  assertDemoManifest(current);
   if (!previous) { if (!bootstrap) throw new Error("Run the one-time bootstrap-demo pipeline first"); return; }
-  if (bootstrap && previous.revision !== current.revision) throw new Error("The initial demo has already been published; subsequent updates require a finalized release");
+  if (bootstrap && previous.revision !== current.revision) throw new Error("The initial demo has already been published; use refresh-demo or a finalized release");
   const oldVersion = previous.version.split(".").map(Number), nextVersion = current.version.split(".").map(Number);
   const difference = nextVersion.map((n, i) => n - oldVersion[i]).find(n => n !== 0) ?? 0;
   if (difference < 0 || current.pipelineId < previous.pipelineId) throw new Error("Refusing to replace the demo with an older deployment");
   if (difference === 0 && previous.revision !== current.revision) throw new Error("A different revision of this version is already deployed");
 }
 
+export function assertRefreshDeployment(previous, current, { mainSha, pipelineId, isAncestor }) {
+  if (!previous) throw new Error("Refreshing the demo requires an existing production deployment");
+  assertDemoManifest(previous);
+  assertDemoManifest(current);
+  if (current.pipelineId !== pipelineId) throw new Error("Demo artifact differs from the deployment pipeline");
+  if (current.revision !== mainSha) throw new Error("Refusing to refresh the demo from an outdated main revision");
+  if (current.version !== previous.version) throw new Error("Refreshing the demo requires the currently deployed product version");
+
+  const changed = current.revision !== previous.revision;
+  if (current.pipelineId < previous.pipelineId || (changed && current.pipelineId === previous.pipelineId)) {
+    throw new Error("Refusing to refresh the demo without a newer pipeline for a new revision");
+  }
+  if (changed && !isAncestor(previous.revision, current.revision)) {
+    throw new Error("Demo refresh revision does not descend from the production deployment");
+  }
+}
+
 export function assertPublication(plan, artifact, publication, sha) {
   if (plan.sha !== sha) throw new Error("Demo orchestration differs from the pipeline revision");
-  if (plan.profile === "bootstrap-demo") {
-    if (artifact.revision !== sha) throw new Error("Bootstrap artifact differs from the pipeline revision");
+  if (plan.profile === "bootstrap-demo" || plan.profile === "refresh-demo") {
+    if (artifact.revision !== sha) throw new Error("Demo artifact differs from the pipeline revision");
     return;
   }
   if (!["prepare-release", "resume-release"].includes(plan.profile) || publication?.schema !== 2
@@ -31,7 +52,8 @@ async function deploy() {
   const plan = JSON.parse(readFileSync("ci-plan.json", "utf8"));
   const artifact = JSON.parse(readFileSync("frontend/dist-demo/demo-release.json", "utf8"));
   const bootstrap = plan.profile === "bootstrap-demo";
-  const publication = bootstrap ? null : JSON.parse(readFileSync("publication.json", "utf8"));
+  const refresh = plan.profile === "refresh-demo";
+  const publication = bootstrap || refresh ? null : JSON.parse(readFileSync("publication.json", "utf8"));
   assertPublication(plan, artifact, publication, sha);
   if (publication) for (const [name, expected] of Object.entries(publication.demo_files)) {
     if (name.startsWith("/") || name.split("/").includes("..")) throw new Error("Unsafe demo artifact member");
@@ -58,7 +80,17 @@ async function deploy() {
     if (!response.ok) throw new Error("Cannot verify the previously deployed demo revision");
     previous = await response.json();
   }
-  assertDeploymentOrder(previous, artifact, bootstrap);
+  if (refresh) {
+    const main = spawnSync("git", ["ls-remote", "--exit-code", "origin", "refs/heads/main"], { encoding: "utf8" });
+    if (main.status !== 0) throw new Error("Cannot verify the current main revision on GitLab");
+    assertRefreshDeployment(previous, artifact, {
+      mainSha: main.stdout.split("\t")[0],
+      pipelineId: Number(process.env.CI_PIPELINE_ID),
+      isAncestor: (ancestor, descendant) => spawnSync("git", ["merge-base", "--is-ancestor", ancestor, descendant]).status === 0,
+    });
+  } else {
+    assertDeploymentOrder(previous, artifact, bootstrap);
+  }
   execFileSync("ops/cloudflare/node_modules/.bin/wrangler", ["pages", "deploy", "frontend/dist-demo", "--project-name", PROJECT, "--branch", "main", "--commit-hash", releaseSha, "--commit-message", `BucketReef demo ${artifact.version} · pipeline ${artifact.pipelineId}`], { stdio: "inherit" });
   const published = (await api(`/${PROJECT}`)).canonical_deployment;
   if (published?.deployment_trigger?.metadata?.commit_hash !== releaseSha) throw new Error("Cloudflare did not confirm the requested demo revision");

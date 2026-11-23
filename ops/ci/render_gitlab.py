@@ -29,6 +29,8 @@ def dependency_artifacts(consumer, dependency, profile):
         return profile in {"qualify", "prepare-release"} and dependency.endswith("image-vuln-scan")
     if consumer == "docs-deploy":
         return dependency == "docs-build"
+    if consumer == "demo-refresh":
+        return dependency == "frontend-demo"
     return True
 
 
@@ -44,6 +46,8 @@ def render(plan):
         names.update({*REQUIRED, "release-ready", "finalize-release", "demo-deploy", "docs-deploy"})
     elif profile == "bootstrap-demo":
         names = {"frontend-demo", "demo-bootstrap"}
+    elif profile == "refresh-demo":
+        names.add("demo-refresh")
     elif profile == "resume-release":
         names.update({"resume-release-assets", "resume-finalize-release", "resume-demo-deploy"})
     elif profile == "release":
@@ -137,8 +141,8 @@ def render(plan):
             requirements = [*ROOT.glob("backend/requirements*.txt"), ROOT / "doc/requirements.txt", ROOT / "ops/ci/requirements.txt"]
             digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(requirements))).hexdigest()[:20]
             caches.append({"key": f"trusted-pip-{TOOLS['python']}-{digest}", "paths": [".cache/pip/"]})
-        if name in {"frontend-quality", "frontend-tests", "frontend-browser-e2e", "frontend-demo", "docs-deploy", "demo-deploy", "demo-bootstrap"}:
-            lock = "ops/cloudflare/package-lock.json" if name in {"docs-deploy", "demo-deploy", "demo-bootstrap"} else "frontend/package-lock.json"
+        if name in {"frontend-quality", "frontend-tests", "frontend-browser-e2e", "frontend-demo", "docs-deploy", "demo-deploy", "demo-bootstrap", "demo-refresh"}:
+            lock = "ops/cloudflare/package-lock.json" if name in {"docs-deploy", "demo-deploy", "demo-bootstrap", "demo-refresh"} else "frontend/package-lock.json"
             caches.append({"key": {"prefix": f"trusted-npm-{TOOLS['node']}", "files": [lock]}, "paths": [".cache/npm/"]})
         if caches:
             job["cache"] = caches

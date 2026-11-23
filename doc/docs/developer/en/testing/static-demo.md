@@ -152,12 +152,23 @@ account-scoped; the deployment script fixes the destination project name.
    Demo link before Docs in the independent marketing site's navigation and
    publish it using that site's CI.
 
+For a demo-only update at the deployed product version, launch a web or API
+pipeline on protected `main` with `CI_MODE=refresh-demo`. For example, run
+`glab ci run -b main --variables CI_MODE:refresh-demo`. The `demo-refresh` job
+requires `ci-contract` and `frontend-demo` to succeed and publishes the exact
+static artifact from that pipeline. The job requires an existing production
+deployment, the same product version, a candidate that is still GitLab's
+`main` and a descendant of the deployed revision, and a newer pipeline for a
+different revision. This mode publishes only the demo. Verify the SHA at
+`/demo-release.json` and smoke-test the public routes after deployment.
+
 `cloudflare-demo-production` serializes deployments. `deploy-demo.mjs` checks
 the artifact commit against the CI plan, requires protected `main`, verifies the
 previous production manifest through its immutable Pages deployment URL, and
-rejects older versions/pipelines and different revisions of an already deployed
-version. API/read failures fail closed. The published commit is checked again
-after Wrangler returns.
+rejects older versions and pipelines. The dedicated refresh mode permits
+advancing the revision of the deployed version under the checks above.
+API/read failures fail closed. The published commit is checked again after
+Wrangler returns.
 
 Both the tested `dist-demo/` artifact and `demo-deployment.json` are retained
 indefinitely. The latter records the new and previous Pages deployment IDs.

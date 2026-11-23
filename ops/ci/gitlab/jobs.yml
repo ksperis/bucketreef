@@ -316,6 +316,11 @@ demo-bootstrap:
   extends: .demo-publication
   needs:
   - frontend-demo
+demo-refresh:
+  extends: .demo-publication
+  needs:
+  - ci-contract
+  - frontend-demo
 frontend-vuln-scan:
   extends: .trivy-job
   stage: test

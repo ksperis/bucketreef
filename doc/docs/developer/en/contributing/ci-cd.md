@@ -29,7 +29,8 @@ integration and changes to CI select all relevant checks conservatively.
 | Schedule on main, `CI_MODE=regression` | All autonomous checks and Ceph, without producing official images |
 | Schedule on main, `CI_MODE=security` | Dependency/secret checks and both architectures of the latest qualified public images |
 | Schedule on main, `CI_MODE=secrets-history` | Full-history secret scan only |
-| Web pipeline on main, `CI_MODE=bootstrap-demo` | First static demo publication; later updates follow release finalization |
+| Web/API pipeline on main, `CI_MODE=bootstrap-demo` | First static demo publication |
+| Web/API pipeline on main, `CI_MODE=refresh-demo` | Test and publish the static demo from current protected `main` at the deployed product version |
 | Web pipeline on main, `CI_MODE=docs` | Strict docs build, screenshot inventory and Cloudflare deployment only |
 | Web pipeline on main, `CI_MODE=recover-release` | Recover GitLab metadata for an existing public release only |
 | Web pipeline on main, `CI_MODE=bootstrap-release-bundles` | Create the immutable OCI bundle package from an already-published stable tag; requires `BUNDLE_BOOTSTRAP_VERSION=X.Y.Z` |
