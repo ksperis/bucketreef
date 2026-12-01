@@ -265,6 +265,58 @@ body {
   text-decoration: underline;
 }
 
+.md-typeset .docs-guide-list {
+  margin-inline: 0;
+  padding: 0;
+  border-block: 1px solid var(--docs-border);
+  list-style: none;
+}
+
+.md-typeset .docs-guide-list > li {
+  margin: 0;
+}
+
+.docs-guide-list > li + li {
+  border-top: 1px solid var(--docs-border);
+}
+
+.docs-guide-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0.15rem 1rem;
+  min-height: 44px;
+  padding: 0.6rem;
+  align-content: center;
+}
+
+.md-typeset a.docs-guide-row {
+  color: var(--docs-text);
+  text-decoration: none;
+}
+
+.docs-guide-row[href] strong,
+.docs-guide-languages a {
+  color: var(--docs-link);
+  text-decoration: underline;
+}
+
+.docs-guide-row[href]:is(:hover, :focus-visible) {
+  background: var(--docs-surface-muted);
+}
+
+.docs-guide-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.docs-guide-languages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
 /* Material derives button foreground/border from the primary foreground token.
  * Our header intentionally maps that token to the page background, which makes
  * transparent buttons disappear until hover in dark mode. Keep content buttons
@@ -571,6 +623,10 @@ body {
 }
 
 @media screen and (max-width: 44.984375em) {
+  .docs-guide-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .docs-guide-switcher {
     margin-inline: 0.1rem;
   }
