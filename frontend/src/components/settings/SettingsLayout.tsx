@@ -200,7 +200,7 @@ export const SettingsItem = ({
         </div>
       </div>
       {action && <div className="settings-item-action">{action}</div>}
-      {children && <div className="min-w-0 sm:col-span-2">{children}</div>}
+      {children && <div className="col-span-full min-w-0">{children}</div>}
     </div>
   ) : (
     <div

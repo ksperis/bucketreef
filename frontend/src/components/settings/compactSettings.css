@@ -114,6 +114,10 @@
   font-weight: var(--settings-text-weight);
   white-space: normal;
 }
+/* WebKit's native menu ignores min-height when its height is auto. */
+.settings-item-select select.settings-control {
+  height: max(var(--settings-control-height), calc(1lh + 2 * var(--settings-control-padding) + 2px));
+}
 .settings-button,
 .settings-dialog .ui-button-base {
   min-width: var(--settings-control-height);
@@ -128,6 +132,29 @@
 :is(.settings-compact, .settings-dialog, .settings-fields) .settings-switch-target {
   min-height: var(--settings-control-height);
   min-width: max(36px, var(--settings-control-height));
+}
+@media (width < 640px) {
+  /* Keep a single action beside its label. Groups still get a full row. */
+  .settings-item-compact:has(
+    > .settings-item-action > :is(button, .settings-switch-target):only-child,
+    > .settings-item-action > :only-child > .settings-switch-target:only-child
+  ) {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  /* A native select sizes to its longest option. Wrap before either
+     the label or the value gets squeezed, then fill the available line. */
+  .settings-item-select {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .settings-item-select > :first-child,
+  .settings-item-select > .settings-item-action {
+    flex: 1 1 max-content;
+    max-width: 100%;
+  }
 }
 @media (min-width: 640px) {
   .settings-item-compact {

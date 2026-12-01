@@ -379,6 +379,10 @@ The default rendering remains unchanged for existing settings consumers.
   text and 8px horizontal padding; inputs and selects use 13px/18px text.
   Keep 44px touch targets below 1024px and whenever a coarse pointer is present,
   including hybrid laptops. Switch tracks remain 36 × 20px.
+  Below 640px, a single button or switch in a compact row sits at the
+  right of the label. For a single native select, use `settings-item-select`
+  on the row so the control moves to a full line when its options and the
+  translated label need more space. Grouped actions retain the full row.
   An icon, a real status and an action are optional. Avoid nested cards and
   repeated section titles. Both themes use the existing `ui-*` tokens.
 - Show identity information as text. Short name/avatar/password edits belong

@@ -2,6 +2,47 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { demoApi as api, openDemo as open } from "./helpers";
 
+test("profile settings align short controls and wrap a long workspace select", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await open(page, "/manager/profile");
+  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("fr");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByRole("combobox", { name: "Langue", exact: true })).toBeEnabled();
+
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const title of ["Photo de profil", "Afficher les tags des sélecteurs", "Langue", "Thème", "Espace par défaut"]) {
+      const heading = page.getByRole("heading", { name: title, exact: true });
+      const geometry = await heading.evaluate(element => {
+        const row = element.closest(".settings-item-compact")!;
+        const control = row.querySelector("button, select, [role=switch]")!.getBoundingClientRect();
+        const label = element.getBoundingClientRect();
+        const bounds = row.getBoundingClientRect();
+        return {
+          beside: control.left >= label.right && control.top < label.bottom && control.bottom > label.top,
+          fullLineBelow: control.top >= label.bottom && Math.abs(control.width - bounds.width) <= 1,
+          endGap: Math.abs(bounds.right - control.right),
+          width: control.width,
+          height: control.height,
+        };
+      });
+      const context = `${title} at ${width}px`;
+      if (title === "Espace par défaut" && width === 320) {
+        expect(geometry.fullLineBelow, context).toBe(true);
+      } else if (title !== "Espace par défaut" || width === 1280) {
+        expect(geometry.beside, context).toBe(true);
+      } else {
+        expect(geometry.beside || geometry.fullLineBelow, context).toBe(true);
+      }
+      expect(geometry.endGap, context).toBeLessThanOrEqual(1);
+      if (width < 640) {
+        expect(geometry.width, context).toBeGreaterThanOrEqual(44);
+        expect(geometry.height, context).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
+});
+
 test("files UI: folder, upload, preview, download and multiple deletion", async ({ page }) => {
   await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
   await page.getByRole("button", { name: "New folder", exact: true }).click();

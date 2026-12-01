@@ -9,7 +9,7 @@ export function UserLanguageField({ value, onChange, disabled, text }: {
   value: UiLanguagePreference; onChange: (value: UiLanguagePreference) => void; disabled?: boolean; text: ProfileText;
 }) {
   const { text: surfaceText } = useSharedI18n();
-  return <SettingsItem compact title={text("language")} action={
+  return <SettingsItem compact className="settings-item-select" title={text("language")} action={
     <UiSelect aria-label={text("language")} className="settings-control w-full sm:w-56" value={value}
       disabled={disabled} onChange={event => onChange(event.target.value as UiLanguagePreference)}>
       <option value="auto">{text("browserAuto")}</option><option value="fr">{surfaceText("Français")}</option>
