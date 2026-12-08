@@ -23,6 +23,30 @@ function request(
   };
 }
 
+describe("demo profile workspaces", () => {
+  it.each([
+    ["admin", ["admin"], "admin"],
+    ["manager", ["manager"], "manager"],
+    ["member", ["browser", "portal"], "portal"],
+    ["project-manager", ["browser", "portal"], "portal"],
+    ["browser-user", ["browser"], "browser"],
+    ["ceph-admin", ["ceph_admin"], "ceph-admin"],
+  ] as const)("restricts %s to its workspaces", async (persona, expected, defaultWorkspace) => {
+    const state = createSeed();
+    const response = readModels(request(state, persona, "/me/workspace-access"));
+    const access = await response!.json();
+    const available = Object.entries(access)
+      .filter(([, value]) => typeof value === "object" && value !== null && "available" in value && value.available)
+      .map(([workspace]) => workspace).sort();
+    expect(available).toEqual(expected);
+    expect(access.default_workspace).toBe(defaultWorkspace);
+    const general = await readModels(request(state, persona, "/settings/general"))!.json();
+    expect(general.browser_root_enabled).toBe(expected.some(workspace => workspace === "browser"));
+    if (persona === "manager") expect(general.browser_manager_enabled).toBe(true);
+    if (persona === "ceph-admin") expect(general.browser_ceph_admin_enabled).toBe(true);
+  });
+});
+
 describe("demo browser-only persona", () => {
   it("exposes only Browser through the owned private connection", async () => {
     const state = createSeed();

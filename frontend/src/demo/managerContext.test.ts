@@ -92,10 +92,11 @@ describe("demo manager context", () => {
     const state = createSeed();
     const user = currentUser(state, "manager");
     const account = state.accounts[0];
-    const rgwUserId = account.id * 100;
+    const rgwUser = state.s3Users.find(candidate => candidate.accountId === account.id)!;
+    const rgwUserId = rgwUser.id;
     const previousPolicy = settings.manager.feature_policies.manager_browser_data_access;
     user.s3_user_links = [{ s3_user_id: rgwUserId, allow_manager_browser_data_access: false }];
-    state.iam[account.id].users[0].allow_manager_browser_data_access_for_all_admins = true;
+    rgwUser.allow_manager_browser_data_access_for_all_admins = true;
 
     try {
       settings.manager.feature_policies.manager_browser_data_access = "targeted";

@@ -1,4 +1,4 @@
-import { projectGeneralSettings } from "../api/featurePolicies";
+import { demoGeneralSettings } from "./profile";
 import {
   CLIENT_STORAGE_KEYS,
   readSessionStorageKey,
@@ -8,7 +8,7 @@ import {
 import { favorites } from "./favorites";
 import { currentUser, DemoError, done, json, type DemoRequest } from "./http";
 import { loadState, resetState, saveState } from "./persistence";
-import { personaIds, settings, type Persona } from "./state";
+import { personaIds, type Persona } from "./state";
 import { disabledRequest, disabledRoute, readonlyRequest } from "./registry";
 import { readModels } from "./readModels";
 import { adminS3Users } from "./adminS3Users";
@@ -87,7 +87,7 @@ export async function initializeDemo(): Promise<boolean> {
   }
   if (!state) { showRecovery("This demo uses a newer data format. Your saved data has been kept. Reset explicitly to start the new scenario.", true); return false; }
   const active = { state };
-  writeClientJson(CLIENT_STORAGE_KEYS.generalSettingsCache, projectGeneralSettings(settings));
+  writeClientJson(CLIENT_STORAGE_KEYS.generalSettingsCache, demoGeneralSettings(persona));
   const nativeFetch = window.fetch.bind(window);
   let queue: Promise<unknown> = Promise.resolve();
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

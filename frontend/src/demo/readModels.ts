@@ -1,4 +1,4 @@
-import { projectGeneralSettings, resolvePortalSettings } from "../api/featurePolicies";
+import { resolvePortalSettings } from "../api/featurePolicies";
 import type { CurrentSessionResponse } from "../api/auth";
 import type { AuditLogEntry } from "../api/audit";
 import type { BrowserUsageSummary } from "../api/browserContracts";
@@ -15,6 +15,7 @@ import { bucketView, demoGroupsForUser, GiB, settings, type DemoState, type Demo
 import { accountView } from "./governance";
 import { accountGrant, DemoError, json, page, required, scopedAccount, scopedBrowserAccount, type DemoRequest } from "./http";
 import { demoUserView } from "./userProjection";
+import { demoGeneralSettings, demoRuntimeSurfaces } from "./profile";
 import { buildDemoAccessAuditRows, demoAccessAuditRightLabel } from "./accessAudit";
 import { demoAssignedS3UserCount, demoS3UserStats, listDemoS3Users } from "./s3Users";
 import {
@@ -132,7 +133,9 @@ function demoWorkspaceConnections(
   });
 }
 
-function demoWorkspaceAccess(state: DemoState, user: DemoUser): WorkspaceAccess {
+function demoWorkspaceAccess({ state, user, persona }: DemoRequest): WorkspaceAccess {
+  const surfaces = demoRuntimeSurfaces(persona);
+  const general = demoGeneralSettings(persona);
   const projected = demoUserView(state, user).effective_access;
   const managerAccountCount = projected.account_links.filter(link =>
     link.manager_role === "account_administrator").length;
@@ -141,13 +144,13 @@ function demoWorkspaceAccess(state: DemoState, user: DemoUser): WorkspaceAccess 
     + demoWorkspaceConnections(state, user, "manager").length;
   const portalCount = projected.account_links.filter(link => link.portal_role !== null).length;
   const browserCount = portalCount + demoWorkspaceConnections(state, user, "browser").length;
-  const adminAvailable = user.role === "ui_admin" || user.role === "ui_superadmin";
-  const cephAdminAvailable = settings.general.ceph_admin_enabled && projected.can_access_ceph_admin;
-  const managerAvailable = settings.general.manager_enabled && managerCount > 0;
-  const browserAvailable = settings.general.browser_enabled
-    && settings.general.browser_root_enabled
+  const adminAvailable = surfaces.admin && (user.role === "ui_admin" || user.role === "ui_superadmin");
+  const cephAdminAvailable = surfaces.ceph_admin && general.ceph_admin_enabled && projected.can_access_ceph_admin;
+  const managerAvailable = surfaces.manager && general.manager_enabled && managerCount > 0;
+  const browserAvailable = surfaces.browser && general.browser_enabled
+    && general.browser_root_enabled
     && browserCount > 0;
-  const portalAvailable = settings.general.portal_enabled && portalCount > 0;
+  const portalAvailable = surfaces.portal && general.portal_enabled && portalCount > 0;
   const availability = {
     admin: adminAvailable,
     manager: managerAvailable,
@@ -162,9 +165,9 @@ function demoWorkspaceAccess(state: DemoState, user: DemoUser): WorkspaceAccess 
     admin: { available: adminAvailable, context_count: adminAvailable ? 1 : 0 },
     ceph_admin: { available: cephAdminAvailable, context_count: cephAdminAvailable ? 1 : 0 },
     storage_ops: { available: false, context_count: 0 },
-    manager: { available: managerAvailable, context_count: managerCount },
-    browser: { available: browserAvailable, context_count: browserCount },
-    portal: { available: portalAvailable, context_count: portalCount },
+    manager: { available: managerAvailable, context_count: managerAvailable ? managerCount : 0 },
+    browser: { available: browserAvailable, context_count: browserAvailable ? browserCount : 0 },
+    portal: { available: portalAvailable, context_count: portalAvailable ? portalCount : 0 },
     default_workspace: defaultWorkspace,
   };
 }
@@ -207,9 +210,9 @@ export function readModels(c: DemoRequest): Response | undefined {
       mfa_verified_at: null, ip_address: null, user_agent: null, revoked_at: null, revoke_reason: null,
       current: true, user_id: user.id, s3_session_id: null } } satisfies CurrentSessionResponse);
   if (path === "/users/me") return json(currentUser);
-  if (path === "/settings/general") return json(projectGeneralSettings(settings));
+  if (path === "/settings/general") return json(demoGeneralSettings(c.persona));
   if (path === "/settings/branding") return json(settings.branding);
-  if (path === "/settings/runtime-surfaces") return json({ admin: true, manager: true, browser: true, portal: true, ceph_admin: true, storage_ops: false });
+  if (path === "/settings/runtime-surfaces") return json(demoRuntimeSurfaces(c.persona));
   if (path === "/admin/settings" || path === "/admin/settings/defaults") return json(settings);
   if (path === "/admin/settings/general-feature-locks") return json(Object.fromEntries(["manager_enabled", "managed_rgw_accounts_enabled", "managed_rgw_users_enabled", "shared_s3_connections_enabled", "private_s3_connections_enabled", "openstack_enabled", "ceph_admin_enabled", "storage_ops_enabled", "browser_enabled", "portal_enabled", "cost_enabled", "endpoint_status_enabled"].map(k => [k, { forced: true, source: "Static demo" }])));
   if (/^\/admin\/accounts\/\d+\/portal-settings$/.test(path)) return json({ effective: resolvePortalSettings(settings.portal), admin_override: {}, delegated_to_portal_managers: false, portal_collaborator_role_management_delegated: false, portal_collaborator_addition_delegated: false });
@@ -256,7 +259,7 @@ export function readModels(c: DemoRequest): Response | undefined {
     if (path.endsWith(".csv")) return new Response("User,Account,Rights\n" + rows.map(r => [r.principal.email, r.target.name, r.rights.map(v => demoAccessAuditRightLabel(v.code)).join("; ")].map(v => JSON.stringify(v)).join(",")).join("\n"), { headers: { "Content-Type": "text/csv" } });
     return json(page(rows, c.url));
   }
-  if (path === "/me/workspace-access") return json(demoWorkspaceAccess(state, user));
+  if (path === "/me/workspace-access") return json(demoWorkspaceAccess(c));
   if (path === "/me/execution-contexts") {
     const browser = c.url.searchParams.get("workspace") === "browser";
     const selected = state.accounts.filter(a => (browser ? accountGrant(c, a).portal_role : accountGrant(c, a).manager_role));

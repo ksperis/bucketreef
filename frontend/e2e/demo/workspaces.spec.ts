@@ -1,4 +1,36 @@
 import { test, expect } from "@playwright/test";
+import { demoApi, openDemo } from "./helpers";
+
+test("demo profiles expose only their intended workspaces", async ({ page }) => {
+  await openDemo(page, "/manager");
+  for (const [profile, path] of [
+    ["admin", "/admin"], ["manager", "/manager"],
+    ["browser-user", "/browser"], ["ceph-admin", "/ceph-admin"],
+  ]) {
+    await page.getByLabel("Demo profile", { exact: true }).selectOption(profile);
+    await expect(page).toHaveURL(new RegExp(`${path}(?:\\?|$)`));
+    await expect(page.locator("main")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Switch workspace", exact: true })).toHaveCount(0);
+    const access = (await demoApi(page, "/me/workspace-access")).data;
+    expect(Object.entries(access).filter(([, value]) => typeof value === "object" && value !== null && "available" in value && value.available).map(([key]) => key)).toEqual([profile === "browser-user" ? "browser" : profile.replace("-", "_")]);
+  }
+  await page.getByLabel("Demo profile", { exact: true }).selectOption("member");
+  await expect(page).toHaveURL(/\/portal(?:\?|$)/);
+  for (const identity of ["member", "project-manager"]) {
+    await page.getByLabel("End user identity").selectOption(identity);
+    await expect(page.getByLabel("End user identity")).toHaveValue(identity);
+    const switcher = page.getByRole("button", { name: "Switch workspace", exact: true });
+    await switcher.click();
+    const options = page.getByRole("listbox", { name: "Switch workspace" }).getByRole("option");
+    await expect(options).toHaveCount(2);
+    await expect(options.filter({ hasText: "Portal" })).toHaveCount(1);
+    await expect(options.filter({ hasText: "Browser" })).toHaveCount(1);
+    await options.filter({ hasText: "Browser" }).click();
+    await expect(page).toHaveURL(/\/browser(?:\?|$)/);
+    await page.reload();
+    await expect(page.getByLabel("End user identity")).toHaveValue(identity);
+  }
+});
 
 for (const path of ["/manager", "/admin", "/portal", "/browser", "/ceph-admin"]) {
   test(`workspaces: ${path} opens as a static deep link`, async ({ page }) => {
