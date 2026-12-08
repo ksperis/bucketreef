@@ -44,6 +44,28 @@ describe("browserBucketModel", () => {
     expect(result.sidebarRows.map((bucket) => bucket.name)).toEqual(["alpha", "beta"]);
   });
 
+  it.each([
+    ["bucket", "buckets", false],
+    ["storage space", "storage spaces", true],
+  ] as const)("uses a short visible selector label for %s", (noun, plural, portal) => {
+    const result = buildBrowserBucketPresentation({
+      activeBucketName: "",
+      bucketItems: [{ name: "research" }],
+      bucketTotalCount: 1,
+      hasExecutionContext: true,
+      loadingBuckets: false,
+      lockedBucketName: "",
+      selectorWorkspaceNoun: noun,
+      selectorWorkspaceNounPlural: plural,
+      text,
+      usePortalWorkspaceLabels: portal,
+    });
+
+    expect(result.buttonLabel).toBe("Select");
+    expect(result.buttonActionLabel).toBe(`Select ${noun}`);
+    expect(result.selectorNeedsAttention).toBe(true);
+  });
+
   it("prefers the locked label over storage-space metadata", () => {
     const result = buildBrowserBucketPresentation({
       activeBucketName: "technical-name",

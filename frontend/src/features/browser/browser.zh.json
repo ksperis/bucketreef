@@ -530,6 +530,7 @@
   "Searching more folders...": "正在加载更多文件夹...",
   "Searching...": "正在搜索…",
   "Security": "安全设置",
+  "Select": "选择",
   "Select {name}": "选择 {name}",
   "Select {workspace}": "选择 {workspace}",
   "Select a {workspace} before uploading.": "上传前请选择一个 {workspace}。",

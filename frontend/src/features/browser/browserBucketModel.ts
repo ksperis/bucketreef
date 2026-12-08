@@ -128,9 +128,7 @@ export function buildBrowserBucketPresentation({
       workspace: text(selectorWorkspaceNounPlural),
     });
   } else {
-    buttonLabel = text("Select {workspace}", {
-      workspace: text(selectorWorkspaceNoun),
-    });
+    buttonLabel = text("Select");
   }
 
   return {
