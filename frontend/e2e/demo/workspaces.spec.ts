@@ -5,7 +5,7 @@ test("demo profiles expose only their intended workspaces", async ({ page }) => 
   await openDemo(page, "/manager");
   for (const [profile, path] of [
     ["admin", "/admin"], ["manager", "/manager"],
-    ["browser-user", "/browser"], ["ceph-admin", "/ceph-admin"],
+    ["browser-user", "/browser"],
   ]) {
     await page.getByLabel("Demo profile", { exact: true }).selectOption(profile);
     await expect(page).toHaveURL(new RegExp(`${path}(?:\\?|$)`));
@@ -14,6 +14,27 @@ test("demo profiles expose only their intended workspaces", async ({ page }) => 
     const access = (await demoApi(page, "/me/workspace-access")).data;
     expect(Object.entries(access).filter(([, value]) => typeof value === "object" && value !== null && "available" in value && value.available).map(([key]) => key)).toEqual([profile === "browser-user" ? "browser" : profile.replace("-", "_")]);
   }
+  await page.getByLabel("Demo profile", { exact: true }).selectOption("ceph-admin");
+  await expect(page).toHaveURL(/\/ceph-admin(?:\?|$)/);
+  await expect(page.locator("main")).toBeVisible();
+  const cephAccess = (await demoApi(page, "/me/workspace-access")).data;
+  expect(cephAccess).toMatchObject({
+    admin: { available: true }, ceph_admin: { available: true },
+    manager: { available: false }, portal: { available: false }, browser: { available: false },
+    default_workspace: "ceph-admin",
+  });
+  const cephSwitcher = page.getByRole("button", { name: "Switch workspace", exact: true });
+  await cephSwitcher.click();
+  const cephOptions = page.getByRole("listbox", { name: "Switch workspace" }).getByRole("option");
+  await expect(cephOptions).toHaveCount(2);
+  await cephOptions.filter({ hasText: /^Admin/ }).click();
+  await expect(page).toHaveURL(/\/admin(?:\?|$)/);
+  await page.reload();
+  await expect(page.getByLabel("Demo profile", { exact: true })).toHaveValue("ceph-admin");
+  expect((await demoApi(page, "/users/me")).data.full_name).toBe("Taylor Martin");
+  await cephSwitcher.click();
+  await cephOptions.filter({ hasText: "Ceph Admin" }).click();
+  await expect(page).toHaveURL(/\/ceph-admin(?:\?|$)/);
   await page.getByLabel("Demo profile", { exact: true }).selectOption("member");
   await expect(page).toHaveURL(/\/portal(?:\?|$)/);
   for (const identity of ["member", "project-manager"]) {

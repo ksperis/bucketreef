@@ -73,11 +73,16 @@ export function governance(c: DemoRequest): Response | undefined {
         ui_language: "en",
         account_links: (body.account_links as DemoUser["account_links"]) ?? [],
         group_details: [],
-        manager_tool_access: { ...tools },
+        manager_tool_access: { ...tools, ...(body.manager_tool_access as Partial<DemoUser["manager_tool_access"]>) },
       });
       state.users.push(created); userGroups(c, created, body.group_ids); synchronizeLinks(c, "users"); return json(demoUserView(state, created), 201);
     }
-    if (method === "PATCH" && user) { Object.assign(user, body, { manager_tool_access: { ...tools }, can_provision_managed_private_connections: false, can_access_storage_ops: false }); userGroups(c, user, body.group_ids); synchronizeLinks(c, "users"); return json(demoUserView(state, user)); }
+    if (method === "PATCH" && user) {
+      const managerToolAccess = { ...user.manager_tool_access, ...(body.manager_tool_access as Partial<DemoUser["manager_tool_access"]>) };
+      Object.assign(user, body, { manager_tool_access: managerToolAccess, can_provision_managed_private_connections: false, can_access_storage_ops: false });
+      user.is_admin = user.role === "ui_admin" || user.role === "ui_superadmin";
+      userGroups(c, user, body.group_ids); synchronizeLinks(c, "users"); return json(demoUserView(state, user));
+    }
     if (method === "DELETE" && user) {
       if (Object.values(personaIds).includes(id)) throw new DemoError(409, "The six demo identities are reserved. Create another user to try deletion.");
       userGroups(c, user, []); state.users = state.users.filter(u => u.id !== id); synchronizeLinks(c, "users"); return done();
@@ -96,8 +101,9 @@ export function governance(c: DemoRequest): Response | undefined {
     const creatingGroup = method === "POST" && !groupMatch[1];
     if (creatingGroup) { group = createDemoGroup({ id: state.nextId++, name: textField(body, "name") }); state.groups.push(group); }
     if ((creatingGroup || method === "PATCH") && group) {
+      const managerToolAccess = { ...group.manager_tool_access, ...(body.manager_tool_access as Partial<UiGroup["manager_tool_access"]>) };
       Object.assign(group, body as Partial<UiGroup>);
-      group.manager_tool_access = { ...tools }; group.can_provision_managed_private_connections = false; group.can_access_storage_ops = false;
+      group.manager_tool_access = managerToolAccess; group.can_provision_managed_private_connections = false; group.can_access_storage_ops = false;
       if (Array.isArray(body.user_ids)) group.user_details = state.users.filter(u => (body.user_ids as number[]).includes(u.id)).map(demoGroupUser);
       synchronizeLinks(c, "groups"); return json(group, creatingGroup ? 201 : 200);
     }

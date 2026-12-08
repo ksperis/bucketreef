@@ -8,9 +8,9 @@ import {
 import { favorites } from "./favorites";
 import { currentUser, DemoError, done, json, type DemoRequest } from "./http";
 import { loadState, resetState, saveState } from "./persistence";
-import { personaIds, type Persona } from "./state";
+import { personaIds, type DemoState, type Persona } from "./state";
 import { disabledRequest, disabledRoute, readonlyRequest } from "./registry";
-import { readModels } from "./readModels";
+import { demoWorkspaceAccess, readModels } from "./readModels";
 import { adminS3Users } from "./adminS3Users";
 import { governance } from "./governance";
 import { objects } from "./objects";
@@ -27,20 +27,28 @@ declare global {
   interface Window { __bucketreefDemo: { revision: string; failures: string[]; requests: string[]; responses: { path: string; status: number }[] } }
 }
 
-function personaForLocation(): Persona {
+function personaForLocation(state: DemoState): Persona {
   const url = new URL(location.href); const requested = url.searchParams.get("demoPersona");
   if (requested && Object.hasOwn(personaIds, requested)) {
     writeSessionStorageKey(CLIENT_STORAGE_KEYS.demoPersona, requested); url.searchParams.delete("demoPersona"); history.replaceState(null, "", url);
     return requested as Persona;
   }
-  if (url.pathname.startsWith("/admin")) return "admin";
-  if (url.pathname.startsWith("/ceph-admin")) return "ceph-admin";
-  if (url.pathname.startsWith("/manager")) return "manager";
-  if (url.pathname.startsWith("/portal")) return readSessionStorageKey(CLIENT_STORAGE_KEYS.demoPersona) === "project-manager" ? "project-manager" : "member";
-  if (url.pathname.startsWith("/browser")) {
-    const stored = readSessionStorageKey(CLIENT_STORAGE_KEYS.demoPersona);
-    if (stored === "browser-user" || stored === "project-manager") return stored;
-    return "member";
+  const routes = [
+    ["/admin", "admin", "admin"],
+    ["/ceph-admin", "ceph_admin", "ceph-admin"],
+    ["/manager", "manager", "manager"],
+    ["/portal", "portal", "member"],
+    ["/browser", "browser", "member"],
+  ] as const;
+  const stored = readSessionStorageKey(CLIENT_STORAGE_KEYS.demoPersona);
+  const route = routes.find(([path]) => url.pathname === path || url.pathname.startsWith(`${path}/`));
+  if (route) {
+    const [, workspace, fallback] = route;
+    if (stored && Object.hasOwn(personaIds, stored)) {
+      const user = currentUser(state, stored as Persona);
+      if (demoWorkspaceAccess({ state, user })[workspace].available) return stored as Persona;
+    }
+    return fallback;
   }
   return "manager";
 }
@@ -75,8 +83,6 @@ async function dispatch(c: DemoRequest): Promise<Response> {
 
 export async function initializeDemo(): Promise<boolean> {
   document.documentElement.dataset.bucketreefDemo = "true";
-  const persona = personaForLocation();
-  if (location.pathname === "/" || location.pathname === "/login") history.replaceState(null, "", "/manager");
   window.__bucketreefDemo = { revision: import.meta.env.DEMO_REVISION, failures: [], requests: [], responses: [] };
   let state;
   try { state = await loadState(); }
@@ -86,8 +92,11 @@ export async function initializeDemo(): Promise<boolean> {
     return false;
   }
   if (!state) { showRecovery("This demo uses a newer data format. Your saved data has been kept. Reset explicitly to start the new scenario.", true); return false; }
+  const persona = personaForLocation(state);
+  writeSessionStorageKey(CLIENT_STORAGE_KEYS.demoPersona, persona);
+  if (location.pathname === "/" || location.pathname === "/login") history.replaceState(null, "", "/manager");
   const active = { state };
-  writeClientJson(CLIENT_STORAGE_KEYS.generalSettingsCache, demoGeneralSettings(persona));
+  writeClientJson(CLIENT_STORAGE_KEYS.generalSettingsCache, demoGeneralSettings());
   const nativeFetch = window.fetch.bind(window);
   let queue: Promise<unknown> = Promise.resolve();
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

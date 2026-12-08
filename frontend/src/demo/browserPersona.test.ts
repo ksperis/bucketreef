@@ -30,7 +30,7 @@ describe("demo profile workspaces", () => {
     ["member", ["browser", "portal"], "portal"],
     ["project-manager", ["browser", "portal"], "portal"],
     ["browser-user", ["browser"], "browser"],
-    ["ceph-admin", ["ceph_admin"], "ceph-admin"],
+    ["ceph-admin", ["admin", "ceph_admin"], "ceph-admin"],
   ] as const)("restricts %s to its workspaces", async (persona, expected, defaultWorkspace) => {
     const state = createSeed();
     const response = readModels(request(state, persona, "/me/workspace-access"));
@@ -41,9 +41,51 @@ describe("demo profile workspaces", () => {
     expect(available).toEqual(expected);
     expect(access.default_workspace).toBe(defaultWorkspace);
     const general = await readModels(request(state, persona, "/settings/general"))!.json();
-    expect(general.browser_root_enabled).toBe(expected.some(workspace => workspace === "browser"));
+    expect(general.browser_root_enabled).toBe(true);
     if (persona === "manager") expect(general.browser_manager_enabled).toBe(true);
     if (persona === "ceph-admin") expect(general.browser_ceph_admin_enabled).toBe(true);
+  });
+  it("keeps administrator rights and account grants consistent with Admin", async () => {
+    const state = createSeed();
+    for (const [persona, id, cephAdmin] of [["admin", 1, false], ["ceph-admin", 5, true]] as const) {
+      const user = await governance(request(state, "admin", `/admin/users/${id}`))!.json();
+      expect(user.is_admin).toBe(true);
+      expect(user.can_access_ceph_admin).toBe(cephAdmin);
+      expect(user.account_links).toEqual([]);
+      expect(user.effective_access).toMatchObject({
+        can_access_ceph_admin: cephAdmin,
+        account_links: [], s3_user_details: [], s3_connection_details: [],
+        has_owned_private_connections: false,
+      });
+      const workspace = await readModels(request(state, persona, "/me/workspace-access"))!.json();
+      expect(workspace.admin.available).toBe(true);
+      expect(workspace.ceph_admin.available).toBe(cephAdmin);
+    }
+    const update = request(state, "admin", "/admin/users/1");
+    update.method = "PATCH";
+    update.body = { can_access_ceph_admin: true, account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }] };
+    governance(update);
+    const access = await readModels(request(state, "admin", "/me/workspace-access"))!.json();
+    expect(access).toMatchObject({
+      admin: { available: true }, ceph_admin: { available: true },
+      portal: { available: true }, browser: { available: true },
+    });
+    update.body = { can_access_ceph_admin: false, account_links: [] };
+    governance(update);
+    const revoked = await readModels(request(state, "admin", "/me/workspace-access"))!.json();
+    expect(revoked).toMatchObject({ ceph_admin: { available: false }, portal: { available: false }, browser: { available: false } });
+  });
+
+  it("preserves tool grants when unrelated Admin edits are made", async () => {
+    const state = createSeed();
+    const update = request(state, "admin", "/admin/users/2");
+    update.method = "PATCH";
+    update.body = { full_name: "Sam Martin" };
+    const user = await governance(update)!.json();
+    expect(user.effective_access.manager_tool_access.bucket_compare).toBe(false);
+    update.body = { manager_tool_access: { bucket_compare: true } };
+    const granted = await governance(update)!.json();
+    expect(granted.effective_access.manager_tool_access.bucket_compare).toBe(true);
   });
 });
 

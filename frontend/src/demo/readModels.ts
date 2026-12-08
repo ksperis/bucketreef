@@ -11,7 +11,7 @@ import type {
   UsageHistoryTrendPoint,
   UsageHistoryTrendResponse,
 } from "../api/usageHistory";
-import { bucketView, demoGroupsForUser, GiB, settings, type DemoState, type DemoUser } from "./state";
+import { bucketView, demoGroupsForUser, GiB, personaIds, settings, type DemoState, type DemoUser } from "./state";
 import { accountView } from "./governance";
 import { accountGrant, DemoError, json, page, required, scopedAccount, scopedBrowserAccount, type DemoRequest } from "./http";
 import { demoUserView } from "./userProjection";
@@ -133,9 +133,9 @@ function demoWorkspaceConnections(
   });
 }
 
-function demoWorkspaceAccess({ state, user, persona }: DemoRequest): WorkspaceAccess {
-  const surfaces = demoRuntimeSurfaces(persona);
-  const general = demoGeneralSettings(persona);
+export function demoWorkspaceAccess({ state, user }: Pick<DemoRequest, "state" | "user">): WorkspaceAccess {
+  const surfaces = demoRuntimeSurfaces();
+  const general = demoGeneralSettings();
   const projected = demoUserView(state, user).effective_access;
   const managerAccountCount = projected.account_links.filter(link =>
     link.manager_role === "account_administrator").length;
@@ -143,7 +143,7 @@ function demoWorkspaceAccess({ state, user, persona }: DemoRequest): WorkspaceAc
     + projected.s3_user_details.length
     + demoWorkspaceConnections(state, user, "manager").length;
   const portalCount = projected.account_links.filter(link => link.portal_role !== null).length;
-  const browserCount = portalCount + demoWorkspaceConnections(state, user, "browser").length;
+  const browserCount = (general.browser_portal_enabled ? portalCount : 0) + demoWorkspaceConnections(state, user, "browser").length;
   const adminAvailable = surfaces.admin && (user.role === "ui_admin" || user.role === "ui_superadmin");
   const cephAdminAvailable = surfaces.ceph_admin && general.ceph_admin_enabled && projected.can_access_ceph_admin;
   const managerAvailable = surfaces.manager && general.manager_enabled && managerCount > 0;
@@ -159,8 +159,10 @@ function demoWorkspaceAccess({ state, user, persona }: DemoRequest): WorkspaceAc
     browser: browserAvailable,
     "ceph-admin": cephAdminAvailable,
   };
-  const defaultWorkspace = (["admin", "manager", "storage-ops", "portal", "browser", "ceph-admin"] as const)
-    .find(workspace => availability[workspace]) ?? null;
+  const defaultWorkspace = user.id === personaIds["ceph-admin"] && cephAdminAvailable
+    ? "ceph-admin"
+    : (["admin", "manager", "storage-ops", "portal", "browser", "ceph-admin"] as const)
+      .find(workspace => availability[workspace]) ?? null;
   return {
     admin: { available: adminAvailable, context_count: adminAvailable ? 1 : 0 },
     ceph_admin: { available: cephAdminAvailable, context_count: cephAdminAvailable ? 1 : 0 },
@@ -210,9 +212,9 @@ export function readModels(c: DemoRequest): Response | undefined {
       mfa_verified_at: null, ip_address: null, user_agent: null, revoked_at: null, revoke_reason: null,
       current: true, user_id: user.id, s3_session_id: null } } satisfies CurrentSessionResponse);
   if (path === "/users/me") return json(currentUser);
-  if (path === "/settings/general") return json(demoGeneralSettings(c.persona));
+  if (path === "/settings/general") return json(demoGeneralSettings());
   if (path === "/settings/branding") return json(settings.branding);
-  if (path === "/settings/runtime-surfaces") return json(demoRuntimeSurfaces(c.persona));
+  if (path === "/settings/runtime-surfaces") return json(demoRuntimeSurfaces());
   if (path === "/admin/settings" || path === "/admin/settings/defaults") return json(settings);
   if (path === "/admin/settings/general-feature-locks") return json(Object.fromEntries(["manager_enabled", "managed_rgw_accounts_enabled", "managed_rgw_users_enabled", "shared_s3_connections_enabled", "private_s3_connections_enabled", "openstack_enabled", "ceph_admin_enabled", "storage_ops_enabled", "browser_enabled", "portal_enabled", "cost_enabled", "endpoint_status_enabled"].map(k => [k, { forced: true, source: "Static demo" }])));
   if (/^\/admin\/accounts\/\d+\/portal-settings$/.test(path)) return json({ effective: resolvePortalSettings(settings.portal), admin_override: {}, delegated_to_portal_managers: false, portal_collaborator_role_management_delegated: false, portal_collaborator_addition_delegated: false });

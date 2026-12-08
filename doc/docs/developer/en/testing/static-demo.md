@@ -4,7 +4,7 @@ The public demo at <https://demo.bucketreef.ksperis.com> uses the product fronte
 with a local HTTP adapter. It has no server, authentication, live S3 credentials,
 Ceph connection or external delivery. The default workspace is Manager, in English.
 The persistent profile bar switches between five profiles, each with its own
-workspace availability:
+initial workspace availability based on effective user and group grants:
 
 | Explore as | Workspaces |
 | --- | --- |
@@ -12,7 +12,11 @@ workspace availability:
 | Account Manager | Manager |
 | End user (member or project manager) | Portal, Browser |
 | Browser only | Browser through an owned private S3 connection |
-| Ceph Admin | Ceph Admin |
+| Ceph Admin | Admin, Ceph Admin (default) |
+
+Alex Martin has platform administration access without account-specific grants.
+Taylor Martin has platform and Ceph administration access, and starts in Ceph Admin.
+Changes to user and group grants in Admin are reflected in workspace availability.
 
 Embedded object browsing remains available within Manager and Ceph Admin
 according to the existing access rules.

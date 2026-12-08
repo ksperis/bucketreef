@@ -361,13 +361,19 @@ export function createSeed(): DemoState {
     const full_name = `${first[i % 12]} ${last[Math.floor(i / 12)]}`;
     return createDemoUser({ id: i + 1, email: `${full_name.toLowerCase().replace(" ", ".")}@example.com`, full_name,
       role: i === 0 ? "ui_superadmin" : i === 4 ? "ui_admin" : "ui_user", is_active: true, has_local_password: true,
-      can_access_ceph_admin: i === 0 || i === 4, can_access_storage_ops: false, ui_language: "en",
+      can_access_ceph_admin: i === 4, can_access_storage_ops: false, ui_language: "en",
       can_create_manual_private_connections: true, can_provision_managed_private_connections: false,
       browser_advanced_features_enabled: true, manager_tool_access: { ...tools }, last_login_at: at(i % 9),
       account_links: [{ account_id: 101 + (i < 5 ? 0 : i % 5), manager_role: i === 1 ? "account_administrator" : null,
         portal_role: i === 3 ? "portal_manager" : i === 1 ? null : "portal_user", allow_manager_browser_data_access: i === 1 }],
       group_details: [], s3_user_details: [], s3_connection_details: [] });
   });
+  for (const user of [users[0], users[4]]) {
+    user.account_links = [];
+    user.can_create_manual_private_connections = false;
+    user.browser_advanced_features_enabled = false;
+    user.manager_tool_access.bucket_compare = false;
+  }
   users[1].manager_tool_access.bucket_compare = false;
   users[1].account_links = accounts.map(a => ({ account_id: a.id, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true }));
   users[2].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }));
@@ -378,7 +384,7 @@ export function createSeed(): DemoState {
     id: 201 + i,
     name,
     description: `${name} team · demo organisation`,
-    user_details: users.filter(u => u.id % 6 === i).map(demoGroupUser),
+    user_details: users.filter(u => u.id !== 1 && u.id !== 3 && u.id % 6 === i).map(demoGroupUser),
     created_at: at(90),
     updated_at: at(i),
   }));
@@ -479,7 +485,7 @@ export function createSeed(): DemoState {
     }],
   }));
   users[1].s3_user_links = [{ s3_user_id: 10100, allow_manager_browser_data_access: true }];
-  users[2].s3_user_links = [{ s3_user_id: 10200, allow_manager_browser_data_access: false }];
+  users[8].s3_user_links = [{ s3_user_id: 10200, allow_manager_browser_data_access: false }];
   groups[1].s3_user_links = [{ s3_user_id: 10101, allow_manager_browser_data_access: false }];
   groups[2].s3_user_links = [{ s3_user_id: 10300, allow_manager_browser_data_access: true }];
   groups[3].s3_user_links = [{ s3_user_id: 10400, allow_manager_browser_data_access: false }];
