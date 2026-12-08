@@ -18,6 +18,17 @@ function request(state: ReturnType<typeof createSeed>, path: string): DemoReques
 }
 
 describe("demo user projection", () => {
+  it("disables Bucket Compare for the seeded Account Manager", () => {
+    const state = createSeed();
+    const user = currentUser(state, "manager");
+    const projected = demoUserView(state, user);
+
+    expect(user.full_name).toBe("Sam Martin");
+    expect(user.manager_tool_access.bucket_compare).toBe(false);
+    expect(projected.effective_access.manager_tool_access.bucket_compare).toBe(false);
+    expect(state.users[7].manager_tool_access.bucket_compare).toBe(true);
+  });
+
   it("projects inherited Manager rights and account provenance from UI groups", () => {
     const state = createSeed();
     const user = state.users[7];

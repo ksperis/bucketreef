@@ -368,6 +368,7 @@ export function createSeed(): DemoState {
         portal_role: i === 3 ? "portal_manager" : i === 1 ? null : "portal_user", allow_manager_browser_data_access: i === 1 }],
       group_details: [], s3_user_details: [], s3_connection_details: [] });
   });
+  users[1].manager_tool_access.bucket_compare = false;
   users[1].account_links = accounts.map(a => ({ account_id: a.id, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true }));
   users[2].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }));
   users[3].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_manager", allow_manager_browser_data_access: false }));

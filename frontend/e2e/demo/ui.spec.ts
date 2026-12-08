@@ -2,6 +2,16 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { demoApi as api, openDemo as open } from "./helpers";
 
+test("Account Manager cannot access Bucket Compare by default", async ({ page }) => {
+  await open(page, "/manager?demoPersona=manager");
+  await expect(page.getByLabel("Demo profile", { exact: true })).toHaveValue("manager");
+  await expect(page.getByRole("navigation", { name: "MANAGER navigation" })).toBeVisible();
+  await expect(page.locator('a[href^="/manager/bucket-compare"]')).toHaveCount(0);
+
+  await open(page, "/manager/bucket-compare?ctx=101");
+  await expect(page.getByText("This passage is reserved.", { exact: true })).toBeVisible();
+});
+
 test("profile settings align short controls and wrap a long workspace select", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await open(page, "/manager/profile");
