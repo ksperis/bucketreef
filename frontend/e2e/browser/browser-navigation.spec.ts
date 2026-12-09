@@ -58,9 +58,7 @@ test("recovers when the selected bucket is deleted by another S3 client", async 
     await page.goto("/browser");
     const sidebar = page.getByTestId("browser-workspace-sidebar");
     await sidebar.getByRole("button", { name: "Refresh buckets" }).click();
-    const externalBucket = sidebar.locator(
-      `[data-bucket-panel-name="${bucketName}"]`,
-    );
+    const externalBucket = sidebar.getByRole("button", { name: bucketName, exact: true });
     await expect(externalBucket).toBeVisible({ timeout: 15_000 });
     await externalBucket.click();
     await expect(page.getByRole("button", { name: "Select bucket" })).toContainText(
