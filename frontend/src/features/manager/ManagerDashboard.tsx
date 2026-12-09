@@ -753,6 +753,7 @@ export default function ManagerDashboard() {
         title={text("Manager dashboard")}
         description={text("Overview of storage resources for {context}.", { context: contextLabel })}
         breadcrumbs={managerPageBreadcrumbs(text, "dashboard")}
+        keepActionsInlineOnMobile
         rightContent={
           <div className="flex items-center gap-3">
             <span className={cx("hidden ui-caption sm:inline", uiMutedTextClass)}>

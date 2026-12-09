@@ -61,7 +61,7 @@ type BucketSelectionActionsBarProps = {
   selectionActionProgress?: ActionProgressState | null;
   isStorageOps: boolean;
   onShowConfigBackupModal?: () => void;
-  onShowCompareModal: () => void;
+  onShowCompareModal?: () => void;
   onShowIndexCheckModal?: () => void;
   onShowIntegrityModal: () => void;
   onShowPurgeModal?: () => void;
@@ -183,7 +183,7 @@ export default function BucketSelectionActionsBar({
         ...(!isStorageOps && onShowConfigBackupModal
           ? [{ ...action("backup-configs"), onSelect: onShowConfigBackupModal }]
           : []),
-        ...(!isStorageOps ? [{ ...action("compare-buckets"), onSelect: onShowCompareModal }] : []),
+        ...(!isStorageOps && onShowCompareModal ? [{ ...action("compare-buckets"), onSelect: onShowCompareModal }] : []),
       ],
     },
     ...(!isStorageOps && onShowIndexCheckModal

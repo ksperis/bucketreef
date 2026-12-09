@@ -62,6 +62,23 @@ describe("PageHeader", () => {
     expect(screen.getByRole("button", { name: "Add cloud" })).not.toHaveClass("ui-button-base");
   });
 
+  it("keeps compact header actions beside the title on mobile when requested", () => {
+    render(
+      <MemoryRouter>
+        <PageHeader
+          title="Manager dashboard"
+          breadcrumbs={[{ label: "Manager" }, { label: "Dashboard" }]}
+          keepActionsInlineOnMobile
+          rightContent={<button type="button">Refresh</button>}
+        />
+      </MemoryRouter>
+    );
+
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh.closest("header")).toHaveClass("flex-row", "justify-between");
+    expect(refresh.parentElement).toHaveClass("w-auto", "shrink-0", "justify-end", "pt-5");
+  });
+
   it("passes a11y checks with breadcrumb links and actions [a11y]", async () => {
     const { container } = render(
       <MemoryRouter>

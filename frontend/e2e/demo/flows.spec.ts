@@ -25,33 +25,27 @@ test("cross-workspace: real bucket form, shared configuration, persistence and r
   await expect(page.getByText("demo-created-bucket", { exact: true })).toHaveCount(0);
 });
 
-test("admin RGW users: edit details, usage and keys stay functional", async ({ page }) => {
-  await open(page, "/admin/s3-users");
-  const row = page.getByRole("row").filter({ hasText: "Helios Analytics" }).first();
-  await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Edit", exact: true }).click();
-
-  await expect(page.getByRole("heading", { name: "Edit Helios Analytics" })).toBeVisible();
-  await expect(page.getByRole("definition").filter({ hasText: "helios-analytics" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
-  await expect.poll(async () => (await api(page, "/admin/stats/s3-user?user_id=10100")).status).toBe(200);
-
-  await page.getByLabel("Display name", { exact: true }).fill("Helios Analytics Demo");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "User updated." }).last()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Edit Helios Analytics Demo" })).toBeVisible();
-  expect((await api(page, "/admin/s3-users/10100")).data.rgw_user_uid).toBe("helios-analytics");
-
-  await page.getByRole("tab", { name: "Keys", exact: true }).click();
-  await expect(page.getByText("BRDEMO10100", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New key", exact: true }).click();
-  await expect(page.getByText("The secret is shown only once.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/^DEMO_ONLY_SECRET_/)).toBeVisible();
-
-  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
-  expect(await page.evaluate(() => window.__bucketreefDemo.responses
-    .filter(response => response.path.includes("/admin/s3-users/10100"))
-    .every(response => response.status < 500))).toBe(true);
+test("restrictions: managed RGW Users and shared S3 Connections are disabled", async ({ page }) => {
+  await open(page, "/admin/general-settings");
+  expect((await api(page, "/settings/general")).data).toMatchObject({
+    managed_rgw_users_enabled: false, shared_s3_connections_enabled: false, private_s3_connections_enabled: true,
+  });
+  for (const [route, feature] of [["/admin/s3-users", "RGW Users"], ["/admin/s3-connections", "S3 Connections"]]) {
+    await expect(page.getByRole("link", { name: feature, exact: true })).toHaveCount(0);
+    await open(page, route);
+    await expect(page.getByText(`The ${feature} feature is disabled.`, { exact: false })).toBeVisible();
+    expect((await api(page, route)).status).toBe(403);
+  }
+  await open(page, "/manager?demoPersona=manager");
+  const contexts = (await api(page, "/me/execution-contexts?workspace=manager")).data;
+  expect(contexts.length).toBeGreaterThan(0);
+  expect(contexts.every((context: { kind: string; connection_scope: string }) => context.kind !== "s3_user" && context.connection_scope !== "shared")).toBe(true);
+  for (const contextId of ["s3u-10100", "conn-301"]) {
+    expect((await api(page, `/manager/context?context_id=${contextId}`)).status).toBe(403);
+  }
+  await open(page, "/browser?demoPersona=browser-user");
+  expect((await api(page, "/connections")).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: 303, is_shared: false })]));
+  expect((await api(page, "/browser/buckets?context_id=conn-303")).status).toBe(200);
 });
 
 test("portal-approval: request form to Admin approval to Portal collaborator", async ({ page }) => {
@@ -89,6 +83,21 @@ test("files: bytes, tags, versions, restore, deletion and reload", async ({ page
   expect((await api(page, "/browser/buckets/helios-documents/delete?context_id=101", "POST", { objects: [{ key: "demo-note.txt" }] })).data.deleted).toBe(1);
   expect((await api(page, "/browser/buckets/helios-documents/objects?context_id=101&query=demo-note.txt")).data.objects).toHaveLength(0);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
+test("restrictions: Cost is disabled in demo settings, navigation and API", async ({ page }) => {
+  await open(page, "/admin/general-settings");
+  expect((await api(page, "/settings/general")).data.cost_enabled).toBe(false);
+  expect((await api(page, "/admin/settings/general-feature-locks")).data.cost_enabled.forced).toBe(true);
+  await expect(page.getByRole("link", { name: "Cost", exact: true })).toHaveCount(0);
+  for (const route of ["/admin/cost", "/admin/cost/subject/account/104?month=2026-11&endpoint_id=12"]) {
+    await open(page, route);
+    await expect(page.getByText("The Cost feature is disabled.", { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => window.__bucketreefDemo.requests.some(path => path.startsWith("/admin/cost/")))).toBe(false);
+  }
+  for (const path of ["/admin/cost/summary", "/manager/cost/summary", "/portal/cost/me"]) {
+    expect(await api(page, path)).toEqual({ status: 403, data: { detail: { code: "cost_disabled", message: "Cost is disabled" } } });
+  }
 });
 
 test("restrictions: immutable flags, missing requests and migration deep links", async ({ page }) => {

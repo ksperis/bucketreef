@@ -57,7 +57,7 @@ test("manager bucket: Objects tab loads the demo object preview", async ({ page 
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 
-test("governance: users, groups, associations, endpoints and manual declarations persist", async ({ page }) => {
+test("governance: users, groups, associations and endpoints persist", async ({ page }) => {
   await open(page, "/admin/users");
   const created = await api(page, "/admin/users", "POST", { email: "new.user@example.com", full_name: "New User", password: "discard-this", account_links: [{ account_id: 101, portal_role: "portal_user" }] });
   expect(created.status).toBe(201); expect(created.data.password).toBeUndefined();
@@ -69,20 +69,14 @@ test("governance: users, groups, associations, endpoints and manual declarations
   expect((await api(page, "/admin/accounts/103")).data.group_links.some((g: { group_id: number }) => g.group_id === group.id)).toBe(true);
   await open(page, "/portal");
   expect((await api(page, "/portal/accounts")).data.some((a: { id: number }) => a.id === 103)).toBe(true);
-  await open(page, "/admin/s3-connections");
+  await open(page, "/admin/storage-endpoints");
   const endpoint = await api(page, "/admin/storage-endpoints", "POST", { name: "Demo test endpoint", endpoint_url: "https://local-scenario.demo.invalid" });
   expect(endpoint.status).toBe(201);
   expect((await api(page, `/admin/storage-endpoints/${endpoint.data.id}`, "PATCH", { region: "eu-west-3" })).data.region).toBe("eu-west-3");
-  const connection = await api(page, "/admin/s3-connections", "POST", { name: "Declared service", storage_endpoint_id: endpoint.data.id, access_key_id: "discard-identifier", secret_access_key: "discard-secret" });
-  expect(connection.status).toBe(201); expect(connection.data.secret_access_key).toBeUndefined();
-  expect(connection.data.access_key_id).toBe("DEMO_NOT_A_REAL_KEY");
-  await api(page, `/admin/s3-connections/${connection.data.id}`, "PATCH", { user_ids: [id], group_ids: [group.id], credentials: { secret_access_key: "nested-secret" } });
   await page.reload(); await expect(page.locator("main")).toBeVisible();
-  const saved = (await api(page, `/admin/s3-connections/${connection.data.id}`)).data;
-  expect(saved.user_details[0].id).toBe(id); expect(JSON.stringify(saved)).not.toContain("nested-secret");
+  expect((await api(page, `/admin/storage-endpoints/${endpoint.data.id}`)).data.region).toBe("eu-west-3");
   expect((await api(page, `/admin/groups/${group.id}`, "DELETE")).status).toBe(204);
   expect((await api(page, `/admin/users/${id}`, "DELETE")).status).toBe(204);
-  expect((await api(page, `/admin/s3-connections/${connection.data.id}`, "DELETE")).status).toBe(204);
   expect((await api(page, `/admin/storage-endpoints/${endpoint.data.id}`, "DELETE")).status).toBe(204);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });

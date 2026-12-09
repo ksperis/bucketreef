@@ -1,7 +1,7 @@
 import type { UiGroup } from "../api/groups";
 import type { S3Account } from "../api/accounts";
 import type { StorageEndpoint } from "../api/storageEndpoints";
-import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, demoGroupsForUser, emptyIam, personaIds, settings, tools, type DemoConnection, type DemoUser } from "./state";
+import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, settings, tools, type DemoConnection, type DemoUser } from "./state";
 import { DemoError, done, json, page, required, safeFields, textField, type DemoRequest } from "./http";
 import { demoUserSummary, demoUserView } from "./userProjection";
 
@@ -26,12 +26,8 @@ function userGroups(c: DemoRequest, user: DemoUser, ids: unknown) {
 }
 
 function userConnections(c: DemoRequest) {
-  const groupIds = new Set(demoGroupsForUser(c.state, c.user.id).map(group => group.id));
   return c.state.connections.filter(connection =>
-    connection.is_shared
-      ? connection.user_details.some(member => member.id === c.user.id)
-        || connection.group_details.some(group => groupIds.has(group.id))
-      : connection.created_by_user_id === c.user.id
+    !connection.is_shared && connection.created_by_user_id === c.user.id
   );
 }
 

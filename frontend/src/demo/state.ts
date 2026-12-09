@@ -27,12 +27,13 @@ import type { S3User, S3UserAccessKey } from "../api/s3Users";
 import type { UserNotification } from "../api/userNotifications";
 import type { CephAdminRgwAccountDetail } from "../api/cephAdminAccounts";
 import { createRuntimeId } from "../utils/runtimeId";
+import { demoBrowserCorsRule } from "./cors";
 
 const MiB = 1024 ** 2;
 export const GiB = 1024 ** 3;
 export const FILE_LIMIT = 20 * MiB;
 export const TOTAL_LIMIT = 100 * MiB;
-export const tools = { bucket_compare: true, bucket_migration: false, bucket_integrity_check: false, bucket_purge: false, feature_rules: false };
+export const tools = { bucket_compare: false, bucket_migration: false, bucket_integrity_check: false, bucket_purge: false, feature_rules: false };
 export type Persona = "admin" | "manager" | "member" | "project-manager" | "browser-user" | "ceph-admin";
 export const personaIds: Record<Persona, number> = { admin: 1, manager: 2, member: 3, "project-manager": 4, "browser-user": 6, "ceph-admin": 5 };
 export type DemoObjectVersion = ObjectMetadata & { version_id: string; body: Blob; imported: boolean; deleted?: boolean };
@@ -238,12 +239,12 @@ export const settings: AppSettings = {
     rgw_account_id_prefix: "80",
     allow_managed_rgw_tenant_creation: false,
     documentation_base_url: "https://docs.bucketreef.ksperis.com",
-    manager_enabled: true, managed_rgw_accounts_enabled: true, managed_rgw_users_enabled: true,
-    shared_s3_connections_enabled: true, private_s3_connections_enabled: true,
+    manager_enabled: true, managed_rgw_accounts_enabled: true, managed_rgw_users_enabled: false,
+    shared_s3_connections_enabled: false, private_s3_connections_enabled: true,
     openstack_enabled: false, ceph_admin_enabled: true, storage_ops_enabled: false,
     browser_enabled: true, browser_root_enabled: true, browser_manager_enabled: true,
     browser_portal_enabled: true, browser_ceph_admin_enabled: true, portal_enabled: true,
-    cost_enabled: true, endpoint_status_enabled: true, quota_alerts_enabled: true,
+    cost_enabled: false, endpoint_status_enabled: true, quota_alerts_enabled: true,
     usage_history_enabled: true,
     allow_login_access_keys: false, allow_login_endpoint_list: false, allow_login_custom_endpoint: false,
     require_passkey_for_admins: false, require_passkey_for_users: false,
@@ -256,7 +257,7 @@ export const settings: AppSettings = {
       noncurrent_version_expiration_days: 90, cors_allowed_origins: [] },
   },
   manager: {
-      feature_policies: { ...DEFAULT_MANAGER_FEATURE_POLICIES, bucket_integrity_check: "disabled", bucket_compare: "targeted", bucket_quota_management: "targeted", ceph_s3_user_keys: "targeted", access_key_metadata: "disabled", access_key_expiration: "disabled" }, bucket_migration_parallelism_default: 1, bucket_migration_parallelism_max: 1, bucket_migration_max_active_per_endpoint: 1 },
+      feature_policies: { ...DEFAULT_MANAGER_FEATURE_POLICIES, bucket_integrity_check: "disabled", bucket_compare: "disabled", bucket_quota_management: "targeted", ceph_s3_user_keys: "targeted", access_key_metadata: "disabled", access_key_expiration: "disabled" }, bucket_migration_parallelism_default: 1, bucket_migration_parallelism_max: 1, bucket_migration_max_active_per_endpoint: 1 },
   browser: { allow_direct_uploads: true, allow_sts_uploads: true, allow_proxy_transfers: true, direct_upload_parallelism: 2, proxy_upload_parallelism: 2,
     direct_download_parallelism: 2, proxy_download_parallelism: 2, other_operations_parallelism: 2, streaming_zip_threshold_mb: 200 },
   branding: { primary_color: "#0569f8", login_logo_url: null },
@@ -270,7 +271,7 @@ export function newBucket(name: string, account: S3Account, versioning = true): 
     objects: [], config: {
       versioning: { enabled: versioning, status: versioning ? "Enabled" : "Suspended" },
       lifecycle: { rules: [{ ID: "retain-previous-versions", Status: "Enabled", Filter: { Prefix: "" }, NoncurrentVersionExpiration: { NoncurrentDays: 90 } }] },
-      cors: { rules: [] }, policy: { policy: null }, encryption: { rules: [] },
+      cors: { rules: [demoBrowserCorsRule()] }, policy: { policy: null }, encryption: { rules: [] },
       logging: { enabled: false, target_bucket: null, target_prefix: null },
       "object-lock": { enabled: false }, website: {}, notifications: { configuration: {} }, replication: { configuration: {} },
       acl: { owner: account.rgw_account_id, grants: [] },
@@ -370,6 +371,7 @@ export function createSeed(): DemoState {
   });
   for (const user of [users[0], users[4]]) {
     user.account_links = [];
+    user.s3_user_links = [];
     user.can_create_manual_private_connections = false;
     user.browser_advanced_features_enabled = false;
     user.manager_tool_access.bucket_compare = false;

@@ -121,6 +121,7 @@ function demoWorkspaceConnections(
   const groupIds = new Set(demoGroupsForUser(state, user.id).map(group => group.id));
   return state.connections.filter(connection => {
     if (!connection.is_active) return false;
+    if (connection.is_shared ? !settings.general.shared_s3_connections_enabled : !settings.general.private_s3_connections_enabled) return false;
     if (workspace === "browser") {
       return !connection.is_shared
         && connection.created_by_user_id === user.id
@@ -140,7 +141,7 @@ export function demoWorkspaceAccess({ state, user }: Pick<DemoRequest, "state" |
   const managerAccountCount = projected.account_links.filter(link =>
     link.manager_role === "account_administrator").length;
   const managerCount = managerAccountCount
-    + projected.s3_user_details.length
+    + (general.managed_rgw_users_enabled ? projected.s3_user_details.length : 0)
     + demoWorkspaceConnections(state, user, "manager").length;
   const portalCount = projected.account_links.filter(link => link.portal_role !== null).length;
   const browserCount = (general.browser_portal_enabled ? portalCount : 0) + demoWorkspaceConnections(state, user, "browser").length;
@@ -272,7 +273,7 @@ export function readModels(c: DemoRequest): Response | undefined {
       destination_switching_allowed: false, execution_destinations: [],
       capabilities: { can_manage_iam: !browser, sts_capable: false, admin_api_capable: !browser },
     }));
-    if (!browser) {
+    if (!browser && settings.general.managed_rgw_users_enabled) {
       const allowedS3UserIds = new Set(currentUser.effective_access.s3_user_details.map(item => item.id));
       contexts.push(...demoS3UserResources(state)
         .filter(rgwUser => allowedS3UserIds.has(rgwUser.id))
@@ -377,7 +378,6 @@ export function readModels(c: DemoRequest): Response | undefined {
   const dashboardEndpoints = state.endpoints.filter(e => e.provider === "ceph" && e.service_identities.some(identity => identity.kind === "supervision" && identity.status === "ready" && identity.credentials_configured) && (e.capabilities.metrics || e.capabilities.usage));
   if (path === "/admin/stats/dashboard/scope") return json({ endpoints: dashboardEndpoints.map(e => ({ endpoint_id: e.id, name: e.name, storage_enabled: !!e.capabilities.metrics, traffic_enabled: !!e.capabilities.usage })) });
   if (path === "/browser/sts") return json({ available: false, error: "Demo uses local files" });
-  if (/^\/browser\/buckets\/[^/]+\/cors$/.test(path)) return json({ enabled: false, rules: [] });
   if (/^\/(?:ceph-admin\/endpoints\/\d+|manager)\/bucket-ui-tags$/.test(path)) return json({ definitions: [] });
   if (path === "/admin/tags") return json(state.endpoints[0].tags);
   if (path === "/admin/tag-definitions") return json([

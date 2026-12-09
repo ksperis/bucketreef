@@ -2,14 +2,22 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { demoApi as api, openDemo as open } from "./helpers";
 
-test("Account Manager cannot access Bucket Compare by default", async ({ page }) => {
+test("Bucket Compare is disabled globally in the demo", async ({ page }) => {
   await open(page, "/manager?demoPersona=manager");
   await expect(page.getByLabel("Demo profile", { exact: true })).toHaveValue("manager");
   await expect(page.getByRole("navigation", { name: "MANAGER navigation" })).toBeVisible();
   await expect(page.locator('a[href^="/manager/bucket-compare"]')).toHaveCount(0);
 
   await open(page, "/manager/bucket-compare?ctx=101");
-  await expect(page.getByText("This passage is reserved.", { exact: true })).toBeVisible();
+  await expect(page.getByText("The Bucket Compare feature is disabled.", { exact: false })).toBeVisible();
+  expect((await api(page, "/settings/general")).data.manager_feature_policies.bucket_compare).toBe("disabled");
+  expect((await api(page, "/manager/buckets/compare?context_id=101", "POST", {})).status).toBe(403);
+  expect((await api(page, "/manager/buckets/compare/action?context_id=101", "POST", {})).status).toBe(403);
+  await open(page, "/ceph-admin/buckets?ep=11&demoPersona=ceph-admin");
+  await page.getByLabel("Select all filtered buckets").check();
+  await page.getByRole("button", { name: /Actions for \d+ selected buckets?/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Compare buckets…" })).toHaveCount(0);
+  expect((await api(page, "/ceph-admin/endpoints/11/buckets/compare", "POST", {})).status).toBe(403);
 });
 
 test("profile settings align short controls and wrap a long workspace select", async ({ page }) => {
@@ -101,6 +109,67 @@ test("Manager policy selectors stay compact and right-aligned on narrow screens"
     }
   }
   expect(errors).toEqual([]);
+});
+
+test("Browser only opens in compact view and keeps manual changes on reload", async ({ page }) => {
+  await open(page, "/manager?demoPersona=manager");
+  await page.evaluate(() => localStorage.setItem("browser:root-ui-state:v3", JSON.stringify({ density: "comfortable" })));
+  await page.getByLabel("Demo profile", { exact: true }).selectOption("browser-user");
+  await expect(page.getByLabel("Demo profile", { exact: true })).toHaveValue("browser-user");
+  const contextBar = page.getByRole("toolbar", { name: "Browser context bar" });
+  await expect(contextBar).toHaveAttribute("data-density", "compact");
+  await open(page, "/browser?ctx=conn-303&bucket=helios-documents");
+  await expect(contextBar).toHaveAttribute("data-density", "compact");
+  await contextBar.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Comfortable", exact: true }).click();
+  await expect(contextBar).toHaveAttribute("data-density", "comfortable");
+  await page.reload();
+  await expect(contextBar).toHaveAttribute("data-density", "comfortable");
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
+test("Browser only uses configured CORS and direct local transfers", async ({ page }) => {
+  await open(page, "/browser?demoPersona=browser-user&ctx=conn-303&bucket=helios-documents");
+  await expect.poll(() => page.evaluate(() => window.__bucketreefDemo.responses)).toContainEqual({ path: "GET /browser/buckets/helios-documents/cors", status: 200 });
+  const origin = new URL(page.url()).origin;
+  expect((await api(page, `/browser/buckets/helios-documents/cors?context_id=conn-303&origin=${encodeURIComponent(origin)}`)).data).toMatchObject({ enabled: true });
+  await expect(page.getByText("README.txt", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Direct download/upload is not allowed on this bucket.", { exact: true })).toHaveCount(0);
+  await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
+    name: "cors-demo.txt", mimeType: "text/plain", buffer: Buffer.from("Direct demo transfer"),
+  });
+  await expect(page.getByText("cors-demo.txt", { exact: true }).first()).toBeVisible();
+  expect(await page.evaluate(() => window.__bucketreefDemo.requests)).toContain("PUT /browser/buckets/helios-documents/local-upload");
+  const signed = await api(page, "/browser/buckets/helios-documents/presign?context_id=conn-303", "POST", { key: "cors-demo.txt", operation: "get_object" });
+  expect(signed.status).toBe(200);
+  expect(await page.evaluate(async url => (await fetch(url)).text(), signed.data.url)).toBe("Direct demo transfer");
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+
+  // Recreate a saved v6 scenario with a custom CORS rule and an uploaded object.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readwrite");
+      const store = tx.objectStore("demo");
+      const read = store.get("state");
+      read.onsuccess = () => {
+        const envelope = read.result;
+        const bucket = envelope.state.buckets.find((item: { name: string }) => item.name === "helios-documents");
+        bucket.config.cors = { rules: [{ AllowedOrigins: ["https://other.example"], AllowedMethods: ["GET"] }] };
+        store.put({ ...envelope, demoDataVersion: 6 }, "state");
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+  await page.reload();
+  await expect(page.getByText("cors-demo.txt", { exact: true }).first()).toBeVisible();
+  const migrated = await api(page, `/browser/buckets/helios-documents/cors?context_id=conn-303&origin=${encodeURIComponent(origin)}`);
+  expect(migrated.data).toMatchObject({ enabled: true, rules: [
+    { allowed_origins: ["https://other.example"] }, { allowed_origins: [origin] },
+  ] });
 });
 
 test("files UI: folder, upload, preview, download and multiple deletion", async ({ page }) => {

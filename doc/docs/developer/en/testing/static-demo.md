@@ -14,8 +14,14 @@ initial workspace availability based on effective user and group grants:
 | Browser only | Browser through an owned private S3 connection |
 | Ceph Admin | Admin, Ceph Admin (default) |
 
-Alex Martin has platform administration access without account-specific grants.
-Taylor Martin has platform and Ceph administration access, and starts in Ceph Admin.
+Selecting **Browser only** opens the Browser in compact view. The view can be
+changed afterward and is retained on reload.
+
+Alex Martin has platform administration access. Taylor Martin has platform and
+Ceph administration access, and starts in Ceph Admin. Neither initially has
+direct or inherited RGW Account or RGW User associations.
+Jordan Martin (End user, Member) has Portal membership and Browser access
+without direct or inherited Manager resource grants.
 Changes to user and group grants in Admin are reflected in workspace availability.
 
 Embedded object browsing remains available within Manager and Ceph Admin
@@ -80,8 +86,15 @@ creates a delete marker and does not free retained upload storage.
 `frontend/demo-data-version.json` owns the data format version independently of
 the product version. Compatible releases preserve local edits. Increment it when
 the state format becomes incompatible: users see a reset explanation and must
-explicitly confirm before their saved state is replaced. There are no data
-migrations, cross-tab live synchronization, schedulers or background workers.
+explicitly confirm before their saved state is replaced. The version 5 to 6
+transition corrects the two administrator identities' RGW resource grants
+and Ceph Admin rights, and removes Manager grants from Jordan Martin while
+preserving his direct Portal memberships and the rest of the saved scenario. The
+version 6 to 7 transition adds a compatible CORS rule for the demo origin where
+needed, preserving existing rules and uploaded objects. New buckets are created
+with this rule by default. Direct transfers remain simulated locally. Other
+incompatible versions require an explicit reset. There is no cross-tab live
+synchronization, scheduler or background worker.
 A reload reads the last committed state from another tab.
 Seed-only changes preserve that state too: use **Reset demo** to load the revised
 initial inventory in a browser that already has saved demo data.
@@ -96,11 +109,13 @@ resources and responses.
 
 | Area | Interactive coverage | Boundaries |
 |---|---|---|
-| Admin | Users, groups, direct/group account associations, accounts, endpoints, manual connection declarations, quotas, Portal request approvals | Connection credentials are discarded; validation reports that no endpoint was contacted. Declarations do not introduce an additional storage scenario. Global settings, authentication, integrations and API tokens are read-only. |
-| Manager | Bucket creation/deletion, configuration documents, versioning, lifecycle, CORS, policies, quotas, IAM entities, group membership, policy attachments, inline policies and fictitious keys | Nonempty buckets cannot be removed. Lifecycle, IAM evaluation, replication and encryption do not execute. Compare returns a predefined example with no remediation. |
+| Admin | Users, groups, direct/group account associations, accounts, endpoints, quotas, Portal request approvals | Managed RGW Users and shared S3 Connections are disabled. Private S3 Connections remain available in user profiles with fictitious credentials only. Global settings, authentication, integrations and API tokens are read-only. |
+| Manager | Bucket creation/deletion, configuration documents, versioning, lifecycle, CORS, policies, quotas, IAM entities, group membership, policy attachments, inline policies and fictitious keys | Nonempty buckets cannot be removed. Lifecycle, IAM evaluation, replication and encryption do not execute. Bucket Compare is disabled in Manager and Ceph Admin. |
 | Portal | Private/team spaces, project collaborators, internal shares, Viewer/Editor access, requests, files and individual version restoration | Project settings stay locked. Archives and Viewer grants prevent writes. Public links are examples only. Removing nonempty spaces is rejected. |
 | Browser | Bucket/folder navigation, search, upload, preview, download, deletion, metadata and tags, including the Browser only profile backed by a private connection | Technical settings and version history are read-only. Imported data remains local. Seeded datasets download sample payloads. |
-| Ceph admin | Common bucket/account/RGW-user inventory, account and user quotas, current bucket configuration and fictitious keys | Health, traffic, cost, audit and operational history are snapshots. No Ceph operation is executed. |
+| Ceph admin | Common bucket/account/RGW-user inventory, account and user quotas, current bucket configuration and fictitious keys | Health, traffic, audit and operational history are snapshots. No Ceph operation is executed. |
+
+Cost is disabled globally in the static demo.
 
 Migrations, purge, integrity/index operations, managed private provisioning,
 multipart/resumable/cross-context transfers, bulk and point-in-time restoration,

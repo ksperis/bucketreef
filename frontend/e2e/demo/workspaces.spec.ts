@@ -53,6 +53,81 @@ test("demo profiles expose only their intended workspaces", async ({ page }) => 
   }
 });
 
+test("demo upgrades saved profile grants without resetting the scenario", async ({ page }) => {
+  await openDemo(page, "/admin?demoPersona=admin");
+  for (const id of [1, 5]) {
+    expect((await demoApi(page, `/admin/users/${id}`, "PATCH", {
+      can_access_ceph_admin: true,
+      account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }],
+      s3_user_links: [{ s3_user_id: 10100, allow_manager_browser_data_access: false }],
+      group_ids: [202],
+    })).status).toBe(200);
+  }
+  expect((await demoApi(page, "/admin/users/3", "PATCH", {
+    s3_user_links: [{ s3_user_id: 10200, allow_manager_browser_data_access: false }],
+    group_ids: [204],
+  })).status).toBe(200);
+  expect((await demoApi(page, "/admin/users/2", "PATCH", { full_name: "Saved local manager" })).status).toBe(200);
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readwrite");
+      const store = tx.objectStore("demo");
+      const read = store.get("state");
+      read.onsuccess = () => store.put({ ...read.result, demoDataVersion: 5 }, "state");
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+
+  await page.reload();
+  await expect(page.locator("main")).toBeVisible();
+  for (const [id, cephAdmin] of [[1, false], [5, true]] as const) {
+    expect((await demoApi(page, `/admin/users/${id}`)).data).toMatchObject({
+      can_access_ceph_admin: cephAdmin,
+      account_links: [], s3_user_links: [], group_details: [],
+      effective_access: { can_access_ceph_admin: cephAdmin, account_links: [], s3_user_details: [] },
+    });
+    expect((await demoApi(page, "/admin/accounts/101")).data.user_links.map((link: { user_id: number }) => link.user_id)).not.toContain(id);
+  }
+  expect((await demoApi(page, "/admin/users/2")).data.full_name).toBe("Saved local manager");
+  expect((await demoApi(page, "/admin/users/3")).data).toMatchObject({
+    full_name: "Jordan Martin", s3_user_links: [], group_details: [],
+    effective_access: { s3_user_details: [] },
+  });
+  const adminAccess = (await demoApi(page, "/me/workspace-access")).data;
+  expect(adminAccess).toMatchObject({ admin: { available: true }, ceph_admin: { available: false }, manager: { available: false }, portal: { available: false }, browser: { available: false } });
+  await expect(page.getByRole("button", { name: "Switch workspace", exact: true })).toHaveCount(0);
+
+  await page.getByLabel("Demo profile", { exact: true }).selectOption("ceph-admin");
+  await expect(page).toHaveURL(/\/ceph-admin(?:\?|$)/);
+  await expect(page.locator("main")).toBeVisible();
+  expect((await demoApi(page, "/me/workspace-access")).data).toMatchObject({ admin: { available: true }, ceph_admin: { available: true }, manager: { available: false }, portal: { available: false }, browser: { available: false }, default_workspace: "ceph-admin" });
+  await page.getByRole("button", { name: "Switch workspace", exact: true }).click();
+  await expect(page.getByRole("listbox", { name: "Switch workspace" }).getByRole("option")).toHaveCount(2);
+
+  await page.getByLabel("Demo profile", { exact: true }).selectOption("member");
+  await expect(page).toHaveURL(/\/portal(?:\?|$)/);
+  await expect(page.locator("main")).toBeVisible();
+  expect((await demoApi(page, "/users/me")).data.full_name).toBe("Jordan Martin");
+  expect((await demoApi(page, "/me/workspace-access")).data).toMatchObject({ manager: { available: false }, portal: { available: true }, browser: { available: true }, default_workspace: "portal" });
+  await page.getByRole("button", { name: "Switch workspace", exact: true }).click();
+  const memberOptions = page.getByRole("listbox", { name: "Switch workspace" }).getByRole("option");
+  await expect(memberOptions).toHaveCount(2);
+  await expect(memberOptions.filter({ hasText: "Portal" })).toHaveCount(1);
+  await expect(memberOptions.filter({ hasText: "Browser" })).toHaveCount(1);
+
+  await page.getByLabel("Demo profile", { exact: true }).selectOption("admin");
+  await expect(page).toHaveURL(/\/admin(?:\?|$)/);
+  await expect(page.locator("main")).toBeVisible();
+  expect((await demoApi(page, "/admin/users/1", "PATCH", { can_access_ceph_admin: true })).status).toBe(200);
+  await page.reload();
+  await expect(page.locator("main")).toBeVisible();
+  expect((await demoApi(page, "/admin/users/1")).data.can_access_ceph_admin).toBe(true);
+});
+
 for (const path of ["/manager", "/admin", "/portal", "/browser", "/ceph-admin"]) {
   test(`workspaces: ${path} opens as a static deep link`, async ({ page }) => {
     const errors: string[] = []; const network: string[] = [];

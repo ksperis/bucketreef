@@ -29,6 +29,7 @@ export type PageHeaderProps = {
   inlineContent?: ReactNode;
   metaContent?: ReactNode;
   rightContent?: ReactNode;
+  keepActionsInlineOnMobile?: boolean;
 };
 
 export default function PageHeader({
@@ -41,6 +42,7 @@ export default function PageHeader({
   inlineContent,
   metaContent,
   rightContent,
+  keepActionsInlineOnMobile = false,
 }: PageHeaderProps) {
   const { t } = useI18n();
   const inRouterContext = useInRouterContext();
@@ -95,7 +97,10 @@ export default function PageHeader({
     });
 
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <header className={cx(
+      "flex gap-3 sm:flex-row sm:items-start sm:justify-between",
+      keepActionsInlineOnMobile ? "flex-row items-start justify-between" : "flex-col",
+    )}>
       <div className="min-w-0">
         {breadcrumbs.length > 0 && (
           <nav
@@ -138,8 +143,9 @@ export default function PageHeader({
       {rightContent || actions.length > 0 ? (
         <div
           className={cx(
-            "flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end",
-            breadcrumbs.length > 0 && "sm:pt-6"
+            "flex flex-wrap items-center gap-2 sm:w-auto sm:justify-end",
+            keepActionsInlineOnMobile ? "w-auto shrink-0 justify-end" : "w-full",
+            breadcrumbs.length > 0 && (keepActionsInlineOnMobile ? "pt-5 sm:pt-6" : "sm:pt-6")
           )}
         >
           {rightContent}

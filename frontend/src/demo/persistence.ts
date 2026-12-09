@@ -1,4 +1,5 @@
-import { createSeed, type DemoBucket, type DemoObject, type DemoObjectVersion, type DemoState } from "./state";
+import { createSeed, personaIds, type DemoBucket, type DemoObject, type DemoObjectVersion, type DemoState } from "./state";
+import { enableDemoBrowserCors } from "./cors";
 
 import { demoDataVersion } from "../../demo-data-version.json";
 const DB_NAME = "bucketreef-demo";
@@ -57,8 +58,88 @@ async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectSt
   } finally { db.close(); }
 }
 
+export function updateAdministratorGrants(state: Pick<DemoState, "users" | "accounts" | "groups">): void {
+  const administratorIds = [personaIds.admin, personaIds["ceph-admin"]];
+  const accountGroupIds = new Set(state.accounts.flatMap(account => account.group_links.map(link => link.group_id)));
+  for (const user of state.users.filter(user => administratorIds.includes(user.id))) {
+    user.can_access_ceph_admin = user.id === personaIds["ceph-admin"];
+    user.account_links = [];
+    user.account_details = [];
+    user.s3_user_links = [];
+    user.s3_user_details = [];
+
+    for (const account of state.accounts) {
+      account.user_links = account.user_links.filter(link => link.user_id !== user.id);
+    }
+    for (const group of state.groups) {
+      if (accountGroupIds.has(group.id) || group.s3_user_links.length
+        || (user.id === personaIds.admin && group.can_access_ceph_admin)) {
+        group.user_details = group.user_details.filter(member => member.id !== user.id);
+      }
+    }
+    user.group_details = state.groups
+      .filter(group => group.user_details.some(member => member.id === user.id))
+      .map(group => ({ id: group.id, name: group.name }));
+  }
+}
+
+export function updateMemberGrants(state: Pick<DemoState, "users" | "accounts" | "groups" | "connections">): void {
+  const member = state.users.find(user => user.id === personaIds.member);
+  if (!member) return;
+
+  member.account_links = member.account_links.filter(link => link.portal_role).map(link => ({
+    ...link, manager_role: null, allow_manager_browser_data_access: false,
+  }));
+  member.s3_user_links = [];
+  member.s3_user_details = [];
+
+  const managerGroupIds = new Set(state.accounts.flatMap(account => account.group_links
+    .filter(link => link.manager_role === "account_administrator").map(link => link.group_id)));
+  for (const account of state.accounts) {
+    account.user_links = account.user_links.flatMap(link => {
+      if (link.user_id !== member.id) return [link];
+      return link.portal_role ? [{ ...link, manager_role: null, allow_manager_browser_data_access: false }] : [];
+    });
+  }
+  for (const connection of state.connections.filter(connection => connection.access_manager)) {
+    if (connection.is_shared) {
+      connection.group_details.forEach(group => managerGroupIds.add(group.id));
+      connection.user_details = connection.user_details.filter(user => user.id !== member.id);
+      connection.user_count = connection.user_details.length;
+    } else if (connection.created_by_user_id === member.id) {
+      connection.access_manager = false;
+    }
+  }
+  for (const group of state.groups) {
+    if (managerGroupIds.has(group.id) || group.s3_user_links.length) {
+      group.user_details = group.user_details.filter(user => user.id !== member.id);
+    }
+  }
+  member.group_details = state.groups
+    .filter(group => group.user_details.some(user => user.id === member.id))
+    .map(group => ({ id: group.id, name: group.name }));
+}
+
 export async function loadState(): Promise<DemoState | null> {
-  const saved = await transaction<Envelope | undefined>("readonly", store => store.get("state"));
+  const saved = await transaction<Envelope | undefined>("readwrite", store => {
+    const request = store.get("state") as IDBRequest<Envelope | undefined>;
+    request.onsuccess = () => {
+      const envelope = request.result;
+      if (envelope?.demoDataVersion === 5 && demoDataVersion === 7) {
+        updateAdministratorGrants(envelope.state);
+        updateMemberGrants(envelope.state);
+        envelope.demoDataVersion = 6;
+      }
+      if (envelope?.demoDataVersion === 6 && demoDataVersion === 7) {
+        for (const bucket of envelope.state.buckets) {
+          bucket.config.cors = enableDemoBrowserCors(bucket.config.cors);
+        }
+        envelope.demoDataVersion = demoDataVersion;
+        store.put(envelope, "state");
+      }
+    };
+    return request;
+  });
   if (saved && saved.demoDataVersion !== demoDataVersion) return null;
   if (saved) return decodeState(saved.state);
   const state = createSeed();

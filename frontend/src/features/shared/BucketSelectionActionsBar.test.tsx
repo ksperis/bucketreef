@@ -157,6 +157,20 @@ describe("BucketSelectionActionsBar progress", () => {
     expect(openBulkUpdateModal).toHaveBeenCalledTimes(1);
   });
 
+  it("hides bucket comparison when the callback is unavailable", () => {
+    render(<BucketSelectionActionsBar {...baseProps} onShowCompareModal={undefined} />);
+    openActions();
+    expect(screen.queryByRole("menuitem", { name: "Compare buckets…" })).not.toBeInTheDocument();
+  });
+
+  it("opens bucket comparison when available", () => {
+    const onShowCompareModal = vi.fn();
+    render(<BucketSelectionActionsBar {...baseProps} onShowCompareModal={onShowCompareModal} />);
+    openActions();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Compare buckets…" }));
+    expect(onShowCompareModal).toHaveBeenCalledOnce();
+  });
+
   it("opens the integrity action from selection", () => {
     const onShowIntegrityModal = vi.fn();
     render(<BucketSelectionActionsBar {...baseProps} onShowIntegrityModal={onShowIntegrityModal} />);

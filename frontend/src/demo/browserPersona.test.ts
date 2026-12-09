@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buckets } from "./buckets";
 import { governance } from "./governance";
 import { currentUser, type DemoRequest } from "./http";
+import { updateAdministratorGrants, updateMemberGrants } from "./persistence";
 import { readModels } from "./readModels";
 import { createSeed, type Persona } from "./state";
 
@@ -52,6 +53,8 @@ describe("demo profile workspaces", () => {
       expect(user.is_admin).toBe(true);
       expect(user.can_access_ceph_admin).toBe(cephAdmin);
       expect(user.account_links).toEqual([]);
+      expect(user.s3_user_links).toEqual([]);
+      expect(state.accounts.flatMap(account => account.user_links).some(link => link.user_id === id)).toBe(false);
       expect(user.effective_access).toMatchObject({
         can_access_ceph_admin: cephAdmin,
         account_links: [], s3_user_details: [], s3_connection_details: [],
@@ -85,7 +88,82 @@ describe("demo profile workspaces", () => {
     expect(user.effective_access.manager_tool_access.bucket_compare).toBe(false);
     update.body = { manager_tool_access: { bucket_compare: true } };
     const granted = await governance(update)!.json();
-    expect(granted.effective_access.manager_tool_access.bucket_compare).toBe(true);
+    expect(granted.manager_tool_access.bucket_compare).toBe(true);
+    expect(granted.effective_access.manager_tool_access.bucket_compare).toBe(false);
+  });
+
+  it("revokes saved Member Manager grants and keeps Portal and Browser available", async () => {
+    const state = createSeed();
+    const member = currentUser(state, "member");
+    expect(member.full_name).toBe("Jordan Martin");
+    const update = request(state, "admin", `/admin/users/${member.id}`);
+    update.method = "PATCH";
+    update.body = {
+      account_links: [
+        { account_id: 101, manager_role: "account_administrator", portal_role: "portal_user", allow_manager_browser_data_access: true },
+        { account_id: 102, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false },
+        { account_id: 103, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true },
+      ],
+      s3_user_links: [{ s3_user_id: 10200, allow_manager_browser_data_access: false }],
+      group_ids: [204, 206],
+    };
+    governance(update);
+    const before = await readModels(request(state, "member", "/me/workspace-access"))!.json();
+    expect(before.manager.available).toBe(true);
+    const researchGroup = state.groups.find(group => group.id === 204)!;
+    const otherMembers = researchGroup.user_details.filter(user => user.id !== member.id);
+    const researchGrants = structuredClone(researchGroup.s3_user_links);
+
+    updateMemberGrants(state);
+
+    const user = await governance(request(state, "admin", `/admin/users/${member.id}`))!.json();
+    expect(user.account_links).toEqual([101, 102].map(account_id => ({ account_id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false })));
+    expect(user.s3_user_links).toEqual([]);
+    expect(user.effective_access.s3_user_details).toEqual([]);
+    expect(user.group_details).toEqual([{ id: 206, name: "Contractors" }]);
+    expect(researchGroup.user_details).toEqual(otherMembers);
+    expect(researchGroup.s3_user_links).toEqual(researchGrants);
+    expect(state.accounts[0].user_links.find(link => link.user_id === member.id)).toMatchObject({ manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false });
+    expect(state.accounts[2].user_links.some(link => link.user_id === member.id)).toBe(false);
+    const access = await readModels(request(state, "member", "/me/workspace-access"))!.json();
+    expect(access).toMatchObject({ manager: { available: false, context_count: 0 }, portal: { available: true, context_count: 2 }, browser: { available: true, context_count: 2 }, default_workspace: "portal" });
+  });
+
+  it("repairs saved administrator associations and preserves other demo edits", async () => {
+    const state = createSeed();
+    for (const id of [1, 5]) {
+      const update = request(state, "admin", `/admin/users/${id}`);
+      update.method = "PATCH";
+      update.body = {
+        can_access_ceph_admin: true,
+        account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }],
+        s3_user_links: [{ s3_user_id: 10100, allow_manager_browser_data_access: false }],
+        group_ids: [202, 203, 206],
+      };
+      const user = await governance(update)!.json();
+      expect(user.effective_access.account_links).not.toEqual([]);
+      expect(user.effective_access.s3_user_details).not.toEqual([]);
+    }
+    state.users[1].full_name = "Saved local manager";
+    const otherUsers = structuredClone(state.users.filter(user => user.id !== 1 && user.id !== 5));
+    const otherAccountLinks = structuredClone(state.accounts.flatMap(account => account.user_links.filter(link => link.user_id !== 1 && link.user_id !== 5)));
+    const buckets = state.buckets;
+
+    updateAdministratorGrants(state);
+
+    for (const [persona, id, cephAdmin] of [["admin", 1, false], ["ceph-admin", 5, true]] as const) {
+      const user = await governance(request(state, "admin", `/admin/users/${id}`))!.json();
+      expect(user).toMatchObject({
+        can_access_ceph_admin: cephAdmin,
+        account_links: [], s3_user_links: [], group_details: [{ id: 206, name: "Contractors" }],
+        effective_access: { can_access_ceph_admin: cephAdmin, account_links: [], s3_user_details: [] },
+      });
+      const access = await readModels(request(state, persona, "/me/workspace-access"))!.json();
+      expect(access).toMatchObject({ admin: { available: true }, ceph_admin: { available: cephAdmin }, manager: { available: false }, portal: { available: false }, browser: { available: false } });
+    }
+    expect(state.users.filter(user => user.id !== 1 && user.id !== 5)).toEqual(otherUsers);
+    expect(state.accounts.flatMap(account => account.user_links)).toEqual(otherAccountLinks);
+    expect(state.buckets).toBe(buckets);
   });
 });
 

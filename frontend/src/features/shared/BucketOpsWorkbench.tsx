@@ -1253,7 +1253,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
             selectionActionProgress={selectionActionProgress}
             isStorageOps={isStorageOps}
             onShowConfigBackupModal={!isStorageOps ? () => setShowConfigBackupModal(true) : undefined}
-            onShowCompareModal={() => setShowCompareModal(true)}
+            onShowCompareModal={!isDemo ? () => setShowCompareModal(true) : undefined}
             onShowIndexCheckModal={!isDemo && !isStorageOps ? () => void openSelectedBucketIndexChecks() : undefined}
             onShowIntegrityModal={() => setShowIntegrityModal(true)}
             onShowPurgeModal={
@@ -1321,7 +1321,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
           }}
         />
       )}
-      {!isStorageOps && showCompareModal && selectedEndpointId && (
+      {!isDemo && !isStorageOps && showCompareModal && selectedEndpointId && (
         <CephAdminBucketCompareModal
           sourceEndpointId={selectedEndpointId}
           sourceEndpointName={selectedEndpoint?.name}

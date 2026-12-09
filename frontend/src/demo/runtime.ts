@@ -1,4 +1,5 @@
 import { demoGeneralSettings } from "./profile";
+import { writeBrowserRootDensity } from "../features/browser/browserRootUiState";
 import {
   CLIENT_STORAGE_KEYS,
   readSessionStorageKey,
@@ -30,6 +31,7 @@ declare global {
 function personaForLocation(state: DemoState): Persona {
   const url = new URL(location.href); const requested = url.searchParams.get("demoPersona");
   if (requested && Object.hasOwn(personaIds, requested)) {
+    if (requested === "browser-user") writeBrowserRootDensity("compact");
     writeSessionStorageKey(CLIENT_STORAGE_KEYS.demoPersona, requested); url.searchParams.delete("demoPersona"); history.replaceState(null, "", url);
     return requested as Persona;
   }
@@ -54,6 +56,20 @@ function personaForLocation(state: DemoState): Persona {
 }
 
 async function dispatch(c: DemoRequest): Promise<Response> {
+  const general = demoGeneralSettings();
+  const contextId = c.url.searchParams.get("context_id");
+  if (!general.managed_rgw_users_enabled && (/^\/admin\/s3-users(?:\/|$)/.test(c.path) || contextId?.startsWith("s3u-"))) {
+    throw new DemoError(403, "Managed RGW Users feature is disabled");
+  }
+  const connection = contextId?.startsWith("conn-")
+    ? c.state.connections.find(candidate => candidate.id === Number(contextId.slice(5)))
+    : undefined;
+  if (!general.shared_s3_connections_enabled && (/^\/admin\/s3-connections(?:\/|$)/.test(c.path) || connection?.is_shared)) {
+    throw new DemoError(403, "Shared S3 Connections feature is disabled");
+  }
+  if (!demoGeneralSettings().cost_enabled && /^\/(?:admin|manager|portal)\/cost(?:\/|$)/.test(c.path)) {
+    return json({ detail: { code: "cost_disabled", message: "Cost is disabled" } }, 403);
+  }
   const read = readModels(c); if (read) return read;
   if (disabledRequest.test(c.path) || (c.method !== "GET" && readonlyRequest.test(c.path))) throw new DemoError(403, "This feature is disabled in the static demo. No external operation was performed.");
   if (c.method !== "GET" && /^\/(?:auth|admin\/identity)|\/security(?:\/|$)|\/mfa(?:\/|$)|\/external-identities(?:\/|$)/.test(c.path) && c.path !== "/auth/logout") throw new DemoError(403, "Authentication and security configuration are read-only in this demo");

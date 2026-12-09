@@ -18,6 +18,15 @@ function request(state: ReturnType<typeof createSeed>, path: string, query = "")
 }
 
 describe("demo Cost contract", () => {
+  it("disables Cost globally in the demo configuration", async () => {
+    const state = createSeed();
+    const general = await readModels(request(state, "/settings/general"))!.json();
+    const adminSettings = await readModels(request(state, "/admin/settings"))!.json();
+    const locks = await readModels(request(state, "/admin/settings/general-feature-locks"))!.json();
+    expect(general.cost_enabled).toBe(false);
+    expect(adminSettings.general.cost_enabled).toBe(false);
+    expect(locks.cost_enabled.forced).toBe(true);
+  });
   it("keeps subject rows scoped to their real storage endpoint", async () => {
     const state = createSeed();
     const allResponse = readModels(request(state, "/admin/cost/subjects", "?month=2026-11&page_size=25"));
