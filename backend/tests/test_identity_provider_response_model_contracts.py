@@ -2,9 +2,15 @@
 # Licensed under the Apache License, Version 2.0
 
 from app.models.identity_provider import IdentityProviderFieldLock
-from app.models.ldap import LDAPProviderAdminItem
+from app.models.ldap import (
+    LDAP_PROVIDER_CONFIG_FIELDS,
+    LDAPProviderAdminItem,
+    LDAPProviderAdminPayload,
+)
 from app.models.oidc import (
+    OIDC_PROVIDER_CONFIG_FIELDS,
     OIDCProviderAdminItem,
+    OIDCProviderAdminPayload,
     OIDCProviderInfo,
 )
 
@@ -68,3 +74,15 @@ def test_ldap_provider_responses_require_complete_canonical_payloads() -> None:
         "field_locks",
         "has_bind_password",
     }
+
+
+def test_provider_config_fields_cover_public_configuration_without_secrets() -> None:
+    response_metadata = {"provider_id", "source", "editable", "field_locks"}
+    assert set(OIDC_PROVIDER_CONFIG_FIELDS) == (
+        set(OIDCProviderAdminPayload.model_fields)
+        - {"provider_id", "client_secret", "clear_client_secret"}
+    ) == (set(OIDCProviderAdminItem.model_fields) - response_metadata - {"has_client_secret"})
+    assert set(LDAP_PROVIDER_CONFIG_FIELDS) == (
+        set(LDAPProviderAdminPayload.model_fields)
+        - {"provider_id", "bind_password", "clear_bind_password"}
+    ) == (set(LDAPProviderAdminItem.model_fields) - response_metadata - {"has_bind_password"})

@@ -66,7 +66,7 @@ def create_ldap_provider(db: Session, payload: LDAPProviderAdminPayload) -> LDAP
     _validate_production_payload(payload)
     return _provider_service(db).create(
         payload.provider_id,
-        apply=lambda current: _apply_payload(current, payload, replace_secret=True),
+        apply=lambda current: _apply_payload(current, payload),
     )
 
 
@@ -79,7 +79,7 @@ def update_ldap_provider(
     return _provider_service(db).update(
         provider_id,
         payload.provider_id,
-        apply=lambda current: _apply_payload(current, payload, replace_secret=False),
+        apply=lambda current: _apply_payload(current, payload),
     )
 
 
@@ -102,78 +102,25 @@ def _provider_service(
     )
 
 
-def _apply_payload(provider: LdapProvider, payload: LDAPProviderAdminPayload, *, replace_secret: bool) -> None:
-    if payload.bind_dn is None:
-        candidate_secret = None
-    elif payload.clear_bind_password:
+def _apply_payload(provider: LdapProvider, payload: LDAPProviderAdminPayload) -> None:
+    if payload.bind_dn is None or payload.clear_bind_password:
         candidate_secret = None
     elif payload.bind_password is not None:
         candidate_secret = payload.bind_password
     else:
         candidate_secret = provider.bind_password
-    LDAPProviderSettings(
-        display_name=payload.display_name,
-        url=payload.url,
-        bind_dn=payload.bind_dn,
-        bind_password=candidate_secret,
-        user_base_dn=payload.user_base_dn,
-        user_filter=payload.user_filter,
-        import_search_filter=payload.import_search_filter,
-        email_attribute=payload.email_attribute,
-        name_attribute=payload.name_attribute,
-        subject_attribute=payload.subject_attribute,
-        start_tls=payload.start_tls,
-        tls_verify=payload.tls_verify,
-        tls_ca_file=payload.tls_ca_file,
-        allow_legacy_tls=payload.allow_legacy_tls,
-        timeout_seconds=payload.timeout_seconds,
-        enabled=payload.enabled,
-        allow_insecure=payload.allow_insecure,
-        linking_policy=payload.linking_policy,
-    )
+    config = payload.model_dump(include=set(LDAP_PROVIDER_CONFIG_FIELDS))
+    LDAPProviderSettings(**config, bind_password=candidate_secret)
 
-    provider.provider_id = normalize_ldap_provider_id(payload.provider_id)
-    provider.display_name = payload.display_name
-    provider.url = payload.url
-    provider.bind_dn = payload.bind_dn
-    provider.user_base_dn = payload.user_base_dn
-    provider.user_filter = payload.user_filter
-    provider.import_search_filter = payload.import_search_filter
-    provider.email_attribute = payload.email_attribute
-    provider.name_attribute = payload.name_attribute
-    provider.subject_attribute = payload.subject_attribute
-    provider.start_tls = payload.start_tls
-    provider.tls_verify = payload.tls_verify
-    provider.tls_ca_file = payload.tls_ca_file
-    provider.allow_legacy_tls = payload.allow_legacy_tls
-    provider.timeout_seconds = payload.timeout_seconds
-    provider.enabled = payload.enabled
-    provider.allow_insecure = payload.allow_insecure
-    provider.linking_policy = payload.linking_policy
-    if replace_secret or payload.bind_password is not None or payload.bind_dn is None or payload.clear_bind_password:
-        provider.bind_password = candidate_secret
+    for field, value in config.items():
+        setattr(provider, field, value)
+    provider.bind_password = candidate_secret
 
 
 def _ui_provider_to_settings(provider: LdapProvider) -> LDAPProviderSettings:
     return LDAPProviderSettings(
-        display_name=provider.display_name,
-        url=provider.url,
-        bind_dn=provider.bind_dn,
+        **{field: getattr(provider, field) for field in LDAP_PROVIDER_CONFIG_FIELDS},
         bind_password=provider.bind_password,
-        user_base_dn=provider.user_base_dn,
-        user_filter=provider.user_filter,
-        import_search_filter=provider.import_search_filter,
-        email_attribute=provider.email_attribute,
-        name_attribute=provider.name_attribute,
-        subject_attribute=provider.subject_attribute,
-        start_tls=provider.start_tls,
-        tls_verify=provider.tls_verify,
-        tls_ca_file=provider.tls_ca_file,
-        allow_legacy_tls=provider.allow_legacy_tls,
-        timeout_seconds=provider.timeout_seconds,
-        enabled=provider.enabled,
-        allow_insecure=provider.allow_insecure,
-        linking_policy=provider.linking_policy,
     )
 
 
@@ -194,23 +141,7 @@ def _provider_item(
 ) -> LDAPProviderAdminItem:
     return LDAPProviderAdminItem(
         provider_id=provider_id,
-        display_name=provider.display_name,
-        url=provider.url,
-        bind_dn=provider.bind_dn,
-        user_base_dn=provider.user_base_dn,
-        user_filter=provider.user_filter,
-        import_search_filter=provider.import_search_filter,
-        email_attribute=provider.email_attribute,
-        name_attribute=provider.name_attribute,
-        subject_attribute=provider.subject_attribute,
-        start_tls=provider.start_tls,
-        tls_verify=provider.tls_verify,
-        tls_ca_file=provider.tls_ca_file,
-        allow_legacy_tls=provider.allow_legacy_tls,
-        timeout_seconds=provider.timeout_seconds,
-        enabled=provider.enabled,
-        allow_insecure=provider.allow_insecure,
-        linking_policy=provider.linking_policy,
+        **provider.model_dump(include=set(LDAP_PROVIDER_CONFIG_FIELDS)),
         source=source,
         editable=source == "ui",
         field_locks=field_locks or {},

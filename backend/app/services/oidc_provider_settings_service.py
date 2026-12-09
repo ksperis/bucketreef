@@ -71,7 +71,7 @@ def create_oidc_provider(db: Session, payload: OIDCProviderAdminPayload) -> OIDC
     _validate_production_payload(payload)
     return _provider_service(db).create(
         payload.provider_id,
-        apply=lambda current: _apply_payload(current, payload, replace_secret=True),
+        apply=lambda current: _apply_payload(current, payload),
     )
 
 
@@ -84,7 +84,7 @@ def update_oidc_provider(
     return _provider_service(db).update(
         provider_id,
         payload.provider_id,
-        apply=lambda current: _apply_payload(current, payload, replace_secret=False),
+        apply=lambda current: _apply_payload(current, payload),
     )
 
 
@@ -107,41 +107,19 @@ def _provider_service(
     )
 
 
-def _apply_payload(provider: OidcProvider, payload: OIDCProviderAdminPayload, *, replace_secret: bool) -> None:
-    provider.provider_id = normalize_oidc_provider_id(payload.provider_id)
-    provider.display_name = payload.display_name
-    provider.discovery_url = payload.discovery_url
-    provider.client_id = payload.client_id
-    provider.redirect_uri = payload.redirect_uri
-    provider.scopes = list(payload.scopes)
-    provider.prompt = payload.prompt
-    provider.enabled = payload.enabled
-    provider.icon_url = payload.icon_url
-    provider.use_pkce = payload.use_pkce
-    provider.use_nonce = payload.use_nonce
-    provider.linking_policy = payload.linking_policy
-    provider.trusted_email_domains = list(payload.trusted_email_domains)
+def _apply_payload(provider: OidcProvider, payload: OIDCProviderAdminPayload) -> None:
+    for field, value in payload.model_dump(include=set(OIDC_PROVIDER_CONFIG_FIELDS)).items():
+        setattr(provider, field, value)
     if payload.clear_client_secret:
         provider.client_secret = None
-    elif replace_secret or payload.client_secret is not None:
+    elif payload.client_secret is not None:
         provider.client_secret = payload.client_secret
 
 
 def _ui_provider_to_settings(provider: OidcProvider) -> OIDCProviderSettings:
     return OIDCProviderSettings(
-        display_name=provider.display_name,
-        discovery_url=provider.discovery_url,
-        client_id=provider.client_id,
+        **{field: getattr(provider, field) for field in OIDC_PROVIDER_CONFIG_FIELDS},
         client_secret=provider.client_secret,
-        redirect_uri=provider.redirect_uri,
-        scopes=list(provider.scopes),
-        prompt=provider.prompt,
-        enabled=provider.enabled,
-        icon_url=provider.icon_url,
-        use_pkce=provider.use_pkce,
-        use_nonce=provider.use_nonce,
-        linking_policy=provider.linking_policy,
-        trusted_email_domains=list(provider.trusted_email_domains),
     )
 
 
@@ -162,18 +140,7 @@ def _provider_item(
 ) -> OIDCProviderAdminItem:
     return OIDCProviderAdminItem(
         provider_id=provider_id,
-        display_name=provider.display_name,
-        discovery_url=provider.discovery_url,
-        client_id=provider.client_id,
-        redirect_uri=provider.redirect_uri,
-        scopes=list(provider.scopes),
-        prompt=provider.prompt,
-        enabled=provider.enabled,
-        icon_url=provider.icon_url,
-        use_pkce=provider.use_pkce,
-        use_nonce=provider.use_nonce,
-        linking_policy=provider.linking_policy,
-        trusted_email_domains=list(provider.trusted_email_domains),
+        **provider.model_dump(include=set(OIDC_PROVIDER_CONFIG_FIELDS)),
         source=source,
         editable=source == "ui",
         field_locks=field_locks or {},

@@ -117,13 +117,6 @@ class IdentityProviderRepository(Generic[_PersistedProviderT]):
             .limit(1)
         )
 
-    def _get_mutable(self, provider_id: str) -> _PersistedProviderT:
-        self._require_environment_mutable(provider_id)
-        provider = self._get(provider_id)
-        if provider is None:
-            raise IdentityProviderNotFoundError(f"{self.provider_label} provider not found")
-        return provider
-
     def _require_environment_mutable(self, provider_id: str) -> None:
         if provider_id in self.environment_provider_ids:
             raise IdentityProviderManagedByEnvironmentError(
