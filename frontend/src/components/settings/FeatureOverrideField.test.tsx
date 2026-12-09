@@ -17,7 +17,7 @@ describe("resource feature inheritance", () => {
     const group = screen.getByRole("radiogroup", { name: "Metadata" });
     const inherited = screen.getByRole("radio", { name: "Inherited platform value — Enabled" });
     expect(inherited).toHaveAttribute("aria-checked", "true");
-    expect(inherited).toHaveClass("settings-tristate-option-inherit-ghost-selected");
+    expect(inherited.firstElementChild).toHaveClass("settings-tristate-option-inherit-ghost-selected");
     expect(inherited).toHaveTextContent("✓");
     expect(screen.queryByText("Explicit override")).not.toBeInTheDocument();
     expect(screen.queryByText("Override")).not.toBeInTheDocument();
@@ -25,7 +25,7 @@ describe("resource feature inheritance", () => {
     await user.click(within(group).getByRole("radio", { name: "Disabled" }));
     expect(within(group).getByRole("radio", { name: "Disabled" }))
       .toHaveAttribute("aria-checked", "true");
-    expect(within(group).getByRole("radio", { name: "Disabled" }))
+    expect(within(group).getByRole("radio", { name: "Disabled" }).firstElementChild)
       .toHaveClass("settings-tristate-option-disabled-selected");
   });
 
@@ -34,7 +34,7 @@ describe("resource feature inheritance", () => {
 
     const inherited = screen.getByRole("radio", { name: "Inherited platform value — Disabled" });
     expect(inherited).toHaveAttribute("aria-checked", "true");
-    expect(inherited).toHaveClass("settings-tristate-option-inherit-disabled-selected");
+    expect(inherited.firstElementChild).toHaveClass("settings-tristate-option-inherit-disabled-selected");
     expect(inherited).toHaveTextContent("×");
   });
 
@@ -159,6 +159,6 @@ describe("resource feature inheritance", () => {
     const enabled = within(group).getByRole("radio", { name: "Enabled" });
     expect(enabled).toHaveAttribute("aria-checked", "true");
     expect(enabled).toBeDisabled();
-    expect(enabled).toHaveClass("settings-tristate-option-unavailable-selected");
+    expect(enabled.firstElementChild).toHaveClass("settings-tristate-option-unavailable-selected");
   });
 });

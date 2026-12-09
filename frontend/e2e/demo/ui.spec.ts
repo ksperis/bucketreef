@@ -53,6 +53,56 @@ test("profile settings align short controls and wrap a long workspace select", a
   }
 });
 
+test("Manager policy selectors stay compact and right-aligned on narrow screens", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await open(page, "/admin/manager-settings?demoPersona=admin");
+  await expect(page.getByRole("radiogroup", { name: "RGW traffic and usage metrics" })).toBeVisible();
+  const groups = page.locator(".settings-item-compact .settings-tristate-switch");
+  expect(await groups.count()).toBeGreaterThan(1);
+
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const geometries = await groups.evaluateAll(elements => elements.map(group => {
+      const row = group.closest(".settings-item-compact")!;
+      const action = group.closest(".settings-item-action")!;
+      const label = row.firstElementChild!.getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      const control = group.getBoundingClientRect();
+      return {
+        name: group.getAttribute("aria-label"),
+        grouped: action.querySelector(".settings-tristate-switch")!.parentElement!.children.length > 1,
+        beside: control.left >= label.right - 1 && control.top < label.bottom && control.bottom > label.top,
+        endGap: Math.abs(bounds.right - control.right),
+        width: control.width,
+        height: control.height,
+        options: Array.from(group.querySelectorAll("button")).map(button => ({
+          width: button.getBoundingClientRect().width,
+          height: button.getBoundingClientRect().height,
+          faceHeight: button.firstElementChild!.getBoundingClientRect().height,
+        })),
+      };
+    }));
+    for (const geometry of geometries) {
+      const context = `${geometry.name} at ${width}px`;
+      if (!geometry.grouped) expect(geometry.beside, context).toBe(true);
+      expect(geometry.endGap, context).toBeLessThanOrEqual(1);
+      expect(geometry.width, context).toBeLessThanOrEqual(width < 1024 ? 132 : 94);
+      expect(geometry.height, context).toBeLessThanOrEqual(width < 1024 ? 44 : 34);
+      for (const option of geometry.options) {
+        expect(option.faceHeight, context).toBe(28);
+        expect(option.width, context).toBeGreaterThanOrEqual(width < 1024 ? 44 : 28);
+        expect(option.height, context).toBeGreaterThanOrEqual(width < 1024 ? 44 : 28);
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 test("files UI: folder, upload, preview, download and multiple deletion", async ({ page }) => {
   await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
   await page.getByRole("button", { name: "New folder", exact: true }).click();

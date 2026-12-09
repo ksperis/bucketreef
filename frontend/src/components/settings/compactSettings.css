@@ -143,6 +143,19 @@
     align-items: center;
     overflow-wrap: anywhere;
   }
+  /* The three choices are one control, even when wrapped by an action. */
+  .settings-item-compact:has(
+    > .settings-item-action > .settings-tristate-switch:only-child,
+    > .settings-item-action > :only-child > .settings-tristate-switch:only-child
+  ) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .settings-item-action:has(.settings-tristate-switch) {
+    justify-self: end;
+  }
   /* A native select sizes to its longest option. Wrap before either
      the label or the value gets squeezed, then fill the available line. */
   .settings-item-select {
@@ -289,6 +302,22 @@
 .settings-info-trigger { min-width: 28px; min-height: 28px; padding: 4px; }
 .settings-info-tooltip { max-width: min(380px, calc(100vw - 24px)); padding: 12px; font-size: var(--settings-description-font-size, 12px); line-height: 1.5; }
 .settings-policy-select { width: 14rem; max-width: 100%; }
+.settings-tristate-switch {
+  position: relative;
+  isolation: isolate;
+  padding: 3px;
+  gap: 2px;
+}
+.settings-tristate-switch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-surface);
+  pointer-events: none;
+}
 .settings-tristate-option {
   width: var(--settings-tristate-option-size);
   min-width: var(--settings-tristate-option-size);
@@ -296,6 +325,20 @@
   padding: 0;
   font-size: 13px;
   line-height: 1;
+}
+.settings-tristate-option-face {
+  width: min(100%, 36px);
+  height: 28px;
+}
+@media (max-width: 1023px), (any-pointer: coarse) {
+  /* Keep the hit areas contiguous and the visible track compact. */
+  .settings-tristate-switch {
+    padding: 0;
+    gap: 0;
+  }
+  .settings-tristate-switch::before {
+    inset: 5px 0;
+  }
 }
 .settings-tristate-option-inherit-ghost-selected {
   position: relative;
@@ -331,12 +374,12 @@
   color: var(--ui-text-muted);
   box-shadow: inset 0 0 0 1.5px var(--ui-warning);
 }
-.settings-tristate-switch-disabled .settings-tristate-option[aria-checked="true"] {
+.settings-tristate-switch-disabled .settings-tristate-option[aria-checked="true"] > .settings-tristate-option-face {
   background: var(--ui-surface-muted);
   color: var(--ui-text-muted);
   box-shadow: inset 0 0 0 1.5px var(--ui-border);
 }
-.settings-tristate-switch-disabled .settings-tristate-option[aria-checked="true"]::after {
+.settings-tristate-switch-disabled .settings-tristate-option[aria-checked="true"] > .settings-tristate-option-face::after {
   border-color: var(--ui-border);
 }
 .settings-effective-action {

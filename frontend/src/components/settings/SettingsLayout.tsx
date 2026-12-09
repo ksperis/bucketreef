@@ -364,7 +364,7 @@ export const SettingsTriStateSwitch = <T extends string,>({
       aria-describedby={ariaDescribedBy}
       aria-disabled={disabled || undefined}
       className={cx(
-        "settings-tristate-switch inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-surface)] p-0.5",
+        "settings-tristate-switch inline-flex shrink-0 items-center",
         disabled && "settings-tristate-switch-disabled opacity-60",
       )}
     >
@@ -385,14 +385,16 @@ export const SettingsTriStateSwitch = <T extends string,>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => moveSelection(event, index)}
             className={cx(
-              "settings-tristate-option inline-flex items-center justify-center rounded-md font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 dark:focus-visible:outline-primary-200 disabled:cursor-not-allowed",
+              "settings-tristate-option group inline-flex items-center justify-center rounded-md font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 dark:focus-visible:outline-primary-200 disabled:cursor-not-allowed",
+            )}
+          >
+            <span aria-hidden="true" className={cx(
+              "settings-tristate-option-face pointer-events-none inline-flex items-center justify-center rounded-md transition-colors",
               option.className,
               selected
                 ? option.selectedClassName ?? "bg-primary text-white shadow-sm dark:bg-primary-400 dark:text-slate-950"
-                : "text-[var(--ui-text-muted)] hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]",
-            )}
-          >
-            <span aria-hidden="true">{option.symbol}</span>
+                : "text-[var(--ui-text-muted)] group-hover:bg-[var(--ui-hover)] group-hover:text-[var(--ui-text)]",
+            )}>{option.symbol}</span>
           </button>
         );
       })}
@@ -499,7 +501,7 @@ export const SettingsTriStateAction = <T extends string,>({
   badge,
   className,
 }: SettingsTriStateActionProps<T>) => (
-  <div className={cx("inline-flex items-center gap-2", className)}>
+  <div className={cx("inline-flex flex-wrap items-center justify-end gap-2", className)}>
     {badge && (
       <SettingsConditionalBadge
         visible={badge.visible}
