@@ -128,6 +128,11 @@ kubeadmConfigPatches:
     apiServer:
       certSANs:
         - "${KIND_API_HOST}"
+  - |
+    kind: KubeletConfiguration
+    featureGates:
+      # Docker-in-Docker on an unprivileged LXC does not expose /dev/kmsg.
+      KubeletInUserNamespace: true
 EOF
   kind_config_args=(--config "${temporary_directory}/kind-config.yaml")
 fi
