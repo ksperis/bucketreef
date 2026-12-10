@@ -115,9 +115,11 @@ def test_documentation_base_url_defaults_normalizes_and_validates():
         == "https://docs.example.com/bucketreef"
     )
     assert AppSettings(general={"documentation_base_url": "/docs/"}).general.documentation_base_url == "/docs"
+    assert AppSettings(general={"documentation_base_url": "/"}).general.documentation_base_url == "/"
+    assert AppSettings(general={"documentation_base_url": ""}).general.documentation_base_url == ""
     assert (
         AppSettings(general={"documentation_base_url": "   "}).general.documentation_base_url
-        == "https://docs.bucketreef.ksperis.com"
+        == ""
     )
 
     for value in (
@@ -605,6 +607,20 @@ def test_portal_browser_flag_default_enabled():
     settings = AppSettings()
     assert settings.general.browser_portal_enabled is True
     assert settings.portal.feature_policies.browser_access == "default_on"
+
+
+def test_empty_documentation_base_url_persists(monkeypatch, tmp_path, db_session):
+    monkeypatch.setattr(app_settings_service, "_settings_path", lambda: tmp_path / "app_settings.json")
+    _use_settings_db(monkeypatch, db_session)
+    monkeypatch.setattr(app_settings_service, "get_settings", lambda: _runtime_settings())
+    app_settings_service.bootstrap_app_settings_for_db(db_session)
+
+    payload = AppSettings(general={"documentation_base_url": ""})
+    saved = app_settings_service.save_app_settings_for_db(db_session, payload)
+
+    assert saved.general.documentation_base_url == ""
+    assert app_settings_service.load_app_settings().general.documentation_base_url == ""
+    assert _raw_db_settings(db_session)["general"]["documentation_base_url"] == ""
 
 
 def test_manager_ceph_s3_user_keys_flag_persists(monkeypatch, tmp_path, db_session):

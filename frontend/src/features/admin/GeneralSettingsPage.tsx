@@ -602,7 +602,7 @@ export default function GeneralSettingsPage() {
         <SettingsItem
           compact
           title={adminText("Documentation base URL")}
-          description={adminText("The hosted copy must preserve BucketReef guide paths such as /admin/en/, /manager/en/, /browser/en/ and /portal/en/. Leave empty to use the official documentation.")}
+          description={adminText("The hosted copy must preserve BucketReef guide paths such as /admin/en/, /manager/en/, /browser/en/ and /portal/en/. Leave empty to hide documentation links.")}
           action={
             <SettingsField
               name="general.documentation_base_url"

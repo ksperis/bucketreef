@@ -1431,7 +1431,7 @@
   "Test delivery": "测试投递",
   "Test delivery queued ({id}).": "测试投递已排队（{id}）。",
   "The current signing secret will stop validating future deliveries immediately.": "当前签名密钥将立即停止验证后续投递。",
-  "The hosted copy must preserve BucketReef guide paths such as /admin/en/, /manager/en/, /browser/en/ and /portal/en/. Leave empty to use the official documentation.": "托管副本必须保留 BucketReef 指南路径，例如 /admin/en/、/manager/en/、/browser/en/ 和 /portal/en/。留空则使用官方文档。",
+  "The hosted copy must preserve BucketReef guide paths such as /admin/en/, /manager/en/, /browser/en/ and /portal/en/. Leave empty to hide documentation links.": "托管副本必须保留 BucketReef 指南路径，例如 /admin/en/、/manager/en/、/browser/en/ 和 /portal/en/。留空可隐藏文档链接。",
   "The identities required by selected workflows are created and functionally validated when you apply this setup. Generated secrets remain hidden. Usage is checked with Supervision when monitoring is selected.": "应用此设置时，会创建所选工作流所需的身份并进行功能验证。生成的密钥保持隐藏。选择监控时，会通过 Supervision 检查使用情况。",
   "The interface key is reserved for the console. Delete other keys as needed, and rotate the interface key instead of deleting it.": "接口密钥保留给控制台使用。可按需删除其他密钥；对于接口密钥，请执行轮换而不是删除。",
   "The requested endpoint does not exist or is no longer available.": "请求的端点不存在或已不可用。",

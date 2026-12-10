@@ -163,6 +163,13 @@ describe("Layout", () => {
     );
   });
 
+  it("hides workspace documentation when the base URL is empty", () => {
+    mocks.documentationBaseUrl = "";
+    renderWorkspaceLayout("/manager/browser");
+
+    expect(screen.queryByRole("link", { name: "Open workspace documentation" })).not.toBeInTheDocument();
+  });
+
   it("lets route content shrink so wide inner lists can scroll horizontally", () => {
     const { container } = renderLayout();
     const main = container.querySelector("main");

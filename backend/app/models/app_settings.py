@@ -122,7 +122,7 @@ class GeneralSettings(ApiModel):
             raise ValueError("documentation_base_url must be a string")
         normalized = value.strip()
         if not normalized:
-            return DEFAULT_DOCUMENTATION_BASE_URL
+            return ""
         parsed = urlparse(normalized)
         if normalized.startswith("//"):
             raise ValueError("documentation_base_url must be an http(s) or root-relative URL")

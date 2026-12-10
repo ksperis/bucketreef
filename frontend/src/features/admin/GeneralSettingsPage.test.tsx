@@ -248,6 +248,18 @@ describe("GeneralSettingsPage branding", () => {
     );
   });
 
+  it("saves an empty documentation base URL to disable links", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const input = await screen.findByLabelText("Documentation base URL");
+    await user.clear(input);
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(updateAppSettingsMock).toHaveBeenCalledTimes(1));
+    expect(updateAppSettingsMock.mock.calls[0][0].general.documentation_base_url).toBe("");
+  });
+
   it("rejects a documentation base URL with a query string", async () => {
     const user = userEvent.setup();
     renderPage();

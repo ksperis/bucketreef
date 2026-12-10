@@ -100,6 +100,25 @@ def test_production_readiness_uses_configured_documentation_base(monkeypatch, db
     )
 
 
+@pytest.mark.parametrize("base_url", ["", "   ", "/"])
+def test_production_readiness_handles_empty_and_root_documentation_base(monkeypatch, db_session, base_url):
+    app_settings = AppSettings(general={"documentation_base_url": base_url})
+    monkeypatch.setattr(
+        production_readiness_router,
+        "load_app_settings_for_db",
+        lambda _db: app_settings,
+    )
+
+    response = _client(_settings(), db_session).get("/api/admin/production-readiness")
+
+    assert response.status_code == 200
+    for item in response.json()["findings"]:
+        if base_url == "/":
+            assert item["documentation_url"].startswith("/admin/en/")
+        else:
+            assert item["documentation_url"] == ""
+
+
 def test_production_readiness_reports_admin_passkey_policy_as_critical(monkeypatch, db_session):
     monkeypatch.setattr(
         production_readiness_router,

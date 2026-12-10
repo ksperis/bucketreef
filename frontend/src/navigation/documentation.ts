@@ -137,21 +137,16 @@ function resolveLanguage(guide: DocumentationGuide, requested?: UiLanguage): Doc
     : languages[0];
 }
 
-function normalizeDocumentationBaseUrl(baseUrl?: string): string {
-  const trimmed = baseUrl?.trim();
-  if (!trimmed) return DEFAULT_DOCUMENTATION_BASE_URL;
-  const normalized = trimmed.replace(/\/+$/, "");
-  return normalized || (trimmed.startsWith("/") ? "" : DEFAULT_DOCUMENTATION_BASE_URL);
-}
-
 function buildDocumentationUrl(
   target: DocumentationTarget,
   language?: UiLanguage,
-  baseUrl?: string,
-): string {
+  baseUrl = DEFAULT_DOCUMENTATION_BASE_URL,
+): string | null {
+  const trimmed = baseUrl.trim();
+  if (!trimmed) return null;
   const resolvedLanguage = resolveLanguage(target.guide, language);
   const page = target.page ? `/${target.page.replace(/^\/+|\/+$/g, "")}` : "";
-  const documentationBaseUrl = normalizeDocumentationBaseUrl(baseUrl);
+  const documentationBaseUrl = trimmed.replace(/\/+$/, "");
   return `${documentationBaseUrl}/${target.guide}/${resolvedLanguage}${page}/`;
 }
 

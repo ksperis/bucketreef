@@ -73,4 +73,12 @@ describe("documentation navigation", () => {
     expect(resolveDocumentationUrl("/login")).toBeNull();
     expect(resolveDocumentationUrl("/unknown/path")).toBeNull();
   });
+
+  it.each(["", "   "])("disables documentation with an empty base URL (%j)", (baseUrl) => {
+    for (const pathname of ["/admin", "/manager", "/portal", "/browser", "/ceph-admin", "/storage-ops"]) {
+      expect(resolveDocumentationUrl(pathname, { baseUrl })).toBeNull();
+      expect(resolveDocumentationUrl(pathname, { baseUrl, topic: "troubleshooting" })).toBeNull();
+    }
+    expect(resolveDocumentationUrl("/manager/browser", { baseUrl, topic: "browser-operations" })).toBeNull();
+  });
 });

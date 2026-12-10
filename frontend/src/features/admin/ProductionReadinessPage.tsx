@@ -88,14 +88,16 @@ function FindingRows({ findings }: { findings: ProductionReadinessResponse["find
             ) : null}
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className={cx("font-mono ui-caption", uiMutedTextClass)}>{finding.code}</span>
-              <a
-                href={finding.documentation_url}
-                target="_blank"
-                rel="noreferrer"
-                className="ui-caption font-medium text-primary hover:underline dark:text-primary-200"
-              >
-                {t(messages.documentation)}
-              </a>
+              {finding.documentation_url ? (
+                <a
+                  href={finding.documentation_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ui-caption font-medium text-primary hover:underline dark:text-primary-200"
+                >
+                  {t(messages.documentation)}
+                </a>
+              ) : null}
             </div>
           </div>
           <UiBadge tone={levelTone[finding.level]} className="shrink-0">

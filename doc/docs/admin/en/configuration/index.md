@@ -18,7 +18,7 @@ permissions, workspace activation and numeric limits remain independent.
 | Recommended | Feature flags for Manager, Portal, Browser, Ceph Admin, Storage Ops, cost, endpoint status, usage history, and quota alerts | Users should see only the surfaces that are intentionally launched. |
 | Recommended | Healthcheck, cost, quota, usage-history, and notification-retention schedules | Operational data should be fresh enough to support troubleshooting and notification history should remain bounded. |
 | Recommended | SMTP settings when quota alerts are enabled | Quota alerts need a deliverable notification path. |
-| Optional | Documentation base URL | Lets an organization host the BucketReef guides on its own domain or under its own application path. |
+| Optional | Documentation base URL | Lets an organization host the BucketReef guides on its own domain or application path, or hide documentation links by leaving it empty. |
 | Optional | Branding color and login logo | Useful for tenant or lab identity, but not required for safe operation. |
 
 ## Find the right configuration area
@@ -504,6 +504,8 @@ Admin **General settings** exposes a **Documentation base URL**. It defaults to
 `https://docs.bucketreef.ksperis.com`, but a deployment can point contextual
 application links to an internally hosted copy, for example
 `https://docs.example.com/bucketreef` or `/docs` behind the same reverse proxy.
+Clear the field and save to hide documentation links in the application,
+including the workspace toolbar and Production Readiness checks.
 
 The hosted copy must preserve the BucketReef guide tree below that base URL,
 including paths such as `/admin/en/`, `/manager/en/`, `/browser/en/`, and

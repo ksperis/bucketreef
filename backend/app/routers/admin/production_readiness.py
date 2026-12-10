@@ -28,6 +28,8 @@ router = APIRouter(prefix="/admin/production-readiness", tags=["admin-production
 def _configured_documentation_url(url: str, app_settings: AppSettings | None) -> str:
     if app_settings is None:
         return url
+    if not app_settings.general.documentation_base_url:
+        return ""
     canonical_base = DEFAULT_DOCUMENTATION_BASE_URL.rstrip("/")
     if url == canonical_base:
         return app_settings.general.documentation_base_url

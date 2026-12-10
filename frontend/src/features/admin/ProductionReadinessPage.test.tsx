@@ -105,6 +105,19 @@ describe("ProductionReadinessPage", () => {
     expect(screen.getAllByRole("link", { name: "Documentation" })).toHaveLength(report.findings.length);
   });
 
+  it("hides documentation links when the report has no documentation URLs", async () => {
+    fetchProductionReadinessMock.mockResolvedValue({
+      ...report,
+      findings: report.findings.map(finding => ({ ...finding, documentation_url: "" })),
+    });
+
+    render(<ProductionReadinessPage />);
+
+    expect(await screen.findByText("Administrator passkey policy")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Show 2 successful checks"));
+    expect(screen.queryByRole("link", { name: "Documentation" })).not.toBeInTheDocument();
+  });
+
   it("refreshes the report on demand", async () => {
     render(<ProductionReadinessPage />);
     await screen.findByText("Readiness overview");
