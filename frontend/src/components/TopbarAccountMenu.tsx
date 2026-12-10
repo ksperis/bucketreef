@@ -13,6 +13,8 @@ import AppVersion from "./AppVersion";
 import { useShellI18n } from "./shellMessages";
 
 type TopbarAccountMenuProps = {
+  detailsRef?: React.Ref<HTMLSpanElement>;
+  showDetails?: boolean;
   avatar?: UserAvatarDescriptor | null;
   display: string;
   name: string;
@@ -24,6 +26,8 @@ type TopbarAccountMenuProps = {
 };
 
 export default function TopbarAccountMenu({
+  detailsRef,
+  showDetails = true,
   avatar,
   display,
   name,
@@ -135,12 +139,14 @@ export default function TopbarAccountMenu({
           size="md"
           className="border-[var(--shell-surface)] shadow-none"
         />
-        <span className="hidden min-w-0 max-w-52 truncate text-[12px] font-semibold text-[var(--shell-text)] lg:block">
-          {display}
+        <span
+          ref={detailsRef}
+          aria-hidden="true"
+          className={`hidden w-max shrink-0 items-center gap-2 lg:inline-flex ${showDetails ? "" : "pointer-events-none invisible absolute right-0"}`}
+        >
+          <span className="max-w-52 truncate text-[12px] font-semibold text-[var(--shell-text)]">{display}</span>
+          <ChevronDownIcon className={`shell-icon-muted h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
-        <ChevronDownIcon
-          className={`shell-icon-muted hidden h-4 w-4 transition-transform lg:block ${open ? "rotate-180" : ""}`}
-        />
       </button>
 
       {open && (

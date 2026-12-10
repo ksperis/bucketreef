@@ -298,7 +298,7 @@ export default function UsageHistoryPage() {
   }
 
   return (
-    <PageShell actionPresentation="listing"
+    <PageShell actionPresentation="listing" adaptiveActions
       title={text("title")}
       description={text("description")}
       breadcrumbs={adminPageBreadcrumbs("usage-history").map((breadcrumb) => ({
@@ -331,6 +331,11 @@ export default function UsageHistoryPage() {
         title={text("snapshots")}
         mobileSort={<MobileTableSort options={sortOptions} field={sortBy} direction={sortDir} onFieldChange={setSortBy} onDirectionChange={setSortDir} labels={{ sortBy: text("sortBy"), direction: text("direction"), ascending: text("ascending"), descending: text("descending") }} />}
         countLabel={text(history?.total === 1 ? "recordCount" : "recordsCount", { count: history?.total ?? 0 })}
+        activeFilterCount={Number(granularity !== "daily") + Number(selectedEndpointId != null) + Number(subjectType !== "all") + Number(startDate !== utcDateInputValue(14)) + Number(endDate !== utcDateInputValue())}
+        onResetFilters={() => {
+          setGranularity("daily"); setSelectedEndpointId(null); setSubjectType("all");
+          setStartDate(utcDateInputValue(14)); setEndDate(utcDateInputValue());
+        }}
         filters={
           <>
             <UiSelect

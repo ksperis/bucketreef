@@ -2,8 +2,11 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
+import { closeMessage, useI18n } from "../../i18n";
+import Modal from "../Modal";
 import { ListActionButton } from "../list/ListControls";
 import AnchoredPortalMenu, { type AnchoredMenuPlacement } from "./AnchoredPortalMenu";
 import { cx, uiMenuClass, uiMutedTextClass } from "./styles";
@@ -30,10 +33,14 @@ type UiActionMenuProps = {
   ariaLabel: string;
   trigger: ReactNode;
   triggerClassName: string;
+  triggerAttributes?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-current"> & {
+    "data-ceph-admin-configure-row-key"?: string;
+  };
   sections: UiActionMenuSection[];
   placement?: AnchoredMenuPlacement;
   minWidth?: number;
   menuClassName?: string;
+  presentation?: "menu" | "bottom-sheet";
 };
 
 const enabledMenuItemSelector = '[role="menuitem"]:not([aria-disabled="true"])';
@@ -42,11 +49,16 @@ export default function UiActionMenu({
   ariaLabel,
   trigger,
   triggerClassName,
+  triggerAttributes,
   sections,
   placement = "bottom-end",
   minWidth = 240,
   menuClassName,
+  presentation = "menu",
 }: UiActionMenuProps) {
+  const { t } = useI18n();
+  const bottomSheet = presentation === "bottom-sheet";
+  const closeLabel = t(closeMessage);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -59,7 +71,7 @@ export default function UiActionMenu({
   };
 
   useDismissibleLayer({
-    open,
+    open: open && !bottomSheet,
     insideRefs: [triggerRef, panelRef],
     dismissOnFocusOutside: true,
     preventEscapeDefault: true,
@@ -71,10 +83,10 @@ export default function UiActionMenu({
   });
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || bottomSheet) return;
     const firstItem = menuRef.current?.querySelector<HTMLButtonElement>(enabledMenuItemSelector);
     (firstItem ?? panelRef.current?.querySelector<HTMLButtonElement>("button"))?.focus({ preventScroll: true });
-  }, [open]);
+  }, [open, bottomSheet]);
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Tab") {
@@ -101,23 +113,80 @@ export default function UiActionMenu({
   };
 
   const visibleSections = sections.filter((section) => section.items.length > 0);
+  const sectionContent = visibleSections.map((section, sectionIndex) => (
+    <div
+      key={section.id}
+      className={cx(sectionIndex > 0 && "mt-1 border-t border-[color:var(--ui-border-soft)] pt-1")}
+    >
+      {section.label ? <p
+        role={bottomSheet ? undefined : "presentation"}
+        className={cx("px-2 py-1 ui-caption font-semibold uppercase tracking-wide", uiMutedTextClass)}
+      >
+        {section.label}
+      </p> : null}
+      {section.items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role={bottomSheet ? undefined : "menuitem"}
+          tabIndex={bottomSheet ? undefined : -1}
+          disabled={bottomSheet && item.disabled}
+          className={cx(
+            "ui-list-menu-item",
+            item.disabled && "cursor-not-allowed opacity-60",
+            item.danger && "text-[var(--list-danger-text)]"
+          )}
+          aria-disabled={item.disabled || undefined}
+          title={item.disabled ? item.disabledReason ?? item.title : item.title}
+          onClick={() => {
+            if (item.disabled) return;
+            closeAndReturnFocus();
+            item.onSelect();
+          }}
+        >
+          <span className="flex min-w-0 flex-col break-words">
+            <span>{item.label}</span>
+            {item.disabled && item.disabledReason ? (
+              <span className={cx("mt-0.5 font-normal leading-4", uiMutedTextClass)}>{item.disabledReason}</span>
+            ) : null}
+          </span>
+        </button>
+      ))}
+    </div>
+  ));
 
   return (
     <span className="inline-flex">
       <button
+        {...triggerAttributes}
         ref={triggerRef}
         type="button"
         className={triggerClassName}
         aria-label={ariaLabel}
         title={ariaLabel}
-        aria-haspopup="menu"
+        aria-haspopup={bottomSheet ? "dialog" : "menu"}
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((current) => !current)}
+        aria-controls={open && !bottomSheet ? menuId : undefined}
+        onClick={(event) => {
+          if (bottomSheet) event.currentTarget.focus();
+          setOpen((current) => !current);
+        }}
       >
         {trigger}
       </button>
-      <AnchoredPortalMenu
+      {bottomSheet ? (open && createPortal(
+        <Modal
+          title={ariaLabel}
+          variant="bottom-sheet"
+          className="ui-action-sheet"
+          closeLabel={closeLabel}
+          closeAriaLabel={closeLabel}
+          onClose={closeAndReturnFocus}
+        >
+          {sectionContent}
+        </Modal>,
+        document.body,
+      )) : <AnchoredPortalMenu
         open={open}
         anchorRef={triggerRef}
         placement={placement}
@@ -132,49 +201,10 @@ export default function UiActionMenu({
             </ListActionButton>
           </div>
           <div ref={menuRef} id={menuId} role="menu" aria-label={ariaLabel} onKeyDown={handleMenuKeyDown}>
-            {visibleSections.map((section, sectionIndex) => (
-              <div
-                key={section.id}
-                className={cx(sectionIndex > 0 && "mt-1 border-t border-[color:var(--ui-border-soft)] pt-1")}
-              >
-                {section.label ? <p
-                  role="presentation"
-                  className={cx("px-2 py-1 ui-caption font-semibold uppercase tracking-wide", uiMutedTextClass)}
-                >
-                  {section.label}
-                </p> : null}
-                {section.items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    className={cx(
-                      "ui-list-menu-item",
-                      item.disabled && "cursor-not-allowed opacity-60",
-                      item.danger && "text-[var(--list-danger-text)]"
-                    )}
-                    aria-disabled={item.disabled || undefined}
-                    title={item.disabled ? item.disabledReason ?? item.title : item.title}
-                    onClick={() => {
-                      if (item.disabled) return;
-                      closeAndReturnFocus();
-                      item.onSelect();
-                    }}
-                  >
-                    <span className="flex min-w-0 flex-col break-words">
-                      <span>{item.label}</span>
-                      {item.disabled && item.disabledReason ? (
-                        <span className={cx("mt-0.5 font-normal leading-4", uiMutedTextClass)}>{item.disabledReason}</span>
-                      ) : null}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ))}
+            {sectionContent}
           </div>
         </div>
-      </AnchoredPortalMenu>
+      </AnchoredPortalMenu>}
     </span>
   );
 }

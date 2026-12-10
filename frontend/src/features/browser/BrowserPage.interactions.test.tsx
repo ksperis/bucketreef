@@ -3320,6 +3320,27 @@ describe("BrowserPage interactions", () => {
         within(row).getByRole("button", { name: "More actions for a.txt" }),
       ).toHaveClass("ui-list-action-icon");
 
+      const rowMore = within(row).getByRole("button", { name: "More actions for a.txt" });
+      expect(rowMore).toHaveAttribute("aria-haspopup", "dialog");
+      await user.click(rowMore);
+      const rowSheet = screen.getByRole("dialog", { name: "More actions for a.txt" });
+      expect(rowSheet).toHaveClass("modal-dialog-bottom-sheet");
+      expect(within(rowSheet).getByRole("button", { name: "Download" })).toBeEnabled();
+      expect(within(rowSheet).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(rowSheet).not.toBeInTheDocument();
+      expect(rowMore).toHaveFocus();
+      await user.click(rowMore);
+      await user.click(within(screen.getByRole("dialog", { name: "More actions for a.txt" })).getByRole("button", { name: "Close" }));
+      expect(rowMore).toHaveFocus();
+
+      await user.click(rowMore);
+      await user.click(within(screen.getByRole("dialog", { name: "More actions for a.txt" })).getByRole("button", { name: "Preview" }));
+      const previewTab = await screen.findByRole("tab", { name: "Preview" });
+      expect(previewTab).toHaveAttribute("aria-selected", "true");
+      await user.click(screen.getByRole("button", { name: "Close details" }));
+      await waitFor(() => expect(rowMore).toHaveFocus());
+
       await user.click(
         within(row).getByRole("checkbox", { name: "Select a.txt" }),
       );

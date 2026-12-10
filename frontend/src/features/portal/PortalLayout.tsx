@@ -19,7 +19,7 @@ import {
   TOPBAR_CONTEXT_SELECTOR_ICON_WIDTH_CLASS,
   TOPBAR_CONTEXT_SELECTOR_WIDTH_CLASS,
 } from "../../components/topbarControlWidths";
-import { useI18n } from "../../i18n";
+import { spacesMessage, useI18n } from "../../i18n";
 import {
   PortalAccountProvider,
   usePortalAccountContext,
@@ -47,7 +47,7 @@ function usePortalNavSections(): SidebarSection[] {
           },
           {
             to: "/portal/storage-spaces",
-            label: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }),
+            label: t(spacesMessage),
             icon: <StorageIcon />,
           },
           {
@@ -238,7 +238,7 @@ function PortalAccountTopbarSelector({
 function PortalShell() {
   const { t } = useI18n();
   const portalNavSections = usePortalNavSections();
-  const { selectedAccount, loading } = usePortalAccountContext();
+  const { accounts, selectedAccount, loading } = usePortalAccountContext();
   const selectedLabel = selectedAccount
     ? formatAccountLabel(selectedAccount, false)
     : loading
@@ -257,6 +257,7 @@ function PortalShell() {
       priority: 10,
       estimatedIconWidth: 40,
       estimatedLabelWidth: TOPBAR_CONTEXT_SELECTOR_ESTIMATED_LABEL_WIDTH,
+      keepLabel: accounts.length <= 1,
       renderControl: (mode) => <PortalAccountTopbarSelector mode={mode} />,
     },
   ];

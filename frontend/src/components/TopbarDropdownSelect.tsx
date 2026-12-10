@@ -319,7 +319,7 @@ export default function TopbarDropdownSelect({
   );
 
   return (
-    <div ref={rootRef} className={`relative shrink-0 ${widthClassName}`}>
+    <div ref={rootRef} data-slot="topbar-control-anchor" className={`relative shrink-0 ${widthClassName}`}>
       <TopbarControlTrigger
         buttonRef={triggerRef}
         mode={triggerMode}
@@ -329,6 +329,7 @@ export default function TopbarDropdownSelect({
         open={open}
         disabled={disabled}
         ariaLabel={ariaLabel}
+        listboxId={listboxId}
         title={title}
         rightAddon={selectedOption?.triggerAddon}
         onClick={() => setOpen((prev) => !prev)}

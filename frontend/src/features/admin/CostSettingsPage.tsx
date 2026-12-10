@@ -232,6 +232,7 @@ export default function CostSettingsPage() {
       title={text("Cost settings")}
       description={text("Configure the global cost model and complete per-endpoint overrides.")}
       breadcrumbs={adminPageBreadcrumbs("cost-settings")}
+      adaptiveActions
       rightContent={
         <SettingsButton
           variant="ghost"

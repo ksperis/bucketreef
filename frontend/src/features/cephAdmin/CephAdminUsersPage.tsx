@@ -465,6 +465,12 @@ export default function CephAdminUsersPage() {
         headerClassName: "min-w-[12rem] max-w-[20rem]",
         cellClassName: "min-w-[12rem] max-w-[20rem]",
         render: (user) => user.uid,
+        mobileRender: (user) => (
+          <span className="flex flex-wrap items-center gap-1">
+            <span>{user.uid}</span>
+            {user.suspended === true ? renderSuspended(user.suspended) : null}
+          </span>
+        ),
       },
     ];
 
@@ -559,6 +565,23 @@ export default function CephAdminUsersPage() {
       field: null,
       align: "right",
       mobileRole: "actions",
+      mobileActionAttributes: (user) => ({
+        "data-ceph-admin-configure-row-key": rowKey(user),
+        "aria-current": viewedRowKey === rowKey(user) ? "true" : undefined,
+      }),
+      mobileActions: (user) => {
+        const owner = bucketOwnerFilterForUser(user);
+        const isActiveIdentity = owner === activeRgwUserId;
+        return [
+          { id: "configure", isDefault: true, label: surfaceText("Configure"), onSelect: () => openConfiguration(user) },
+          { id: "owner-buckets", label: surfaceText("Owner buckets"), disabled: !owner,
+            disabledReason: surfaceText("No RGW owner identity is available for this user."),
+            onSelect: () => { if (owner) navigate(`/ceph-admin/buckets?owner=${encodeURIComponent(owner)}`); } },
+          { id: "delete", label: surfaceText("Delete user"), danger: true, disabled: isActiveIdentity,
+            disabledReason: surfaceText("The active Ceph Admin service identity cannot delete itself"),
+            onSelect: () => { if (!isActiveIdentity) setDeletingTarget(user); } },
+        ];
+      },
       headerClassName: "w-16",
 
       render: (user) => {
@@ -684,10 +707,9 @@ export default function CephAdminUsersPage() {
                 }))}
               />
             }
-            secondaryContent={
-              showActiveFiltersCard || showAdvancedFilter ? (
-              <>
-                <ActiveFiltersBar
+            activeFilterCount={activeFilterSummaryItems.filter((item) => item.id !== "quick").length}
+            activeFilters={showActiveFiltersCard ? (
+              <ActiveFiltersBar
                   items={
                     showActiveFiltersCard
                       ? activeFilterSummaryItems.map((item) => ({
@@ -700,7 +722,10 @@ export default function CephAdminUsersPage() {
                   }
                   onClearAll={resetAllFilters}
                 />
-
+            ) : null}
+            secondaryContent={
+              showAdvancedFilter ? (
+              <>
                 {showAdvancedFilter && (
                   <AdvancedFilterDrawerShell
                     title={surfaceText("Advanced filter")}
@@ -863,6 +888,7 @@ export default function CephAdminUsersPage() {
             primaryColumnId="uid"
             overflowXHidden={showAdvancedFilter}
             responsiveCards
+            compactMobile
             sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }}
             pagination={{
               page,

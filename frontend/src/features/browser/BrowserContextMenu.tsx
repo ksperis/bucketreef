@@ -3,6 +3,9 @@
  * Licensed under the Apache License, Version 2.0
  */
 import type { RefObject } from "react";
+import { createPortal } from "react-dom";
+import Modal from "../../components/Modal";
+import "../../components/ui/uiActionMenu.css";
 import {
   contextMenuItemClasses,
   contextMenuItemDangerClasses,
@@ -170,6 +173,24 @@ export default function BrowserContextMenu({
       {text(action.label)}
     </button>
   );
+
+  if (contextMenu.bottomSheet && contextItem) {
+    return createPortal(
+      <Modal
+        title={text("More actions for {name}", { name: contextItem.name })}
+        variant="bottom-sheet"
+        className="ui-action-sheet"
+        closeLabel={text("Close")}
+        closeAriaLabel={text("Close")}
+        onClose={onClose}
+      >
+        {visibleItemActions.map((action) =>
+          renderActionButton(action, () => runItemAction(action.id), { danger: action.id === "delete" })
+        )}
+      </Modal>,
+      document.body,
+    );
+  }
 
   return (
     <div

@@ -2,10 +2,11 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import ColumnVisibilityPicker, { type ColumnVisibilityPickerProps } from "./ColumnVisibilityPicker";
 import { ListActionButton } from "./list/ListControls";
+import { ListOptionsContext } from "./list/ListOptionsContext";
 import AnchoredPortalMenu from "./ui/AnchoredPortalMenu";
 import { cx, uiMenuClass } from "./ui/styles";
 import { useDismissibleLayer } from "./ui/useDismissibleLayer";
@@ -13,6 +14,7 @@ import "./columnVisibilityMenu.css";
 
 export default function ColumnVisibilityMenu<Id extends string>(props: Omit<ColumnVisibilityPickerProps<Id>, "onClose">) {
   const { t } = useI18n();
+  const closeListOptions = useContext(ListOptionsContext);
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -39,6 +41,8 @@ export default function ColumnVisibilityMenu<Id extends string>(props: Omit<Colu
       ?? panelRef.current?.querySelector<HTMLElement>('button:not(:disabled)');
     (firstControl ?? panelRef.current)?.focus({ preventScroll: true });
   }, [open]);
+
+  if (closeListOptions) return <ColumnVisibilityPicker {...props} />;
 
   return (
     <>

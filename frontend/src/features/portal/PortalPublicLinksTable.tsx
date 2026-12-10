@@ -12,7 +12,7 @@ import DataTableShell, {
 import type { ListTableStatus } from "../../components/list/listTableStatus";
 
 import UiBadge from "../../components/ui/UiBadge";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 import {
   portalDateLabel,
   portalDateTimeLabel,
@@ -55,7 +55,7 @@ export default function PortalPublicLinksTable({
         ? [
             {
               id: "space",
-              label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }),
+              label: t(spaceMessage),
               primary: true,
               render: (link: PortalPublicLink) => link.storage_space_name,
             },

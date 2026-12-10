@@ -115,6 +115,7 @@ describe("BrowserObjectMobileList", () => {
     expect(props.onOpenActions).toHaveBeenCalledWith(
       expect.anything(),
       fileItem,
+      true,
     );
   });
 

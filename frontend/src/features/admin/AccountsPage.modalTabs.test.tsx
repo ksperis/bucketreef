@@ -396,7 +396,7 @@ describe("AccountsPage modal tabs", () => {
     renderPage();
 
     const description = await screen.findByText("Primary analytics account");
-    expect(description).toHaveClass("truncate", "ui-caption");
+    expect(description).toHaveClass("md:truncate", "ui-caption");
     expect(description).toHaveAttribute("title", "Primary analytics account");
     expect(within(description.closest("td") as HTMLElement).getByText("described-account")).toBeInTheDocument();
     const plainCell = screen.getByText("plain-account").closest("td") as HTMLElement;

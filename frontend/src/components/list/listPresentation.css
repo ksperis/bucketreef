@@ -48,6 +48,7 @@
 .ui-data-table tbody tr:hover { background: var(--ui-hover); }
 .ui-data-table .ui-table-primary { max-width: 18rem; font-weight: var(--list-primary-weight); }
 .ui-data-table .ui-table-wide { max-width: 22rem; }
+.ui-data-table tbody tr[data-mobile-default-action="true"],
 .ui-data-table tbody tr:not([data-expanded-row="true"]):has([data-table-default-action="true"]:not(:disabled):not([aria-disabled="true"])) { cursor: pointer; }
 .ui-table-actions-cell { white-space: nowrap; }
 .ui-list-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--list-action-gap); white-space: normal; }
@@ -85,6 +86,7 @@
 }
 @media (max-width: 1023px), (any-pointer: coarse) {
   .bucket-ops-ui-tags { --bucket-tag-control-height: 44px; }
+  .bucket-ops-ui-tags .bucket-ops-tag-input { min-height: 44px; opacity: 1; }
 }
 .ui-list-toolbar { font-size: var(--list-font-size); line-height: var(--list-line-height); }
 .ui-list-toolbar-body { padding: var(--list-toolbar-padding); }
@@ -125,10 +127,26 @@
   .ui-list-toolbar[data-list-variant] .ui-list-toolbar-filters .ui-field { flex-wrap: nowrap; }
 }
 @media (max-width: 767px) {
-  .ui-list-toolbar-search { flex-basis: 100%; width: 100%; max-width: 100%; }
-  .ui-list-toolbar-filters { width: 100%; }
-  .ui-list-mobile-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ui-list-toolbar-search { flex: 1 1 8rem; width: auto; min-width: min(8rem, 100%); max-width: 100%; }
+  .ui-list-toolbar-filters { flex: 0 1 auto; max-width: 100%; }
+  /* Let independent tools wrap with the search and count instead of as a block. */
+  .ui-list-toolbar-tools { display: contents; }
+  .ui-list-mobile-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; }
   .ui-list-toolbar-count { white-space: normal; text-align: right; }
+}
+@media (max-width: 639px) {
+  .ui-page-header-adaptive {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(55%);
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .ui-page-header-adaptive > .ui-page-header-copy { display: contents; }
+  .ui-page-header-adaptive nav { grid-column: 1 / -1; order: 0; margin-bottom: 0; }
+  .ui-page-header-adaptive .ui-page-header-title { grid-column: 1; order: 1; }
+  .ui-page-header-adaptive .ui-page-header-actions { grid-column: 2; order: 2; width: auto; justify-content: flex-end; }
+  .ui-page-header-adaptive .ui-page-header-description { grid-column: 1 / -1; order: 3; margin-top: 0; }
+  .ui-page-header-adaptive .ui-page-header-meta { grid-column: 1 / -1; order: 4; }
 }
 .ui-list-control.ui-list-control, .ui-list-toolbar :is(input:not([type="checkbox"]):not([type="radio"]), select) {
   min-height: var(--list-control-height); height: auto; padding: 3px var(--list-control-padding-x);
@@ -156,11 +174,47 @@
   }
 }
 @media (max-width: 767px), (pointer: coarse) {
-  :root { --list-control-height: 44px; }
+  :root { --list-control-height: 44px; --list-secondary-action-height: 40px; }
+  /* Selection and overlay actions are outside the dense inventory control policy. */
+  :is(.ui-list-selection-bar, .ui-list-mobile-options, .ui-workspace-drawer, [role="dialog"]) {
+    --list-secondary-action-height: 44px;
+  }
   .ui-list-active-filters { --list-filter-remove-size: 44px; }
   .ui-list-action.ui-list-search-mode { right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; outline-offset: -3px; }
   .ui-data-table th button, .ui-data-table td :is(button, a[href]), .ui-list-toolbar .ui-tag-badge > button { min-height: 44px; min-width: 44px; }
   .ui-data-table label:has(input:is([type="checkbox"], [type="radio"])), .ui-list-toolbar label:has(input:is([type="checkbox"], [type="radio"])) { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
+  /* Dense, spaced text actions can use a 40px target. Primary, icon-only,
+     explicitly touch-sized and menu controls retain their larger geometry. */
+  :is(.ui-list-actions, .ui-list-toolbar, .ui-list-pagination) .ui-list-action:not(:is(.ui-list-action-primary, .ui-list-action-icon, .ui-list-action-touch, .ui-list-menu-item, .ui-list-active-filter-remove, .ui-list-search-mode)) {
+    min-height: var(--list-secondary-action-height);
+    min-width: var(--list-secondary-action-height);
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --list-secondary-action-height: 36px;
+    --list-toolbar-padding: 6px 10px;
+  }
+  .ui-page-header-actions .ui-list-action:not(:is(.ui-list-action-icon, .ui-list-action-touch, .ui-list-menu-item, .ui-list-active-filter-remove, .ui-list-search-mode)) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  main:has(.compact-mobile-list) .ui-page-header-actions .ui-list-action:not(:is(.ui-list-action-icon, .ui-list-action-touch, .ui-list-menu-item, .ui-list-active-filter-remove, .ui-list-search-mode)) {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  /* Leave room for the full-size trailing search-mode action. */
+  :is(.ui-list-toolbar, .ui-list-pagination, .ui-list-mobile-sort)
+    :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select):not(.ui-list-search) {
+    min-height: var(--ui-mobile-field-height);
+  }
+  :is(.ui-list-toolbar, .ui-list-pagination, .ui-list-mobile-sort) select.ui-control:not([multiple]) {
+    height: var(--ui-mobile-field-height);
+  }
+  .ui-list-toolbar-search:not(:has(.ui-list-search)) .ui-list-toolbar-search-icon {
+    top: calc(var(--ui-mobile-field-height) / 2);
+  }
 }
 
 /* Browser keeps its two established densities and its scrollable sticky header. */
@@ -232,4 +286,53 @@
 :root.dark :is(.ui-browser-table, .ui-browser-mobile-list) [data-browser-open-item]:focus-visible,
 :root.dark :is(.ui-browser-table, .ui-browser-mobile-list) [data-browser-item] input:focus-visible {
   outline-color: rgb(var(--ui-primary-200-rgb));
+}
+
+
+/* Mobile inventories expose one compact search/options row and a scrollable sheet. */
+@media (max-width: 767px) {
+  .ui-list-toolbar[data-mobile-options]:has(.ui-list-options-trigger), .ui-list-mobile-options { --ui-mobile-field-height: 44px; }
+  .ui-list-toolbar[data-mobile-options] .ui-list-toolbar-body { gap: 6px 8px; }
+  .ui-list-toolbar[data-mobile-options] .ui-list-toolbar-search {
+    flex: 1 1 0; min-width: 0; max-width: none;
+  }
+  .ui-list-toolbar[data-mobile-options] .ui-list-toolbar-search textarea { min-height: 44px; }
+  .ui-list-toolbar[data-mobile-options] .ui-list-toolbar-count { flex-basis: 100%; }
+  .ui-list-toolbar[data-mobile-options] .ui-list-toolbar-body:not(:has(.ui-list-toolbar-search)) .ui-list-toolbar-count {
+    flex-basis: auto;
+  }
+  .ui-list-action.ui-list-options-trigger {
+    position: relative; flex: 0 0 44px; width: 44px; min-height: 44px;
+  }
+  .ui-list-options-trigger > svg { width: 20px; height: 20px; }
+  .ui-list-options-badge {
+    position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px;
+    padding: 0 3px; border-radius: 999px; background: var(--ui-primary-strong);
+    color: white; font-size: 10px; line-height: 16px; text-align: center;
+  }
+  .ui-list-options-content { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+  .ui-list-options-content > :is(.ui-list-toolbar-filters, .ui-list-options-actions) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+  .ui-list-options-content > .ui-list-mobile-sort {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    align-items: end; gap: 8px;
+  }
+  .ui-list-options-content > :is(.ui-list-toolbar-filters, .ui-list-mobile-sort) .ui-field {
+    flex: 1 1 100%; flex-direction: column; align-items: stretch;
+  }
+  .ui-list-options-content :is(.ui-list-toolbar-filters, .ui-list-mobile-sort) .ui-field > :is(input, select) {
+    width: 100%; max-width: 100%; min-height: 44px;
+  }
+  .ui-list-options-content :is(.ui-list-toolbar-filters, .ui-list-mobile-sort) .ui-field-label { white-space: normal; }
+  .ui-list-options-content :is(.ui-list-toolbar-filters, .ui-list-mobile-sort) .ui-field-label::after { content: none; }
+  .ui-list-options-content > :is(.ui-list-options-columns, .ui-list-options-actions, .ui-list-mobile-sort):not(:first-child) {
+    border-top: 1px solid var(--ui-border-soft); padding-top: 12px;
+  }
+  .ui-list-mobile-options .ui-list-action { min-height: 44px; min-width: 44px; }
+  .ui-list-mobile-options .modal-close,
+  .ui-list-options-columns label:has(input[type="checkbox"]),
+  .ui-list-options-content label:has(input[type="checkbox"]) { min-height: 44px; }
+  .ui-list-mobile-options .ui-list-active-filter-remove { min-width: 44px; }
+  .ui-list-options-content:has(> .ui-list-options-reset) .ui-list-active-filters-clear { display: none; }
 }

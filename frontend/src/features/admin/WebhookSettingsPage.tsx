@@ -156,6 +156,7 @@ export default function WebhookSettingsPage() {
     {
       id: "status",
       label: adminText("Status"),
+      mobileLayout: "compact",
       render: (endpoint) => (
         <ListBadge tone={endpoint.enabled ? "success" : "neutral"}>
           {adminText(endpoint.enabled ? "Enabled" : "Disabled")}
@@ -182,6 +183,17 @@ export default function WebhookSettingsPage() {
       label: adminText("Actions"),
       align: "right",
       mobileRole: "actions",
+      mobileActions: (endpoint) => [
+        { id: "edit", isDefault: true, label: adminText("Edit"), to: `/admin/webhook-settings/${endpoint.id}` },
+        {
+          id: "test",
+          label: adminText("Test"),
+          onSelect: () => void sendTest(endpoint),
+          disabled: isDemo || !endpoint.has_signing_secret || busyId !== null,
+          disabledReason: !endpoint.has_signing_secret ? adminText("Generate a signing secret first.") : undefined,
+        },
+        { id: "delete", label: adminText("Delete"), onSelect: () => requestDelete(endpoint), disabled: isDemo || busyId !== null, danger: true },
+      ],
       render: (endpoint) => (
         <ListActions>
           <ListActionLink
@@ -249,6 +261,7 @@ export default function WebhookSettingsPage() {
               : "No webhook endpoints configured.",
           )}
           responsiveCards
+          compactMobile
         />
       </ListPageSection>
 

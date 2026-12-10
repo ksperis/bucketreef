@@ -5,7 +5,7 @@ import InlineSummary from "../../components/InlineSummary";
 import { WorkflowSection } from "../../components/WorkflowPage";
 import { SettingsButton } from "../../components/settings/SettingsControls";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import { useI18n } from "../../i18n";
+import { spaceMessage, spacesMessage, cancelMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { formatCompactNumber } from "../../utils/format";
 import { roundedClampedPercentageOf } from "../../utils/numbers";
@@ -47,7 +47,7 @@ export default function PortalDeletedPrefixRestoreWorkflow({ accountId, spaceId,
       })}
       breadcrumbs={portalBreadcrumbs(
         {
-          label: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }),
+          label: t(spacesMessage),
           to: "/portal/storage-spaces",
         },
         { label: spaceName },
@@ -67,11 +67,11 @@ export default function PortalDeletedPrefixRestoreWorkflow({ accountId, spaceId,
         zh: "返回文件列表",
       })}
       running={running} onClose={onClose}
-      metadata={[{ label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: spaceName },
+      metadata={[{ label: t(spaceMessage), value: spaceName },
         { label: t({ en: "Folder", fr: "Dossier", de: "Ordner", zh: "文件夹" }), value: <span className="font-mono whitespace-pre-wrap">{target.key}</span> }]}
       actions={running ? <SettingsButton variant="secondary" onClick={stop}>{t({ en: "Stop", fr: "Arrêter", de: "Stoppen", zh: "停止" })}</SettingsButton>
         : result ? <SettingsButton onClick={onClose}>{t({ en: "Done", fr: "Terminer", de: "Fertig", zh: "完成" })}</SettingsButton>
-        : <><SettingsButton variant="secondary" onClick={onClose}>{t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" })}</SettingsButton>
+        : <><SettingsButton variant="secondary" onClick={onClose}>{t(cancelMessage)}</SettingsButton>
           <SettingsButton onClick={() => void start()}>{t({ en: "Restore files", fr: "Restaurer les fichiers", de: "Dateien wiederherstellen", zh: "恢复文件" })}</SettingsButton></>}>
     <UiInlineMessage>{t({
       en: "Only files that are currently deleted are restored. Existing files and version history are kept.",

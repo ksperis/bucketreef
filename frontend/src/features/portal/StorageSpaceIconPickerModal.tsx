@@ -20,7 +20,7 @@ import StorageSpaceIcon, {
 } from "../../components/StorageSpaceIcon";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import { cx, uiMutedTextClass } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { cancelMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import type { UiLanguage } from "../../components/language";
 import type { PortalWorkspaceSpace } from "./portalWorkspaceModel";
@@ -75,7 +75,7 @@ export default function StorageSpaceIconPickerModal({
     title: labels.discardTitle, description: labels.discardDescription,
     cancelLabel: labels.keepEditing, confirmLabel: labels.discard, closeLabel: labels.close });
   const title = t({ en: "Storage Space icon", fr: "Icône de l’espace", de: "Speicherbereichssymbol", zh: "存储空间图标" });
-  const cancelLabel = t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" });
+  const cancelLabel = t(cancelMessage);
   const saveLabel = t({ en: "Save icon", fr: "Enregistrer l’icône", de: "Symbol speichern", zh: "保存图标" });
 
   const save = async () => {

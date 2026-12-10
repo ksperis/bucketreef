@@ -1,9 +1,9 @@
 # Table and listing presentation inventory
 
 The October 28, 2026 audit covers every rendered non-test table site under
-`frontend/src`. The current inventory contains **77 components and 87 table
-render sites**: **72 `DataTableShell` sites** and **15 reviewed raw-table sites**.
-The static `listings:check` guard owns this count and rejects any new raw table
+`frontend/src`. The current inventory contains **85 table render sites**,
+including the shared table implementation. The static `listings:check` guard
+reports the current count and rejects any new raw table
 unless its file and expected site count are explicitly reviewed.
 
 The presentation contract is defined in `doc/docs/developer/en/frontend/product-design.md`:
@@ -44,14 +44,14 @@ requires a new UX review.
 | `features/admin/AdminDashboard.tsx` | 1 | Small metric-coverage matrix embedded in dashboard help content. |
 | `features/browser/BrowserObjectTableScaffold.tsx` | 1 | Operational object grid with fixed/sticky headers, selection and column resizing. |
 | `features/cephAdmin/CephAdminBucketIndexCheckPage.tsx` | 1 | Diagnostic result grid with fixed task-specific geometry. |
-| `features/manager/BucketDetailPage.tsx` | 1 | Embedded object preview inside the bucket detail split workflow. |
+| `features/manager/bucketDetail/BucketObjectsPreview.tsx` | 1 | Embedded object preview inside the bucket detail split workflow. |
 | `features/manager/FeatureRulesTable.tsx` | 1 | Grouped rules with expansion and specialized row geometry. |
 | `features/shared/BucketOperationResult.tsx` | 1 | Bounded, keyboard-scrollable failure detail table inside operation results. |
 | `features/shared/BucketOpsBulkTransferFields.tsx` | 1 | Editable source/destination mapping inside a bulk-transfer workflow. |
 | `features/shared/BucketOpsTable.tsx` | 1 | Operational bucket workbench with selection, pinned columns and advanced filtering. |
 | `features/shared/BucketUsageStatsRunModal.tsx` | 1 | Bounded operation-result breakdown in a run workflow. |
 | `features/shared/ObjectTextPreview.tsx` | 1 | CSV content preview whose columns are data-driven. |
-| `features/shared/bucketCompareShared.tsx` | 1 | Editable source/target mapping with raw-mapping overrides. |
+| `features/shared/bucketCompareMapping.tsx` | 1 | Editable source/target mapping with raw-mapping overrides. |
 
 These exceptions still use `ui-data-table`; they do not authorize local row
 height, typography, badge or action geometry. The shared checker also rejects
@@ -59,7 +59,7 @@ legacy table classes and locally styled list actions.
 
 ## Standard table families
 
-The remaining 72 sites use `DataTableShell` and fall into the approved families:
+The other table sites use `DataTableShell` and fall into the approved families:
 
 | Family | Representative surfaces | Required structure |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ boundary; nested decorative table cards are not part of the standard pattern.
 
 ## Header variant inventory (outside Browser)
 
-All control-bearing lists below use the same search/filter/tools/count row.
+On desktop, control-bearing lists use the same search/filter/tools/count row.
 `page` means no extra visible title; `section` means a heading above that row.
 This classification supplements the table-site inventory above, including
 secondary and dialog uses.
@@ -98,8 +98,14 @@ secondary and dialog uses.
 
 Desktop Storage Space sort now uses the Name/Files/Size/Created column headers.
 Existing column sorts share their transitions with mobile controls, without
-changing initial sorting or pagination. Bucket workbench headers remain visible
-in their scrollable table on mobile, so no second sort control is added there.
+changing initial sorting or pagination. Below 768px, mobile inventories expose
+a search field and a single list-options button when additional controls exist.
+The options sheet contains filters, sorting, column preferences and secondary
+actions; the result count remains below the search row. Bucket workbench sorting
+uses the same column sort transitions. Embedded result dialogs retain inline
+controls to avoid stacking modal surfaces. Embedded Admin and Manager key
+lists keep their New key action visible in the owning tab. Browser remains
+excluded.
 Audit Action/Status are explicitly limited to loaded entries. Server search,
 advanced filter semantics, endpoint context and Cost global totals retain
 their existing scope. Cost CSV exports the whole selected month/endpoint,
@@ -108,12 +114,24 @@ incidents; Manager member/policy refresh reloads both form choices and listed
 bindings. These page-wide refresh actions stay in the page header. API-token
 and Identity Security refresh tools live in their list bars.
 
+## Mobile row patterns
+
+| Surfaces | Mobile presentation |
+| --- | --- |
+| Admin UI users and groups, RGW accounts and users, shared S3 connections, OpenStack clouds and webhook endpoints | Continuous compact rows with a single trailing action. |
+| Manager buckets, IAM users, groups, roles and policies, and SNS topics | Continuous compact rows. Read-only rows disclose extra fields when available. |
+| Portal Storage Spaces and project members, Ceph Admin accounts and users, Ceph Admin and Storage Ops bucket workbenches | Continuous compact rows with selection, navigation or actions where available. |
+| S3 endpoints, consultation tables, request review, key and token settings, and embedded/detail tables | Responsive cards or an operation-specific layout. The shared toolbar applies when these lists have controls. |
+| Browser, migration workflow, feature rules, diagnostics and data previews | The owning workflow controls row geometry. Shared tokens apply to table and listing controls where present. |
+
 ## Visual coverage
 
 `listingsVisualQa.spec.ts` exercises V1 endpoints, V2 Admin users, V3 Manager
 users, V4 Manager buckets, V5 Portal spaces, V6 Portal tool keys, V7 Ceph Admin
 buckets, V8 Storage Ops buckets, V9 Browser objects and the Manager bucket
-selection section. Every case runs at
+selection section. It also covers SNS topics, OpenStack clouds and webhook
+endpoints, including their mobile row menus and disabled webhook tests.
+Every case runs at
 1440 × 900 in light/blue and dark/custom purple, at 390 × 900, at a 720 × 450
 reflow viewport, and at 1440 × 900 with a coarse pointer. Existing Portal
 translations are exercised in English, French and German. Reflow emulates the

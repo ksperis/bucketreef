@@ -4,7 +4,7 @@ import WorkflowPage, { WorkflowMetadata } from "../../components/WorkflowPage";
 import { SettingsActionBar } from "../../components/settings/SettingsControls";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import UiProgressBar from "../../components/ui/UiProgressBar";
-import { useI18n } from "../../i18n";
+import { closeMessage, useI18n } from "../../i18n";
 
 /** Shared presentation for Portal operations; each caller owns its storage contract. */
 export default function PortalOperationLayout({ running, onClose, metadata, actions, children, ...page }: Pick<ComponentProps<typeof WorkflowPage>, "title" | "description" | "breadcrumbs" | "backLabel"> & {
@@ -14,7 +14,7 @@ export default function PortalOperationLayout({ running, onClose, metadata, acti
   const { t } = useI18n();
   const close = () => { if (!running) onClose(); };
   return <>
-    <WorkflowPage {...page} onBack={close} backDisabled={running} width="standard" contentVariant="plain"
+    <WorkflowPage {...page} onBack={close} backDisabled={running} adaptiveActions width="standard" contentVariant="plain"
       contentClassName="settings-compact settings-form" metaContent={<WorkflowMetadata items={metadata} />}>
       <div className="settings-stack">{children}</div>
       <SettingsActionBar>{actions}</SettingsActionBar>
@@ -24,7 +24,7 @@ export default function PortalOperationLayout({ running, onClose, metadata, acti
       description={t({ en: "Wait for the operation to finish, or stop it before leaving this page.", fr: "Attendez la fin de l'opération ou arrêtez-la avant de quitter cette page.", de: "Warten Sie auf das Ende des Vorgangs oder stoppen Sie ihn, bevor Sie diese Seite verlassen.", zh: "请等待操作完成，或先停止操作再离开此页面。" })}
       confirmLabel={t({ en: "Leave page", fr: "Quitter la page", de: "Seite verlassen", zh: "离开页面" })}
       cancelLabel={t({ en: "Stay here", fr: "Rester ici", de: "Hier bleiben", zh: "留在此页" })}
-      closeLabel={t({ en: "Close", fr: "Fermer", de: "Schließen", zh: "关闭" })} />
+      closeLabel={t(closeMessage)} />
   </>;
 }
 

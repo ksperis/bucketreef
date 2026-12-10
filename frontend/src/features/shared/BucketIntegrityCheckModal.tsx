@@ -368,6 +368,7 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
               <BucketOperationSummaryStat label={surfaceText("Bytes read")} value={formatBytes(result.bytes_read)} />
             </div>
             <ListToolbar
+              inlineMobileControls
               variant="section"
               title={surfaceText("Bucket results")}
               countLabel={surfaceText(

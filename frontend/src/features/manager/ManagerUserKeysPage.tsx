@@ -355,6 +355,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
       )}
 
       <ListPageSection variant="page"
+          inlineMobileControls={embedded}
           title={text("Keys")}
           countLabel={text(keys.length === 1 ? "{count} key" : "{count} keys", { count: keys.length })}
           actions={embedded ? (

@@ -26,6 +26,7 @@ export type PageHeaderProps = {
   breadcrumbLabel?: string;
   actions?: Action[];
   actionPresentation?: "default" | "listing";
+  adaptiveActions?: boolean;
   inlineContent?: ReactNode;
   metaContent?: ReactNode;
   rightContent?: ReactNode;
@@ -39,6 +40,7 @@ export default function PageHeader({
   breadcrumbLabel,
   actions = [],
   actionPresentation = "default",
+  adaptiveActions,
   inlineContent,
   metaContent,
   rightContent,
@@ -46,6 +48,10 @@ export default function PageHeader({
 }: PageHeaderProps) {
   const { t } = useI18n();
   const inRouterContext = useInRouterContext();
+  const canAdaptActions = (adaptiveActions ?? !rightContent) && !keepActionsInlineOnMobile;
+  const actionCount = actions.length + (rightContent ? 1 : 0);
+  const adaptiveSingleAction = canAdaptActions && actionCount === 1;
+  const wrapActions = canAdaptActions && actionCount > 1;
   const resolvedBreadcrumbLabel = breadcrumbLabel ?? t({ en: "Breadcrumb", fr: "Fil d’Ariane", de: "Navigationspfad", zh: "面包屑导航" });
   const renderActions = () =>
     actions.map((action) => {
@@ -97,15 +103,17 @@ export default function PageHeader({
     });
 
   return (
-    <header className={cx(
-      "flex gap-3 sm:flex-row sm:items-start sm:justify-between",
+    <header className={wrapActions ? "flex flex-wrap items-center gap-3" : cx(
+      "sm:flex-row sm:items-start sm:justify-between",
+      adaptiveSingleAction ? "grid gap-x-3 gap-y-1 sm:flex sm:gap-3" : "flex gap-3",
       keepActionsInlineOnMobile ? "flex-row items-start justify-between" : "flex-col",
+      adaptiveSingleAction && "ui-page-header-adaptive",
     )}>
-      <div className="min-w-0">
+      <div className={cx("ui-page-header-copy min-w-0", wrapActions && "flex-[1_1_12rem] [overflow-wrap:anywhere]")}>
         {breadcrumbs.length > 0 && (
           <nav
             aria-label={resolvedBreadcrumbLabel}
-            className={cx("mb-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold leading-4", uiMutedTextClass)}
+            className={cx("mb-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold leading-4", adaptiveSingleAction && "max-sm:mb-0", uiMutedTextClass)}
           >
             {breadcrumbs.map((bc, idx) => (
               <span key={`${bc.label}-${idx}`} className="flex min-w-0 max-w-full items-center gap-1.5 [overflow-wrap:anywhere]">
@@ -133,19 +141,23 @@ export default function PageHeader({
             ))}
           </nav>
         )}
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="ui-page-header-title flex min-w-0 flex-wrap items-center gap-2">
           <h1 className={cx("min-w-0 text-[17px] font-bold leading-6 [overflow-wrap:anywhere]", uiTitleTextClass)}>{title}</h1>
           {inlineContent ? <div className="flex flex-wrap items-center gap-2">{inlineContent}</div> : null}
         </div>
-        {description ? <p className={cx("mt-1 max-w-3xl text-xs leading-5", uiMutedTextClass)}>{description}</p> : null}
-        {metaContent ? <div className="mt-2 min-w-0">{metaContent}</div> : null}
+        {description ? <p className={cx("ui-page-header-description mt-1 max-w-3xl text-xs leading-5", adaptiveSingleAction && "max-sm:mt-0", uiMutedTextClass)}>{description}</p> : null}
+        {metaContent ? <div className="ui-page-header-meta mt-2 min-w-0">{metaContent}</div> : null}
       </div>
       {rightContent || actions.length > 0 ? (
         <div
           className={cx(
-            "flex flex-wrap items-center gap-2 sm:w-auto sm:justify-end",
-            keepActionsInlineOnMobile ? "w-auto shrink-0 justify-end" : "w-full",
-            breadcrumbs.length > 0 && (keepActionsInlineOnMobile ? "pt-5 sm:pt-6" : "sm:pt-6")
+            "ui-page-header-actions flex flex-wrap items-center gap-2",
+            wrapActions ? "ms-auto w-max max-w-full justify-end" : cx(
+              "sm:w-auto sm:justify-end",
+              keepActionsInlineOnMobile ? "w-auto shrink-0 justify-end" : "w-full",
+              adaptiveSingleAction && "max-sm:w-auto max-sm:justify-end",
+              breadcrumbs.length > 0 && (keepActionsInlineOnMobile ? "pt-5 sm:pt-6" : "sm:pt-6")
+            )
           )}
         >
           {rightContent}

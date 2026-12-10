@@ -179,7 +179,7 @@ export default function AdminS3ConnectionsList({
         const tagItems = buildUiTagItems(connection.tags);
         return (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p className="min-w-0 flex-1 truncate">{connection.name}</p>
+            <p className="min-w-0 flex-1 md:truncate">{connection.name}</p>
             {tagItems.length > 0 && (
               <UiTagBadgeList
                 items={tagItems}
@@ -195,6 +195,7 @@ export default function AdminS3ConnectionsList({
     },
     {
       id: "endpoint",
+      mobileLayout: "compact",
       label: "Endpoint",
       cellClassName: "min-w-[220px]",
       render: (connection) =>
@@ -209,6 +210,7 @@ export default function AdminS3ConnectionsList({
     },
     {
       id: "status",
+      mobileLayout: "compact",
       label: "Status",
       render: (connection) => {
         const remediationRequired = connection.execution_status === "remediation_required";
@@ -222,6 +224,7 @@ export default function AdminS3ConnectionsList({
     },
     {
       id: "created-by",
+      mobileDetail: true,
       label: "Created by",
       render: (connection) => (
         <UserAvatar
@@ -242,6 +245,7 @@ export default function AdminS3ConnectionsList({
     },
     {
       id: "associations",
+      mobileDetail: true,
       label: "UI Users / Groups",
       cellClassName: "min-w-[180px] max-w-[240px] align-middle",
       render: renderConnectionAssociations,
@@ -251,6 +255,14 @@ export default function AdminS3ConnectionsList({
       label: "Actions",
       align: "right",
       mobileRole: "actions",
+      mobileActions: (connection) => [
+        { id: "status", label: statusBusyId === connection.id ? "Saving..." : connection.execution_status === "remediation_required"
+            ? "Activate in Manager" : connection.is_active ? "Deactivate" : "Activate",
+          onSelect: () => void onToggleStatus(connection), disabled: statusBusyId === connection.id || bulkBusy },
+        { id: "edit", isDefault: true, label: adminText("Edit"), onSelect: () => onEdit(connection) },
+        { id: "review", label: adminText("Review access"), to: buildAccessAuditHref({ scope: "s3_connection", targetId: connection.id }) },
+        { id: "delete", label: adminText("Delete"), onSelect: () => onDelete(connection), danger: true },
+      ],
       cellClassName: "min-w-[344px]",
       render: (connection) => {
         const remediationRequired = connection.execution_status === "remediation_required";
@@ -312,7 +324,7 @@ export default function AdminS3ConnectionsList({
           }
         />
       }
-      secondaryContent={
+      activeFilters={
         quickFilterActive ? (
           <ActiveFiltersBar
             label={adminText("Active filters summary")}
@@ -359,6 +371,7 @@ export default function AdminS3ConnectionsList({
         emptyMessage={adminText("No connections.")}
         primaryColumnId="name"
         responsiveCards
+        compactMobile
         tableClassName="ui-data-table"
         pagination={{
           page,

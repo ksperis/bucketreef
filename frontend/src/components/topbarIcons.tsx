@@ -4,6 +4,17 @@
  */
 import type React from "react";
 
+export function WorkspaceIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}>
+      <rect x="3" y="4" width="8" height="7" rx="1.5" strokeWidth={1.6} />
+      <rect x="13" y="4" width="8" height="7" rx="1.5" strokeWidth={1.6} />
+      <rect x="3" y="13" width="8" height="7" rx="1.5" strokeWidth={1.6} />
+      <rect x="13" y="13" width="8" height="7" rx="1.5" strokeWidth={1.6} />
+    </svg>
+  );
+}
+
 export function HamburgerIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}>

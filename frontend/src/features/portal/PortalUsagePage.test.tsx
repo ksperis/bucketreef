@@ -363,7 +363,9 @@ describe("PortalUsagePage", () => {
       "File types",
     ]);
     expect(screen.getByRole("heading", { name: "Storage health" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open spaces" })).toHaveAttribute("href", "/portal/storage-spaces");
+    const openSpaces = screen.getByRole("link", { name: "Open spaces" });
+    expect(openSpaces).toHaveAttribute("href", "/portal/storage-spaces");
+    expect(openSpaces.closest("header")).toHaveClass("ui-page-header-adaptive");
     expect(screen.getByText("Room and files")).toBeInTheDocument();
     expect(screen.getByText("Storage used")).toBeInTheDocument();
     expect(screen.getByText("Room left")).toBeInTheDocument();

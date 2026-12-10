@@ -4,7 +4,7 @@
  */
 import { ListActionButton } from "./list/ListControls";
 import { useEffect, useMemo, useState } from "react";
-import { useI18n } from "../i18n";
+import { closeMessage, useI18n } from "../i18n";
 import UiCheckboxField from "./ui/UiCheckboxField";
 import { cx, uiCardMutedClass, uiDividerClass, uiLabelClass, uiMutedTextClass, uiTitleTextClass } from "./ui/styles";
 
@@ -118,7 +118,7 @@ export default function ColumnVisibilityPicker<Id extends string>({
           <ListActionButton onClick={onReset} disabled={resetDisabled}>
             {t({ en: "Reset", fr: "Réinitialiser", de: "Zurücksetzen", zh: "重置" })}
           </ListActionButton>
-          {onClose ? <ListActionButton onClick={onClose}>{t({ en: "Close", fr: "Fermer", de: "Schließen", zh: "关闭" })}</ListActionButton> : null}
+          {onClose ? <ListActionButton onClick={onClose}>{t(closeMessage)}</ListActionButton> : null}
         </div>
       </div>
 

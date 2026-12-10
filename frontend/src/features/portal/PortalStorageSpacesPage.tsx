@@ -16,7 +16,7 @@ import {
   uiPanelMutedClass,
   uiTitleTextClass,
 } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spacesMessage, useI18n } from "../../i18n";
 import {
   readClientStorageKey,
   writeClientStorageKey,
@@ -244,7 +244,7 @@ export default function PortalStorageSpacesPage() {
   const showStartGuide = workspace.spaces.length === 0 && !startGuideDismissed;
   return (
     <PageShell actionPresentation="listing"
-      title={t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" })}
+      title={t(spacesMessage)}
       description={t({
         en: "Create places for project files, upload data, and invite collaborators.",
         fr: "Créez des espaces pour les fichiers de projet, ajoutez des données et invitez des collaborateurs.",
@@ -252,7 +252,7 @@ export default function PortalStorageSpacesPage() {
         zh: "为项目文件创建空间、上传数据并邀请协作者。",
       })}
       breadcrumbs={portalBreadcrumbs({
-        label: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }),
+        label: t(spacesMessage),
       })}
       actions={headerActions}
     >

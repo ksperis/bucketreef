@@ -371,6 +371,8 @@ export default function ApiTokensPage({ onUnsavedChangesChange }: ApiTokensPageP
           description={adminText("Manage personal API tokens linked to your account for automation and integrations.")}
           variant="section"
           countLabel={`${sortedTokens.length} token${sortedTokens.length === 1 ? "" : "s"}${includeRevoked ? " (including revoked/expired)" : ""}`}
+          activeFilterCount={Number(includeRevoked)}
+          onResetFilters={() => setIncludeRevoked(false)}
           filters={
             <UiCheckboxField
               className={toolbarCompactToggleClasses}

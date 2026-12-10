@@ -8,11 +8,12 @@ import { useState } from "react";
 import Modal from "../Modal";
 import UiActionMenu from "./UiActionMenu";
 
-function Harness({ onSelect = () => undefined, allDisabled = false }: { onSelect?: () => void; allDisabled?: boolean }) {
+function Harness({ onSelect = () => undefined, allDisabled = false, bottomSheet = false }: { onSelect?: () => void; allDisabled?: boolean; bottomSheet?: boolean }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   return <>
     <button type="button">Before</button>
     <UiActionMenu
+      presentation={bottomSheet ? "bottom-sheet" : "menu"}
       ariaLabel="Actions for example"
       trigger="Actions"
       triggerClassName="ui-list-action"
@@ -34,6 +35,56 @@ function Harness({ onSelect = () => undefined, allDisabled = false }: { onSelect
 }
 
 describe("UiActionMenu", () => {
+  it("opens a bottom sheet with the same actions, disabled reasons and focus return", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(<Harness bottomSheet onSelect={onSelect} />);
+    const trigger = screen.getByRole("button", { name: "Actions for example" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await user.click(trigger);
+    const sheet = screen.getByRole("dialog", { name: "Actions for example" });
+    expect(sheet).toHaveClass("modal-dialog-bottom-sheet");
+    expect(within(sheet).getByRole("button", { name: /Unavailable/ })).toBeDisabled();
+    expect(within(sheet).getByText("Requires access")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "Delete" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(sheet).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "Configure" }));
+    const configuration = screen.getByRole("dialog", { name: "Configure example" });
+    expect(screen.queryByRole("dialog", { name: "Actions for example" })).not.toBeInTheDocument();
+    await user.click(within(configuration).getByRole("button", { name: "Close modal" }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("traps keyboard focus within the bottom sheet and returns it after dismissing the backdrop", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(<Harness bottomSheet onSelect={onSelect} />);
+    const trigger = screen.getByRole("button", { name: "Actions for example" });
+    await user.click(trigger);
+    const sheet = screen.getByRole("dialog", { name: "Actions for example" });
+    const close = within(sheet).getByRole("button", { name: "Close" });
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(within(sheet).getByRole("button", { name: "Delete" })).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(within(sheet).getByRole("button", { name: "View" })).toHaveFocus();
+    await user.tab();
+    expect(within(sheet).getByRole("button", { name: "Configure" })).toHaveFocus();
+    fireEvent.mouseDown(sheet.parentElement!);
+    expect(sheet).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("navigates enabled actions and restores focus on Escape without executing", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

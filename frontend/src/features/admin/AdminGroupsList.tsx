@@ -95,9 +95,9 @@ export default function AdminGroupsList({
             <div className="flex w-full items-center gap-2">
               <GroupAvatar avatar={group.avatar} name={group.name} size="md" decorative />
               <span className="min-w-0">
-                <span className="block truncate">{displayName}</span>
+                <span className="block md:truncate">{displayName}</span>
                 {displayDescription && (
-                  <span className="mt-0.5 block truncate ui-caption font-normal text-slate-500 dark:text-slate-400">
+                  <span className="mt-0.5 block ui-caption font-normal text-slate-500 md:truncate dark:text-slate-400">
                     {displayDescription}
                   </span>
                 )}
@@ -145,6 +145,7 @@ export default function AdminGroupsList({
       },
       {
         id: "members",
+        mobileRender: (group) => group.user_details.length,
         label: text("members"),
         cellClassName: "min-w-[10rem]",
         render: (group) => {
@@ -166,6 +167,7 @@ export default function AdminGroupsList({
       },
       {
         id: "associations",
+        mobileDetail: true,
         label: text("storageAssociations"),
         cellClassName: "min-w-[18rem]",
         render: (group) => {
@@ -251,6 +253,12 @@ export default function AdminGroupsList({
         label: text("actions"),
         align: "right",
         mobileRole: "actions",
+        mobileActions: (group) => [
+          { id: "edit", isDefault: true, label: text("edit"), onSelect: () => onEdit(group) },
+          { id: "review", label: text("reviewAccess"), to: buildAccessAuditHref({ groupId: group.id }) },
+          { id: "delete", label: busyId === group.id ? text("deleting") : text("delete"), onSelect: () => onDelete(group),
+            disabled: busyId === group.id || Boolean(group.system_key), danger: true },
+        ],
         cellClassName: "min-w-[220px]",
         render: (group) => (
           <ListActions>
@@ -332,6 +340,7 @@ export default function AdminGroupsList({
         }}
         primaryColumnId="name"
         responsiveCards
+        compactMobile
         tableClassName="ui-data-table"
       />
     </ListPageSection>

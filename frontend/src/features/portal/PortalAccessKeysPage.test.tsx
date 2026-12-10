@@ -540,6 +540,8 @@ describe("PortalAccessKeysPage", () => {
 
     await screen.findByRole("heading", { name: "Create S3 tool access" });
     const dialog = getCreateWorkflowPage();
+    expect(within(dialog).getByRole("button", { name: "Back to tool access" }).closest("header"))
+      .toHaveClass("ui-page-header-adaptive");
     await waitFor(() => expect(mocks.listPortalStorageSpaces).toHaveBeenCalledWith(101, { sort: "name" }));
     expect(within(dialog).getByLabelText("For an external user")).toBeChecked();
     expect(within(dialog).getByLabelText("Space")).toHaveValue("research-data");

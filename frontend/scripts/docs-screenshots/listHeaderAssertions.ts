@@ -13,7 +13,9 @@ export async function assertListHeaders(page: Page, { singleLine = false }: { si
     const geometry = await controls.evaluate((body) => {
       const visible = (element: Element) => element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
       return {
-        order: [...body.children].map(child => child.className),
+        order: [...body.children].map((child) =>
+          child.classList.contains("ui-list-options-trigger") ? "ui-list-options-trigger" : child.className,
+        ),
         centers: [...body.querySelectorAll('input:not([type="checkbox"]), textarea, select, button, .ui-list-toolbar-count')]
           .filter(visible).map(element => { const rect = element.getBoundingClientRect(); return rect.top + rect.height / 2; }),
         searchPadding: [...body.querySelectorAll('.ui-list-toolbar-search input, .ui-list-toolbar-search textarea')]
@@ -22,7 +24,10 @@ export async function assertListHeaders(page: Page, { singleLine = false }: { si
           .filter(visible).map(label => getComputedStyle(label).textTransform),
       };
     });
-    const expectedOrder = ['ui-list-toolbar-search', 'ui-list-toolbar-filters', 'ui-list-toolbar-tools', 'ui-list-toolbar-count'];
+    const mobileOptions = await toolbar.getAttribute("data-mobile-options") === "true";
+    const expectedOrder = mobileOptions
+      ? ["ui-list-toolbar-search", "ui-list-options-trigger", "ui-list-toolbar-count"]
+      : ["ui-list-toolbar-search", "ui-list-toolbar-filters", "ui-list-toolbar-tools", "ui-list-toolbar-count"];
     expect(geometry.order).toEqual(expectedOrder.filter(name => geometry.order.includes(name)));
     expect(geometry.searchPadding.every(padding => padding >= 28)).toBe(true);
     expect(geometry.labels.every(transform => transform === "none")).toBe(true);

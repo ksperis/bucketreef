@@ -33,7 +33,7 @@ export default function ListDialog({
     <SettingsDialog {...dialogProps} title={title} className={`ui-list-dialog ${className}`}>
       <div className="settings-stack">
         {description && <p className="settings-description whitespace-pre-wrap [overflow-wrap:anywhere]">{description}</p>}
-        <ListToolbar variant="page" title={`${title} controls`} filters={filters} countLabel={countLabel}
+        <ListToolbar inlineMobileControls variant="page" title={`${title} controls`} filters={filters} countLabel={countLabel}
           actions={<>{actions}{onRefresh && <ListActionButton disabled={loading || refreshDisabled} onClick={onRefresh}>Refresh</ListActionButton>}</>} />
         {error && <UiInlineMessage tone="error" role="alert">{error}</UiInlineMessage>}
         {loading && <p role="status" className="settings-description">{loadingMessage}</p>}

@@ -311,7 +311,7 @@ describe("S3UsersPage modal tabs", () => {
     );
 
     const description = await screen.findByText("Replication service identity");
-    expect(description).toHaveClass("truncate", "ui-caption");
+    expect(description).toHaveClass("md:truncate", "ui-caption");
     expect(description).toHaveAttribute("title", "Replication service identity");
     expect(within(description.closest("td") as HTMLElement).getByText("described-user")).toBeInTheDocument();
     const plainName = screen.getAllByText("plain-user").find((node) => node.tagName === "SPAN");

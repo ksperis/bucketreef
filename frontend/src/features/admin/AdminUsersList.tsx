@@ -138,6 +138,7 @@ export default function AdminUsersList({
       id: "role",
       label: text("role"),
       field: "role",
+      mobileLayout: "compact",
       render: (user) => (
         <div className="flex flex-wrap items-center gap-2">
           <span>{roleLabel(user.role)}</span>
@@ -153,12 +154,15 @@ export default function AdminUsersList({
     },
     {
       id: "last_login_at",
+      mobileDetail: true,
       label: text("lastLogin"),
       field: "last_login_at",
+      mobileLayout: "compact",
       render: (user) => formatLastLogin(user.last_login_at),
     },
     {
       id: "associations",
+      mobileDetail: true,
       label: text("storageAssociations"),
       field: "accounts",
       mobileLabel: text("links"),
@@ -170,6 +174,17 @@ export default function AdminUsersList({
       align: "right",
       field: null,
       mobileRole: "actions",
+      mobileActions: (user) => {
+        const isCurrentUser = currentUserId !== null && user.id === currentUserId;
+        const canManage = currentIsSuperAdmin || (user.role !== "ui_admin" && user.role !== "ui_superadmin");
+        return [
+          { id: "edit", isDefault: true, label: text("edit"), onSelect: () => onEdit(user), disabled: !canManage },
+          { id: "review", label: text("reviewAccess"), to: buildAccessAuditHref({ userId: user.id }) },
+          { id: "delete", label: busyId === user.id ? text("deleting") : text("delete"), onSelect: () => onDelete(user), danger: true,
+            disabled: busyId === user.id || isCurrentUser || !canManage,
+            disabledReason: isCurrentUser ? text("cannotDeleteSelf") : !canManage ? text("standardUsersOnly") : undefined },
+        ];
+      },
       cellClassName: "min-w-[220px]",
       render: (user) => {
         const isCurrentUser = currentUserId !== null && user.id === currentUserId;
@@ -232,6 +247,7 @@ export default function AdminUsersList({
         emptyMessage={filter.trim() ? text("noMatches") : text("noUsers")}
         primaryColumnId="user"
         responsiveCards
+        compactMobile
         tableClassName="ui-data-table"
         sort={{ field: sort.field, direction: sort.direction, onSort }}
         pagination={{

@@ -220,6 +220,7 @@ export default function CostSubjectDetailPage() {
       title={detail?.name ?? adminText("Subject detail")}
       description={adminText("Cost drivers, historical trend, and daily activity for one subject.")}
       breadcrumbs={breadcrumbs}
+      adaptiveActions
       rightContent={
         <ListActionLink to={returnTo} variant="secondary">
           {adminText("Back to Cost")}

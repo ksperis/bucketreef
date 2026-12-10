@@ -184,6 +184,8 @@ export default function ManagerFeatureRulesPage() {
                 size="compact"
               />
             }
+            activeFilterCount={Number(statusFilterValue !== "all")}
+            onResetFilters={() => setStatusFilterValue("all")}
             filters={
               <>
                 <UiSelect

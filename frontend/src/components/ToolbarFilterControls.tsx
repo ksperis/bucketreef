@@ -2,7 +2,8 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useContext, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { ListOptionsContext } from "./list/ListOptionsContext";
 import type { TextMatchMode } from "../utils/textMatch";
 import { ListActionButton } from "./list/ListControls";
 import { cx } from "./ui/styles";
@@ -62,13 +63,19 @@ export function ToolbarAdvancedFilterButton({
   active = false,
   className,
   children = "Advanced filter",
+  onClick,
   ...props
 }: ToolbarAdvancedFilterButtonProps) {
+  const closeListOptions = useContext(ListOptionsContext);
   return (
     <ListActionButton
       {...props}
       variant="secondary"
       active={active}
+      onClick={(event) => {
+        closeListOptions?.();
+        onClick?.(event);
+      }}
       className={className}
     >
       {children}

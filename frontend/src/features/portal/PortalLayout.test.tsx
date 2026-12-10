@@ -5,7 +5,6 @@ import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 import type { PortalAccount } from "../../api/portalAccounts";
 import { LanguageProvider } from "../../components/language";
-import { TOPBAR_CONTEXT_SELECTOR_ICON_WIDTH_CLASS } from "../../components/topbarControlWidths";
 import { buildEffectiveUserAccess } from "../../test/effectiveAccess";
 import { buildPortalAccount } from "../../test/portal";
 import PortalLayout from "./PortalLayout";
@@ -221,9 +220,6 @@ describe("PortalLayout", () => {
       name: "Select project",
     });
     expect(accountSelector).toHaveTextContent("Helios Retail");
-    expect(accountSelector.parentElement).toHaveClass(
-      TOPBAR_CONTEXT_SELECTOR_ICON_WIDTH_CLASS,
-    );
     await user.click(accountSelector);
     expect(
       screen.queryByRole("searchbox", { name: "Search projects" }),

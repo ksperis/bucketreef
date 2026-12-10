@@ -72,6 +72,7 @@ export default function AdminSettingsFrame({
       title={title}
       description={description}
       breadcrumbs={breadcrumbs}
+      adaptiveActions
       rightContent={
         <div>
           <SettingsButton

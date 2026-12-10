@@ -94,6 +94,7 @@ type BrowserObjectExplorerProps = {
   onOpenActions: (
     event: ReactMouseEvent<HTMLButtonElement>,
     item: BrowserItem,
+    bottomSheet?: boolean,
   ) => void;
   onLoadMore: () => void;
 };

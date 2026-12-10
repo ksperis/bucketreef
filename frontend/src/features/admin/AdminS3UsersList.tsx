@@ -89,7 +89,7 @@ export default function AdminS3UsersList({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                  <span className="min-w-0 truncate">{user.name}</span>
+                  <span className="min-w-0 md:truncate">{user.name}</span>
                   {user.rgw_tenant && (
                     <span className="ui-caption shrink-0 text-[var(--ui-text-muted)]">
                       ({user.rgw_tenant})
@@ -107,7 +107,7 @@ export default function AdminS3UsersList({
                 )}
               </div>
               {description && (
-                <div className="ui-caption mt-0.5 truncate text-[var(--ui-text-muted)]" title={description}>
+                <div className="ui-caption mt-0.5 text-[var(--ui-text-muted)] md:truncate" title={description}>
                   {description}
                 </div>
               )}
@@ -117,6 +117,7 @@ export default function AdminS3UsersList({
       },
       {
         id: "uid",
+        mobileDetail: true,
         label: "UID",
         field: "uid",
         cellClassName: "min-w-[190px]",
@@ -124,6 +125,7 @@ export default function AdminS3UsersList({
       },
       {
         id: "endpoint",
+        mobileLayout: "compact",
         label: "Endpoint",
         cellClassName: "min-w-[180px]",
         render: (user) => (
@@ -134,6 +136,7 @@ export default function AdminS3UsersList({
       },
       {
         id: "associations",
+        mobileDetail: true,
         label: "UI Users / Groups",
         cellClassName: "min-w-[200px] max-w-[260px] align-middle",
         render: (user) => {
@@ -158,6 +161,12 @@ export default function AdminS3UsersList({
         label: "Actions",
         align: "right",
         mobileRole: "actions",
+        mobileActions: (user) => [
+          { id: "edit", isDefault: true, label: adminText("Edit"), onSelect: () => onEdit(user) },
+          { id: "review", label: adminText("Review access"), to: buildAccessAuditHref({ scope: "rgw_user", targetId: user.id }) },
+          { id: "delete", label: deleteBusyId === user.id ? "Deleting..." : "Delete", onSelect: () => onDelete(user),
+            disabled: deleteBusyId === user.id, danger: true },
+        ],
         cellClassName: "min-w-[220px]",
         render: (user) => {
           const deleteBusy = deleteBusyId === user.id;
@@ -218,7 +227,7 @@ export default function AdminS3UsersList({
           }
         />
       }
-      secondaryContent={
+      activeFilters={
         quickFilterActive ? (
           <ActiveFiltersBar
             label={adminText("Active filters summary")}
@@ -247,6 +256,7 @@ export default function AdminS3UsersList({
         sort={{ field: sort.field, direction: sort.direction, onSort }}
         primaryColumnId="name"
         responsiveCards
+        compactMobile
         tableClassName="ui-data-table"
         pagination={{
           page,

@@ -38,7 +38,7 @@ type BuildBucketOpsDataColumnsInput = {
 type BucketOpsDataColumn = BucketOpsTableColumn & { id: ColumnId };
 
 type BuildBucketOpsTableColumnsInput = BuildBucketOpsDataColumnsInput & {
-  renderActions: (bucket: CephAdminBucket) => ReactNode;
+  renderActions: BucketOpsTableColumn["render"];
   renderName: (bucket: CephAdminBucket) => ReactNode;
   renderSelection: (bucket: CephAdminBucket) => ReactNode;
   selectionHeader: ReactNode;
@@ -88,6 +88,7 @@ export function buildBucketOpsDataColumns({
     {
       id: "ui_tags",
       label: "UI tags",
+      mobileDetail: true,
       field: null,
       headerClassName: "min-w-[12rem] max-w-[24rem]",
       cellClassName: "min-w-[12rem] max-w-[24rem]",
@@ -104,6 +105,7 @@ export function buildBucketOpsDataColumns({
     {
       id: "owner",
       label: "Owner",
+      mobileDetail: true,
       field: "owner",
       headerClassName: "min-w-[14rem]",
       cellClassName: "min-w-[12rem] max-w-[24rem]",
@@ -157,6 +159,7 @@ export function buildBucketOpsDataColumns({
     {
       id: "used_bytes",
       label: "Used",
+      mobileLayout: "compact",
       field: "used_bytes",
       headerClassName: "w-28",
       render: (bucket) => formatBytes(bucket.used_bytes),
@@ -179,6 +182,7 @@ export function buildBucketOpsDataColumns({
     {
       id: "object_count",
       label: "Objects",
+      mobileLayout: "compact",
       field: "object_count",
       headerClassName: "w-24",
       render: (bucket) => formatNumber(bucket.object_count),

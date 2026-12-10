@@ -116,7 +116,7 @@
 }
 /* WebKit's native menu ignores min-height when its height is auto. */
 .settings-item-select select.settings-control {
-  height: max(var(--settings-control-height), calc(1lh + 2 * var(--settings-control-padding) + 2px));
+  height: max(var(--settings-field-height, var(--settings-control-height)), calc(1lh + 2 * var(--settings-control-padding) + 2px));
 }
 .settings-button,
 .settings-dialog .ui-button-base {
@@ -133,11 +133,29 @@
   min-height: var(--settings-control-height);
   min-width: max(36px, var(--settings-control-height));
 }
+@media (max-width: 767px) {
+  .settings-compact,
+  .settings-dialog {
+    --settings-field-height: var(--ui-mobile-field-height);
+    --settings-section-gap: 10px;
+    --settings-field-gap: 8px;
+    --settings-row-padding: 4px;
+    --settings-dialog-padding-x: 12px;
+    --settings-dialog-padding-y: 10px;
+  }
+  :is(.settings-compact, .settings-dialog)
+    :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea):is(.settings-control, .settings-fields *, .settings-form .ui-control) {
+    min-height: var(--settings-field-height);
+  }
+  :is(.settings-compact, .settings-dialog) select:not([multiple]):is(.settings-control, .settings-fields *, .settings-form .ui-control) {
+    height: max(var(--settings-field-height), calc(1lh + 2 * var(--settings-control-padding) + 2px));
+  }
+}
 @media (width < 640px) {
-  /* Keep a single action beside its label. Groups still get a full row. */
+  /* Ignore visually hidden descriptions when counting controls. Groups still get a full row. */
   .settings-item-compact:has(
-    > .settings-item-action > :is(button, .settings-switch-target):only-child,
-    > .settings-item-action > :only-child > .settings-switch-target:only-child
+    > .settings-item-action > :is(button, .settings-switch-target):nth-child(1 of :not(.sr-only)):nth-last-child(1 of :not(.sr-only)),
+    > .settings-item-action > :nth-child(1 of :not(.sr-only)):nth-last-child(1 of :not(.sr-only)) > .settings-switch-target:nth-child(1 of :not(.sr-only)):nth-last-child(1 of :not(.sr-only))
   ) {
     grid-template-columns: minmax(0, 1fr) fit-content(50%);
     align-items: center;
@@ -145,8 +163,8 @@
   }
   /* The three choices are one control, even when wrapped by an action. */
   .settings-item-compact:has(
-    > .settings-item-action > .settings-tristate-switch:only-child,
-    > .settings-item-action > :only-child > .settings-tristate-switch:only-child
+    > .settings-item-action > .settings-tristate-switch:nth-child(1 of :not(.sr-only)):nth-last-child(1 of :not(.sr-only)),
+    > .settings-item-action > :nth-child(1 of :not(.sr-only)):nth-last-child(1 of :not(.sr-only)) > .settings-tristate-switch:nth-child(1 of :not(.sr-only)):nth-last-child(1 of :not(.sr-only))
   ) {
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 8px;

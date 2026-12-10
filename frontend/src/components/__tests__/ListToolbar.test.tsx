@@ -1,10 +1,82 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import UiInput from "../ui/UiInput";
 import UiSelect from "../ui/UiSelect";
 import ListToolbar from "../ListToolbar";
+import { useState } from "react";
+import { vi } from "vitest";
+import { ToolbarAdvancedFilterButton } from "../ToolbarFilterControls";
+import ColumnVisibilityMenu from "../ColumnVisibilityMenu";
 
 describe("ListToolbar", () => {
+  it("keeps a search-only inventory compact even when a search summary exists", () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      render(<ListToolbar variant="page" title="Inventory"
+        search={<UiInput label="Search inventory" defaultValue="example" />}
+        activeFilters={<p>Search contains: example</p>} countLabel="1 entry" />);
+      expect(screen.getByLabelText("Search inventory")).toHaveValue("example");
+      expect(screen.queryByRole("button", { name: /filters & sort|list options/i })).not.toBeInTheDocument();
+      expect(screen.queryByText("Search contains: example")).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("discloses mobile options in a single sheet and retains active filters", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    const user = userEvent.setup();
+    function Inventory() {
+      const [provider, setProvider] = useState("all");
+      const [advanced, setAdvanced] = useState(false);
+      return <ListToolbar variant="page" title="Inventory"
+        search={<UiInput label="Search inventory" />}
+        filters={<><UiSelect label="Provider" value={provider} onChange={(event) => setProvider(event.target.value)}>
+          <option value="all">All</option><option value="ceph">Ceph</option>
+        </UiSelect><ToolbarAdvancedFilterButton onClick={() => setAdvanced(true)} /></>}
+        activeFilterCount={Number(provider !== "all")}
+        onResetFilters={() => setProvider("all")}
+        columns={<ColumnVisibilityMenu selectedCount={1} onReset={() => undefined} coreGroups={[
+          { id: "core", label: "Core", options: [{ id: "name", label: "Name", checked: true, onToggle: () => undefined }] },
+        ]} />}
+        mobileSort={<UiSelect label="Sort by"><option>Name</option></UiSelect>}
+        secondaryContent={advanced ? <p>Advanced settings opened</p> : null}
+        countLabel="12 entries" />;
+    }
+    try {
+      render(<Inventory />);
+      expect(screen.queryByLabelText("Provider")).not.toBeInTheDocument();
+      const trigger = screen.getByRole("button", { name: "Filters & sort" });
+      await user.click(trigger);
+      const sheet = screen.getByRole("dialog", { name: "Filters & sort" });
+      expect(within(sheet).getByLabelText("Sort by")).toBeVisible();
+      expect(within(sheet).getByRole("checkbox", { name: "Name" })).toBeVisible();
+      await user.selectOptions(within(sheet).getByLabelText("Provider"), "ceph");
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      const activeTrigger = screen.getByRole("button", { name: "Filters & sort (1)" });
+      expect(activeTrigger).toHaveFocus();
+      await user.click(activeTrigger);
+      expect(screen.getByLabelText("Provider")).toHaveValue("ceph");
+      await user.click(screen.getByRole("button", { name: "Reset filters" }));
+      expect(screen.getByLabelText("Provider")).toHaveValue("all");
+      await user.click(screen.getByRole("button", { name: "Advanced filter" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByText("Advanced settings opened")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Filters & sort" })).toBeVisible();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it.each(["page", "section"] as const)("keeps %s controls in reading and keyboard order", async (variant) => {
     const user = userEvent.setup();
     const { container } = render(<ListToolbar variant={variant} title="Inventory"

@@ -256,9 +256,10 @@ export default function ManagerRolesPage() {
       mobileRole: "primary",
       render: (role) => role.name,
     },
-    { id: "path", label: text("Path"), headerClassName: "w-[18%]", render: (role) => role.path ?? "-" },
+    { id: "path", mobileDetail: true, label: text("Path"), headerClassName: "w-[18%]", render: (role) => role.path ?? "-" },
     {
       id: "policies",
+      mobileDetail: true,
       label: text("Policies"),
       cellClassName: "ui-table-wide",
       render: (role) => (
@@ -273,6 +274,10 @@ export default function ManagerRolesPage() {
       label: text("Actions"),
       align: "right",
       mobileRole: "actions",
+      mobileActions: (role) => [
+        { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/roles/${encodeURIComponent(role.name)}` },
+        { id: "delete", label: text(deletingRole === role.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(role.name), disabled: deletingRole === role.name, danger: true },
+      ],
       actionWidth: "compact",
       render: (role) => (
         <ListActions>
@@ -350,6 +355,7 @@ export default function ManagerRolesPage() {
             errorMessage={error ? text(error) : text("Unable to load roles.")}
             emptyMessage={text("No roles.")}
             responsiveCards
+            compactMobile
             tableLayout="fixed"
           />
           <IamCursorPaginationControls

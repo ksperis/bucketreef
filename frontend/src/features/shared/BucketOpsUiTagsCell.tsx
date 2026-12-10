@@ -119,7 +119,7 @@ export default function BucketOpsUiTagsCell({
             }
           }}
           placeholder="+"
-          className={`w-full border-0 bg-transparent p-0 ui-caption text-slate-500 placeholder:text-slate-400 transition-opacity duration-150 focus:outline-none focus:ring-0 dark:text-slate-300 ${
+          className={`bucket-ops-tag-input w-full border-0 bg-transparent p-0 ui-caption text-slate-500 placeholder:text-slate-400 transition-opacity duration-150 focus:outline-none focus:ring-0 dark:text-slate-300 ${
             draft
               ? "opacity-100"
               : "opacity-0 group-hover:opacity-100 focus:opacity-100"
@@ -128,7 +128,7 @@ export default function BucketOpsUiTagsCell({
       </div>
       {showSuggestions && (
         <div
-          className="absolute left-0 top-full z-20 mt-1 max-h-40 w-56 overflow-auto rounded-md border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute left-0 top-full z-20 mt-1 max-h-40 w-56 overflow-auto rounded-md border border-slate-200 bg-white p-1 shadow-lg max-md:left-auto max-md:right-0 max-md:max-w-[calc(100vw-2rem)] dark:border-slate-700 dark:bg-slate-900"
           onMouseDown={(event) => event.preventDefault()}
         >
           {suggestions.map((tag) => (

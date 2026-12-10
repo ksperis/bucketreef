@@ -210,27 +210,80 @@ Page context inputs reuse `ui-list-control`.
 - Badges and tags: 4px corners, 12px medium text. Preserve status meaning,
   custom tag colors, interactive behavior and accessible descriptions.
 - Keep each desktop action group on one line when the table has room. Reserve
-  action-column width and let genuinely wide tables scroll internally. On mobile,
-  allow action groups and labels to wrap; touch targets are at least 44px.
+  action-column width and let genuinely wide tables scroll internally. Main
+  inventory tables opt into continuous compact mobile rows with a single
+  trailing action. Secondary tables retain their responsive cards and
+  left-aligned action groups.
 
 Browser retains Compact/Comfortable row geometry, and enriched endpoint rows
-remain extensible. Mobile table cards must use automatic height. Defaults of
+remain extensible. Compact mobile rows start at 56px, use one bottom separator,
+and grow with wrapping content. Keep identity, its description when present,
+and at most two metadata columns visible by default. Prefer explicitly compact
+summary columns, then the first eligible columns in table order. A lone compact
+metadata field may use the full row width. Additional selected columns and
+explicitly secondary metadata are available from the row's details action or
+its configuration page. A single navigation action is a chevron. Multiple
+actions use the shared More menu, including disabled reasons. Selection
+controls stay on the left. Tapping non-interactive row content invokes the same
+explicitly declared default action as the desktop row, when available. Selection,
+secondary controls, disabled actions and text selection retain their own behavior.
+Mobile table cards use automatic height. Defaults of
 `UiButton`, settings and other form controls are independent of this contract.
 See the [component inventory and validation map](../records/listing-presentation-inventory.md)
 for every table, secondary surface and documented geometry exception.
+
+## Adaptive density
+
+BucketReef is desktop-first. Preserve the established desktop table and control
+geometry. At narrower widths, use available horizontal space before adding
+vertical rows. Shared components own this behavior so equivalent controls
+behave consistently across workspaces.
+
+- Keep related labels, values, controls and actions on the same line whenever
+  their content fits. Let groups wrap at their intrinsic widths; avoid forcing
+  every control onto its own row at a viewport breakpoint.
+- Use compact spacing and a single boundary between list entries. Pair short,
+  independent metadata in responsive cards when the column explicitly opts in;
+  keep complex values, long identifiers and action groups free to take the full
+  width. Cards grow with their content.
+- Keep primary actions visible and secondary actions accessible through
+  progressive disclosure when necessary. Preserve status, disabled reasons,
+  permissions, keyboard operation and meaningful reading order.
+- Use 44px touch targets by default on mobile or coarse pointers. Dense list
+  toolbars, row actions and pagination may use 36px secondary text-button targets
+  below 768px (40px on wider coarse-pointer layouts), with at least 4px between
+  controls. Compact search, filter, pagination and settings fields use 38px
+  below 768px. Listing page header text actions use a 36px minimum on compact
+  inventory pages and a 40px minimum on other listing pages below 768px.
+  Keep 44px for other primary actions, icon-only controls, selection,
+  menu items, switches and search fields with an embedded action. Preserve visible
+  focus and readable translated labels. Allow wrapping rather than clipping or forcing
+  viewport-wide horizontal scrolling. Specialized scrollable tables retain
+  their documented behavior.
+- Validate representative screens at 320, 390, 430, 768 and 1440px, with long
+  labels, both themes, and keyboard/touch interaction. Compare visible content
+  and scrolling against the desktop baseline without imposing fixed card heights.
 
 ## Consultation headers and summaries
 
 Keep the page title, description and primary actions in `PageHeader`. Put list
 search and filters in `ListPageSection` / `ListToolbar`. Do not repeat selected
 filters, endpoint metadata or result counts in cards above the list.
+When a page header has multiple actions, its description shares the
+row with the action group when space allows. On narrower layouts, the group
+moves below the description and stays aligned to the end of the row.
+Declarative `PageHeader` actions, including workflow return actions, use the
+adaptive layout by default. A single action stays beside the title on narrow
+screens, with breadcrumbs and description occupying the full width. Custom
+`rightContent` may opt in using `adaptiveActions` when it contains a compact
+action; filter and form control groups retain their own layout.
 Choose an explicit `variant="page"` when the page or selected tab already names
 the list: its title is an accessible region name, without a visible heading.
 Use `variant="section"` for distinct blocks sharing a page. Its heading is above
 the controls, with section creation/execution actions in `headingActions`.
-There is no separate mobile-layout option.
+The shared toolbar adapts to mobile automatically.
 
-Both variants use the same row: **search → filters → table tools → count**.
+On desktop, both variants use the same row: **search → filters → table tools → count**.
 The count is aligned right. Put columns in `columns` and refresh/export in
 `actions`; main creation actions stay in `PageHeader`. A search has an icon and
 a visually hidden accessible label. Use `ToolbarSearchInput` or a labeled
@@ -241,26 +294,37 @@ local grid wrappers or field widths to recreate toolbar layout.
 
 Operational inventories use `ColumnVisibilityMenu` for optional columns. It owns
 the trigger, anchored portal, viewport scrolling, keyboard dismissal and shared
-picker presentation. Pass the existing column definitions and callbacks; feature
+picker presentation. Within the mobile options sheet it renders the picker inline. Pass the existing column definitions and callbacks; feature
 loading and persistence stay with the inventory. Keep one neutral Reset action
 inside the picker, disabled when the defaults are already selected. Do not add
 local popover state, palettes or a second reset button in the toolbar.
 
-Use `UiActionMenu` for secondary inventory actions. Keep common configuration
-actions visible when they are the row's default action, and attach
-`dataTableDefaultActionProps` to that visible control. Do not hide the default
-action in a conditional portal or add an invisible proxy button. Menu items use
+Use `UiActionMenu` for secondary inventory actions. Attach
+`dataTableDefaultActionProps` to the visible desktop control. On compact
+mobile rows, mark the same action with `isDefault` in `mobileActions`.
+Tapping a non-interactive part of the row runs that enabled action directly.
+Links, selection controls, the menu trigger and text selection retain their
+own behavior. The compact mobile More trigger opens the same scrollable bottom
+sheet presentation as Filters & sort, with full-width 44px action targets and
+focus restoration. Desktop retains its anchored action menu. Menu items use
 the shared listing geometry regardless of their trigger's presentation. The
 shared menu owns viewport scrolling, Close, keyboard navigation and focus return;
 feature code supplies labels, availability reasons and callbacks. Destructive
 items still open the existing confirmation flow rather than executing directly.
 
 `listPresentation.css` owns widths, gaps and alignment. Search grows up to
-18rem and gives space back to other controls. Fields retain shared 28px targets
-(44px on mobile or coarse pointers). Below 768px search fills a row; filters,
-tools and the final count wrap in the same reading order. On intermediate
-widths controls wrap within their groups when necessary. Meaningful guidance
-and advanced summaries belong in `secondaryContent`, not in a redundant title.
+18rem and gives space back to other controls. Fields retain shared 28px desktop
+targets. Below 768px, the search and a single 44px options trigger share
+one row with matching 44px heights. Search-only inventories omit the trigger
+and use the compact 38px field unless an embedded action needs 44px.
+A scrollable bottom sheet
+contains available filters, sort controls, the inline column picker and
+secondary list actions. Labeled sort controls share a row when space permits.
+The count remains compact below the row. Supply
+`activeFilterCount` for active filters and use `activeFilters` for their existing
+summary/removal controls or `onResetFilters` for a simple reset. Main actions
+remain in the page or section heading. Meaningful guidance and independent
+advanced-filter dialogs belong in `secondaryContent`.
 Purely informational tables keep their enclosing section without invented
 search or result-count controls. Browser and its embedded components are
 excluded; shared profile presentation opts in only outside Browser.
@@ -312,6 +376,15 @@ or permissions validation.
 - Topbar workspace/account/endpoint selectors use interactive shell controls
   only when they can change context. Fixed context values use the static shell
   presentation without hover, focus, or button semantics.
+- Use the same stacked label and value for the workspace and its context
+  selectors. Below 640px, omit the workspace icon to give the active name
+  more room.
+- Fit the workspace and context selectors into the available topbar width.
+  Collapse the profile to its avatar before reducing selectors. Preserve the
+  primary context label first, then the destination or region label, then the
+  workspace label. Use a second row when the controls at their minimum sizes
+  do not fit. Fixed primary contexts keep their labels. Interactive controls
+  retain 44px targets on touch layouts.
 - Use `SettingsSwitch` for on/off settings, including profile tag visibility
   and quota notifications. Its 36 x 20px track sits inside a 36 x 32px desktop
   target or a minimum 44 x 44px target below 1024px. Use theme primary for on,
@@ -377,8 +450,10 @@ The default rendering remains unchanged for existing settings consumers.
   for translated text; never truncate instructions to force height.
 - Use 28px minimum controls on desktop. Setting buttons use 12px/16px normal
   text and 8px horizontal padding; inputs and selects use 13px/18px text.
-  Keep 44px touch targets below 1024px and whenever a coarse pointer is present,
-  including hybrid laptops. Switch tracks remain 36 × 20px.
+  Keep 44px button and switch targets below 1024px and whenever a coarse pointer
+  is present, including hybrid laptops. Below 768px, compact form fields use a
+  38px minimum, with 4px row padding, 10px section padding and 8px field gaps.
+  Switch tracks remain 36 × 20px.
   Three-state selectors keep a 28px visible option height and 44 × 44px
   targets on mobile and coarse pointers. Below 640px, a single button,
   binary switch or three-state selector in a compact row sits at the

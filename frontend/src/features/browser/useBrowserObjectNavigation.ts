@@ -54,6 +54,7 @@ export function useBrowserObjectNavigation({
 }: UseBrowserObjectNavigationOptions) {
   const { text } = useBrowserI18n();
   const navigationFocus = useRef<"previous" | "next">();
+  const mobileMoreOrigin = useRef<string>();
   const viewedItemId = objectDetailsTarget?.item.id;
 
   const findViewedItem = useCallback(
@@ -64,6 +65,12 @@ export function useBrowserObjectNavigation({
     ).find((row) => row.dataset.browserItemId === id),
     [objectsListViewportRef],
   );
+
+  const rememberDetailsOrigin = useCallback((item: BrowserItem) => {
+    const activeElement = document.activeElement;
+    mobileMoreOrigin.current = activeElement?.hasAttribute("data-browser-more-item") &&
+      findViewedItem(item.id)?.contains(activeElement) ? item.id : undefined;
+  }, [findViewedItem]);
 
   useEffect(() => {
     if (!viewedItemId) {
@@ -126,6 +133,7 @@ export function useBrowserObjectNavigation({
       if (resolution.warning) setWarningMessage(text(resolution.warning));
       if (!resolution.initialTab) return;
       const initialTab = resolution.initialTab;
+      rememberDetailsOrigin(item);
       requestDetailsDrawerTransition(() => {
         navigationFocus.current = undefined;
         openObjectDetailsTarget(item, initialTab, intent);
@@ -137,6 +145,7 @@ export function useBrowserObjectNavigation({
       isStorageSpaceContext,
       onOpenObjectDetails,
       openObjectDetailsTarget,
+      rememberDetailsOrigin,
       requestDetailsDrawerTransition,
       setWarningMessage,
       text,
@@ -172,6 +181,7 @@ export function useBrowserObjectNavigation({
     (item: BrowserItem) => {
       if (item.type === "folder") {
         if (functionalProfile !== "advanced") return;
+        rememberDetailsOrigin(item);
         requestDetailsDrawerTransition(() => {
           navigationFocus.current = undefined;
           openObjectDetailsTarget(item, "details");
@@ -191,6 +201,7 @@ export function useBrowserObjectNavigation({
       functionalProfile,
       openObjectDetails,
       openObjectDetailsTarget,
+      rememberDetailsOrigin,
       requestDetailsDrawerTransition,
     ],
   );
@@ -209,10 +220,14 @@ export function useBrowserObjectNavigation({
       (item) => item.key === objectDetailsTarget?.item.key,
     );
     if (!viewedItemId) return undefined;
-    const returnFocus = () =>
-      findViewedItem(viewedItemId)?.querySelector<HTMLElement>(
-        "[data-browser-open-item]",
-      ) ?? objectsListViewportRef.current;
+    const returnFocus = () => {
+      const row = findViewedItem(viewedItemId);
+      const more = mobileMoreOrigin.current === viewedItemId
+        ? row?.querySelector<HTMLElement>("[data-browser-more-item]")
+        : null;
+      return more ?? row?.querySelector<HTMLElement>("[data-browser-open-item]") ??
+        objectsListViewportRef.current;
+    };
     if (previewIndex < 0) return { returnFocus };
     return {
       previous:

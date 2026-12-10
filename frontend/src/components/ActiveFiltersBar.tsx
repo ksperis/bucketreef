@@ -57,6 +57,7 @@ export default function ActiveFiltersBar({
       <ListActionButton
         type="button"
         onClick={onClearAll}
+        className="ui-list-active-filters-clear"
         variant="danger"
       >
         {clearLabel}

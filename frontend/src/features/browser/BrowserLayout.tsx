@@ -174,6 +174,7 @@ function BrowserShell() {
       priority: 10,
       estimatedIconWidth: 36,
       estimatedLabelWidth: TOPBAR_CONTEXT_SELECTOR_ESTIMATED_LABEL_WIDTH,
+      keepLabel: !showSelector,
       renderControl: (mode) =>
         showSelector ? (
           <TopbarContextAccountSelector

@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
-import { useI18n } from "../../i18n";
+import { spaceMessage, cancelMessage, useI18n } from "../../i18n";
 import { formatBytes, formatCompactNumber } from "../../utils/format";
 
 type PortalStorageSpaceDialogSpace = {
@@ -67,7 +67,7 @@ export default function PortalStorageSpaceManagementDialogs({
           confirmLabel={t({ en: "Take ownership", fr: "Reprendre la propriété", de: "Übernehmen", zh: "接管所有权" })}
           loading={takeOwnershipBusy}
           details={[
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: space.name },
+            { label: t(spaceMessage), value: space.name },
             { label: t({ en: "Current owner", fr: "Propriétaire actuel", de: "Aktueller Eigentümer", zh: "当前所有者" }), value: space.ownerLabel ?? "-" },
           ]}
           impacts={[
@@ -87,7 +87,7 @@ export default function PortalStorageSpaceManagementDialogs({
           confirmLabel={t({ en: "Archive space", fr: "Archiver l'espace", de: "Bereich archivieren", zh: "归档空间" })}
           loading={archiveBusy}
           details={[
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: space.name },
+            { label: t(spaceMessage), value: space.name },
             { label: t({ en: "Status", fr: "Statut", de: "Status", zh: "状态" }), value: t({ en: "Can be restored later", fr: "Restaurable plus tard", de: "Kann später wiederhergestellt werden", zh: "以后可以恢复" }) },
           ]}
           impacts={[
@@ -129,11 +129,11 @@ export default function PortalStorageSpaceManagementDialogs({
                     })
           }
           confirmLabel={t({ en: "Delete space", fr: "Supprimer l'espace", de: "Bereich löschen", zh: "删除空间" })}
-          cancelLabel={t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" })}
+          cancelLabel={t(cancelMessage)}
           loading={deleteBusy}
           confirmDisabled={deletionStatsKnown && !storageSpaceIsEmpty}
           details={[
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: space.name },
+            { label: t(spaceMessage), value: space.name },
             {
               label: t({ en: "Current files", fr: "Fichiers courants", de: "Aktuelle Dateien", zh: "当前文件" }),
               value: space.objectCount == null ? "-" : formatCompactNumber(space.objectCount),

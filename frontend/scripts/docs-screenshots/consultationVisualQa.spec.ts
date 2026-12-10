@@ -115,18 +115,21 @@ for (const entry of cases) for (const mode of [
       }
       if (mode.width < 768) {
         for (const control of await controls.all()) {
-          if (await control.isVisible()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+          if (await control.isVisible()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(38);
         }
       }
       if (["/admin/usage-history", "/admin/cost"].includes(entry.route)) {
         const sort = page.getByLabel(/^(Sort by|Trier par|Sortieren nach)$/);
         if (mode.width < 768) {
+          await page.locator("main .ui-list-options-trigger").click();
           await expect(sort).toBeVisible();
+          expect((await sort.boundingBox())!.height).toBeGreaterThanOrEqual(44);
           const field = entry.route === "/admin/cost" ? "cost" : "ratio";
           const request = page.waitForRequest((req) => req.url().includes("sort_by=" + field));
           await sort.selectOption(field);
           await request;
           await expect(sort).toHaveValue(field);
+          await page.keyboard.press("Escape");
         } else {
           await expect(sort).toBeHidden();
           await expect(page.getByRole("columnheader").first()).toBeVisible();
@@ -143,7 +146,8 @@ for (const entry of cases) for (const mode of [
         await expect(collectButton).toBeHidden();
       }
       if (entry.route.includes("view=access")) {
-        const tools = page.locator(".ui-list-toolbar-tools");
+        if (mode.width < 768) await page.locator("main .ui-list-options-trigger").click();
+        const tools = page.locator(mode.width < 768 ? ".ui-list-options-actions" : ".ui-list-toolbar-tools");
         const advanced = tools.getByRole("button").last();
         await advanced.click();
         await expect(page.locator(".ui-list-toolbar-secondary")).toBeVisible();

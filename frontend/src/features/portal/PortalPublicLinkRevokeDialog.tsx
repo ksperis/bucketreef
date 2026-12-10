@@ -4,7 +4,7 @@
  */
 import type { PortalPublicLink } from "../../api/portalSharing";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
-import { useI18n } from "../../i18n";
+import { spaceMessage, cancelMessage, closeMessage, useI18n } from "../../i18n";
 
 type PortalPublicLinkRevokeDialogProps = {
   link: PortalPublicLink;
@@ -41,8 +41,8 @@ export default function PortalPublicLinkRevokeDialog({
         zh: "撤销链接",
       })}
       loading={loading}
-      cancelLabel={t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" })}
-      closeLabel={t({ en: "Close", fr: "Fermer", de: "Schließen", zh: "关闭" })}
+      cancelLabel={t(cancelMessage)}
+      closeLabel={t(closeMessage)}
       processingLabel={t({ en: "Revoking...", fr: "Révocation...", de: "Wird widerrufen...", zh: "正在撤销…" })}
       impactLabel={t({ en: "Impact", fr: "Conséquences", de: "Auswirkungen", zh: "影响" })}
       details={[
@@ -51,7 +51,7 @@ export default function PortalPublicLinkRevokeDialog({
           value: link.object_name,
         },
         {
-          label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }),
+          label: t(spaceMessage),
           value: link.storage_space_name,
         },
         {

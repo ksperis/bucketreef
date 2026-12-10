@@ -2,11 +2,14 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { CephAdminBucket } from "../../api/cephAdminBuckets";
 import type { ListTableStatus } from "../../components/list/listTableStatus";
+import { compactMobileDetailIds } from "../../components/list/compactMobileColumns";
+import { handleDefaultRowAction } from "../../components/list/defaultRowAction";
 import SortableHeader from "../../components/SortableHeader";
 import TableEmptyState from "../../components/TableEmptyState";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { SortField } from "./bucketOpsListState";
 import { isStatsSortField } from "./bucketOpsPresentation";
 import "./bucketOpsTable.css";
@@ -21,8 +24,12 @@ export type BucketOpsTableColumn = {
   header?: ReactNode;
   headerClassName?: string;
   cellClassName?: string;
-  render: (bucket: CephAdminBucket) => ReactNode;
+  mobileDetail?: boolean;
+  mobileLayout?: "compact";
+  render: (bucket: CephAdminBucket, details?: BucketOpsMobileDetails) => ReactNode;
 };
+
+export type BucketOpsMobileDetails = { open: boolean; toggle: () => void };
 
 type BucketOpsTableProps = {
   columns: readonly BucketOpsTableColumn[];
@@ -103,6 +110,12 @@ export default function BucketOpsTable({
   isViewed,
 }: BucketOpsTableProps) {
   const { text: surfaceText } = useSharedI18n();
+  const mobile = useMediaQuery("(max-width: 767px)", { enabled: responsiveCards });
+  const [detailRows, setDetailRows] = useState<Set<string>>(() => new Set());
+  const detailIds = responsiveCards ? compactMobileDetailIds(columns, (column) =>
+    !["select", "name", "actions"].includes(column.id),
+  ) : new Set<string>();
+  const hasMobileDetails = detailIds.size > 0;
   return (
     <div
       role="region"
@@ -112,7 +125,7 @@ export default function BucketOpsTable({
     >
       <table
         className={`ui-data-table !table-auto !w-max min-w-full divide-y divide-slate-200 dark:divide-slate-800 ${
-          responsiveCards ? "responsive-data-table bucket-ops-table-responsive" : ""
+          responsiveCards ? "responsive-data-table compact-mobile-list bucket-ops-table-responsive" : ""
         }`}
       >
         <thead className="bg-slate-50 dark:bg-slate-900/50">
@@ -159,7 +172,7 @@ export default function BucketOpsTable({
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+        <tbody onClick={handleDefaultRowAction} className={responsiveCards ? "md:divide-y divide-slate-200 dark:divide-slate-800" : "divide-y divide-slate-200 dark:divide-slate-800"}>
           {status === "loading" && (
             <TableEmptyState
               colSpan={columns.length}
@@ -178,10 +191,22 @@ export default function BucketOpsTable({
           )}
           {items.map((bucket) => {
             const viewed = isViewed?.(bucket) === true;
+            const key = JSON.stringify([bucket.tenant ?? "", bucket.name]);
+            const detailsOpen = detailRows.has(key);
+            const details = mobile && hasMobileDetails ? {
+              open: detailsOpen,
+              toggle: () => setDetailRows((current) => {
+                const next = new Set(current);
+                if (next.has(key)) next.delete(key);
+                else next.add(key);
+                return next;
+              }),
+            } : undefined;
             return (
             <tr
-              key={`${bucket.tenant ?? ""}:${bucket.name}`}
+              key={key}
               data-viewed={viewed || undefined}
+              data-mobile-details-open={responsiveCards && detailsOpen ? "true" : undefined}
               className="ui-current-item group hover:bg-slate-50 dark:hover:bg-slate-800/40"
             >
               {columns.map((column) => (
@@ -206,8 +231,10 @@ export default function BucketOpsTable({
                   data-mobile-select={
                     responsiveCards && column.id === "select" ? "true" : undefined
                   }
+                  data-mobile-detail={detailIds.has(column.id) ? "true" : undefined}
+                  data-mobile-layout={responsiveCards ? column.mobileLayout : undefined}
                 >
-                  {column.render(bucket)}
+                  {column.render(bucket, column.id === "actions" ? details : undefined)}
                 </td>
               ))}
             </tr>

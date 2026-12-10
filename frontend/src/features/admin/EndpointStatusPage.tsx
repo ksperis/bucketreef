@@ -400,6 +400,8 @@ export default function EndpointStatusPage() {
           description={text("incidentsDescription")}
           variant="section"
           countLabel={incidentsCountLabel}
+          activeFilterCount={Number(incidentWindow !== "half_year")}
+          onResetFilters={() => setIncidentWindow("half_year")}
           filters={
             <UiSegmentedControl
               ariaLabel={text("incidentWindow")}

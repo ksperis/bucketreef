@@ -611,7 +611,7 @@ export default function BucketsPage() {
         field: "name",
         primary: true,
         mobileRole: "primary",
-        render: (bucket) => <span className="block truncate">{bucket.name}</span>,
+        render: (bucket) => <span className="block [overflow-wrap:anywhere] md:truncate">{bucket.name}</span>,
       },
     ];
 
@@ -621,6 +621,7 @@ export default function BucketsPage() {
         id: "used_bytes",
         label: text("Used"),
         field: "used_bytes",
+        mobileLayout: "compact",
         render: (bucket) => formatBytes(bucket.used_bytes),
       });
     }
@@ -637,6 +638,7 @@ export default function BucketsPage() {
         id: "object_count",
         label: text("Objects"),
         field: "object_count",
+        mobileLayout: "compact",
         render: (bucket) => formatNumber(bucket.object_count),
       });
     }
@@ -699,6 +701,16 @@ export default function BucketsPage() {
       headerClassName: "min-w-[13rem]",
       cellClassName: "min-w-[13rem]",
       mobileRole: "actions",
+      mobileActions: (bucket) => {
+        const containsObjects = (bucket.object_count ?? 0) > 0;
+        const disabledReason = containsObjects && !canDeleteBucketWithPurge
+          ? text("Bucket is not empty. Empty it first, or enable bucket purge access to delete it from Manager.") : undefined;
+        return [
+          { id: "configure", isDefault: true, label: text("Configure"), to: `/manager/buckets/${encodeURIComponent(bucket.name)}` },
+          { id: "delete", label: deletingBucket === bucket.name ? text("Deleting...") : text(containsObjects && canDeleteBucketWithPurge ? "Purge and Delete" : "Delete"),
+            onSelect: () => requestDelete(bucket.name), disabled: deletingBucket === bucket.name || Boolean(disabledReason), disabledReason, danger: true },
+        ];
+      },
       render: (bucket) => {
         const objectCount = bucket.object_count;
         const containsObjects = (objectCount ?? 0) > 0;
@@ -717,7 +729,7 @@ export default function BucketsPage() {
           </ListActionButton>
         );
         return (
-          <ListActions className="flex-nowrap">
+          <ListActions className="md:flex-nowrap">
             <ListActionLink
               to={`/manager/buckets/${encodeURIComponent(bucket.name)}`}
                className={`whitespace-nowrap`}
@@ -845,6 +857,7 @@ export default function BucketsPage() {
             rows={filteredBuckets}
             rowKey={(bucket) => bucket.name}
             responsiveCards
+            compactMobile
             tableClassName="w-full min-w-[760px]"
             tableLayout="fixed"
             sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }}

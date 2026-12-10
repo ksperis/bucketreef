@@ -20,7 +20,7 @@ import UsageHistoryTrendsSection from "../../components/UsageHistoryTrendsSectio
 import { WorkspaceStatusDot } from "../../components/WorkspaceDashboardKit";
 import UiInput from "../../components/ui/UiInput";
 import { cx, uiCardMutedClass, uiLabelClass, uiMutedTextClass, uiTitleTextClass } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spacesMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { currentUtcMonthInputValue } from "../../utils/dateInputValues";
 import { formatBytes, formatCompactNumber, formatPercentage } from "../../utils/format";
@@ -336,7 +336,7 @@ export default function PortalUsagePage() {
   }
 
   return (
-    <PageShell
+    <PageShell actionPresentation="listing"
         title={t({ en: "Storage health", fr: "État du stockage", de: "Speicherstatus", zh: "存储健康状况" })}
         description={t({ en: "See how much room is left, which spaces are growing, and how files move in this workspace.", fr: "Voyez l'espace restant, les espaces qui grandissent et la façon dont les fichiers circulent dans cet espace de travail.", de: "Sehen Sie, wie viel Platz bleibt, welche Bereiche wachsen und wie Dateien in diesem Arbeitsbereich bewegt werden.", zh: "查看此工作区的剩余容量、空间增长情况及文件传输情况。" })}
         breadcrumbs={portalBreadcrumbs({ label: t({ en: "Storage health", fr: "État du stockage", de: "Speicherstatus", zh: "存储健康状况" }) })}
@@ -383,7 +383,7 @@ export default function PortalUsagePage() {
                 loading={usageLoading}
               />
               <MetricsSnapshotCard
-                label={t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" })}
+                label={t(spacesMessage)}
                 value={formatCompactNumber(storageSpaceCount)}
                 hint={t({ en: "Visible here", fr: "Visibles ici", de: "Hier sichtbar", zh: "此处可见" })}
                 loading={usageLoading}
@@ -492,7 +492,7 @@ export default function PortalUsagePage() {
             inventoryChartSubtitle: t({ en: "File counts over time", fr: "Nombre de fichiers dans le temps", de: "Dateizahlen im Zeitverlauf", zh: "文件数量随时间变化" }),
             storageLineName: t({ en: "Storage", fr: "Stockage", de: "Speicher", zh: "存储" }),
             objectLineName: t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" }),
-            bucketLineName: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }),
+            bucketLineName: t(spacesMessage),
             emptyMessage: t({ en: "No storage trend readings for this window yet.", fr: "Aucune mesure d'évolution du stockage pour cette période.", de: "Noch keine Speichertrend-Messwerte für dieses Fenster.", zh: "此时间范围内暂无存储趋势读数。" }),
           }}
         />

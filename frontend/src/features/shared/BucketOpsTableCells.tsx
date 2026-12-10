@@ -113,6 +113,7 @@ export function BucketOpsNameCell({
     <button
       type="button"
       onClick={onConfigure}
+      data-table-default-action="true"
       data-bucket-row-key={rowKey ?? bucket.name}
       aria-current={viewed ? "true" : undefined}
       className="block w-full truncate text-left hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:hover:text-primary-200"

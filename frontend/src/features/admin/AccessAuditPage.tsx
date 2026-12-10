@@ -172,6 +172,8 @@ export default function AccessAuditPage() {
         search={<UiInput aria-label={text("searchAccess")} type="search" value={search}
           onChange={(event) => handleFilterChange(event.target.value)}
           placeholder={text("searchPlaceholder")} size="compact" fieldClassName="min-w-[220px] flex-1" />}
+        activeFilterCount={[scope, right, source].filter((value) => value !== "all").length}
+        onResetFilters={() => { resetPage(); setScope("all"); setRight("all"); setSource("all"); }}
         filters={<>
           <UiSelect label={text("scope")} aria-label={text("filterScope")} size="compact" value={scope}
             onChange={(event) => {

@@ -8,10 +8,10 @@ import { useSettingsFormController } from "./useSettingsFormController";
 
 /** Native page form sharing the dialog's draft and pending-operation contract. */
 export default function SettingsWorkflowForm({
-  title, description, breadcrumbs, backLabel, contentVariant, width = "standard", formLabel = title,
+  title, description, breadcrumbs, backLabel, adaptiveActions, contentVariant, width = "standard", formLabel = title,
   dirty, busy = false, loading = false, disabled = false, readOnly = false, completed = false, error, submitLabel,
   busyLabel = submitLabel, persistentEdit = false, embedded = false, onSubmit, onClose, children,
-}: Pick<ComponentProps<typeof WorkflowPage>, "title" | "description" | "breadcrumbs" | "backLabel" | "contentVariant" | "width"> & {
+}: Pick<ComponentProps<typeof WorkflowPage>, "title" | "description" | "breadcrumbs" | "backLabel" | "adaptiveActions" | "contentVariant" | "width"> & {
   formLabel?: string;
   dirty: boolean;
   busy?: boolean;
@@ -61,7 +61,7 @@ export default function SettingsWorkflowForm({
       <div className="settings-compact settings-form">{form}</div>
     ) : (
       <WorkflowPage title={title} description={description} breadcrumbs={breadcrumbs}
-        backLabel={backLabel} onBack={requestClose} backDisabled={locked} width={width}
+        backLabel={backLabel} onBack={requestClose} backDisabled={locked} adaptiveActions={adaptiveActions} width={width}
         contentVariant={contentVariant} contentClassName="settings-compact settings-form">
         {form}
       </WorkflowPage>

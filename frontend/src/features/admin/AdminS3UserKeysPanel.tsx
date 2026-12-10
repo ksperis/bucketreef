@@ -235,6 +235,7 @@ export default function AdminS3UserKeysPanel({ user }: AdminS3UserKeysPanelProps
       )}
       <ListPageSection
         variant="page"
+        inlineMobileControls
         title={adminText("Keys")}
         actions={(
           <ListActionButton type="button" variant="primary" onClick={handleCreateKey} disabled={Boolean(busy)}>

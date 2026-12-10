@@ -35,8 +35,8 @@ export default function PaginationControls({
   const canNext = safePage < totalPages;
 
   return (
-    <div className={cx("ui-list-pagination flex flex-col gap-2 border-t md:flex-row md:items-center md:justify-between", uiDividerClass, uiMutedTextClass)}>
-      <div className="flex items-center gap-2">
+    <div className={cx("ui-list-pagination flex flex-wrap items-center justify-between gap-2 border-t", uiDividerClass, uiMutedTextClass)}>
+      <div className="flex flex-wrap items-center gap-2">
         <ListActionButton
           type="button"
           onClick={() => onPageChange(safePage - 1)}

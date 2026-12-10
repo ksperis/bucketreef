@@ -8,7 +8,7 @@ import { createPortalRequest } from "../../api/portalRequests";
 import SettingsWorkflowForm from "../../components/settings/SettingsWorkflowForm";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import { useI18n } from "../../i18n";
+import { spacesMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import usePaginatedOptions from "../../hooks/usePaginatedOptions";
 import { PortalShareCandidatePicker, selectedPortalShares } from "./PortalAccessControls";
@@ -43,7 +43,7 @@ export default function PortalAddPeopleWorkflow({ accountId, spaceId, spaceName,
         t({ en: "Unable to load people.", fr: "Impossible de charger les personnes.", de: "Personen können nicht geladen werden.", zh: "无法加载人员。" }),
       )
     : null;
-  return <SettingsWorkflowForm
+  return <SettingsWorkflowForm adaptiveActions
     title={t({ en: "Add people", fr: "Ajouter des personnes", de: "Personen hinzufügen", zh: "添加人员" })}
     description={t({
       en: "Choose collaborators and assign the role they need for this space.",
@@ -52,7 +52,7 @@ export default function PortalAddPeopleWorkflow({ accountId, spaceId, spaceName,
       zh: "选择协作者，并为其分配在此空间中所需的角色。",
     })}
     breadcrumbs={portalBreadcrumbs(
-      { label: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }), to: "/portal/storage-spaces" },
+      { label: t(spacesMessage), to: "/portal/storage-spaces" },
       { label: spaceName }, { label: t({ en: "Add people", fr: "Ajouter", de: "Hinzufügen", zh: "添加人员" }) },
     )}
     backLabel={t({ en: "Back to the space", fr: "Retour à l'espace", de: "Zurück zum Bereich", zh: "返回空间" })}

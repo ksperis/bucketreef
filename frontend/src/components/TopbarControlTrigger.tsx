@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from "react";
+import { ReactNode, useId, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from "react";
 import { ChevronDownIcon } from "./topbarIcons";
 
 type TopbarControlTriggerProps = {
@@ -13,6 +13,7 @@ type TopbarControlTriggerProps = {
   open?: boolean;
   disabled?: boolean;
   ariaLabel: string;
+  listboxId?: string;
   title?: string;
   rightAddon?: ReactNode;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
@@ -43,6 +44,7 @@ export default function TopbarControlTrigger({
   open = false,
   disabled = false,
   ariaLabel,
+  listboxId,
   title,
   rightAddon,
   onClick,
@@ -53,12 +55,17 @@ export default function TopbarControlTrigger({
   buttonRef,
 }: TopbarControlTriggerProps) {
   const iconOnly = mode === "icon";
+  const valueId = useId();
 
   return (
     <button
       ref={buttonRef}
       type="button"
       aria-label={ariaLabel}
+      aria-describedby={iconOnly ? valueId : undefined}
+      aria-haspopup={listboxId ? "listbox" : undefined}
+      aria-expanded={listboxId ? open : undefined}
+      aria-controls={open ? listboxId : undefined}
       title={title}
       disabled={disabled}
       onClick={onClick}
@@ -73,12 +80,13 @@ export default function TopbarControlTrigger({
       {iconOnly ? (
         <>
           <span className="shell-icon-muted">{icon}</span>
-          <span className="sr-only">{value}</span>
+          <span id={valueId} className="sr-only">{value}</span>
         </>
       ) : (
         <>
           {icon ? (
             <span
+              data-slot="topbar-control-icon"
               className={
                 iconSlotClassName ??
                 "shell-menu-muted shell-icon-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
@@ -142,6 +150,7 @@ export function TopbarStaticControl({
     <div role="group" aria-label={ariaLabel} title={title ?? value} className={controlClassName}>
       {icon ? (
         <span
+          data-slot="topbar-control-icon"
           className={
             iconSlotClassName ??
             "shell-menu-muted shell-icon-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-md"

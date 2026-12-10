@@ -435,4 +435,52 @@ describe("ManagerUsersPage", () => {
     const deleteButton = screen.getByTitle("Delete the linked private connection instead") as HTMLButtonElement;
     expect(deleteButton.disabled).toBe(true);
   });
+
+  it("preserves mobile More actions, managed identity protection and focus", async () => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }) as unknown as MediaQueryList);
+    try {
+      useExecutionContextMock.mockReturnValue({
+        contexts: [{ id: "acc-1", kind: "account", display_name: "Tenant account", endpoint_name: "Default" }],
+        selectedContextId: "acc-1",
+        selectedContextKind: "account",
+        contextIdForApi: "acc-1",
+        requiresContextSelection: true,
+        accessMode: "default",
+        iamIdentity: null,
+        sessionAccountName: null,
+      });
+      const user = { name: "alice", arn: "arn:aws:iam::acc-1:user/alice", groups: [], policies: [], inline_policies: [], has_keys: true };
+      listIamUsersPageMock.mockResolvedValue({
+        items: [user, { ...user, name: "managed-user", arn: "arn:aws:iam::acc-1:user/managed-user", is_private_access_managed: true, managed_connection_id: 77 }],
+        next_marker: null,
+      });
+      render(<MemoryRouter><ManagerUsersPage /></MemoryRouter>);
+      const row = (await screen.findByText("alice")).closest("tr") as HTMLElement;
+      const trigger = within(row).getByRole("button", { name: "More actions" });
+      fireEvent.click(trigger);
+      const sheet = screen.getByRole("dialog", { name: "More actions" });
+      expect(sheet).toHaveClass("modal-dialog-bottom-sheet");
+      expect(within(sheet).getByRole("button", { name: "Edit" })).toBeEnabled();
+      fireEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
+      const confirmation = screen.getByRole("dialog", { name: "Delete IAM user?" });
+      fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(deleteIamUserMock).not.toHaveBeenCalled();
+
+      const managedRow = screen.getByText("managed-user").closest("tr") as HTMLElement;
+      const managedTrigger = within(managedRow).getByRole("button", { name: "More actions" });
+      fireEvent.click(managedTrigger);
+      const managedSheet = screen.getByRole("dialog", { name: "More actions" });
+      const deleteAction = within(managedSheet).getByRole("button", { name: /Delete/ });
+      expect(deleteAction).toBeDisabled();
+      expect(deleteAction).toHaveTextContent("Delete the linked private connection instead");
+      fireEvent.keyDown(managedSheet, { key: "Escape" });
+      await waitFor(() => expect(managedTrigger).toHaveFocus());
+    } finally {
+      media.mockRestore();
+    }
+  });
 });

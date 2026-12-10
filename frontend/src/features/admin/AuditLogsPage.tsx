@@ -411,6 +411,8 @@ export default function AuditLogsPage() {
             className="min-w-0 flex-1 sm:w-64 md:w-72"
           />
         }
+        activeFilterCount={[roleFilter, scopeFilter, statusFilter, actionFilter].filter((value) => value !== "all").length}
+        onResetFilters={() => { setRoleFilter("all"); setScopeFilter("all"); setStatusFilter("all"); setActionFilter("all"); }}
         filters={filters}
         actions={<ListActionButton onClick={handleRefresh} disabled={loading}>{text(loading ? "refreshing" : "refresh")}</ListActionButton>}
         secondaryContent={<p className="text-[var(--ui-text-muted)]">{text("filterHelp")}</p>}

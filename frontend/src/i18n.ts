@@ -7,6 +7,11 @@ import { useOptionalLanguage, type UiLanguage } from "./components/language";
 
 export type I18nMessage = string | { en?: string; fr?: string; de?: string; zh?: string };
 
+export const spaceMessage: I18nMessage = { en: "Space", fr: "Espace", de: "Bereich", zh: "空间" };
+export const spacesMessage: I18nMessage = { en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" };
+export const cancelMessage: I18nMessage = { en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" };
+export const closeMessage: I18nMessage = { en: "Close", fr: "Fermer", de: "Schließen", zh: "关闭" };
+
 type TextValues = Record<string, string | number>;
 type TranslationCatalog = Readonly<Record<string, string>>;
 type CatalogsByLanguage = Partial<Record<UiLanguage, readonly TranslationCatalog[]>>;

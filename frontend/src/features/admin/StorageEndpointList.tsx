@@ -153,7 +153,8 @@ export default function StorageEndpointList({
         onChange={(event) => onFiltersChange({ ...filters, provider: event.target.value as EndpointListFilters["provider"] })}>
         <option value="all">{text("all")}</option>{Object.entries(providers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </UiSelect>}
-      secondaryContent={activeFilters.length > 0 && <ActiveFiltersBar items={activeFilters}
+      activeFilterCount={Number(filters.provider !== "all")}
+      activeFilters={activeFilters.length > 0 && <ActiveFiltersBar items={activeFilters}
         label={text("activeFilters")} clearLabel={text("clearAll")}
         onClearAll={() => onFiltersChange({ query: "", mode: "contains", provider: "all" })} />}>
       <DataTableShell columns={columns} rows={rows} rowKey={(endpoint) => endpoint.id}

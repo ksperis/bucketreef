@@ -8,7 +8,7 @@ import type {
 } from "../../api/portal";
 import type { PortalStorageSpaceShare } from "../../api/portalSharing";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 import type { PortalAccessMode } from "./PortalAccessControls";
 import { portalRoleLabel, portalShareScopeLabel } from "./portalI18n";
 
@@ -61,7 +61,7 @@ export default function PortalStorageSpaceAccessDialogs({
           tone="primary"
           loading={loading}
           details={[
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: spaceName },
+            { label: t(spaceMessage), value: spaceName },
             {
               label: t({ en: "New access", fr: "Nouvel accès", de: "Neuer Zugriff", zh: "新的访问权限" }),
               value:
@@ -104,7 +104,7 @@ export default function PortalStorageSpaceAccessDialogs({
           loading={loading}
           details={[
             { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: pendingAccessRevoke.email },
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: spaceName },
+            { label: t(spaceMessage), value: spaceName },
             { label: t({ en: "Access", fr: "Accès", de: "Zugriff", zh: "访问权限" }), value: portalRoleLabel(pendingAccessRevoke.role, t) },
           ]}
           impacts={[
@@ -143,7 +143,7 @@ export default function PortalStorageSpaceAccessDialogs({
               label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }),
               value: pendingAccessRoleChange.share.email,
             },
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: spaceName },
+            { label: t(spaceMessage), value: spaceName },
             {
               label: t({ en: "Current role", fr: "Rôle actuel", de: "Aktuelle Rolle", zh: "当前角色" }),
               value: portalRoleLabel(pendingAccessRoleChange.share.role, t),

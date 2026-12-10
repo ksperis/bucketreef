@@ -1807,6 +1807,11 @@ export function buildBaseRules(): MockRule[] {
       },
     },
     {
+      id: "admin-group-options",
+      path: /^\/admin\/groups\/options$/,
+      body: { items: [], total: 0, page: 1, page_size: 25 },
+    },
+    {
       id: "admin-accounts",
       path: /^\/admin\/accounts$/,
       body: {
@@ -2020,6 +2025,16 @@ export function buildBaseRules(): MockRule[] {
       id: "manager-buckets",
       path: /^\/manager\/buckets$/,
       body: MANAGER_BUCKETS,
+    },
+    {
+      id: "manager-bucket-options",
+      path: /^\/manager\/buckets\/options$/,
+      body: {
+        items: MANAGER_BUCKETS.map(({ name }) => ({ name })),
+        total: MANAGER_BUCKETS.length,
+        page: 1,
+        page_size: 25,
+      },
     },
     {
       id: "manager-iam-users",

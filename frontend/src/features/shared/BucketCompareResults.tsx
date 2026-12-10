@@ -283,6 +283,7 @@ export function BucketCompareResultFilters({
   const { text: surfaceText } = useSharedI18n();
   return (
     <ListToolbar
+      inlineMobileControls
       variant="section"
       title={surfaceText("Comparison results")}
       countLabel={surfaceText(total === 1 ? "Showing {visible} / {total} result." : "Showing {visible} / {total} results.", {

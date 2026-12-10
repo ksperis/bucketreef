@@ -18,7 +18,7 @@ import { ListActionButton } from "../../components/list/ListControls";
 import { ToolbarAdvancedFilterButton } from "../../components/ToolbarFilterControls";
 import { cx, type UiTone, uiMutedTextClass } from "../../components/ui/styles";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
-import { useI18n } from "../../i18n";
+import { closeMessage, useI18n } from "../../i18n";
 import {
   type PortalServerAccessLogFilterRule,
   type PortalServerAccessLogEntry,
@@ -712,12 +712,13 @@ export default function PortalHistoryPage() {
                 {serverLogAdvancedFilterActive ? ` · ${t({ en: "Active", fr: "Actif", de: "Aktiv", zh: "已启用" })}` : ""}
               </ToolbarAdvancedFilterButton>
           </>}
-          secondaryContent={<><p>{t({
-            en: "Use these manager-only provider logs to investigate S3 requests. Delivery may be delayed and depends on logging activation and retention.",
-            fr: "Utilisez ces journaux fournisseur réservés aux managers pour examiner les requêtes S3. Leur livraison peut être différée et dépend de l'activation et de la rétention.",
-            de: "Untersuchen Sie mit diesen nur für Manager sichtbaren Anbieterprotokollen S3-Anfragen. Die Bereitstellung kann verzögert sein und hängt von Aktivierung und Aufbewahrung ab.",
-            zh: "这些来自存储服务提供方的日志仅供管理员排查 S3 请求。日志可能延迟送达，且取决于日志启用状态及保留策略。",
-          })}</p>{activeServerLogFilterSummaryItems.length > 0 ? (
+          activeFilterCount={activeServerLogFilterSummaryItems.length + Number(Boolean(serverLogSpaceId)) + Number(serverLogDate !== todayDateInputValue())}
+          onResetFilters={() => {
+            resetServerLogAdvancedFilter();
+            setServerLogSpaceId("");
+            setServerDateAndReset(todayDateInputValue());
+          }}
+          activeFilters={activeServerLogFilterSummaryItems.length > 0 ? (
             <ActiveFiltersBar
               className="mt-3"
               label={t({ en: "Active filters:", fr: "Filtres actifs :", de: "Aktive Filter:", zh: "当前筛选：" })}
@@ -730,7 +731,13 @@ export default function PortalHistoryPage() {
               }))}
               onClearAll={resetServerLogAdvancedFilter}
             />
-          ) : null}</>}
+          ) : null}
+          secondaryContent={<><p>{t({
+            en: "Use these manager-only provider logs to investigate S3 requests. Delivery may be delayed and depends on logging activation and retention.",
+            fr: "Utilisez ces journaux fournisseur réservés aux managers pour examiner les requêtes S3. Leur livraison peut être différée et dépend de l'activation et de la rétention.",
+            de: "Untersuchen Sie mit diesen nur für Manager sichtbaren Anbieterprotokollen S3-Anfragen. Die Bereitstellung kann verzögert sein und hängt von Aktivierung und Aufbewahrung ab.",
+            zh: "这些来自存储服务提供方的日志仅供管理员排查 S3 请求。日志可能延迟送达，且取决于日志启用状态及保留策略。",
+          })}</p></>}
         >
           {showServerLogAdvancedFilter ? (
             <>
@@ -744,7 +751,7 @@ export default function PortalHistoryPage() {
                     </span>
                   </>
                 }
-                closeLabel={t({ en: "Close", fr: "Fermer", de: "Schließen", zh: "关闭" })}
+                closeLabel={t(closeMessage)}
                 closeAriaLabel={t({ en: "Close advanced filter drawer", fr: "Fermer le panneau de filtre avancé", de: "Erweiterten Filter schließen", zh: "关闭高级筛选面板" })}
                 onClose={serverLogAdvancedFilterCloseGuard.requestClose}
                 footer={

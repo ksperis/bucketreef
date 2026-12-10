@@ -331,8 +331,8 @@ export default function ManagerUsersPage() {
             : "No access keys registered");
 
         return (
-          <div className="flex items-center gap-2">
-            <span>{user.name}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{user.name}</span>
             {user.is_private_access_managed && (
               <ListBadge
                 tone="primary"
@@ -371,6 +371,7 @@ export default function ManagerUsersPage() {
     },
     {
       id: "groups",
+      mobileDetail: true,
       label: text("Groups"),
       headerClassName: "w-[27%]",
       cellClassName: "ui-table-wide",
@@ -378,6 +379,7 @@ export default function ManagerUsersPage() {
     },
     {
       id: "policies",
+      mobileDetail: true,
       label: text("Policies"),
       cellClassName: "ui-table-wide",
       render: (user) => (
@@ -392,6 +394,12 @@ export default function ManagerUsersPage() {
       label: text("Actions"),
       align: "right",
       mobileRole: "actions",
+      mobileActions: (user) => [
+        { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/users/${encodeURIComponent(user.name)}` },
+        { id: "delete", label: text(busy === user.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(user.name),
+          disabled: busy === user.name || user.is_private_access_managed,
+          disabledReason: user.is_private_access_managed ? text("Delete the linked private connection instead") : undefined, danger: true },
+      ],
       actionWidth: "compact",
       render: (user) => (
         <ListActions>
@@ -513,6 +521,7 @@ export default function ManagerUsersPage() {
             errorMessage={error ? text(error) : text("Unable to load users.")}
             emptyMessage={text("No users.")}
             responsiveCards
+            compactMobile
             sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }}
             tableLayout="fixed"
           />

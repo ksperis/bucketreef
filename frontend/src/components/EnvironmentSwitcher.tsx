@@ -7,6 +7,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useGeneralSettings } from "./GeneralSettingsContext";
 import type { TopbarDropdownOption } from "./TopbarDropdownSelect";
 import CephStorageIcon from "./CephStorageIcon";
+import { WorkspaceIcon } from "./topbarIcons";
 import { getWorkspaceAccess } from "../api/executionContexts";
 import { fetchCurrentUser } from "../api/users";
 import { writeClientStorage } from "../utils/clientStorage";
@@ -160,7 +161,7 @@ function workspaceIconById(id: WorkspaceId): React.ReactNode {
   if (id === "admin") return <AdminIcon className="h-4 w-4" />;
   if (id === "ceph-admin") return <CephStorageIcon className="h-4 w-4" />;
   if (id === "storage-ops") return <OpsIcon className="h-4 w-4" />;
-  if (id === "manager") return <ManagerIcon className="h-4 w-4" />;
+  if (id === "manager") return <WorkspaceIcon className="h-4 w-4" />;
   if (id === "browser") return <BrowserIcon className="h-4 w-4" />;
   return <PortalIcon className="h-4 w-4" />;
 }
@@ -170,17 +171,6 @@ function AdminIcon(props: React.SVGProps<SVGSVGElement>) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M12 3.5 4 7v5c0 4.5 3.2 7.8 8 8.8 4.8-1 8-4.3 8-8.8V7l-8-3.5Z" />
       <path strokeLinecap="round" strokeWidth={1.6} d="M9.2 12.2 11 14l3.8-3.8" />
-    </svg>
-  );
-}
-
-function ManagerIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}>
-      <rect x="3" y="4" width="8" height="7" rx="1.5" strokeWidth={1.6} />
-      <rect x="13" y="4" width="8" height="7" rx="1.5" strokeWidth={1.6} />
-      <rect x="3" y="13" width="8" height="7" rx="1.5" strokeWidth={1.6} />
-      <rect x="13" y="13" width="8" height="7" rx="1.5" strokeWidth={1.6} />
     </svg>
   );
 }

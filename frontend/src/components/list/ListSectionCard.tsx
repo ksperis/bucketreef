@@ -31,12 +31,12 @@ export default function ListSectionCard({
   return (
     <div className={cx(uiCardClass, className)}>
       <div className={uiSectionHeaderLargeClass}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 basis-36">
             <p className={cx("ui-body", uiTitleTextClass)}>{title}</p>
             {subtitle ? <p className={cx("ui-caption", uiMutedTextClass)}>{subtitle}</p> : null}
           </div>
-          {rightContent ? <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">{rightContent}</div> : null}
+          {rightContent ? <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">{rightContent}</div> : null}
         </div>
       </div>
       {afterHeader}

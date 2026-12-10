@@ -19,7 +19,7 @@ import {
   uiMutedTextClass,
   uiTitleTextClass,
 } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 import type {
   PortalWorkspaceActivityItem,
   PortalWorkspaceModel,
@@ -91,7 +91,7 @@ export default function PortalActivityPanel({ workspace }: PortalActivityPanelPr
       },
       {
         id: "space",
-        label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }),
+        label: t(spaceMessage),
         cellClassName: "break-words",
         render: (item) => item.spaceName,
       },
@@ -142,7 +142,7 @@ export default function PortalActivityPanel({ workspace }: PortalActivityPanelPr
         ))}
       </UiSelect>
       <UiSelect
-        label={t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" })}
+        label={t(spaceMessage)}
         size="compact"
         value={spaceFilter}
         onChange={(event) => setSpaceFilter(event.target.value)}
@@ -204,6 +204,8 @@ export default function PortalActivityPanel({ workspace }: PortalActivityPanelPr
             de: `${rows.length} von ${workspace.activity.length} Änderungen`,
             zh: `${workspace.activity.length} 项变更中的 ${rows.length} 项`,
           })}
+          activeFilterCount={Number(actionFilter !== "all") + Number(spaceFilter !== "all")}
+          onResetFilters={() => { setActionFilter("all"); setSpaceFilter("all"); }}
           filters={activityFilters}
         >
           {activityTable(activityColumns)}

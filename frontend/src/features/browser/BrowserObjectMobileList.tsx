@@ -39,6 +39,7 @@ type BrowserObjectMobileListProps = {
   onOpenActions: (
     event: ReactMouseEvent<HTMLButtonElement>,
     item: BrowserItem,
+    bottomSheet: boolean,
   ) => void;
 };
 
@@ -171,8 +172,10 @@ export default function BrowserObjectMobileList({
             </button>
             <ListActionButton
               iconOnly
+              data-browser-more-item
               aria-label={text("More actions for {name}", { name: item.name })}
-              onClick={(event) => onOpenActions(event, item)}
+              aria-haspopup="dialog"
+              onClick={(event) => onOpenActions(event, item, true)}
             >
               <MoreIcon />
             </ListActionButton>

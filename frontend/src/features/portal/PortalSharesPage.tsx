@@ -104,12 +104,12 @@ function CollaboratorsInventory({
               size="sm"
             />
             <span className="min-w-0">
-              <span className="block truncate">
+              <span className="block md:truncate">
                 {collaborator.display_name || collaborator.email}
               </span>
               <span
                 className={cx(
-                  "block truncate text-[11px] font-medium",
+                  "block text-[11px] font-medium md:truncate",
                   uiMutedTextClass,
                 )}
               >
@@ -121,6 +121,8 @@ function CollaboratorsInventory({
       },
       {
         id: "role",
+        mobileLayout: "compact",
+        mobileLabel: t({ en: "Role", fr: "Rôle", de: "Rolle", zh: "角色" }),
         label: t({
           en: "Project role",
           fr: "Rôle projet",
@@ -141,12 +143,15 @@ function CollaboratorsInventory({
       },
       {
         id: "source",
+        mobileLayout: "compact",
         label: t({ en: "Access", fr: "Accès", de: "Zugriff", zh: "访问权限" }),
         render: (collaborator) =>
           portalAccessSourceLabel(collaborator.access_source, t),
       },
       {
         id: "since",
+        mobileDetail: true,
+        mobileLabel: t({ en: "Since", fr: "Depuis", de: "Seit", zh: "加入时间" }),
         label: t({
           en: "Member since",
           fr: "Membre depuis",
@@ -163,6 +168,10 @@ function CollaboratorsInventory({
         label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
         align: "right" as const,
         mobileRole: "actions" as const,
+        mobileActions: (collaborator) => collaborator.can_review_access ? [
+          { id: "review", isDefault: true, label: t({ en: "Review access", fr: "Revoir les accès", de: "Zugriff prüfen", zh: "审查访问权限" }),
+            to: `/portal/shares/${encodeURIComponent(collaborator.user_id)}` },
+        ] : [],
         render: (collaborator) =>
           collaborator.can_review_access ? (
             <ListActionLink
@@ -208,7 +217,7 @@ function CollaboratorsInventory({
               zh: "搜索成员",
             })}
             size="compact"
-            className="h-9"
+            type="search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={t({
@@ -256,6 +265,7 @@ function CollaboratorsInventory({
                 })
           }
           responsiveCards
+          compactMobile
       />
     </ListPageSection>
   );

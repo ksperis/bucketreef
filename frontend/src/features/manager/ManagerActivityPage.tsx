@@ -195,6 +195,8 @@ export default function ManagerActivityPage() {
               className="w-full sm:w-72 md:w-80"
             />
           }
+          activeFilterCount={Number(Boolean(status))}
+          onResetFilters={() => setStatus("")}
           filters={
             <UiSelect
               label={text("Status")}

@@ -67,8 +67,13 @@ export function useBrowserContextMenu({
 }: UseBrowserContextMenuOptions) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
-  const closeContextMenu = useCallback(() => setContextMenu(null), []);
-  const contextMenuOpen = Boolean(contextMenu);
+  const sheetTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeContextMenu = useCallback(() => {
+    sheetTriggerRef.current?.focus({ preventScroll: true });
+    sheetTriggerRef.current = null;
+    setContextMenu(null);
+  }, []);
+  const contextMenuOpen = Boolean(contextMenu && !contextMenu.bottomSheet);
   const openContextMenu = useCallback(
     (payload: ContextMenuPayload, anchor: ContextMenuAnchor) => {
       const requestedX =
@@ -124,7 +129,7 @@ export function useBrowserContextMenu({
   }, [closeContextMenu, contextMenuOpen]);
 
   useEffect(() => {
-    if (!contextMenu || typeof window === "undefined") return;
+    if (!contextMenu || contextMenu.bottomSheet || typeof window === "undefined") return;
     const frame = window.requestAnimationFrame(repositionContextMenu);
     window.addEventListener("resize", repositionContextMenu);
     return () => {
@@ -146,10 +151,16 @@ export function useBrowserContextMenu({
   );
 
   const handleItemActionsButtonClick = useCallback(
-    (event: ReactMouseEvent<HTMLButtonElement>, item: BrowserItem) => {
+    (event: ReactMouseEvent<HTMLButtonElement>, item: BrowserItem, bottomSheet = false) => {
       event.preventDefault();
       event.stopPropagation();
       prepareItemActionsMenu(item);
+      if (bottomSheet) {
+        sheetTriggerRef.current = event.currentTarget;
+        event.currentTarget.focus({ preventScroll: true });
+        setContextMenu({ kind: "item", item, items: [item], bottomSheet: true, x: 0, y: 0 });
+        return;
+      }
       const rect = event.currentTarget.getBoundingClientRect();
       openContextMenu(
         { kind: "item", item, items: [item] },

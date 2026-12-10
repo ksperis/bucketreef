@@ -110,6 +110,7 @@ import {
   shouldShowActiveFilterSummary,
 } from "./advancedFilterShared";
 import { FEATURE_STATE_OPTIONS, type FeatureKey } from "./bucketOpsAdvancedFilterModel";
+import TableSortControls from "../../components/list/TableSortControls";
 import { type ColumnId, type SortField } from "./bucketOpsListState";
 import { extractApiError } from "../../utils/apiError";
 import { nextSortState } from "../../utils/sortValues";
@@ -1052,9 +1053,10 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
   const bucketTableColumns = buildBucketOpsTableColumns({
     featureColumns: featureColumnOptions,
     text: surfaceText,
-    renderActions: (bucket) => (
+    renderActions: (bucket, mobileDetails) => (
       <BucketOpsRowActionsMenu
         bucket={bucket}
+        mobileDetails={mobileDetails}
         isStorageOps={isStorageOps}
         selectedEndpointId={selectedEndpointId}
         cephAdminBrowserEnabled={cephAdminBrowserEnabled}
@@ -1160,6 +1162,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
       {!selectedEndpointId && shell.emptyState ? <PageEmptyState {...shell.emptyState} /> : null}
       <ListPageSection variant="page"
           title={surfaceText("Buckets")}
+          mobileSort={<TableSortControls columns={bucketTableColumns} sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }} />}
           countLabel={surfaceText(total === 1 ? "{count} result" : "{count} results", { count: total })}
           search={
             <BucketOpsQuickFilter controller={filterController} value={filter} />
@@ -1199,8 +1202,24 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
               <RefreshIcon className={`h-3.5 w-3.5 ${cacheRefreshLoading ? "animate-spin" : ""}`} />
               {surfaceText("Refresh")}</button>
           }
+          activeFilterCount={activeFilterSummaryItems.filter((item) => item.id !== "quick").length}
+          activeFilters={showActiveFiltersCard ? (
+              <ActiveFiltersBar
+                items={
+                  showActiveFiltersCard
+                    ? activeFilterSummaryItems.map((item) => ({
+                        id: item.id,
+                        label: item.label,
+                        onRemove: () => removeActiveFilterItem(item.remove),
+                        removeLabel: `Remove ${item.label}`,
+                      }))
+                    : []
+                }
+                onClearAll={resetAllFilters}
+              />
+          ) : null}
           secondaryContent={
-            showAdvancedFilter || showActiveFiltersCard ? (
+            showAdvancedFilter ? (
             <>
               <BucketOpsAdvancedFilterDrawer
                 advancedApplied={advancedApplied}
@@ -1216,20 +1235,6 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
                 usageFeatureEnabled={usageFeatureEnabled}
                 usageUnavailableBadge={usageUnavailableBadge}
                 usageUnavailableDescription={usageUnavailableDescription}
-              />
-
-              <ActiveFiltersBar
-                items={
-                  showActiveFiltersCard
-                    ? activeFilterSummaryItems.map((item) => ({
-                        id: item.id,
-                        label: item.label,
-                        onRemove: () => removeActiveFilterItem(item.remove),
-                        removeLabel: `Remove ${item.label}`,
-                      }))
-                    : []
-                }
-                onClearAll={resetAllFilters}
               />
             </>
             ) : null
@@ -1278,7 +1283,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
           items={items}
           loadingDetails={loadingDetails}
           onSort={toggleSort}
-          responsiveCards={isStorageOps}
+          responsiveCards
           showAdvancedFilter={showAdvancedFilter}
           sort={sort}
           status={tableStatus}

@@ -580,6 +580,7 @@ export default function AdminDashboard() {
         title={text("title")}
         description={text("description")}
         breadcrumbs={adminPageBreadcrumbs("dashboard").map((breadcrumb) => ({ ...breadcrumb, label: text(breadcrumb.to === "/admin" ? "admin" : "dashboard") }))}
+        keepActionsInlineOnMobile
         rightContent={
           <div className="flex items-center gap-3">
             <span title={text("lastRetrievalHelp")} className={cx("hidden ui-caption sm:inline", uiMutedTextClass)}>

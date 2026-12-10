@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 import DataTableShell, {
   dataTableDefaultActionProps,
@@ -383,6 +384,57 @@ describe("DataTableShell", () => {
 
     expect(screen.getByRole("table")).toHaveClass("responsive-data-table");
     expect(onDefaultAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps compact mobile default actions independent from the More menu and selection", async () => {
+    const user = userEvent.setup();
+    const onDefaultAction = vi.fn();
+    const onSecondaryAction = vi.fn();
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      render(
+        <MemoryRouter>
+          <DataTableShell
+            columns={[
+              ...columns,
+              { id: "select", label: "Select", render: () => <input type="checkbox" aria-label="Select Archive" /> },
+              {
+                id: "actions", label: "Actions", mobileRole: "actions",
+                mobileActions: () => [
+                  { id: "open", label: "Open", isDefault: true, onSelect: onDefaultAction },
+                  { id: "secondary", label: "Secondary", onSelect: onSecondaryAction },
+                ],
+                render: () => <button type="button" onClick={onDefaultAction} {...dataTableDefaultActionProps}>Open</button>,
+              },
+            ]}
+            rows={rows}
+            rowKey={(row) => row.id}
+            status="ready"
+            loadingMessage="Loading rows..."
+            errorMessage="Unable to load rows."
+            emptyMessage="No rows."
+            primaryColumnId="name"
+            responsiveCards
+            compactMobile
+          />
+        </MemoryRouter>,
+      );
+      await user.click(screen.getByText("3"));
+      expect(onDefaultAction).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole("checkbox", { name: "Select Archive" }));
+      await user.click(screen.getByRole("button", { name: "More actions" }));
+      expect(screen.getByRole("dialog", { name: "More actions" })).toHaveClass("modal-dialog-bottom-sheet");
+      await user.click(screen.getByRole("button", { name: "Secondary" }));
+      expect(screen.queryByRole("dialog", { name: "More actions" })).not.toBeInTheDocument();
+      expect(onDefaultAction).toHaveBeenCalledTimes(1);
+      expect(onSecondaryAction).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = original;
+    }
   });
 
   it("renders empty state messages in the table body", () => {

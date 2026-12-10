@@ -37,7 +37,7 @@ import {
   uiCardMutedClass,
   uiMutedTextClass,
 } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { cancelMessage, useI18n } from "../../i18n";
 import {
   extractApiErrorCode,
   isRecentWebAuthnRequired,
@@ -110,7 +110,7 @@ export default function OnboardingPage() {
   const { runWithStepUp, verificationDialog } = useRecentWebAuthnStepUp({
     title: t({ en: "Verify with passkey", fr: "Vérifier avec une passkey", de: "Mit Passkey bestätigen", zh: "使用通行密钥验证" }),
     description: t(copy.signIn),
-    cancel: t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" }),
+    cancel: t(cancelMessage),
   });
 
   const initialized = useRef(false);

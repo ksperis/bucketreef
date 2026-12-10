@@ -5,10 +5,37 @@ import { registerApiMocks } from "./mockApi";
 import { scenarios } from "./scenarios";
 import { seedUiPreferences } from "./uiPreferences";
 
-const listingCases = [
+const listingIds = [
   "gallery-admin-storage-endpoints", "gallery-admin-ui-users", "feature-iam", "feature-buckets",
   "gallery-portal-storage-spaces", "gallery-portal-access-keys", "workspace-ceph-admin",
-  "workspace-storage-ops", "workspace-browser", "feature-bucket-compare",
+  "workspace-storage-ops", "workspace-browser", "feature-bucket-compare", "feature-topics",
+];
+const adminInventory = scenarios.find(({ id }) => id === "gallery-admin-ui-users")!;
+const listingCases = [
+  ...listingIds.map((id) => scenarios.find((scenario) => scenario.id === id)!),
+  {
+    ...adminInventory, id: "admin-openstack-clouds", route: "/admin/openstack", actions: [],
+    mockRules: [
+      { id: "openstack-clouds", path: /^\/admin\/openstack-clouds$/, body: [
+        { id: 1, name: "Paris", auth_url: "https://keystone.example.net/v3", enabled: true,
+          allow_password: true, allow_token: true, managed_endpoints_only: false, default_domain: "Default" },
+      ] },
+      ...adminInventory.mockRules.map((rule) => rule.path.test("/settings/general") && typeof rule.body === "object"
+        ? { ...rule, body: { ...rule.body, openstack_enabled: true } }
+        : rule),
+    ],
+  },
+  {
+    ...adminInventory, id: "admin-webhooks", route: "/admin/webhook-settings", actions: [],
+    mockRules: [
+      { id: "webhook-endpoints", path: /^\/admin\/settings\/webhooks$/, body: [
+        { id: 1, name: "Operations", url: "https://hooks.example.net/operations", enabled: false,
+          event_types: ["*"], has_signing_secret: false, last_delivery: null,
+          created_at: "2026-03-08T09:00:00Z", updated_at: "2026-03-08T09:00:00Z" },
+      ] },
+      ...adminInventory.mockRules,
+    ],
+  },
 ];
 const modes = [
   { name: "desktop-light", width: 1440, height: 900, theme: "light" as const },
@@ -17,9 +44,9 @@ const modes = [
   { name: "reflow-dark", width: 720, height: 450, theme: "dark" as const },
   { name: "touch-dark", width: 1440, height: 900, theme: "dark" as const },
 ];
-for (const id of listingCases) for (const mode of modes) {
+for (const scenario of listingCases) for (const mode of modes) {
+  const { id } = scenario;
   test(`${id} ${mode.name}`, async ({ browser }, testInfo) => {
-    const scenario = scenarios.find((item) => item.id === id)!;
     const touch = mode.name === "touch-dark";
     const context = await browser.newContext({ viewport: mode, colorScheme: mode.theme, hasTouch: touch });
     const page = await context.newPage();
@@ -39,7 +66,8 @@ for (const id of listingCases) for (const mode of modes) {
         if (action.type !== "wait") break;
         await page.locator(action.selector).first().waitFor();
       }
-      await expect(page.locator(mode.width < 768 && id === "workspace-browser" ? "[data-browser-item]" : "table tbody tr").first()).toBeVisible();
+      const firstRow = mode.width < 768 && id === "workspace-browser" ? "[data-browser-item]" : "table tbody tr:has(td:not([colspan]))";
+      await expect(page.locator(firstRow).first()).toBeVisible();
       await assertListHeaders(page, { singleLine: mode.width === 1440 && !["workspace-ceph-admin", "workspace-storage-ops", "workspace-browser"].includes(id) });
       const metrics = await page.evaluate(() => {
         const visible = (element: Element) => element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
@@ -57,6 +85,11 @@ for (const id of listingCases) for (const mode of modes) {
           actions: [...document.querySelectorAll(".ui-list-action")].filter(visible).map((button) => ({
             text: button.textContent?.trim(), height: button.getBoundingClientRect().height,
             font: getComputedStyle(button).fontSize, weight: getComputedStyle(button).fontWeight,
+            header: !!button.closest(".ui-page-header-actions"),
+            compactHeader: !!button.closest("main")?.querySelector(".compact-mobile-list"),
+            compactSecondary: !!button.closest(".ui-list-actions, .ui-list-toolbar, .ui-list-pagination") &&
+              !button.matches(".ui-list-action-primary, .ui-list-action-icon, .ui-list-action-touch, .ui-list-menu-item, .ui-list-active-filter-remove, .ui-list-search-mode"),
+            fullTouch: button.matches(".ui-list-action-icon, .ui-list-action-touch, .ui-list-menu-item, .ui-list-active-filter-remove, .ui-list-search-mode"),
           })),
           groups: [...document.querySelectorAll("td .ui-list-actions")].filter(visible).map((group) => {
             const actions = [...group.children].filter(visible).map((element) => element.getBoundingClientRect());
@@ -76,7 +109,10 @@ for (const id of listingCases) for (const mode of modes) {
       }
       for (const action of metrics.actions) {
         expect(action.font).toBe("12px"); expect(action.weight).toBe("400");
-        expect(action.height).toBeGreaterThanOrEqual(mode.width < 768 || touch ? 44 : 28);
+        const minimum = mode.width < 768
+          ? action.fullTouch ? 44 : action.header ? action.compactHeader ? 36 : 40 : action.compactSecondary ? 36 : 44
+          : touch ? action.compactSecondary ? 40 : 44 : 28;
+        expect(action.height, action.text).toBeGreaterThanOrEqual(minimum);
       }
       if (mode.width >= 768) for (const group of metrics.groups) {
         expect(new Set(group.tops).size).toBeLessThanOrEqual(1);
@@ -93,10 +129,26 @@ for (const id of listingCases) for (const mode of modes) {
         const run = page.getByRole("button", { name: /^(Compare selected|Comparer la sélection|Auswahl vergleichen)/ });
         await expect(run).toBeDisabled();
         await expect(page.locator(".ui-list-toolbar-heading")).toContainText(/Compare selected|Comparer la sélection|Auswahl vergleichen/);
-        await page.getByRole("button", { name: /^(Select filtered|Sélectionner les résultats filtrés|Gefiltert auswählen)$/ }).click();
+        const options = page.locator("main .ui-list-options-trigger");
+        if (mode.width < 768) await options.click();
+        await page.getByRole("button", { name: /^(Select page|Sélectionner la page|Seite auswählen)$/ }).click();
         await expect(run).toBeEnabled();
+        if (mode.width < 768) await options.click();
         await page.getByRole("button", { name: /^(Clear|Effacer|Löschen)$/ }).click();
         await expect(run).toBeDisabled();
+      }
+      if (mode.width < 768 && ["feature-topics", "admin-openstack-clouds", "admin-webhooks"].includes(id)) {
+        const row = page.locator("main table.compact-mobile-list tbody tr").first();
+        const action = row.locator("td[data-mobile-actions] button");
+        await expect(action).toHaveCount(1);
+        await action.click();
+        const items = page.getByRole("menuitem");
+        expect(await items.count()).toBeGreaterThanOrEqual(2);
+        if (id === "admin-webhooks") {
+          await expect(items.filter({ hasText: /^(Test|Tester|Testen)/ })).toHaveAttribute("aria-disabled", "true");
+        }
+        await page.keyboard.press("Escape");
+        await expect(action).toBeFocused();
       }
       registry.assertNoUnmatched();
       expect(errors).toEqual([]);

@@ -469,6 +469,15 @@ export default function CephAdminAccountsPage() {
       field: null,
       align: "right",
       mobileRole: "actions",
+      mobileActionAttributes: (account) => ({
+        "data-ceph-admin-configure-row-key": rowKey(account),
+        "aria-current": viewedRowKey === rowKey(account) ? "true" : undefined,
+      }),
+      mobileActions: (account) => [
+        { id: "configure", isDefault: true, label: surfaceText("Configure"), onSelect: () => openConfiguration(account) },
+        { id: "owner-buckets", label: surfaceText("Owner buckets"), onSelect: () => navigate(`/ceph-admin/buckets?owner=${encodeURIComponent(account.account_id)}`) },
+        { id: "delete", label: surfaceText("Delete account"), danger: true, onSelect: () => setDeletingAccount(account) },
+      ],
       headerClassName: "w-16",
       cellClassName: "!py-1.5",
       render: (account) => (
@@ -586,10 +595,9 @@ export default function CephAdminAccountsPage() {
                 }))}
               />
             }
-            secondaryContent={
-              showActiveFiltersCard || showAdvancedFilter ? (
-              <>
-                <ActiveFiltersBar
+            activeFilterCount={activeFilterSummaryItems.filter((item) => item.id !== "quick").length}
+            activeFilters={showActiveFiltersCard ? (
+              <ActiveFiltersBar
                   items={
                     showActiveFiltersCard
                       ? activeFilterSummaryItems.map((item) => ({
@@ -602,7 +610,10 @@ export default function CephAdminAccountsPage() {
                   }
                   onClearAll={resetAllFilters}
                 />
-
+            ) : null}
+            secondaryContent={
+              showAdvancedFilter ? (
+              <>
                 {showAdvancedFilter && (
                   <AdvancedFilterDrawerShell
                     title={surfaceText("Advanced filter")}
@@ -699,6 +710,7 @@ export default function CephAdminAccountsPage() {
             primaryColumnId="account_id"
             overflowXHidden={showAdvancedFilter}
             responsiveCards
+            compactMobile
             sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }}
             pagination={{
               page,

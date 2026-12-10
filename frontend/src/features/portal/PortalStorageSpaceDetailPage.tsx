@@ -11,7 +11,7 @@ import { workflowPageHostClass } from "../../components/WorkflowPage";
 import PageBanner from "../../components/PageBanner";
 import PageHeader from "../../components/PageHeader";
 import UiBadge from "../../components/ui/UiBadge";
-import { useI18n } from "../../i18n";
+import { spacesMessage, useI18n } from "../../i18n";
 import {
   readClientStorageKey,
   writeClientStorageKey,
@@ -364,10 +364,10 @@ function StorageSpaceDetail() {
           Boolean(deletedPrefixRestoreTarget),
       )}
     >
-      <PageHeader
+      <PageHeader adaptiveActions
         title={space.name}
         description={pageDescription}
-        breadcrumbs={portalBreadcrumbs({ label: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }), to: "/portal/storage-spaces" }, { label: space.name })}
+        breadcrumbs={portalBreadcrumbs({ label: t(spacesMessage), to: "/portal/storage-spaces" }, { label: space.name })}
         inlineContent={<UiBadge tone={portalStorageSpaceStatusTone(space)}>{portalStatusLabel(space.status, t)}</UiBadge>}
         actions={[
           ...(canInvitePeople && savedAccessMode === "restricted"

@@ -26,7 +26,7 @@ import UiBadge from "../../components/ui/UiBadge";
 import UiCard from "../../components/ui/UiCard";
 import UserAvatar from "../../components/UserAvatar";
 import { cx, uiMutedTextClass, uiPanelMutedClass, uiTitleTextClass } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 import { classifyApiError, extractApiError } from "../../utils/apiError";
 import { usePortalAccountContext } from "./PortalAccountContext";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
@@ -542,7 +542,7 @@ export default function PortalCollaboratorAccessPage() {
           loading={busy}
           details={[
             { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: title },
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: pendingAction.access.storage_space_name },
+            { label: t(spaceMessage), value: pendingAction.access.storage_space_name },
             { label: t({ en: "Role", fr: "Rôle", de: "Rolle", zh: "角色" }), value: portalRoleLabel(pendingAction.access.role, t) },
           ]}
           impacts={[

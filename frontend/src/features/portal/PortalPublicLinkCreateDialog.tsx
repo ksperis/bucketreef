@@ -8,7 +8,7 @@ import PageBanner from "../../components/PageBanner";
 import UiButton from "../../components/ui/UiButton";
 import UiInput from "../../components/ui/UiInput";
 import { cx, uiMutedTextClass, uiTitleTextClass } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 
 type PortalPublicLinkCreateDialogProps = {
   fileName: string;
@@ -64,7 +64,7 @@ export default function PortalPublicLinkCreateDialog({
         {[
           [t({ en: "File", fr: "Fichier", de: "Datei", zh: "文件" }), fileName, false],
           [t({ en: "Path", fr: "Chemin", de: "Pfad", zh: "路径" }), path, true],
-          [t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), spaceName, false],
+          [t(spaceMessage), spaceName, false],
         ].map(([label, value, mono]) => (
           <div key={label as string} className="grid gap-1 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-3">
             <dt className={cx("font-semibold", uiMutedTextClass)}>{label}</dt>

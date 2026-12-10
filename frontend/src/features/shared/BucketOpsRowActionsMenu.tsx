@@ -6,11 +6,15 @@ import type { CephAdminBucket } from "../../api/cephAdminBuckets";
 import { tableCompactIconActionButtonClasses } from "../../components/tableActionClasses";
 import UiActionMenu, { type UiActionMenuSection } from "../../components/ui/UiActionMenu";
 import type { BucketAdminOpsKind } from "../cephAdmin/CephAdminAdminOpsModal";
+import { useI18n } from "../../i18n";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { bucketAction, BUCKET_ACTION_GROUP_LABELS } from "./bucketActionCatalog";
+import type { BucketOpsMobileDetails } from "./BucketOpsTable";
 import { useSharedI18n } from "./sharedI18n";
 
 type BucketOpsRowActionsMenuProps = {
   bucket: CephAdminBucket;
+  mobileDetails?: BucketOpsMobileDetails;
   isStorageOps: boolean;
   selectedEndpointId: number | null | undefined;
   cephAdminBrowserEnabled: boolean;
@@ -23,6 +27,7 @@ type BucketOpsRowActionsMenuProps = {
 
 export default function BucketOpsRowActionsMenu({
   bucket,
+  mobileDetails,
   isStorageOps,
   selectedEndpointId,
   cephAdminBrowserEnabled,
@@ -33,6 +38,8 @@ export default function BucketOpsRowActionsMenu({
   onOpenMultisite,
 }: BucketOpsRowActionsMenuProps) {
   const { text: surfaceText } = useSharedI18n();
+  const { t } = useI18n();
+  const mobile = useMediaQuery("(max-width: 767px)");
   const action = (id: Parameters<typeof bucketAction>[0]) => {
     const descriptor = bucketAction(id);
     return { ...descriptor, label: surfaceText(descriptor.label) };
@@ -99,11 +106,25 @@ export default function BucketOpsRowActionsMenu({
         },
       ];
 
+  if (mobileDetails) {
+    sections.unshift({
+      id: "details",
+      items: [{
+        id: "toggle-details",
+        label: mobileDetails.open
+          ? t({ en: "Hide details", fr: "Masquer les détails", de: "Details ausblenden", zh: "隐藏详情" })
+          : t({ en: "Show details", fr: "Afficher les détails", de: "Details anzeigen", zh: "显示详情" }),
+        onSelect: mobileDetails.toggle,
+      }],
+    });
+  }
+
   return (
     <UiActionMenu
+      presentation={mobile ? "bottom-sheet" : "menu"}
       ariaLabel={surfaceText("Actions for bucket {bucket}", { bucket: bucket.name })}
       trigger={<span aria-hidden="true">⋮</span>}
-      triggerClassName={tableCompactIconActionButtonClasses}
+      triggerClassName={`${tableCompactIconActionButtonClasses}${mobileDetails ? " ui-list-action-ghost" : ""}`}
       sections={sections}
       minWidth={240}
       menuClassName="w-60"

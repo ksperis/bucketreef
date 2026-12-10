@@ -12,7 +12,9 @@ import {
 } from "react";
 
 import type { WorkspaceSwitcherModel } from "./EnvironmentSwitcher";
-import { CheckIcon, ChevronDownIcon } from "./topbarIcons";
+import type { TopbarControlRenderMode } from "./topbarControlsLayout";
+import TopbarControlTrigger, { TopbarStaticControl } from "./TopbarControlTrigger";
+import { CheckIcon, WorkspaceIcon } from "./topbarIcons";
 import AnchoredPortalMenu from "./ui/AnchoredPortalMenu";
 import { useDismissibleLayer } from "./ui/useDismissibleLayer";
 import { useShellI18n, type ShellText } from "./shellMessages";
@@ -20,7 +22,10 @@ import { useShellI18n, type ShellText } from "./shellMessages";
 type TopbarWorkspaceSelectorProps = {
   section?: string;
   workspaceSwitcher?: WorkspaceSwitcherModel | null;
+  mode?: TopbarControlRenderMode;
 };
+
+const WORKSPACE_CONTROL_WIDTH = "shell-workspace-selector w-max min-w-0 max-w-[140px] md:w-[152px] md:max-w-none";
 
 function compactWorkspaceLabel(label: string | null | undefined, text: ShellText): string {
   const normalized = (label ?? "").replace(/\s*\([^)]*\)\s*$/, "").trim();
@@ -32,6 +37,7 @@ function compactWorkspaceLabel(label: string | null | undefined, text: ShellText
 export default function TopbarWorkspaceSelector({
   section,
   workspaceSwitcher,
+  mode = "icon_label",
 }: TopbarWorkspaceSelectorProps) {
   const { text } = useShellI18n();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -128,54 +134,42 @@ export default function TopbarWorkspaceSelector({
     }
   };
 
-  const triggerLabel = workspaceSwitcher
-    ? compactWorkspaceLabel(workspaceSwitcher.currentWorkspaceLabel, text)
-    : compactWorkspaceLabel(section, text);
+  const label = text("workspace");
+  const value = compactWorkspaceLabel(workspaceSwitcher?.currentWorkspaceLabel ?? section, text);
 
   if (!workspaceSwitcher) {
     return (
-      <div className="shell-control-static flex h-10 w-[140px] min-w-0 items-center gap-2 rounded-lg border px-3 md:w-[152px]">
-        <span className="flex min-w-0 flex-1 flex-col justify-center leading-[1.05]">
-          <span className="shell-muted-text hidden truncate text-[10px] font-medium md:block">{text("workspace")}</span>
-          {triggerLabel && (
-            <span className="block truncate text-[12px] font-semibold leading-4 text-[var(--shell-text)] md:mt-0.5">
-              {triggerLabel}
-            </span>
-          )}
-        </span>
+      <div className={WORKSPACE_CONTROL_WIDTH}>
+        <TopbarStaticControl
+          mode={mode}
+          label={label}
+          value={value}
+          icon={mode === "icon" ? <WorkspaceIcon className="h-4 w-4" /> : undefined}
+          ariaLabel={`${label} · ${value}`}
+        />
       </div>
     );
   }
 
   return (
-    <div className="relative w-[140px] min-w-0 md:w-[152px]">
-      <button
-        ref={triggerRef}
-        type="button"
+    <div className={`relative ${WORKSPACE_CONTROL_WIDTH}`}>
+      <TopbarControlTrigger
+        buttonRef={triggerRef}
+        mode={mode}
+        label={label}
+        value={value}
+        icon={mode === "icon" ? <WorkspaceIcon className="h-4 w-4" aria-hidden="true" /> : options[selectedIndex]?.icon}
+        open={menuOpen}
         onClick={() => setMenuOpen((open) => !open)}
-        aria-label={text("switchWorkspace")}
-        aria-haspopup="listbox"
-        aria-expanded={menuOpen}
-        aria-controls={menuOpen ? listboxId : undefined}
+        ariaLabel={text("switchWorkspace")}
+        listboxId={listboxId}
+        title={value}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
           setMenuOpen(true);
         }}
-        className={`shell-control inline-flex h-10 w-full min-w-0 items-center rounded-lg border px-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${
-          menuOpen ? "shell-control-active" : ""
-        }`}
-      >
-        <span className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-          <span className="shell-muted-text hidden truncate text-[10px] font-medium md:block">{text("workspace")}</span>
-          <span className="block truncate text-[12px] font-semibold leading-4 text-[var(--shell-text)] md:mt-0.5">
-            {triggerLabel}
-          </span>
-        </span>
-        <ChevronDownIcon
-          className={`shell-icon-muted ml-2 h-4 w-4 shrink-0 transition-transform ${menuOpen ? "rotate-180" : ""}`}
-        />
-      </button>
+      />
 
       {menuOpen && (
         <AnchoredPortalMenu

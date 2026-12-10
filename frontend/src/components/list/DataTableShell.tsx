@@ -2,7 +2,13 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { Fragment, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Fragment, useState, type HTMLAttributes, type ReactNode } from "react";
+
+import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useI18n } from "../../i18n";
+import MobileRowActions, { MobileDefaultActionRow, type MobileRowAction, type MobileRowTriggerAttributes } from "./MobileRowActions";
+import { compactMobileDetailIds } from "./compactMobileColumns";
+import { handleDefaultRowAction } from "./defaultRowAction";
 
 import PaginationControls, { type PaginationControlsProps } from "../PaginationControls";
 import SortableHeader from "../SortableHeader";
@@ -13,58 +19,7 @@ import type { ListTableStatus } from "./listTableStatus";
 
 type SortDirection = "asc" | "desc";
 
-export const dataTableDefaultActionProps = {
-  "data-table-default-action": "true",
-} as const;
-
-const interactiveRowTargetSelector = [
-  "a[href]",
-  "button",
-  "input",
-  "select",
-  "textarea",
-  "label",
-  "summary",
-  "[contenteditable='true']",
-  "[data-table-row-click-ignore='true']",
-  "[role='button']",
-  "[role='link']",
-  "[role='checkbox']",
-  "[role='switch']",
-  "[role='menuitem']",
-  "[role='menuitemcheckbox']",
-  "[role='menuitemradio']",
-  "[role='option']",
-  "[role='radio']",
-  "[role='tab']",
-  "[role='textbox']",
-  "[role='searchbox']",
-  "[role='treeitem']",
-  "[role='combobox']",
-  "[role='scrollbar']",
-  "[role='slider']",
-  "[role='spinbutton']",
-  "[aria-controls]",
-  "[aria-expanded]",
-  "[aria-haspopup]",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
-
-function handleDefaultRowAction(event: ReactMouseEvent<HTMLTableSectionElement>) {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  if (target.closest(interactiveRowTargetSelector)) return;
-
-  const selection = typeof window === "undefined" ? null : window.getSelection();
-  if (selection && !selection.isCollapsed) return;
-
-  const row = target.closest("tr");
-  if (!row || row.dataset.expandedRow === "true" || !event.currentTarget.contains(row)) return;
-
-  const action = row.querySelector<HTMLElement>("[data-table-default-action='true']");
-  if (!action || action.matches(":disabled, [aria-disabled='true']")) return;
-  action.click();
-}
+export { dataTableDefaultActionProps } from "./defaultRowAction";
 
 export type DataTableColumn<Row, SortField extends string = string> = {
   id: string;
@@ -79,6 +34,13 @@ export type DataTableColumn<Row, SortField extends string = string> = {
   mobileRole?: "primary" | "actions";
   actionWidth?: "compact" | "wide";
   mobileHidden?: boolean;
+  /** Secondary information stays available from the row's mobile actions. */
+  mobileDetail?: boolean;
+  mobileRender?: (row: Row) => ReactNode;
+  mobileActions?: (row: Row) => MobileRowAction[];
+  mobileActionAttributes?: (row: Row) => MobileRowTriggerAttributes;
+  /** Short, independent metadata may share a mobile card row. */
+  mobileLayout?: "compact";
   render: (row: Row) => ReactNode;
 };
 
@@ -113,6 +75,7 @@ type DataTableShellProps<Row, SortField extends string = string> = {
   expandedRowClassName?: string | ((row: Row) => string | undefined);
   overflowXHidden?: boolean;
   responsiveCards?: boolean;
+  compactMobile?: boolean;
   stickyActions?: boolean;
 };
 
@@ -137,8 +100,18 @@ export default function DataTableShell<Row, SortField extends string = string>({
   expandedRowClassName = "ui-table-expanded",
   overflowXHidden = false,
   responsiveCards = false,
+  compactMobile = false,
   stickyActions = true,
 }: DataTableShellProps<Row, SortField>) {
+  const mobile = useMediaQuery("(max-width: 767px)", { enabled: compactMobile });
+  const { t } = useI18n();
+  const [detailRows, setDetailRows] = useState<Set<string | number>>(() => new Set());
+  const detailIds = compactMobile ? compactMobileDetailIds(columns, (column) =>
+    !column.mobileHidden && !column.primary && column.id !== primaryColumnId &&
+    !column.mobileRole && column.id !== "select",
+  ) : new Set<string>();
+  const hasMobileDetails = detailIds.size > 0;
+  const mobileActionColumn = compactMobile ? columns.find((column) => column.mobileActions) : undefined;
   const resolveRowClassName = (row: Row) => (typeof rowClassName === "function" ? rowClassName(row) : rowClassName);
   const resolveExpandedRowClassName = (row: Row) =>
     typeof expandedRowClassName === "function" ? expandedRowClassName(row) : expandedRowClassName;
@@ -176,6 +149,7 @@ export default function DataTableShell<Row, SortField extends string = string>({
             "ui-data-table ui-data-table-fixed min-w-full",
             tableLayout === "auto" && "!table-auto !w-max",
             responsiveCards && "responsive-data-table",
+            compactMobile && "compact-mobile-list",
             tableClassName
           )}
         >
@@ -222,9 +196,27 @@ export default function DataTableShell<Row, SortField extends string = string>({
             {rows.map((row) => {
               const key = rowKey(row);
               const expandedContent = expandedRow?.(row);
-              return (
-                <Fragment key={key}>
-                  <tr className={resolveRowClassName(row)} {...rowAttributes?.(row)}>
+              const detailsOpen = detailRows.has(key);
+              const detailAction: MobileRowAction = {
+                id: "details",
+                label: detailsOpen
+                  ? t({ en: "Hide details", fr: "Masquer les détails", de: "Details ausblenden", zh: "隐藏详情" })
+                  : t({ en: "Show details", fr: "Afficher les détails", de: "Details anzeigen", zh: "显示详情" }),
+                onSelect: () => setDetailRows((current) => {
+                  const next = new Set(current);
+                  if (next.has(key)) next.delete(key);
+                  else next.add(key);
+                  return next;
+                }),
+              };
+              const mobileActions = mobile ? mobileActionColumn?.mobileActions?.(row) : undefined;
+              const attributes = {
+                className: resolveRowClassName(row),
+                ...rowAttributes?.(row),
+                "data-mobile-details-open": compactMobile && detailsOpen ? "true" : undefined,
+              };
+              const cells = (
+                <>
                     {columns.map((column) => {
                       const align = column.align ?? "left";
                       const cellBase = align === "right"
@@ -245,17 +237,38 @@ export default function DataTableShell<Row, SortField extends string = string>({
                             mobileRole === "actions" && actionColumnClasses(column),
                             column.cellClassName
                           )}
-                          data-label={responsiveCards && !mobileRole && !column.mobileHidden ? mobileLabel : undefined}
+                          data-label={responsiveCards && !mobileRole && !column.mobileHidden && !(compactMobile && column.id === "select") ? mobileLabel : undefined}
+                          data-mobile-select={compactMobile && column.id === "select" ? "true" : undefined}
+                          data-mobile-detail={detailIds.has(column.id) ? "true" : undefined}
                           data-mobile-primary={responsiveCards && mobileRole === "primary" ? "true" : undefined}
                           data-mobile-actions={responsiveCards && mobileRole === "actions" ? "true" : undefined}
                           data-mobile-hidden={responsiveCards && column.mobileHidden ? "true" : undefined}
+                          data-mobile-layout={responsiveCards && !mobileRole ? column.mobileLayout : undefined}
                           data-table-actions={stickyActions && mobileRole === "actions" ? "true" : undefined}
                         >
-                          {column.render(row)}
+                          {mobileActions && column === mobileActionColumn ? (
+                            <MobileRowActions
+                              actions={hasMobileDetails ? [...mobileActions, detailAction] : mobileActions}
+                              triggerAttributes={column.mobileActionAttributes?.(row)}
+                            />
+                          ) : mobile && column.mobileRender ? column.mobileRender(row) : column.render(row)}
                         </td>
                       );
                     })}
-                  </tr>
+                    {mobile && hasMobileDetails && !mobileActionColumn ? (
+                      <td data-mobile-actions="true">
+                        <MobileRowActions actions={[detailAction]} />
+                      </td>
+                    ) : null}
+                </>
+              );
+              return (
+                <Fragment key={key}>
+                  {mobileActionColumn ? (
+                    <MobileDefaultActionRow {...attributes} action={mobileActions?.find((action) => action.isDefault)}>
+                      {cells}
+                    </MobileDefaultActionRow>
+                  ) : <tr {...attributes}>{cells}</tr>}
                   {expandedContent ? (
                     <tr className={resolveExpandedRowClassName(row)} data-expanded-row="true">
                       <td colSpan={columns.length} className="ui-table-secondary">

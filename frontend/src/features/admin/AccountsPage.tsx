@@ -266,7 +266,7 @@ export default function S3AccountsPage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                <span className="min-w-0 truncate">{account.name}</span>
+                <span className="min-w-0 md:truncate">{account.name}</span>
                 {account.rgw_tenant && (
                   <span className="ui-caption shrink-0 text-[var(--ui-text-muted)]">
                     ({account.rgw_tenant})
@@ -284,7 +284,7 @@ export default function S3AccountsPage() {
               )}
             </div>
             {description && (
-              <div className="ui-caption mt-0.5 truncate text-[var(--ui-text-muted)]" title={description}>
+              <div className="ui-caption mt-0.5 text-[var(--ui-text-muted)] md:truncate" title={description}>
                 {description}
               </div>
             )}
@@ -294,6 +294,7 @@ export default function S3AccountsPage() {
     },
     {
       id: "rgw-id",
+      mobileDetail: true,
       label: "RGW ID",
       field: "rgw_account_id",
       cellClassName: "min-w-[190px]",
@@ -311,6 +312,7 @@ export default function S3AccountsPage() {
     },
     {
       id: "associations",
+      mobileDetail: true,
       label: "UI Users / Groups",
       cellClassName: "min-w-[200px] max-w-[260px] align-middle",
       render: (account) => renderAccountAssociations(account),
@@ -320,6 +322,12 @@ export default function S3AccountsPage() {
       label: "Actions",
       align: "right",
       mobileRole: "actions",
+      mobileActions: (account) => isSuperAdmin ? [
+        { id: "edit", isDefault: true, label: adminText("Edit"), onSelect: () => startEditS3Account(account) },
+        { id: "review", label: adminText("Review access"), to: buildAccessAuditHref({ scope: "rgw_account", targetId: account.id }) },
+        { id: "delete", label: deletingS3AccountId === account.id ? "Deleting..." : "Delete", onSelect: () => openDeleteS3AccountModal(account),
+          disabled: deletingS3AccountId === account.id, danger: true },
+      ] : [],
       cellClassName: "min-w-[232px]",
       render: (account) => {
         const deleteBusy = deletingS3AccountId === account.id;
@@ -703,7 +711,7 @@ export default function S3AccountsPage() {
               onToggleMatchMode={toggleQuickFilterMode}
             />
           }
-          secondaryContent={
+          activeFilters={
             quickFilterActive ? (
               <ActiveFiltersBar
                 label={adminText("Active filters summary")}
@@ -729,6 +737,7 @@ export default function S3AccountsPage() {
           sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }}
           primaryColumnId="name"
           responsiveCards
+          compactMobile
           tableClassName="ui-data-table"
           pagination={{
             page,

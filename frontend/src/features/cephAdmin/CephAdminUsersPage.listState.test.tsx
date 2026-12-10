@@ -219,6 +219,55 @@ describe("CephAdminUsersPage list states", () => {
     expect(screen.queryByRole("heading", { name: "Delete RGW User" })).not.toBeInTheDocument();
   });
 
+  it("preserves mobile More actions, protected identities and focus", async () => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }) as unknown as MediaQueryList);
+    try {
+      listCephAdminUsersMock.mockResolvedValue({
+        items: [
+          { uid: "alice", tenant: "tenant-a", full_name: "Alice" },
+          { uid: "ceph-admin", full_name: "Service identity" },
+        ], total: 2,
+      });
+      useCephAdminEndpointMock.mockReturnValue({
+        selectedEndpointId: 1,
+        selectedEndpoint: { id: 1, name: "Ceph Endpoint 1", capabilities: {} },
+        selectedEndpointAccess: {
+          can_metrics: true, can_accounts: true,
+          active_rgw_uid: "ceph-admin", active_rgw_tenant: null,
+        },
+      });
+      renderPage();
+      const row = (await screen.findByText("alice")).closest("tr") as HTMLElement;
+      const trigger = within(row).getByRole("button", { name: "More actions" });
+      fireEvent.click(trigger);
+      const sheet = screen.getByRole("dialog", { name: "More actions" });
+      expect(sheet).toHaveClass("modal-dialog-bottom-sheet");
+      fireEvent.click(within(sheet).getByRole("button", { name: "Delete user" }));
+      expect(screen.getByRole("heading", { name: "Delete RGW User" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close modal" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      const protectedRow = screen.getByText("ceph-admin").closest("tr") as HTMLElement;
+      const protectedTrigger = within(protectedRow).getByRole("button", { name: "More actions" });
+      fireEvent.click(protectedTrigger);
+      const protectedSheet = screen.getByRole("dialog", { name: "More actions" });
+      const deleteAction = within(protectedSheet).getByRole("button", { name: /Delete user/ });
+      expect(deleteAction).toBeDisabled();
+      expect(deleteAction).toHaveTextContent("The active Ceph Admin service identity cannot delete itself");
+      fireEvent.keyDown(protectedSheet, { key: "Escape" });
+      await waitFor(() => expect(protectedTrigger).toHaveFocus());
+
+      fireEvent.click(trigger);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "More actions" })).getByRole("button", { name: "Owner buckets" }));
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/ceph-admin/buckets?owner=");
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("shows loading state before displaying empty results", async () => {
     const pending = deferred<{ items: never[]; total: number }>();
     listCephAdminUsersMock.mockReturnValueOnce(pending.promise);

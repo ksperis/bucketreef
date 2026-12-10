@@ -5,7 +5,7 @@ import InlineSummary from "../../components/InlineSummary";
 import { WorkflowSection } from "../../components/WorkflowPage";
 import { SettingsButton } from "../../components/settings/SettingsControls";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import { useI18n } from "../../i18n";
+import { spaceMessage, spacesMessage, cancelMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { formatBytes, formatCompactNumber } from "../../utils/format";
 import { roundedClampedPercentageOf } from "../../utils/numbers";
@@ -44,7 +44,7 @@ export default function PortalStorageSpaceHistoryCleanupWorkflow({ accountId, sp
       })}
       breadcrumbs={portalBreadcrumbs(
         {
-          label: t({ en: "Spaces", fr: "Espaces", de: "Bereiche", zh: "空间" }),
+          label: t(spacesMessage),
           to: "/portal/storage-spaces",
         },
         { label: spaceName },
@@ -64,11 +64,11 @@ export default function PortalStorageSpaceHistoryCleanupWorkflow({ accountId, sp
         zh: "返回空间",
       })}
       running={running} onClose={onClose}
-      metadata={[{ label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: spaceName },
+      metadata={[{ label: t(spaceMessage), value: spaceName },
         { label: t({ en: "Current storage", fr: "Stockage courant", de: "Aktueller Speicher", zh: "当前存储用量" }), value: formatBytes(usedBytes) }]}
       actions={running ? <SettingsButton variant="secondary" onClick={stop}>{t({ en: "Stop cleanup", fr: "Arrêter le nettoyage", de: "Bereinigung stoppen", zh: "停止清理" })}</SettingsButton>
         : result ? <SettingsButton onClick={onClose}>{t({ en: "Done", fr: "Terminer", de: "Fertig", zh: "完成" })}</SettingsButton>
-        : <><SettingsButton variant="secondary" onClick={onClose}>{t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" })}</SettingsButton>
+        : <><SettingsButton variant="secondary" onClick={onClose}>{t(cancelMessage)}</SettingsButton>
           <SettingsButton variant="danger" disabled={!enabled} onClick={() => void start()}>{t({ en: "Start cleanup", fr: "Démarrer le nettoyage", de: "Bereinigung starten", zh: "开始清理" })}</SettingsButton></>}>
     <UiInlineMessage tone="warning">{t({
       en: "This scans the entire space, deletes older file versions, then removes leftover deletion records. Current files are kept, but deleted history cannot be restored from Portal.",

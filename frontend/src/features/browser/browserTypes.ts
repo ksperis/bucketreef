@@ -168,6 +168,7 @@ export type ContextMenuKind = "item" | "selection" | "path" | "headerConfig";
 
 export type ContextMenuState = {
   kind: ContextMenuKind;
+  bottomSheet?: boolean;
   x: number;
   y: number;
   item?: BrowserItem | null;

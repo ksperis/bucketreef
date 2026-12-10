@@ -94,6 +94,10 @@ export default function TopicsPage() {
       label: text("Actions"),
       align: "right",
       mobileRole: "actions",
+      mobileActions: (topic) => [
+        { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/topics/${encodeURIComponent(topic.name)}` },
+        { id: "delete", label: text("Delete"), danger: true, onSelect: () => setActive({ kind: "delete", contextId: contextIdForApi, topic }) },
+      ],
       render: (topic) => (
         <ListActions>
           <ListActionLink
@@ -183,6 +187,7 @@ export default function TopicsPage() {
             emptyMessage={text("No topics.")}
             tableClassName="ui-data-table"
             responsiveCards
+            compactMobile
           />
         </ListPageSection>
       )}

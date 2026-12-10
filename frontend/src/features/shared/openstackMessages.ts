@@ -71,6 +71,7 @@ const messages = {
   name: m("Name", "Nom", "Name", "名称"),
   url: m("Keystone v3 URL", "URL Keystone v3", "Keystone-v3-URL", "Keystone v3 URL"),
   enabled: m("Enabled", "Activé", "Aktiviert", "已启用"),
+  status: m("Status", "Statut", "Status", "状态"),
   disabled: m("Disabled", "Désactivé", "Deaktiviert", "已停用"),
   users: m("Allowed users", "Utilisateurs autorisés", "Berechtigte Benutzer", "获授权用户"),
   groups: m("Allowed groups", "Groupes autorisés", "Berechtigte Gruppen", "获授权组"),

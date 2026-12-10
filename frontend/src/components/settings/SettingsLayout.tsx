@@ -210,8 +210,8 @@ export const SettingsItem = ({
         className,
       )}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
+        <div className="min-w-0 flex-1 basis-36">
           <p className={cx("ui-body font-semibold", uiTitleTextClass)}>
             {title}
           </p>
@@ -219,7 +219,7 @@ export const SettingsItem = ({
             <p className={cx("ui-caption", uiMutedTextClass)}>{description}</p>
           )}
         </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+        {action ? <div className="min-w-0 max-w-full">{action}</div> : null}
       </div>
       {children}
     </div>

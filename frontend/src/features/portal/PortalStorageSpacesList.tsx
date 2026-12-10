@@ -15,11 +15,10 @@ import TableSortControls from "../../components/list/TableSortControls";
 import StorageSpaceIcon from "../../components/StorageSpaceIcon";
 import { UserAvatarStack } from "../../components/UserAvatar";
 import UiBadge from "../../components/ui/UiBadge";
-import UiButton from "../../components/ui/UiButton";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { cx, uiMutedTextClass } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 import { formatBytes, formatCompactNumber } from "../../utils/format";
 import {
   portalRoleLabel,
@@ -57,7 +56,6 @@ export default function PortalStorageSpacesList({
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState("name");
   const [activeTab, setActiveTab] = useState<SpacesTab>("active");
-  const [mobileListControlsOpen, setMobileListControlsOpen] = useState(false);
 
   const activeSpaces = useMemo(
     () => spaces.filter((space) => space.status !== "Archived"),
@@ -117,8 +115,8 @@ export default function PortalStorageSpacesList({
       {
         id: "name",
         field: "name",
-        label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }),
-        mobileLabel: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }),
+        label: t(spaceMessage),
+        mobileLabel: t(spaceMessage),
         primary: true,
         render: (space) => (
           <div className="flex min-w-0 items-start gap-2">
@@ -130,8 +128,8 @@ export default function PortalStorageSpacesList({
               decorative
             />
             <div className="min-w-0">
-              <span className="block truncate">{space.name}</span>
-              <div className={cx("text-[11px] font-medium", uiMutedTextClass)}>
+              <span className="block md:truncate">{space.name}</span>
+              <div className={cx("text-[11px] font-medium", uiMutedTextClass)} title={space.description}>
                 {space.description}
               </div>
             </div>
@@ -140,6 +138,23 @@ export default function PortalStorageSpacesList({
       },
       {
         id: "access",
+        mobileLayout: "compact",
+        mobileLabel: t({ en: "Sharing", fr: "Partage", de: "Freigabe", zh: "共享" }),
+        mobileRender: (space) => {
+          const status = visibleStatus(space);
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              <UiBadge tone={portalVisibilityTone(space.visibility)}>
+                {portalShareScopeLabel(space.visibility, space.shareScope, t)}
+              </UiBadge>
+              {status ? (
+                <UiBadge tone={portalStorageSpaceStatusTone(space)}>
+                  {portalStatusLabel(status as "Active" | "Attention" | "Archived", t)}
+                </UiBadge>
+              ) : null}
+            </div>
+          );
+        },
         label: t({
           en: "Collaborators",
           fr: "Collaborateurs",
@@ -188,18 +203,21 @@ export default function PortalStorageSpacesList({
       },
       {
         id: "files",
+        mobileHidden: true,
         field: "object_count",
         label: t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" }),
         render: (space) => formatCompactNumber(space.objectCount),
       },
       {
         id: "size",
+        mobileLayout: "compact",
         field: "used_bytes",
         label: t({ en: "Size", fr: "Taille", de: "Größe", zh: "大小" }),
         render: (space) => formatBytes(space.usedBytes),
       },
       {
         id: "created",
+        mobileHidden: true,
         field: "created_at",
         label: t({
           en: "Created",
@@ -211,6 +229,7 @@ export default function PortalStorageSpacesList({
       },
       {
         id: "region",
+        mobileHidden: true,
         label: t({ en: "Region", fr: "Région", de: "Region", zh: "区域" }),
         render: (space) => space.region,
       },
@@ -219,6 +238,9 @@ export default function PortalStorageSpacesList({
         label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
         align: "right",
         mobileRole: "actions",
+        mobileActions: (space) => [
+          { id: "open", isDefault: true, label: t({ en: "Open", fr: "Ouvrir", de: "Öffnen", zh: "打开" }), to: storageSpacePath(space) },
+        ],
         render: (space) => (
           <ListActions>
             <ListActionLink
@@ -340,7 +362,6 @@ export default function PortalStorageSpacesList({
                 <option value="Viewer">{portalRoleLabel("Viewer", t)}</option>
               </UiSelect>
               {activeTab === "active" ? (
-                <div className="hidden md:block">
                   <UiSelect
                     label={t({
                       en: "Status",
@@ -367,67 +388,15 @@ export default function PortalStorageSpacesList({
                       </option>
                     ))}
                   </UiSelect>
-                </div>
               ) : null}
             </>
           }
+          activeFilterCount={Number(roleFilter !== "all") + Number(activeTab === "active" && statusFilter !== "all")}
+          onResetFilters={() => {
+            setRoleFilter("all");
+            setStatusFilter("all");
+          }}
           mobileSort={
-            <div className="flex w-full flex-wrap gap-2 md:hidden">
-              <UiButton
-                variant="secondary"
-                size="xs"
-                className="min-h-11"
-                aria-expanded={mobileListControlsOpen}
-                aria-controls="portal-storage-spaces-mobile-controls"
-                onClick={() => setMobileListControlsOpen((open) => !open)}
-              >
-                {mobileListControlsOpen
-                  ? t({
-                      en: "Hide filters & sort",
-                      fr: "Masquer les filtres et le tri",
-                      de: "Filter und Sortierung ausblenden",
-                      zh: "隐藏筛选和排序",
-                    })
-                  : t({
-                      en: "Filters & sort",
-                      fr: "Filtres et tri",
-                      de: "Filter und Sortierung",
-                      zh: "筛选和排序",
-                    })}
-              </UiButton>
-              {mobileListControlsOpen ? (
-                <div
-                  id="portal-storage-spaces-mobile-controls"
-                  className="flex w-full flex-wrap items-center gap-2"
-                >
-                  {activeTab === "active" ? (
-                    <UiSelect
-                      label={t({
-                        en: "Status",
-                        fr: "Statut",
-                        de: "Status",
-                        zh: "状态",
-                      })}
-                      size="compact"
-                      className="ui-list-control"
-                      value={statusFilter}
-                      onChange={(event) => setStatusFilter(event.target.value)}
-                    >
-                      <option value="all">
-                        {t({
-                          en: "All states",
-                          fr: "Tous les états",
-                          de: "Alle Status",
-                          zh: "所有状态",
-                        })}
-                      </option>
-                      {statusOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </UiSelect>
-                  ) : null}
                   <TableSortControls
                     columns={storageSpaceColumns}
                     sort={tableSort}
@@ -458,9 +427,6 @@ export default function PortalStorageSpacesList({
                       }),
                     }}
                   />
-                </div>
-              ) : null}
-            </div>
           }
         >
           <DataTableShell
@@ -504,6 +470,7 @@ export default function PortalStorageSpacesList({
                     })
             }
             responsiveCards
+            compactMobile
           />
         </ListPageSection>
       </PortalTabPanel>

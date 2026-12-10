@@ -214,6 +214,7 @@ export default function ManagerGroupsPage() {
     },
     {
       id: "members",
+      mobileDetail: true,
       label: text("Members"),
       headerClassName: "w-[28%]",
       cellClassName: "ui-table-wide",
@@ -221,6 +222,7 @@ export default function ManagerGroupsPage() {
     },
     {
       id: "policies",
+      mobileDetail: true,
       label: text("Policies"),
       cellClassName: "ui-table-wide",
       render: (group) => (
@@ -235,6 +237,10 @@ export default function ManagerGroupsPage() {
       label: text("Actions"),
       align: "right",
       mobileRole: "actions",
+      mobileActions: (group) => [
+        { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/groups/${encodeURIComponent(group.name)}` },
+        { id: "delete", label: text(busy === group.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(group.name), disabled: busy === group.name, danger: true },
+      ],
       actionWidth: "compact",
       render: (group) => (
         <ListActions>
@@ -312,6 +318,7 @@ export default function ManagerGroupsPage() {
             errorMessage={error ? text(error) : text("Unable to load groups.")}
             emptyMessage={text("No groups.")}
             responsiveCards
+            compactMobile
             tableLayout="fixed"
           />
           <IamCursorPaginationControls

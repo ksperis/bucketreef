@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSessionUserCache } from "../../utils/workspaces";
 import { PRODUCT_VERSION } from "../../constants/product";
 import Topbar from "../Topbar";
+import { sizeTopbarControls } from "../topbarControlsLayout";
 
 const notificationApiMock = vi.hoisted(() => ({
   clearReadUserNotifications: vi.fn(),
@@ -50,6 +51,30 @@ const resolveAccountTrigger = (): HTMLButtonElement => {
 
 const renderTopbar = (element: ReactElement) =>
   render(<MemoryRouter>{element}</MemoryRouter>);
+
+describe("Topbar width budget", () => {
+  const controls = [
+    { id: "account", iconWidth: 36, labelWidth: 100, preferredWidth: 352 },
+    { id: "destination", iconWidth: 36, labelWidth: 112, preferredWidth: 208 },
+    { id: "workspace", iconWidth: 36, labelWidth: 104, preferredWidth: 152 },
+  ] as const;
+
+  it("only shows the profile email when all selectors fit at their preferred widths", () => {
+    const compact = sizeTopbarControls([...controls], 877, 150);
+    expect(compact.showProfileDetails).toBe(false);
+    expect(compact.row.map(({ width }) => width)).toEqual([352, 208, 152]);
+
+    expect(sizeTopbarControls([...controls], 878, 150).showProfileDetails).toBe(true);
+  });
+
+  it("keeps a fixed context readable when its row would otherwise fit in icons", () => {
+    const fixedContext = { ...controls[0], keepLabel: true };
+    expect(sizeTopbarControls([fixedContext, controls[2]], 143, 0).fits).toBe(false);
+    const layout = sizeTopbarControls([fixedContext, controls[2]], 144, 0);
+    expect(layout.fits).toBe(true);
+    expect(layout.row.map(({ mode }) => mode)).toEqual(["icon_label", "icon"]);
+  });
+});
 
 describe("Topbar account menu", () => {
   beforeEach(() => {
@@ -457,11 +482,18 @@ describe("Topbar account menu", () => {
     const switcher = screen.getByRole("button", { name: "Switch workspace" });
     expect(switcher).toHaveTextContent("Workspace");
     expect(switcher).toHaveTextContent("Browser");
+    expect(switcher).toHaveAttribute("aria-haspopup", "listbox");
+    expect(switcher).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
 
     await user.click(switcher);
+    const listbox = await screen.findByRole("listbox", { name: "Switch workspace" });
+    expect(switcher).toHaveAttribute("aria-expanded", "true");
+    expect(switcher).toHaveAttribute("aria-controls", listbox.id);
     await user.click(await screen.findByRole("option", { name: "Manager" }));
     expect(onChange).toHaveBeenCalledWith("manager");
+    expect(switcher).toHaveAttribute("aria-expanded", "false");
+    expect(switcher).toHaveFocus();
   });
 
   it("keeps workspace and account controls in the topbar when the sidebar is visible", async () => {
@@ -518,13 +550,24 @@ describe("Topbar account menu", () => {
     }
   });
 
-  it("keeps operational context readable in the mobile context strip", async () => {
+  it.each([
+    { availableWidth: 147, modes: ["icon_label", "icon_label"], workspaceMode: "icon_label", inline: false },
+    { availableWidth: 148, modes: ["icon", "icon"], workspaceMode: "icon", inline: true },
+    { availableWidth: 204, modes: ["icon_label", "icon"], workspaceMode: "icon", inline: true },
+    { availableWidth: 264, modes: ["icon_label", "icon"], workspaceMode: "icon", inline: true },
+    { availableWidth: 272, modes: ["icon_label", "icon_label"], workspaceMode: "icon", inline: true },
+    { availableWidth: 332, modes: ["icon_label", "icon_label"], workspaceMode: "icon_label", inline: true },
+  ])("allocates mobile labels in priority order with $availableWidth px available", async ({ availableWidth, modes, workspaceMode, inline }) => {
     const originalMatchMedia = window.matchMedia;
+    const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.classList.contains("lg:inline-flex") ? 0 : availableWidth;
+      return new DOMRect(0, 0, width, 44);
+    });
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: vi.fn((query: string) =>
         ({
-          matches: query === "(max-width: 767px)",
+          matches: query.startsWith("(max-width:"),
           media: query,
           onchange: null,
           addEventListener: () => undefined,
@@ -539,31 +582,29 @@ describe("Topbar account menu", () => {
         <Topbar
           userEmail="admin@example.com"
           section="Manager"
-          controlDescriptors={[
-            {
-              id: "account",
-              icon: null,
-              selectedLabel: "Lab account",
-              priority: 10,
-              estimatedIconWidth: 36,
-              estimatedLabelWidth: 180,
-              renderControl: (mode) => (
-                <button type="button" aria-label="Select context account">
-                  {mode}:Lab account
-                </button>
-              ),
-            },
-          ]}
+          controlDescriptors={(["account", "endpoint"] as const).map((id, index) => ({
+            id,
+            icon: null,
+            selectedLabel: "Lab context",
+            priority: index,
+            estimatedIconWidth: 36,
+            estimatedLabelWidth: 180,
+            renderControl: (mode) => <button type="button" aria-label={`Select ${id}`}>{mode}:Lab context</button>,
+          }))}
         />,
       );
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Select context account" })).toHaveTextContent(
-          "icon_label:Lab account",
-        );
+        ["account", "endpoint"].forEach((id, index) => {
+          const selector = screen.getByRole("button", { name: `Select ${id}` });
+          expect(selector).toHaveTextContent(`${modes[index]}:Lab context`);
+          expect(selector.closest(inline ? "[data-topbar]" : ".shell-mobile-context-strip")).not.toBeNull();
+        });
+        const workspace = screen.getByRole("group", { name: "Workspace · Manager" });
+        expect(workspace.querySelector("[data-slot=topbar-static-value]") !== null).toBe(workspaceMode === "icon_label");
       });
-      expect(document.querySelector(".shell-mobile-context-strip")).not.toBeNull();
     } finally {
+      measure.mockRestore();
       Object.defineProperty(window, "matchMedia", {
         configurable: true,
         value: originalMatchMedia,

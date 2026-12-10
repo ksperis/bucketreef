@@ -217,6 +217,7 @@ export default function PoliciesPage() {
             errorMessage={error ? text(error) : text("Unable to load policies.")}
             emptyMessage={text("No policies.")}
             responsiveCards
+            compactMobile
             tableLayout="fixed"
           />
           <IamCursorPaginationControls

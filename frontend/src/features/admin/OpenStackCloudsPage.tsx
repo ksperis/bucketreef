@@ -9,7 +9,7 @@ import { SettingsItem, SettingsSection, SettingsSwitch } from "../../components/
 import SettingsWorkflowForm from "../../components/settings/SettingsWorkflowForm";
 import { useSettingsDraft } from "../../components/settings/useSettingsDraft";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
-import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
+import DataTableShell, { dataTableDefaultActionProps, type DataTableColumn } from "../../components/list/DataTableShell";
 import ListPageSection from "../../components/list/ListPageSection";
 import { ListActions, ListActionButton, ListBadge } from "../../components/list/ListControls";
 import { extractApiError } from "../../utils/apiError";
@@ -68,11 +68,28 @@ export default function OpenStackCloudsPage() {
   const columns: DataTableColumn<OpenStackCloud>[] = [
     { id: "name", label: text("name"), primary: true, render: (row) => row.name },
     { id: "url", label: text("url"), render: (row) => row.auth_url },
-    { id: "enabled", label: text("enabled"), render: (row) => <ListBadge tone={row.enabled ? "success" : "neutral"}>{text(row.enabled ? "enabled" : "disabled")}</ListBadge> },
-    { id: "actions", label: "", mobileRole: "actions", render: (row) => <ListActions>
-      <ListActionButton onClick={() => edit(row)}>{text("edit")}</ListActionButton>
-      <ListActionButton onClick={() => setPendingDelete(row)}>{text("remove")}</ListActionButton>
-    </ListActions> },
+    {
+      id: "enabled",
+      label: text("enabled"),
+      mobileLabel: text("status"),
+      mobileLayout: "compact",
+      render: (row) => <ListBadge tone={row.enabled ? "success" : "neutral"}>{text(row.enabled ? "enabled" : "disabled")}</ListBadge>,
+    },
+    {
+      id: "actions",
+      label: "",
+      mobileRole: "actions",
+      mobileActions: (row) => [
+        { id: "edit", isDefault: true, label: text("edit"), onSelect: () => edit(row) },
+        { id: "remove", label: text("remove"), onSelect: () => setPendingDelete(row), danger: true },
+      ],
+      render: (row) => (
+        <ListActions>
+          <ListActionButton onClick={() => edit(row)} {...dataTableDefaultActionProps}>{text("edit")}</ListActionButton>
+          <ListActionButton onClick={() => setPendingDelete(row)}>{text("remove")}</ListActionButton>
+        </ListActions>
+      ),
+    },
   ];
   if (draft) {
     const invalidAuthentication = !draft.allow_password && !draft.allow_token;
@@ -134,7 +151,7 @@ export default function OpenStackCloudsPage() {
     <PageHeader actionPresentation="listing" title={text("title")} breadcrumbs={[{ label: "Admin", to: "/admin" }, { label: text("title") }]} actions={[{ label: text("add"), onClick: () => edit() }]} />
     {error ? <UiInlineMessage tone="error">{error}</UiInlineMessage> : null}
     <ListPageSection variant="page" title={text("title")}>
-      <DataTableShell rows={clouds} columns={columns} rowKey={(row) => row.id} responsiveCards status={loading ? "loading" : error ? "error" : clouds.length ? "ready" : "empty"} loadingMessage={text("loading")} errorMessage={error ?? text("error")} emptyMessage={text("noClouds")} />
+      <DataTableShell rows={clouds} columns={columns} rowKey={(row) => row.id} responsiveCards compactMobile status={loading ? "loading" : error ? "error" : clouds.length ? "ready" : "empty"} loadingMessage={text("loading")} errorMessage={error ?? text("error")} emptyMessage={text("noClouds")} />
     </ListPageSection>
     {pendingDelete ? <ConfirmActionDialog title={text("remove")} description={text("deleteHelp")} confirmLabel={text("remove")} cancelLabel={text("cancel")} loading={busy} error={error} onConfirm={() => void remove()} onCancel={() => setPendingDelete(null)} /> : null}
     {verificationDialog}

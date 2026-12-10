@@ -31,7 +31,7 @@ export default function UiSegmentedControl<T extends string>({
 }: UiSegmentedControlProps<T>) {
   return (
     <div
-      className={cx(uiCardMutedClass, "inline-flex flex-wrap items-center gap-2 rounded-full px-2 py-1", className)}
+      className={cx(uiCardMutedClass, "ui-segmented-control inline-flex flex-wrap items-center gap-2 rounded-full px-2 py-1", className)}
       role="group"
       aria-label={ariaLabel}
     >

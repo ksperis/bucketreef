@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -112,6 +112,47 @@ describe("CephAdminAccountsPage", () => {
     fireEvent.click(screen.getByLabelText("More actions for RGW account RGW12345678901234567"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete account" }));
     expect(screen.getByRole("heading", { name: "Delete RGW Account" })).toBeInTheDocument();
+  });
+
+  it("preserves mobile More actions and the selected account", async () => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }) as unknown as MediaQueryList);
+    try {
+      useCephAdminEndpointMock.mockReturnValue({
+        loading: false, selectedEndpointId: 7,
+        selectedEndpoint: { id: 7, name: "Ceph A", capabilities: {} },
+        selectedEndpointAccess: { can_metrics: true, can_accounts: true },
+        selectedEndpointAccessLoading: false, selectedEndpointAccessError: null,
+      });
+      listCephAdminAccountsMock.mockResolvedValue({
+        items: [{ account_id: "RGW12345678901234567", account_name: "Analytics" }], total: 1,
+      });
+      render(<MemoryRouter><CephAdminAccountsPage /><LocationProbe /></MemoryRouter>);
+      const row = (await screen.findByText("RGW12345678901234567")).closest("tr") as HTMLElement;
+      const trigger = within(row).getByRole("button", { name: "More actions" });
+      fireEvent.click(trigger);
+      const sheet = screen.getByRole("dialog", { name: "More actions" });
+      expect(sheet).toHaveClass("modal-dialog-bottom-sheet");
+      fireEvent.click(within(sheet).getByRole("button", { name: "Configure" }));
+      expect(screen.getByText("Editing account RGW12345678901234567")).toBeInTheDocument();
+      expect(trigger).toHaveAttribute("aria-current", "true");
+      fireEvent.click(screen.getByRole("button", { name: "Drawer close" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      fireEvent.click(trigger);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "More actions" })).getByRole("button", { name: "Delete account" }));
+      expect(screen.getByRole("heading", { name: "Delete RGW Account" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close modal" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      fireEvent.click(trigger);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "More actions" })).getByRole("button", { name: "Owner buckets" }));
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/ceph-admin/buckets?owner=RGW12345678901234567");
+    } finally {
+      media.mockRestore();
+    }
   });
 
   it("opens account configuration when a neutral row cell is clicked", async () => {

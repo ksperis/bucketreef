@@ -55,7 +55,7 @@ export const uiButtonVariants: Record<"primary" | "secondary" | "ghost" | "warni
 };
 
 export const uiIconButtonClass =
-  "inline-flex items-center justify-center rounded-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
+  "ui-icon-button inline-flex items-center justify-center rounded-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
 
 export const uiIconButtonVariants = {
   neutral:

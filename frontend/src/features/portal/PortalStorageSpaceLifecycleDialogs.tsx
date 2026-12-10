@@ -4,7 +4,7 @@
  */
 import type { BrowserDeletedObjectTarget } from "../browser/browserPageContract";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
-import { useI18n } from "../../i18n";
+import { spaceMessage, cancelMessage, useI18n } from "../../i18n";
 import { formatBytes } from "../../utils/format";
 import { portalDateTimeLabel } from "./portalI18n";
 
@@ -55,7 +55,7 @@ export default function PortalStorageSpaceLifecycleDialogs({
             de: "Datei wiederherstellen",
             zh: "恢复文件",
           })}
-          cancelLabel={t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" })}
+          cancelLabel={t(cancelMessage)}
           tone="primary"
           loading={restoringTrashKey === trashRestoreTarget.key}
           details={[
@@ -102,9 +102,9 @@ export default function PortalStorageSpaceLifecycleDialogs({
             zh: "确认要永久移除此空间中较早的文件历史记录。",
           })}
           confirmLabel={t({ en: "Start cleanup", fr: "Démarrer le nettoyage", de: "Bereinigung starten", zh: "开始清理" })}
-          cancelLabel={t({ en: "Cancel", fr: "Annuler", de: "Abbrechen", zh: "取消" })}
+          cancelLabel={t(cancelMessage)}
           details={[
-            { label: t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" }), value: spaceName },
+            { label: t(spaceMessage), value: spaceName },
             {
               label: t({ en: "Current storage", fr: "Stockage courant", de: "Aktueller Speicher", zh: "当前存储用量" }),
               value: formatBytes(usedBytes),

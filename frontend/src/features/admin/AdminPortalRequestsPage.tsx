@@ -307,6 +307,8 @@ export default function AdminPortalRequestsPage() {
               fieldClassName="min-w-[220px]"
             />
           }
+          activeFilterCount={Number(statusFilter !== "pending") + Number(typeFilter !== "all")}
+          onResetFilters={() => { setStatusFilter("pending"); setTypeFilter("all"); resetPage(); }}
           filters={
             <>
               <UiSelect

@@ -9,7 +9,7 @@ import { SettingsButton } from "../../components/settings/SettingsControls";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import { useI18n } from "../../i18n";
+import { spaceMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
 
@@ -66,7 +66,7 @@ export default function PortalToolAccessCreateWorkflow({
   const external = t({ en: "For an external user", fr: "Pour un utilisateur externe", de: "Für einen externen Benutzer", zh: "为外部用户创建" });
   const readOnly = t({ en: "Read only", fr: "Lecture seule", de: "Nur lesen", zh: "只读" });
   const readWrite = t({ en: "Read/write", fr: "Lecture/écriture", de: "Lesen/Schreiben", zh: "读写" });
-  return <SettingsWorkflowForm
+  return <SettingsWorkflowForm adaptiveActions
     title={t({ en: "Create S3 tool access", fr: "Créer un accès outil S3", de: "S3-Werkzeugzugriff erstellen", zh: "创建 S3 工具访问凭据" })}
     description={t({
       en: "Choose the recipient, space and permissions. Save the secret when the access is created; it is shown only once.",
@@ -114,7 +114,7 @@ export default function PortalToolAccessCreateWorkflow({
         <UiInput label={t({ en: "External user", fr: "Utilisateur externe", de: "Externer Benutzer", zh: "外部用户" })}
           value={externalLabel} onChange={event => setExternalLabel(event.target.value)} required maxLength={254}
           placeholder={t({ en: "name@example.org", fr: "nom@example.org", de: "name@example.org", zh: "name@example.org" })} />
-        <UiSelect label={t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" })} value={selectedSpace?.id ?? ""}
+        <UiSelect label={t(spaceMessage)} value={selectedSpace?.id ?? ""}
           onChange={event => setSpaceId(event.target.value)} disabled={loading || Boolean(loadError) || !spaces.length}>
           {loading ? <option value="">{t({ en: "Loading...", fr: "Chargement...", de: "Wird geladen...", zh: "正在加载…" })}</option>
             : !spaces.length ? <option value="">{t({ en: "No owned space", fr: "Aucun espace propriétaire", de: "Kein eigener Bereich", zh: "没有自己拥有的空间" })}</option>

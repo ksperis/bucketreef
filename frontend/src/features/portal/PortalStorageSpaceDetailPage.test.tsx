@@ -1044,9 +1044,8 @@ describe("PortalStorageSpaceDetailPage", () => {
     await renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Mock restore folder" }));
-    expect(
-      screen.getByRole("heading", { name: "Restore deleted files" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Restore deleted files" }).closest("header"))
+      .toHaveClass("ui-page-header-adaptive");
     fireEvent.click(screen.getByRole("button", { name: "Restore files" }));
 
     await waitFor(() => {
@@ -1085,7 +1084,9 @@ describe("PortalStorageSpaceDetailPage", () => {
       "href",
       "/portal/storage-spaces/research-data#space-files"
     );
-    expect(screen.getAllByRole("button", { name: "Invite people" }).length).toBeGreaterThan(0);
+    const header = screen.getByRole("heading", { name: "Research Data" }).closest("header");
+    expect(header).toHaveClass("ui-page-header-adaptive");
+    expect(within(header!).getByRole("button", { name: "Invite people" })).toBeVisible();
   });
 
   it("lets users dismiss the start guide for an empty active space", async () => {
@@ -1373,6 +1374,8 @@ describe("PortalStorageSpaceDetailPage", () => {
     expect(within(confirmation).getByText(/permanently remove older file history/i)).toBeInTheDocument();
     expect(within(confirmation).queryByRole("textbox")).not.toBeInTheDocument();
     fireEvent.click(within(confirmation).getByRole("button", { name: "Start cleanup" }));
+    expect(screen.getByRole("heading", { name: "Clean up history" }).closest("header"))
+      .toHaveClass("ui-page-header-adaptive");
 
     await waitFor(() => {
       expect(mocks.streamHistoryCleanupMock).toHaveBeenCalledWith(

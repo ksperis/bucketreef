@@ -15,6 +15,7 @@ type WorkflowPageProps = {
   inlineContent?: ReactNode;
   metaContent?: ReactNode;
   rightContent?: ReactNode;
+  adaptiveActions?: boolean;
   backLabel?: string;
   backDisabled?: boolean;
   backTo?: string;
@@ -45,6 +46,7 @@ export default function WorkflowPage({
   inlineContent,
   metaContent,
   rightContent,
+  adaptiveActions,
   backLabel = "Back",
   backDisabled = false,
   backTo,
@@ -96,6 +98,7 @@ export default function WorkflowPage({
         inlineContent={inlineContent}
         metaContent={metaContent}
         rightContent={rightContent}
+        adaptiveActions={adaptiveActions}
         actions={actions}
       />
       <div

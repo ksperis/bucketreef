@@ -8,7 +8,7 @@ import PageEmptyState from "../../components/PageEmptyState";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiSelect from "../../components/ui/UiSelect";
 import { cx, uiLabelClass, uiMutedTextClass, uiPanelMutedClass, uiTitleTextClass } from "../../components/ui/styles";
-import { useI18n } from "../../i18n";
+import { spaceMessage, closeMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { copyTextToClipboard } from "../../utils/clipboard";
 import { keyConnectionLabel } from "./portalAccessKeyLabels";
@@ -125,7 +125,7 @@ export default function PortalToolConnectionDialog({ accountId, activeKeys, endp
           title={t({ en: "Connect a tool", fr: "Connecter un outil", de: "Werkzeug verbinden", zh: "连接工具" })}
           titleAs="h2"
           onClose={onClose}
-          closeLabel={t({ en: "Close", fr: "Fermer", de: "Schließen", zh: "关闭" })}
+          closeLabel={t(closeMessage)}
           closeAriaLabel={t({ en: "Close modal", fr: "Fermer la fenêtre", de: "Dialog schließen", zh: "关闭对话框" })}
         >
           <div className="settings-stack settings-fields">
@@ -169,7 +169,7 @@ export default function PortalToolConnectionDialog({ accountId, activeKeys, endp
                     </UiSelect>
                     {selectedConnectionKeyBucket ? (
                       <div className="space-y-1">
-                        <span className={uiLabelClass}>{t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" })}</span>
+                        <span className={uiLabelClass}>{t(spaceMessage)}</span>
                         <p className={cx("min-h-10 rounded-lg border px-3 py-2 ui-body", uiPanelMutedClass, uiTitleTextClass)}>
                           {selectedConnectionKey?.storage_space_name || selectedConnection?.storageSpaceName || selectedConnectionKeyBucket}
                           {" — "}
@@ -182,7 +182,7 @@ export default function PortalToolConnectionDialog({ accountId, activeKeys, endp
                         </p>
                       </div>
                     ) : (
-                      <UiSelect label={t({ en: "Space", fr: "Espace", de: "Bereich", zh: "空间" })}
+                      <UiSelect label={t(spaceMessage)}
                           value={selectedConnectionSpace?.id ?? ""}
                           onChange={(event) => onSelectionChange({ ...selection, spaceId: event.target.value })}
                           disabled={connectionSpacesLoading || connectionSpaces.length === 0}

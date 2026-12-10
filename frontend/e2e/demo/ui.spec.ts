@@ -1,6 +1,421 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { demoApi as api, openDemo as open } from "./helpers";
+
+async function expectTouchTargets(controls: Locator) {
+  const targets = await controls.evaluateAll(elements => elements.map(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return { label: element.getAttribute("aria-label") || element.textContent?.trim(), width, height };
+  }).filter(target => target.width > 0 && target.height > 0));
+  expect(targets.length).toBeGreaterThan(0);
+  for (const target of targets) {
+    expect(target.width, `${target.label} width`).toBeGreaterThanOrEqual(44);
+    expect(target.height, `${target.label} height`).toBeGreaterThanOrEqual(44);
+  }
+}
+
+const compactInventoryRoutes = [
+  { route: "/manager/buckets?ctx=103", action: "menu", header: true },
+  { route: "/manager/users?ctx=103", action: "menu", header: true },
+  { route: "/manager/groups?ctx=101", action: "menu" },
+  { route: "/manager/roles?ctx=101", action: "menu" },
+  { route: "/manager/iam/policies?ctx=101", action: "none" },
+  { route: "/admin/users", action: "menu", header: true },
+  { route: "/admin/groups", action: "menu" },
+  { route: "/admin/s3-accounts", action: "menu" },
+  { route: "/portal/storage-spaces", action: "link" },
+  { route: "/portal/shares?demoPersona=project-manager", action: "optional-link" },
+  { route: "/ceph-admin/accounts?ep=11", action: "menu" },
+  { route: "/ceph-admin/users?ep=11", action: "menu" },
+  { route: "/ceph-admin/buckets?ep=11", action: "menu" },
+] as const;
+
+for (const inventory of compactInventoryRoutes) {
+  test(`compact mobile inventory: ${inventory.route}`, async ({ page }) => {
+    await open(page, inventory.route);
+    const table = page.locator("main table.compact-mobile-list").first();
+    const row = table.locator("tbody tr:has(td[data-mobile-primary=true])").first();
+    await expect(row).toBeVisible();
+    const actionCell = row.locator("td[data-mobile-actions=true]");
+    for (const width of [320, 390, 430, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const context = `${inventory.route} at ${width}px`;
+      if (width < 768) {
+        await expect(table.locator("thead"), context).toBeHidden();
+        const collapsedRows = await table.locator("tbody tr:has(td[data-mobile-primary=true])").evaluateAll(rows =>
+          rows.map(row => Array.from(row.querySelectorAll("td[data-label]")).filter(cell => getComputedStyle(cell).display !== "none").length),
+        );
+        expect(Math.max(...collapsedRows), context).toBeLessThanOrEqual(2);
+        if (inventory.action === "menu") {
+          const trigger = actionCell.getByRole("button");
+          await expect(trigger, context).toHaveCount(1);
+          await expect(trigger, context).toHaveAttribute("aria-haspopup", "dialog");
+          await trigger.click();
+          const sheet = page.getByRole("dialog", { name: (await trigger.getAttribute("aria-label"))! });
+          await expect(sheet, context).toHaveClass(/modal-dialog-bottom-sheet/);
+          await expect(sheet, context).toBeVisible();
+          await expectTouchTargets(sheet.getByRole("button"));
+          const bounds = await sheet.boundingBox();
+          expect(bounds, context).not.toBeNull();
+          expect(bounds!.x, context).toBeGreaterThanOrEqual(0);
+          expect(bounds!.x + bounds!.width, context).toBeLessThanOrEqual(width + 1);
+          expect(bounds!.y + bounds!.height, context).toBeCloseTo(900, 0);
+          await expect(sheet.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(sheet, context).toBeHidden();
+          await expect(trigger, context).toBeFocused();
+        } else if (inventory.action === "link") {
+          await expect(actionCell.getByRole("link"), context).toHaveCount(1);
+          await expect(row.locator("td[data-label=Sharing]"), context).toBeVisible();
+          await expect(row.locator("td[data-label=Size]"), context).toBeVisible();
+        }
+        const geometry = await row.evaluate(element => {
+          const bounds = element.getBoundingClientRect();
+          const action = element.querySelector<HTMLElement>("td[data-mobile-actions=true] button, td[data-mobile-actions=true] a[href]");
+          const control = action?.getBoundingClientRect();
+          const primary = element.querySelector<HTMLElement>("td[data-mobile-primary=true]")!.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            height: bounds.height,
+            radius: style.borderRadius,
+            action: control && { width: control.width, height: control.height, rightGap: bounds.right - control.right, primaryRight: primary.right, left: control.left },
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        expect(geometry.height, context).toBeGreaterThanOrEqual(56);
+        if (width >= 390 && width <= 430) {
+          const heightLimits: Record<string, number> = {
+            "/admin/groups": 100,
+            "/admin/s3-accounts": 66,
+            "/portal/storage-spaces": 92,
+            "/portal/shares?demoPersona=project-manager": 110,
+            "/ceph-admin/buckets?ep=11": 100,
+          };
+          const limit = heightLimits[inventory.route];
+          if (limit) expect(geometry.height, context).toBeLessThanOrEqual(limit);
+        }
+        expect(geometry.radius, context).toBe("0px");
+        expect(geometry.overflow, context).toBeLessThanOrEqual(1);
+        const separators = await table.locator("tbody tr:has(td[data-mobile-primary=true])").evaluateAll(rows =>
+          rows.map(row => getComputedStyle(row).borderBottomWidth),
+        );
+        expect(separators.every(width => width === "1px"), context).toBe(true);
+        if (geometry.action) {
+          expect(geometry.action.width, context).toBeGreaterThanOrEqual(44);
+          expect(geometry.action.height, context).toBeGreaterThanOrEqual(44);
+          expect(geometry.action.rightGap, context).toBeGreaterThanOrEqual(0);
+          expect(geometry.action.rightGap, context).toBeLessThanOrEqual(12);
+          expect(geometry.action.primaryRight, context).toBeLessThanOrEqual(geometry.action.left + 1);
+        }
+        if ("header" in inventory && inventory.header) {
+          const headerAction = page.locator("main .ui-page-header-actions .ui-list-action-primary").first();
+          await expect(headerAction).toBeVisible();
+          expect(await headerAction.evaluate(element => element.getBoundingClientRect().height), context).toBe(36);
+          const fields = await page.locator("main .ui-list-toolbar input:not([type=checkbox]):not([type=radio]), main .ui-list-toolbar select, main .ui-list-mobile-sort select").evaluateAll(elements => elements.filter(element => element.getBoundingClientRect().height > 0).map(element => ({
+            height: element.getBoundingClientRect().height,
+            touch: element.classList.contains("ui-list-search"),
+          })));
+          expect(fields.length, context).toBeGreaterThan(0);
+          for (const field of fields) expect(field.height, context).toBe(44);
+        }
+      } else {
+        await expect(table.locator("thead"), context).toBeVisible();
+        const group = actionCell.locator(".ui-list-actions");
+        if (await group.count()) {
+          await expect(group, context).toHaveCSS("justify-content", "flex-end");
+          if (inventory.action === "menu" && ["users", "groups", "roles", "buckets", "s3-accounts"].some(name => inventory.route.startsWith(`/manager/${name}`) || inventory.route === `/admin/${name}`)) {
+            expect(await group.locator(".ui-list-action").count(), context).toBeGreaterThan(1);
+          }
+        }
+        if ("header" in inventory && inventory.header) {
+          const headerAction = page.locator("main .ui-page-header-actions .ui-list-action-primary").first();
+          expect(await headerAction.evaluate(element => parseFloat(getComputedStyle(element).minHeight)), context).toBe(28);
+        }
+      }
+    }
+  });
+}
+
+test("mobile inventory options keep search and filters compact", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await open(page, "/portal/storage-spaces");
+  const toolbar = page.locator("main .ui-list-toolbar[data-list-variant]").first();
+  const search = toolbar.locator(".ui-list-toolbar-search");
+  const trigger = toolbar.locator(".ui-list-options-trigger");
+  const count = toolbar.locator(".ui-list-toolbar-count");
+  const sheet = page.getByRole("dialog", { name: "Filters & sort" });
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(trigger).toBeVisible();
+    await expect(search).toBeVisible();
+    await expect(toolbar.locator(".ui-list-toolbar-filters, .ui-list-mobile-sort")).toHaveCount(0);
+    const [searchBox, buttonBox, countBox] = await Promise.all([search.boundingBox(), trigger.boundingBox(), count.boundingBox()]);
+    expect(searchBox).not.toBeNull();
+    expect(buttonBox).not.toBeNull();
+    expect(countBox).not.toBeNull();
+    expect(buttonBox!.width).toBe(44);
+    expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(searchBox!.y - buttonBox!.y)).toBeLessThanOrEqual(2);
+    expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(buttonBox!.x);
+    expect(countBox!.y).toBeGreaterThanOrEqual(buttonBox!.y + buttonBox!.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await trigger.click();
+  await expect(sheet).toBeVisible();
+  await expectTouchTargets(sheet.locator(".ui-list-action, .modal-close"));
+  await expect(sheet.getByLabel("Status", { exact: true })).toHaveCount(1);
+  await sheet.getByLabel("My role").selectOption("Manager");
+  await expect(trigger.locator(".ui-list-options-badge")).toHaveText("1");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(sheet.getByLabel("My role")).toHaveValue("Manager");
+  await sheet.getByRole("button", { name: "Reset filters" }).click();
+  await expect(sheet.getByLabel("My role")).toHaveValue("all");
+  await expect(trigger.locator(".ui-list-options-badge")).toHaveCount(0);
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(sheet).toHaveCount(0);
+    await expect(trigger).toHaveCount(0);
+    await expect(toolbar.getByLabel("Status", { exact: true })).toBeVisible();
+    await expect(toolbar.getByLabel("My role")).toBeVisible();
+  }
+  expect(await page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+});
+
+test("mobile inventory options preserve column preferences and advanced filter handoff", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/manager/buckets?ctx=103");
+  const trigger = page.locator("main .ui-list-options-trigger").first();
+  await trigger.click();
+  const options = page.locator(".ui-list-mobile-options [role=dialog]");
+  await expect(options).toBeVisible();
+  await expect(options.getByText("Visible columns", { exact: true })).toBeVisible();
+  await expectTouchTargets(options.locator(".ui-list-action, .modal-close"));
+  const column = options.getByRole("checkbox").first();
+  const initial = await column.isChecked();
+  await column.setChecked(!initial);
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await trigger.click();
+  await expect(options.getByRole("checkbox").first()).toBeChecked({ checked: !initial });
+  await options.getByRole("checkbox").first().setChecked(initial);
+  await page.keyboard.press("Escape");
+  await open(page, "/ceph-admin/accounts?ep=11");
+  await page.locator("main .ui-list-options-trigger").first().click();
+  await expectTouchTargets(options.locator(".ui-list-action, .modal-close"));
+  await options.getByRole("button", { name: /Advanced filter/i }).click();
+  await expect(options).toHaveCount(0);
+  const drawer = page.getByRole("dialog", { name: "Advanced filter" });
+  await expect(drawer).toBeVisible();
+  await expectTouchTargets(drawer.locator(".ui-list-action"));
+  await expectTouchTargets(drawer.locator(".ui-icon-button"));
+  await expectTouchTargets(drawer.locator(".ui-segmented-control > button"));
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+});
+
+test("search-only mobile inventory has no options trigger", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await open(page, "/portal/shares?demoPersona=project-manager");
+  const toolbar = page.locator("main .ui-list-toolbar[data-list-variant]").first();
+  await expect(toolbar.locator(".ui-list-toolbar-search")).toBeVisible();
+  await expect(toolbar.locator(".ui-list-options-trigger")).toHaveCount(0);
+  await expect(toolbar.getByRole("searchbox")).toHaveCSS("min-height", "38px");
+});
+
+test("mobile inventory options keep sort fields labeled and on the same row", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await open(page, "/manager/users?ctx=103");
+  await page.getByRole("button", { name: "Filters & sort", exact: true }).click();
+  const options = page.getByRole("dialog", { name: "Filters & sort" });
+  const field = options.getByRole("combobox", { name: "Sort by" });
+  const direction = options.getByRole("combobox", { name: "Direction" });
+  await expect(options.getByText("Direction", { exact: true })).toBeVisible();
+  const [fieldBox, directionBox] = await Promise.all([field.boundingBox(), direction.boundingBox()]);
+  expect(fieldBox!.y).toBeCloseTo(directionBox!.y);
+  expect(fieldBox!.x + fieldBox!.width).toBeLessThan(directionBox!.x);
+  await direction.selectOption("desc");
+  await expect(page.locator("main table tbody tr").first()).toContainText("media-editor");
+});
+
+test("mobile storage space rows wrap the full description at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await open(page, "/portal/storage-spaces");
+  const description = page.getByText("Shared working files and project deliverables.", { exact: true }).first();
+  await expect(description).toBeVisible();
+  await expect(description).toHaveCSS("white-space", "normal");
+  expect(await description.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(
+    await description.evaluate(element => element.clientWidth),
+  );
+});
+
+test("mobile bucket details retain owner lookup, tag editing and desktop columns", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/ceph-admin/buckets?ep=11");
+  const table = page.locator("main table.compact-mobile-list").first();
+  const row = table.locator("tbody tr:has(td[data-mobile-primary=true])").first();
+  const details = row.locator("td[data-mobile-detail=true]");
+  const trigger = row.locator("td[data-mobile-actions=true] button");
+  const selection = row.locator("td[data-mobile-select=true] label");
+  const tagInput = row.getByRole("textbox", { name: /Add UI tags to/ });
+  const owner = row.getByRole("button", { name: "Resolve owner name" });
+  await expect(row.locator("td[data-label=Used]")).toBeVisible();
+  await expect(row.locator("td[data-label=Objects]")).toBeVisible();
+  expect(await row.locator("td[data-label]:visible").count()).toBe(2);
+  await expect(details.first()).toBeHidden();
+  expect(await selection.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
+  await trigger.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Show details" }).click();
+  expect(await row.locator("td[data-label]:visible").count()).toBeGreaterThan(2);
+  await expect(tagInput).toBeVisible();
+  await expect(tagInput).toHaveCSS("opacity", "1");
+  expect(await tagInput.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await expect(owner).toBeVisible();
+  await owner.focus();
+  await expect(page.getByText(/^UID:/).first()).toBeVisible();
+  await trigger.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hide details" }).click();
+  await expect(details.first()).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(tagInput).toBeVisible();
+  await expect(owner).toBeVisible();
+  await trigger.click();
+  await expect(page.getByRole("menuitem", { name: "Show details" })).toHaveCount(0);
+});
+
+test("compact mobile inventory menu preserves actions, details and focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/admin/users");
+  const row = page.locator("main table.compact-mobile-list tbody tr:has(td[data-mobile-primary=true])").first();
+  const trigger = row.getByRole("button", { name: "More actions" });
+  const details = row.locator("td[data-mobile-detail=true]");
+  await expect(details.first()).toBeHidden();
+  await trigger.click();
+  const menu = page.getByRole("dialog", { name: "More actions" });
+  await expect(menu).toHaveClass(/modal-dialog-bottom-sheet/);
+  await expect(menu.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Review access", exact: true })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Delete/ })).toBeVisible();
+  await expectTouchTargets(menu.getByRole("button"));
+  await menu.getByRole("button", { name: "Show details" }).click();
+  await expect(details.first()).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await menu.getByRole("button", { name: "Hide details" }).click();
+  await expect(details.first()).toBeHidden();
+  await trigger.click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await menu.getByRole("button", { name: "Review access" }).click();
+  await expect(page).toHaveURL(/access-audit/);
+});
+
+test("mobile Ceph Admin More opens the configuration drawer and restores row focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  for (const route of ["/ceph-admin/accounts?ep=11", "/ceph-admin/users?ep=11"]) {
+    await open(page, route);
+    const trigger = page.locator("main table.compact-mobile-list td[data-mobile-actions=true] button").first();
+    await trigger.click();
+    const more = page.getByRole("dialog", { name: "More actions" });
+    await more.getByRole("button", { name: "Configure", exact: true }).click();
+    const close = page.getByRole("button", { name: "Close details" });
+    await expect(close).toBeVisible();
+    await expect(more).toBeHidden();
+    await expect(trigger).toHaveAttribute("aria-current", "true");
+    await close.click();
+    await expect(close).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await more.getByRole("button", { name: "Owner buckets", exact: true }).click();
+    await expect(page).toHaveURL(/\/ceph-admin\/buckets\?.*owner=/);
+  }
+});
+
+test("mobile Manager More retains navigation and cancellable delete confirmation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/manager/groups?ctx=101");
+  const trigger = page.locator("main table.compact-mobile-list td[data-mobile-actions=true] button").first();
+  const more = page.getByRole("dialog", { name: "More actions" });
+  await trigger.click();
+  await more.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: "Delete IAM group?" });
+  await expect(confirmation).toBeVisible();
+  await expect(more).toBeHidden();
+  await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await more.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(/\/manager\/groups\/[^/?]+/);
+});
+
+test("compact inventory row clicks open the same default workflow at mobile and desktop widths", async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "/manager/groups?ctx=101");
+    const identity = page.locator("main table.compact-mobile-list td[data-mobile-primary]").first();
+    await identity.click();
+    await expect(page).toHaveURL(/\/manager\/groups\/[^/?]+/);
+
+    await open(page, "/ceph-admin/accounts?ep=11");
+    const account = page.locator("main table.compact-mobile-list td[data-mobile-primary]").first();
+    await account.click();
+    await expect(page.getByRole("form", { name: "RGW account configuration" })).toBeVisible();
+
+    await open(page, "/ceph-admin/buckets?ep=11");
+    const bucket = page.locator("main table.compact-mobile-list tbody tr:has(td[data-mobile-primary=true])").first();
+    const selection = bucket.locator("td[data-mobile-select=true] input");
+    await selection.check();
+    await expect(selection).toBeChecked();
+    await expect(page.getByText("Bucket settings", { exact: true })).toBeHidden();
+    await bucket.locator("td[data-label=Used]").click();
+    await expect(page.getByText("Bucket settings", { exact: true })).toBeVisible();
+  }
+});
+
+test("compact inventory row clicks respect unavailable default actions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/admin/users?demoPersona=ceph-admin");
+  const identity = page.locator("main table.compact-mobile-list td[data-mobile-primary]").filter({ hasText: "alex.martin@example.com" });
+  await identity.click();
+  await expect(page).toHaveURL(/\/admin\/users\?demoPersona=ceph-admin$/);
+  await expect(page.getByRole("dialog", { name: "More actions" })).toBeHidden();
+  await identity.locator("..").getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("dialog", { name: "More actions" }).getByRole("button", { name: "Edit", exact: true })).toHaveAttribute("aria-disabled", "true");
+});
+
+test("mobile selection, form and drawer buttons retain compact touch targets", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/ceph-admin/buckets?ep=11");
+  const selection = page.locator("main table.compact-mobile-list tbody tr:has(td[data-mobile-primary=true])").first().locator("td[data-mobile-select=true] input");
+  await selection.check();
+  const selectionBar = page.locator(".ui-list-selection-bar");
+  await expect(selectionBar).toBeVisible();
+  await expectTouchTargets(selectionBar.locator(".ui-list-action"));
+  await page.locator("main .ui-list-options-trigger").first().click();
+  await page.getByRole("button", { name: /Advanced filter/i }).click();
+  const drawer = page.getByRole("dialog", { name: "Advanced filter" });
+  await expect(drawer).toBeVisible();
+  await expectTouchTargets(drawer.locator(".ui-button-base"));
+  await expectTouchTargets(drawer.locator(".ui-icon-button"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const action = drawer.getByRole("button", { name: "Apply filters", exact: true });
+  await expect(action).toBeVisible();
+  expect(await action.evaluate(element => element.getBoundingClientRect().height)).toBe(32);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, "/manager/buckets?ctx=101");
+  await page.getByRole("button", { name: "Create bucket", exact: true }).click();
+  const form = page.getByRole("form", { name: "Create bucket" });
+  await expect(form).toBeVisible();
+  await expectTouchTargets(form.locator(".settings-button"));
+  await expectTouchTargets(page.getByRole("button", { name: "Back to buckets" }));
+});
 
 test("Bucket Compare is disabled globally in the demo", async ({ page }) => {
   await open(page, "/manager?demoPersona=manager");
@@ -33,7 +448,8 @@ test("profile settings align short controls and wrap a long workspace select", a
       const heading = page.getByRole("heading", { name: title, exact: true });
       const geometry = await heading.evaluate(element => {
         const row = element.closest(".settings-item-compact")!;
-        const control = row.querySelector("button, select, [role=switch]")!.getBoundingClientRect();
+        const controlElement = row.querySelector("button, select, [role=switch]")!;
+        const control = controlElement.getBoundingClientRect();
         const label = element.getBoundingClientRect();
         const bounds = row.getBoundingClientRect();
         return {
@@ -42,6 +458,7 @@ test("profile settings align short controls and wrap a long workspace select", a
           endGap: Math.abs(bounds.right - control.right),
           width: control.width,
           height: control.height,
+          select: controlElement.matches("select"),
         };
       });
       const context = `${title} at ${width}px`;
@@ -55,7 +472,8 @@ test("profile settings align short controls and wrap a long workspace select", a
       expect(geometry.endGap, context).toBeLessThanOrEqual(1);
       if (width < 640) {
         expect(geometry.width, context).toBeGreaterThanOrEqual(44);
-        expect(geometry.height, context).toBeGreaterThanOrEqual(44);
+        if (geometry.select) expect(geometry.height, context).toBe(38);
+        else expect(geometry.height, context).toBeGreaterThanOrEqual(44);
       }
     }
   }

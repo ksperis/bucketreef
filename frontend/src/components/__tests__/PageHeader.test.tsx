@@ -24,6 +24,7 @@ describe("PageHeader", () => {
     expect(within(breadcrumb).getByText("Cost")).toHaveAttribute("aria-current", "page");
     expect(within(breadcrumb).getByText("/")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    expect(container.querySelector("header")).toHaveClass("ui-page-header-adaptive");
     expect(screen.getByRole("button", { name: "Refresh" }).parentElement).toHaveClass("sm:pt-6");
     expect(container.querySelector("header")).not.toHaveClass("ui-surface-card");
   });
@@ -42,6 +43,23 @@ describe("PageHeader", () => {
     expect(screen.getByText("Current period")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export" })).toHaveClass("ui-button-secondary");
     expect(screen.getByRole("button", { name: "Export" }).parentElement).not.toHaveClass("sm:pt-6");
+    expect(screen.getByRole("button", { name: "Export" }).closest("header")).not.toHaveClass("ui-page-header-adaptive", "flex-wrap");
+  });
+
+  it("adapts a compact custom action only when requested", () => {
+    const { rerender } = render(
+      <PageHeader title="Usage history" rightContent={<button type="button">Collect usage</button>} />
+    );
+    const action = screen.getByRole("button", { name: "Collect usage" });
+    expect(action.closest("header")).not.toHaveClass("ui-page-header-adaptive");
+    rerender(<PageHeader title="Usage history" adaptiveActions rightContent={<button type="button">Collect usage</button>} />);
+    expect(screen.getByRole("button", { name: "Collect usage" }).closest("header")).toHaveClass("ui-page-header-adaptive");
+  });
+
+  it("adapts default actions even when the title has an inline badge", () => {
+    render(<PageHeader title="Multisite diagnostics" inlineContent={<span>Read only</span>} actions={[{ label: "Refresh" }]} />);
+    expect(screen.getByRole("button", { name: "Refresh" }).closest("header")).toHaveClass("ui-page-header-adaptive");
+    expect(screen.getByText("Read only")).toBeInTheDocument();
   });
 
   it("renders page inventory actions with compact listing controls", () => {
@@ -60,6 +78,34 @@ describe("PageHeader", () => {
       "ui-list-action-primary"
     );
     expect(screen.getByRole("button", { name: "Add cloud" })).not.toHaveClass("ui-button-base");
+  });
+
+  it("keeps multiple listing actions together and end-aligned when they wrap", () => {
+    render(
+      <MemoryRouter>
+        <PageHeader
+          title="Endpoint status"
+          description="Inspect endpoint health and recent checks."
+          actionPresentation="listing"
+          actions={[
+            { label: "Refresh", onClick: () => undefined },
+            { label: "Back to endpoints", to: "/admin/endpoint-status", variant: "ghost" },
+          ]}
+        />
+      </MemoryRouter>
+    );
+
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh.closest("header")).toHaveClass("flex-wrap");
+    expect(refresh.parentElement).toHaveClass("ms-auto", "max-w-full", "justify-end");
+    expect(screen.getByRole("link", { name: "Back to endpoints" }).parentElement).toBe(refresh.parentElement);
+  });
+
+  it("keeps default actions together and end-aligned when they wrap", () => {
+    render(<PageHeader title="Bucket operations" actions={[{ label: "Refresh" }, { label: "Back" }]} />);
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh.closest("header")).toHaveClass("flex-wrap");
+    expect(refresh.parentElement).toHaveClass("ms-auto", "max-w-full", "justify-end");
   });
 
   it("keeps compact header actions beside the title on mobile when requested", () => {

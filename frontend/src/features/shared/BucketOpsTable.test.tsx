@@ -6,6 +6,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { buildCephAdminBucket } from "../../test/cephAdmin";
 import BucketOpsTable, { type BucketOpsTableColumn } from "./BucketOpsTable";
+import { BucketOpsNameCell } from "./BucketOpsTableCells";
 
 const columns: BucketOpsTableColumn[] = [
   {
@@ -158,6 +159,37 @@ describe("BucketOpsTable", () => {
     expect(row).toHaveAttribute("data-viewed", "true");
     expect(row).toHaveClass("ui-current-item");
     expect(screen.getByRole("checkbox", { name: "Select archive" })).not.toBeChecked();
+  });
+
+  it("opens configuration from neutral row content while preserving selection", () => {
+    const onConfigure = vi.fn();
+    const onSecondary = vi.fn();
+    render(
+      <BucketOpsTable
+        columns={[
+          columns[0],
+          { ...columns[1], render: (item) => <BucketOpsNameCell bucket={item} onConfigure={onConfigure} useExplicitBucketName={false} /> },
+          columns[2],
+          { id: "actions", label: "Actions", render: () => <button type="button" onClick={onSecondary}>More</button> },
+        ]}
+        detailLoadingColumnIds={new Set()}
+        items={[bucket]}
+        loadingDetails={false}
+        onSort={vi.fn()}
+        responsiveCards
+        showAdvancedFilter={false}
+        sort={{ field: "name", direction: "asc" }}
+        status="ready"
+        usageFeatureEnabled
+      />,
+    );
+
+    fireEvent.click(screen.getByText("42"));
+    expect(onConfigure).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(onConfigure).toHaveBeenCalledTimes(1);
+    expect(onSecondary).toHaveBeenCalledTimes(1);
   });
 
   it.each([

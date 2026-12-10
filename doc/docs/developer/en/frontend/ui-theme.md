@@ -165,8 +165,11 @@ and spacing rather than mirroring the application's workspace density.
 `--settings-section-gap` (12px top/bottom), `--settings-column-gap` (16px),
 `--settings-row-height` (40px minimum), `--settings-row-padding` (6px) and
 `--settings-control-height` (28px desktop / 44px below 1024px or with a coarse
-pointer). Change these shared tokens instead of copying dimensions into page-specific styles. Rows
-may grow for translated labels; do not clip text or reduce mobile targets.
+pointer). Below 768px, opt-in settings fields use the shared
+`--ui-mobile-field-height` (38px), 4px row padding, 10px section spacing
+and 8px field gaps. Settings buttons and switches retain 44px targets.
+Change shared tokens instead of copying dimensions into page-specific styles.
+Rows may grow for translated labels; do not clip text.
 
 Compact sections, inline status badges and the sticky action area use the
 existing surface, border, text and primary palette tokens. Page-level sticky
@@ -535,7 +538,7 @@ so longer translated labels and validation messages can wrap without clipping.
 
 Selection actions use the listing button scale, including the bucket workbench
 and migration bucket selection. `ui-list-selection-bar` shares the toolbar's
-8px vertical and 12px horizontal padding, with 12px/18px text and 28px desktop
+8px vertical and 12px horizontal padding (6px/10px below 768px), with 12px/18px text and 28px desktop
 controls (44px on mobile or coarse pointers). Keep filters, selection and the
 table adjacent; add spacing explicitly around progress cards rather than
 applying a general vertical stack to the listing card.
@@ -547,7 +550,15 @@ the remove button itself retains a 44px target.
 The `--list-*` scale centralizes 12px/18px text, 400/500/600 weights, 36px
 minimum rows, 12px/4px cell padding, 28px controls with 8px inline padding,
 6px action corners and 4px badge corners. Below 768px or with a coarse pointer,
-controls use 44px targets. Do not use arbitrary `text-[12px]` utilities as a
+controls use 44px targets, with a 36px minimum for spaced secondary text actions
+below 768px (40px on wider coarse-pointer layouts). Compact list fields use
+`--ui-mobile-field-height` (38px) below 768px. Text actions in listing page
+headers use a 36px minimum on compact inventory pages and a 40px minimum
+on other listing pages below 768px. Keep other primary, icon-only, selection,
+menu and explicitly touch-sized controls at 44px, including embedded search actions.
+All list actions inside dialogs, drawers and mobile option sheets retain 44px
+targets. Shared `UiButton`, `UiButtonLink`, `UiIconButton` and `UiSegmentedControl`
+also use minimum 44px targets below 1024px or with a coarse pointer. Do not use arbitrary `text-[12px]` utilities as a
 substitute for the semantic classes; the global typography layer may normalize
 those utilities differently.
 
@@ -561,7 +572,14 @@ retain their geometric meaning.
 A page may set column widths, scrolling, grouped-row geometry or Browser
 density. It must not override action fonts, padding, corner radius or colors
 with local chains. Desktop `ListActions` stays on a single line; mobile groups
-wrap. `PageHeader`/`PageShell` opt in with `actionPresentation="listing"` and
+wrap in secondary tables. Main inventory tables opt into `compactMobile`
+on `DataTableShell` with `mobileActions` and optional `mobileDetail` columns.
+The mobile layout uses continuous rows, left selection, one 44px trailing
+action, and a shared More menu to disclose actions and secondary metadata.
+Collapsed rows show the identity and description with at most two metadata
+columns, prioritizing columns marked `mobileLayout="compact"` and then table
+order. Additional selected columns remain available through details. A single navigation action
+uses a chevron. `PageHeader`/`PageShell` opt in with `actionPresentation="listing"` and
 page context inputs reuse `ui-list-control`, so unrelated form headers and
 controls keep their existing appearance. See the
 [presentation inventory](../records/listing-presentation-inventory.md) for the exceptions
@@ -573,8 +591,12 @@ and validation command.
 `ListToolbar` and `ListPageSection` require `page` or `section`. Their
 `data-list-variant` and `ui-list-toolbar-*` classes own the heading, search,
 filter, tools, count and secondary zones. Search is 18rem maximum, flexible
-on desktop and full-width below 768px. Filter selects are bounded to 14rem
-and their labels remain inline. Use the form primitives' labels rather than
+on desktop. Below 768px the search and optional options button share one
+44px row, with the result count below. Search-only fields use 38px when
+they have no embedded action. The shared bottom sheet groups filters,
+sort, column visibility and list actions; its fields have 44px touch targets
+and a numeric badge indicates active filters. Filter selects on desktop are
+bounded to 14rem and their labels remain inline. Use the form primitives' labels rather than
 local uppercase spans. `UiField` marker classes change presentation only
 inside these toolbar zones; ordinary forms retain their existing defaults.
 Mobile sort controls use `ui-list-mobile-sort`; they are hidden while table

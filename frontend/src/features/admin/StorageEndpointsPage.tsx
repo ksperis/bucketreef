@@ -743,6 +743,7 @@ export default function StorageEndpointsPage() {
         title={text("s3Endpoints")}
         description={text("pageDescription")}
         breadcrumbs={adminPageBreadcrumbs("storage-endpoints")}
+        adaptiveActions
         rightContent={metadataReady && !loading && !deploymentManaged && canEditEndpoints ? <ListActionButton variant="primary" onClick={startCreate}>{text("newEndpoint")}</ListActionButton> : undefined}
       />
 
