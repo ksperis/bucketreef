@@ -364,8 +364,13 @@ test("compact inventory row clicks open the same default workflow at mobile and 
 
     await open(page, "/ceph-admin/accounts?ep=11");
     const account = page.locator("main table.compact-mobile-list td[data-mobile-primary]").first();
+    const accountId = (await account.innerText()).trim();
     await account.click();
-    await expect(page.getByRole("form", { name: "RGW account configuration" })).toBeVisible();
+    const accountDrawer = page.getByRole(width === 390 ? "dialog" : "complementary", { name: accountId, exact: true });
+    await expect(accountDrawer).toBeVisible();
+    await expect(accountDrawer.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    await accountDrawer.getByRole("tab", { name: "Configuration" }).click();
+    await expect(accountDrawer.getByRole("form", { name: "RGW account configuration" })).toBeVisible();
 
     await open(page, "/ceph-admin/buckets?ep=11");
     const bucket = page.locator("main table.compact-mobile-list tbody tr:has(td[data-mobile-primary=true])").first();
@@ -382,9 +387,12 @@ test("compact inventory row clicks respect unavailable default actions", async (
   await page.setViewportSize({ width: 390, height: 900 });
   await open(page, "/admin/users?demoPersona=ceph-admin");
   const identity = page.locator("main table.compact-mobile-list td[data-mobile-primary]").filter({ hasText: "alex.martin@example.com" });
+  await expect(page.getByRole("combobox", { name: "Demo profile" })).toHaveValue("ceph-admin");
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expect(identity.locator("..")).not.toHaveAttribute("data-mobile-default-action", "true");
   await identity.click();
-  await expect(page).toHaveURL(/\/admin\/users\?demoPersona=ceph-admin$/);
-  await expect(page.getByRole("dialog", { name: "More actions" })).toBeHidden();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await identity.locator("..").getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("dialog", { name: "More actions" }).getByRole("button", { name: "Edit", exact: true })).toHaveAttribute("aria-disabled", "true");
 });
