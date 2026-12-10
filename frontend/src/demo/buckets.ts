@@ -55,7 +55,10 @@ export function buckets(c: DemoRequest): Response | undefined {
   }
   const bucket = browser ? scopedBrowserBucket(c, name) : scopedBucket(c, name, endpointId);
   if (browser && resource === "cors" && method === "GET") {
-    return json(demoBrowserCorsStatus(bucket.config.cors, c.url.searchParams.get("origin")));
+    const origin = c.url.searchParams.get("origin");
+    const status = demoBrowserCorsStatus(bucket.config.cors, origin);
+    // Demo transfers use same-origin URLs or local blobs, so bucket CORS cannot block them.
+    return json({ ...status, enabled: origin === location.origin || status.enabled });
   }
   if (!resource && method === "DELETE" && match?.[1] === "manager") {
     if (bucket.objects.some(o => o.versions.length)) throw new DemoError(409, "Bucket is not empty. History cleanup is disabled in the demo; create an empty bucket to try deletion.");

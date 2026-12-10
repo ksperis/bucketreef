@@ -23,7 +23,7 @@ describe("demo bucket CORS", () => {
     expect(demoBrowserCorsStatus(migrated, location.origin).enabled).toBe(true);
   });
 
-  it("reads the actual bucket rules for Browser only and respects configuration changes", async () => {
+  it("preserves Browser CORS configuration while allowing local demo transfers", async () => {
     const state = createSeed();
     const url = new URL(`/api/browser/buckets/helios-documents/cors?context_id=conn-303&origin=${encodeURIComponent(location.origin)}`, location.origin);
     const request: DemoRequest = { state, url, path: url.pathname.slice(4), method: "GET", body: {}, request: new Request(url), persona: "browser-user", user: currentUser(state, "browser-user") };
@@ -31,6 +31,8 @@ describe("demo bucket CORS", () => {
     expect(await buckets(request)!.json()).toMatchObject({ enabled: true, rules: [{ allowed_origins: [location.origin], allowed_methods: ["GET", "PUT", "POST", "DELETE", "HEAD"], expose_headers: expect.arrayContaining(["ETag"]) }] });
     const bucket = state.buckets.find(item => item.name === "helios-documents")!;
     bucket.config.cors = { rules: [] };
+    expect(await buckets(request)!.json()).toEqual({ enabled: true, rules: [] });
+    url.searchParams.set("origin", "https://other.example");
     expect(await buckets(request)!.json()).toEqual({ enabled: false, rules: [] });
   });
 });
