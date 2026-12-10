@@ -25,11 +25,12 @@ context types follow their own Manager/Browser eligibility rules.
    clear.
 
 The embedded view keeps the Manager shell and active context visible while the
-Browser handles objects. The identity banner also makes clear which storage
-principal RGW will attribute those operations to.
+Browser handles objects. For RGW Account and RGW User contexts, the identity
+banner identifies the shared S3 identity used for data access and recommends
+personal S3 access. RGW Account contexts use the account root user.
 
 On narrow mobile screens, Manager keeps the object list dominant: the page
-heading is folded into the workspace shell, RGW attribution and transfer status
+heading is folded into the workspace shell, storage identity and transfer status
 use compact disclosures, and bucket/path navigation shares one row with Upload
 and More. Expand either disclosure whenever you need the full identity or
 transfer explanation.

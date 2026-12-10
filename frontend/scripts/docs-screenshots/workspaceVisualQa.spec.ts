@@ -370,6 +370,43 @@ async function expectManagerQuotaStatusRows(page: Page) {
 }
 
 test.describe("Workspace visual QA", () => {
+  for (const { contextId, identity } of [
+    { contextId: "acc-helios", identity: "helios-admin" },
+    { contextId: "s3u-903", identity: "platform-admin" },
+  ]) {
+    test(`manager browser shared identity ${contextId}`, async ({ page }) => {
+      const scenario = scenarioById("manager-embedded-browser");
+      const pageErrors: string[] = [];
+      page.on("pageerror", (error) => pageErrors.push(error.message));
+      const message = `Data access uses a shared S3 identity (${identity}). Prefer personal S3 access.`;
+      const mockRegistry = await openWorkspaceCase(
+        page,
+        scenario,
+        `/manager/browser?ctx=${contextId}&bucket=helios-retail-logs`,
+        "h1:has-text('Browser')",
+        "light",
+        `manager-browser-identity-${contextId}`,
+        { selectedManagerExecutionContextId: contextId },
+        false,
+      );
+
+      const banner = page.getByText(message, { exact: true }).filter({ visible: true });
+      await expect(banner).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await page.reload();
+      await expect(banner).toBeVisible();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const summary = page.getByLabel(`RGW: ${identity}`, { exact: true });
+      await expect(summary).toBeVisible();
+      await summary.click();
+      await expect(banner).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      expect(pageErrors).toEqual([]);
+      mockRegistry.assertNoUnmatched();
+    });
+  }
+
   test("login branding and title", async ({ page }) => {
     const scenario = scenarioById("user-overview");
     const mockRegistry = await registerApiMocks(

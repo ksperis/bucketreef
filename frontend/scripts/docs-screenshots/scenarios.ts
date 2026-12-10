@@ -1757,7 +1757,7 @@ export const scenarios: DocScreenshotScenario[] = [
       selectedManagerExecutionContextId: "acc-helios",
     },
     actions: [
-      { type: "wait", selector: "text=RGW logs will attribute operations to" },
+      { type: "wait", selector: "text=Data access uses a shared S3 identity" },
       { type: "wait", selector: "text=report-2026-03-08.json" },
     ],
     mockRules: withBaseRules(),

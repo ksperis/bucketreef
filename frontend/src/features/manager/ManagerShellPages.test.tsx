@@ -1162,42 +1162,46 @@ describe("manager shell pages", () => {
     expect(listExecutionContextsMock).not.toHaveBeenCalledWith("browser", expect.anything());
   });
 
-  it("adds the selected bucket to the manager browser breadcrumb", async () => {
+  it.each([
+    { kind: "account", id: "account-1", accessMode: "admin", identity: "RGW-ROOT" },
+    { kind: "s3_user", id: "s3u-1", accessMode: "s3_user", identity: "RGW-USER" },
+  ] as const)("shows the shared identity and selected bucket in manager browser for $kind", async ({ kind, id, accessMode, identity }) => {
     useExecutionContextMock.mockReturnValue({
       contexts: [
-        buildExecutionContext("account-1", {
-          display_name: "Account Alpha",
+        buildExecutionContext(id, {
+          kind,
+          display_name: "Storage context",
           storage_endpoint_capabilities: { iam: true },
         }),
       ],
-      selectedContextId: "account-1",
+      selectedContextId: id,
       requiresContextSelection: false,
       sessionAccountName: null,
-      selectedContextKind: "account",
+      selectedContextKind: kind,
       hasExecutionContext: true,
-      contextIdForApi: "account-1",
+      contextIdForApi: id,
       managerStatsEnabled: true,
       managerStatsMessage: null,
       managerBrowserEnabled: true,
       managerBrowserMessage: null,
-      iamIdentity: "RGW-ROOT",
-      accessMode: "admin",
+      iamIdentity: identity,
+      accessMode,
     });
 
     render(
-      <MemoryRouter initialEntries={["/manager/browser?ctx=account-1"]}>
+      <MemoryRouter initialEntries={[`/manager/browser?ctx=${id}`]}>
         <ManagerBrowserPage />
       </MemoryRouter>
     );
 
     const embed = await screen.findByTestId("browser-embed");
-    expect(embed).toHaveAttribute("data-account-id", "account-1");
+    expect(embed).toHaveAttribute("data-account-id", id);
     expect(embed).toHaveAttribute("data-workspace-surface", "manager");
     expect(screen.queryByText("Effective S3 identity")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("RGW: RGW-ROOT")).toBeInTheDocument();
+    expect(screen.getByLabelText(`RGW: ${identity}`)).toBeInTheDocument();
     expect(
       screen.getAllByText(
-        /RGW logs will attribute operations to RGW-ROOT, not to the UI user/,
+        `Data access uses a shared S3 identity (${identity}). Prefer personal S3 access.`,
       ),
     ).not.toHaveLength(0);
     fireEvent.click(embed);
@@ -1481,7 +1485,7 @@ describe("manager shell pages", () => {
     );
 
     const bucketName = await screen.findByText("bucket-clickable");
-    expect(bucketName).toHaveClass("block", "truncate");
+    expect(bucketName).toHaveClass("block", "[overflow-wrap:anywhere]", "md:truncate");
     expect(screen.queryByRole("link", { name: "bucket-clickable" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Configure" })).toHaveAttribute(
       "data-table-default-action",

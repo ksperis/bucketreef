@@ -38,7 +38,9 @@ export default function ManagerBrowserPage() {
     (accessMode === "connection" ? "the selected connection" : "this S3 identity");
   const attributionMessage =
     accessMode === "admin" || accessMode === "s3_user"
-      ? `${text("RGW logs will attribute operations to")} ${attributionIdentity}${text(", not to the UI user.")}`
+      ? iamIdentity
+        ? text("Data access uses a shared S3 identity ({identity}). Prefer personal S3 access.", { identity: iamIdentity })
+        : text("Data access uses a shared S3 identity. Prefer personal S3 access.")
       : accessMode === "connection" && !iamIdentity
         ? `${text("The provider principal could not be resolved. This Browser uses the credentials of")} ${selectedContext?.display_name ?? "the selected connection"}${text("; provider logs will attribute operations to that identity.")}`
         : null;
