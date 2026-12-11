@@ -437,8 +437,10 @@ test("Bucket Compare is disabled globally in the demo", async ({ page }) => {
   expect((await api(page, "/manager/buckets/compare?context_id=101", "POST", {})).status).toBe(403);
   expect((await api(page, "/manager/buckets/compare/action?context_id=101", "POST", {})).status).toBe(403);
   await open(page, "/ceph-admin/buckets?ep=11&demoPersona=ceph-admin");
-  await page.getByLabel("Select all filtered buckets").check();
-  await page.getByRole("button", { name: /Actions for \d+ selected buckets?/ }).click();
+  const bucketSelections = page.getByRole("checkbox", { name: /^Select bucket / });
+  await bucketSelections.nth(0).check();
+  await bucketSelections.nth(1).check();
+  await page.getByRole("button", { name: "Actions for 2 selected buckets" }).click();
   await expect(page.getByRole("menuitem", { name: "Compare buckets…" })).toHaveCount(0);
   expect((await api(page, "/ceph-admin/endpoints/11/buckets/compare", "POST", {})).status).toBe(403);
 });
