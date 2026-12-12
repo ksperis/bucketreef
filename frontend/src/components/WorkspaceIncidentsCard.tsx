@@ -5,7 +5,7 @@
 import { WorkspaceDashboardActionLink, WorkspaceDashboardCard } from "./WorkspaceDashboardKit";
 import UiBadge from "./ui/UiBadge";
 import type { WorkspaceEndpointIncidentEntry } from "../api/healthchecks";
-import { formatLocalDateTime } from "../utils/dateTime";
+import { backendTimestamp, formatLocalDateTime } from "../utils/dateTime";
 import { OpenIcon } from "../features/browser/browserIcons";
 import { useWorkspaceIncidentsI18n } from "./workspaceIncidentsMessages";
 
@@ -37,7 +37,7 @@ function formatIncidentWindow(minutes: number | null | undefined, text: ReturnTy
 function sortIncidents(incidents: WorkspaceEndpointIncidentEntry[]) {
   return [...incidents].sort((left, right) => {
     if (left.ongoing !== right.ongoing) return left.ongoing ? -1 : 1;
-    return new Date(right.start).getTime() - new Date(left.start).getTime();
+    return backendTimestamp(right.start) - backendTimestamp(left.start);
   });
 }
 

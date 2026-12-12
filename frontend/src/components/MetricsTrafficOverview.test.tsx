@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ManagerTrafficStats } from "../api/stats";
-import MetricsTrafficOverview from "./MetricsTrafficOverview";
+import MetricsTrafficOverview, { MetricsSummaryCard } from "./MetricsTrafficOverview";
 
 vi.mock("recharts", () => {
   const Passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -43,6 +43,12 @@ const traffic: ManagerTrafficStats = {
 };
 
 describe("MetricsTrafficOverview", () => {
+  it("displays backend update timestamps in local time", () => {
+    render(<MetricsSummaryCard title="Storage" updatedAt="2026-07-30T12:00:00">Usage</MetricsSummaryCard>);
+
+    expect(screen.getByText(`Updated: ${new Date("2026-07-30T12:00:00Z").toLocaleString()}`)).toBeInTheDocument();
+  });
+
   it("customizes traffic legends and can hide the bucket ranking", () => {
     render(
       <MetricsTrafficOverview

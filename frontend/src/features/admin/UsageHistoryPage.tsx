@@ -35,6 +35,7 @@ import { RefreshIcon } from "../browser/browserIcons";
 import FeatureDisabledPage from "../shared/FeatureDisabledPage";
 import { extractApiError } from "../../utils/apiError";
 import { utcDateInputValue } from "../../utils/dateInputValues";
+import { parseBackendDateTime } from "../../utils/dateTime";
 import { formatBytes, formatCompactNumber, formatPercentage } from "../../utils/format";
 import { useUsageHistoryI18n, type UsageHistoryText } from "../../components/usageHistoryMessage";
 import type { UiLanguage } from "../../components/language";
@@ -49,8 +50,8 @@ function formatUsageHistoryApiError(error: unknown): string {
 function formatDateTime(value: string | null | undefined, locale: UiLanguage): string {
   if (!value) return "-";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
+  const parsed = parseBackendDateTime(value);
+  if (!parsed) return value;
   return parsed.toLocaleString(intlLocale(locale), {
     year: "numeric",
     month: "short",

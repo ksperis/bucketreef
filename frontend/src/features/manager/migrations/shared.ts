@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { extractApiError } from "../../../utils/apiError";
+import { parseBackendDateTime } from "../../../utils/dateTime";
 import type { BucketMigrationItemView } from "../../../api/managerMigrations";
 
 
@@ -25,10 +26,7 @@ export function stepLabel(step: string): string {
 }
 
 export function formatDateTime(value?: string | null): string {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString();
+  return parseBackendDateTime(value)?.toLocaleString() ?? "-";
 }
 
 function hasSampleContent(value: unknown): boolean {

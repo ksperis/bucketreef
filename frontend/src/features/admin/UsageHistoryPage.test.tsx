@@ -159,6 +159,13 @@ describe("UsageHistoryPage", () => {
     const table = screen.getByRole("table");
     expect(table).toHaveClass("responsive-data-table");
     expect(within(table).getByText("2026-06-07").closest("td")).toHaveAttribute("data-mobile-primary", "true");
+    expect(within(table).getByText(new Date("2026-06-07T12:00:00Z").toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }))).toBeInTheDocument();
     expect(within(table).getByText("Ceph main").closest("td")).toHaveAttribute("data-label", "Endpoint");
     expect(within(table).getByText("Tenant A").closest("td")).toHaveAttribute("data-label", "Subject");
     expect(within(table).getByText("2.0 KB").closest("td")).toHaveAttribute("data-label", "Storage");

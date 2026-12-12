@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import type { ReactNode } from "react";
+import { formatLocalDateTime } from "../utils/dateTime";
 import { useMetricsI18n } from "./metricsMessage";
 
 import {
@@ -75,7 +76,7 @@ export function MetricsCard({
             {eyebrow && <p className="ui-caption font-semibold uppercase tracking-wide text-primary">{eyebrow}</p>}
             <h2 className={cx("ui-section", uiTitleTextClass)}>{title}</h2>
             {description && <p className={cx("ui-body", uiMutedTextClass)}>{description}</p>}
-            {updatedAt && <p className={cx("ui-caption", uiMutedTextClass)}>{text("updated")}&nbsp;{new Date(updatedAt).toLocaleString()}</p>}
+            {updatedAt && <p className={cx("ui-caption", uiMutedTextClass)}>{text("updated")}&nbsp;{formatLocalDateTime(updatedAt)}</p>}
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </header>

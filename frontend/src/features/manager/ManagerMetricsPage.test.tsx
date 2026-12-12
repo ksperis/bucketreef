@@ -56,7 +56,9 @@ vi.mock("recharts", () => {
   const Passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     Area: Passthrough,
-    AreaChart: Passthrough,
+    AreaChart: ({ children, data }: { children?: ReactNode; data?: Array<{ timestampMs?: number }> }) => (
+      <div data-testid="usage-area-chart" data-timestamps={JSON.stringify(data?.map((point) => point.timestampMs))}>{children}</div>
+    ),
     Bar: Passthrough,
     BarChart: Passthrough,
     CartesianGrid: Passthrough,
@@ -457,7 +459,36 @@ describe("ManagerMetricsPage", () => {
     expect(screen.getByText("Storage evolution").parentElement).not.toHaveClass("ui-surface-muted");
     expect(screen.getByText("Objects & buckets").parentElement).not.toHaveClass("ui-surface-muted");
     expect(screen.getByText("4.0 KB")).toBeInTheDocument();
+    expect(screen.getByTestId("usage-area-chart")).toHaveAttribute("data-timestamps", JSON.stringify([Date.parse("2026-06-08")]));
     await waitFor(() => expect(fetchManagerUsageHistoryTrendsMock).toHaveBeenCalledWith("1", "month"));
+  });
+
+  it("plots hourly usage timestamps in UTC and omits invalid periods", async () => {
+    usageHistoryEnabled = true;
+    useExecutionContextMock.mockReturnValue(buildContext({ contextId: "1", accessMode: "account" }));
+    useManagerStatsMock.mockReturnValue(buildStatsResult());
+    const dailyTrends = buildUsageHistoryTrends();
+    const point = dailyTrends.points[0];
+    const hourlyTrends = buildUsageHistoryTrends({
+      window: "day",
+      granularity: "hourly",
+      points: [
+        { ...point, period_start: "2026-06-08T12:00:00" },
+        { ...point, period_start: "invalid" },
+        { ...point, period_start: "2026-06-08T11:00:00Z" },
+      ],
+    });
+    fetchManagerUsageHistoryTrendsMock.mockImplementation((_context, window) => Promise.resolve(window === "day" ? hourlyTrends : dailyTrends));
+
+    render(<MemoryRouter><ManagerMetricsPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("tab", { name: "Usage history" }));
+    await screen.findByText("Latest storage");
+    fireEvent.click(screen.getByRole("button", { name: "24h" }));
+
+    await waitFor(() => expect(screen.getByTestId("usage-area-chart")).toHaveAttribute("data-timestamps", JSON.stringify([
+      Date.parse("2026-06-08T11:00:00Z"),
+      Date.parse("2026-06-08T12:00:00Z"),
+    ])));
   });
 
   it("shows usage history unavailable copy for private connection contexts", async () => {

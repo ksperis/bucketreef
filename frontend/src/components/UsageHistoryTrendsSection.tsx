@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import type { UsageHistoryTrendResponse, UsageHistoryTrendWindow } from "../api/usageHistory";
+import { backendTimestamp } from "../utils/dateTime";
 import { formatBytes, formatBytesAxis, formatCompactNumber, formatPercentage } from "../utils/format";
 import { MetricsCard, MetricsChartPanel } from "./MetricsCard";
 import MetricsUnavailableCard from "./MetricsUnavailableCard";
@@ -91,7 +92,7 @@ export default function UsageHistoryTrendsSection({
       (trends?.points ?? [])
         .map((point) => ({
           ...point,
-          timestampMs: new Date(point.period_start).getTime(),
+          timestampMs: backendTimestamp(point.period_start),
         }))
         .filter((point) => Number.isFinite(point.timestampMs))
         .sort((a, b) => a.timestampMs - b.timestampMs),

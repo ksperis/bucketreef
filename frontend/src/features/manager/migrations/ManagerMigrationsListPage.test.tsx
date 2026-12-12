@@ -41,7 +41,7 @@ function buildMigration(id: number, status: BucketMigrationStatus): BucketMigrat
     failed_items: 0,
     canceled_items: 0,
     awaiting_items: 0,
-    updated_at: "2026-03-05T10:00:01Z",
+    updated_at: "2026-03-05T10:00:01",
   };
 }
 
@@ -72,6 +72,7 @@ describe("ManagerMigrationsListPage", () => {
     expect(screen.queryByText("Total")).not.toBeInTheDocument();
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
     expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
+    expect(screen.getAllByText(`Updated: ${new Date("2026-03-05T10:00:01Z").toLocaleString()}`, { exact: false })).toHaveLength(2);
   });
 
   it("prioritizes cancel_requested over draft in list ordering", () => {
