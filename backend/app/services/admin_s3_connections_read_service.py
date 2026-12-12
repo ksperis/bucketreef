@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from app.db import (
     S3Connection,
@@ -151,7 +151,11 @@ class AdminS3ConnectionsReadService:
     def _select(self, *, search: Optional[str], search_exact: bool):
         statement = (
             select(S3Connection)
-            .options(selectinload(S3Connection.tag_links).joinedload(S3ConnectionTag.tag_definition))
+            .options(
+                selectinload(S3Connection.tag_links).joinedload(S3ConnectionTag.tag_definition),
+                selectinload(S3Connection.created_by),
+                contains_eager(S3Connection.storage_endpoint).lazyload("*"),
+            )
             .outerjoin(User, User.id == S3Connection.created_by_user_id)
             .outerjoin(StorageEndpoint, StorageEndpoint.id == S3Connection.storage_endpoint_id)
             .where(*S3ConnectionQueryService.admin_shared_predicates())
@@ -190,23 +194,12 @@ class AdminS3ConnectionsReadService:
 
     def _items(self, rows: list[S3Connection]) -> list[S3ConnectionAdminItem]:
         connection_ids = [conn.id for conn in rows]
-        creator_ids = {int(conn.created_by_user_id) for conn in rows}
-        creators_by_id = (
-            {
-                int(creator.id): creator
-                for creator in self.db.scalars(
-                    select(User).where(User.id.in_(creator_ids))
-                ).all()
-            }
-            if creator_ids
-            else {}
-        )
         users_by_connection = self._linked_user_details_by_connection(connection_ids)
         groups_by_connection = self._linked_group_details_by_connection(connection_ids)
         return [
             self._to_admin_item(
                 conn,
-                created_by_user=creators_by_id.get(int(conn.created_by_user_id)),
+                created_by_user=conn.created_by,
                 user_details=users_by_connection.get(conn.id, []),
                 group_details=groups_by_connection.get(conn.id, []),
             )
@@ -243,13 +236,7 @@ class AdminS3ConnectionsReadService:
         created_by_user: User | None = None,
         include_links: bool = True,
     ) -> S3ConnectionAdminItem:
-        creator = created_by_user
-        if creator is None:
-            creator = self.db.scalar(
-                select(User)
-                .where(User.id == conn.created_by_user_id)
-                .limit(1)
-            )
+        creator = created_by_user if created_by_user is not None else conn.created_by
         if include_links:
             user_details = self._linked_user_details_by_connection([conn.id]).get(conn.id, [])
             group_details = self._linked_group_details_by_connection([conn.id]).get(conn.id, [])

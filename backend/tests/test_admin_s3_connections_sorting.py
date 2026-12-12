@@ -8,9 +8,11 @@ import json
 import pytest
 import sqlalchemy as sa
 
-from app.db import S3Connection, UiGroup, UiGroupS3Connection, User, UserS3Connection
+from app.db import S3Connection, StorageEndpoint, UiGroup, UiGroupS3Connection, User, UserS3Connection
 from app.core.domain_enums import UserRole
+from app.models.s3_connection_admin import S3ConnectionAdminListingRequest
 from app.services import app_settings_service
+from app.services.admin_s3_connections_read_service import AdminS3ConnectionsReadService
 from app.services.tags_service import TagsService
 from tests.auth_test_utils import authenticate_ui_client
 from tests.s3_connection_factory import custom_endpoint_fields
@@ -159,6 +161,58 @@ def test_admin_s3_connections_lists_shared_only(client, db_session):
     assert payload["items"][0]["execution_status"] == "ready"
     assert payload["items"][0]["created_by_avatar"]["source"] == "gravatar"
     assert payload["items"][0]["created_by_avatar"]["url"].startswith("https://gravatar.com/avatar/")
+
+
+def test_admin_s3_connections_batch_endpoint_and_creator_projection(db_session):
+    manual = _seed_connection(db_session, name="manual")
+    creator_id = manual.created_by_user_id
+    creator_email = manual.created_by.email
+    endpoints = [
+        StorageEndpoint(name=name, endpoint_url=f"https://{name}.example.test", region=name)
+        for name in ("managed-a", "managed-b")
+    ]
+    db_session.add_all(endpoints)
+    db_session.flush()
+    for endpoint in endpoints:
+        db_session.add(S3Connection(
+            name=endpoint.name,
+            created_by_user_id=creator_id,
+            is_shared=True,
+            storage_endpoint_id=endpoint.id,
+            access_key_id="AK",
+            secret_access_key="SECRET",
+        ))
+    db_session.commit()
+    expected_endpoint_ids = [endpoint.id for endpoint in endpoints]
+    db_session.expunge_all()
+
+    selects = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    sa.event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        result = AdminS3ConnectionsReadService(db_session).list(S3ConnectionAdminListingRequest())
+    finally:
+        sa.event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert result.total == 3
+    assert not result.has_next
+    assert [(item.name, item.storage_endpoint_id, item.region) for item in result.items] == [
+        ("managed-a", expected_endpoint_ids[0], "managed-a"),
+        ("managed-b", expected_endpoint_ids[1], "managed-b"),
+        ("manual", None, None),
+    ]
+    assert all(item.created_by_email == creator_email for item in result.items)
+    assert [item.endpoint_url for item in result.items] == [
+        "https://managed-a.example.test",
+        "https://managed-b.example.test",
+        "https://manual.example.test",
+    ]
+    assert not any("\nFROM storage_endpoints " in statement for statement in selects), selects
+    assert sum("\nFROM users " in statement for statement in selects) == 1, selects
 
 
 def test_admin_s3_connections_search_matches_tag_labels(client, db_session):
