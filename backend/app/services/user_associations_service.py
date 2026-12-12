@@ -16,15 +16,15 @@ from app.db import (
     UserUiGroup,
 )
 from app.core.domain_enums import UserRole
-from app.db.openstack import OpenStackCloud, cloud_groups, cloud_users
+from app.db.openstack import cloud_groups
 from app.models.user import AccountMembership, S3UserMembership, UserAssociationsPayload
 from app.services.association_sync import (
     sync_simple_association_links,
-    sync_table_association_links,
     sync_workspace_association_links,
     update_workspace_access_link,
 )
 from app.services.association_validation import ensure_association_ids_exist, ensure_shared_s3_connections
+from app.services.openstack_associations_service import sync_openstack_cloud_links
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -250,32 +250,7 @@ class UserAssociationsService:
         user: User,
         target_ids: list[int],
     ) -> None:
-        from app.services.openstack_service import OpenStackService
-
-        openstack = OpenStackService(self.db)
-        openstack.require_enabled()
-        cleaned_ids = {
-            int(cloud_id)
-            for cloud_id in target_ids
-            if cloud_id is not None
-        }
-        ensure_association_ids_exist(
-            self.db,
-            OpenStackCloud.id,
-            cleaned_ids,
-            entity_label="OpenStack clouds",
-        )
-        changed_ids = sync_table_association_links(
-            self.db,
-            table=cloud_users,
-            owner_column=cloud_users.c.user_id,
-            owner_id=user.id,
-            target_column=cloud_users.c.cloud_id,
-            desired_ids=cleaned_ids,
-        )
-        if not changed_ids:
-            return
-        openstack.invalidate_user_access({int(user.id)}, changed_ids)
+        sync_openstack_cloud_links(self.db, user, target_ids)
 
     def set_group_links(self, user: User, target_ids: list[int]) -> None:
         cleaned_ids = {

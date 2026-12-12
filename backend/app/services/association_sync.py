@@ -89,12 +89,9 @@ def sync_table_association_links(
     """Synchronize a SQLAlchemy Core association table and return changed IDs."""
 
     desired_id_set = {int(target_id) for target_id in desired_ids}
-    existing_ids = {
-        int(target_id)
-        for target_id in db.scalars(
-            select(target_column).where(owner_column == owner_id)
-        ).all()
-    }
+    existing_ids = table_association_ids(
+        db, owner_column=owner_column, owner_id=owner_id, target_column=target_column,
+    )
     removed_ids = existing_ids - desired_id_set
     added_ids = desired_id_set - existing_ids
     if removed_ids:
@@ -114,6 +111,16 @@ def sync_table_association_links(
             )
         )
     return removed_ids | added_ids
+
+
+def table_association_ids(
+    db: Session,
+    *,
+    owner_column: Column[int],
+    owner_id: int,
+    target_column: Column[int],
+) -> set[int]:
+    return set(db.scalars(select(target_column).where(owner_column == owner_id)))
 
 
 def sync_workspace_association_links(

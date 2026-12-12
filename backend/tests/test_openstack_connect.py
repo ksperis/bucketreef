@@ -892,6 +892,12 @@ def test_removing_direct_openstack_access_invalidates_session(db_session, setup_
     session = db_session.scalar(select(OpenStackSession))
     assert session is not None and session.token is not None
 
+    cloud = setup_cloud[2]
+    UserAssociationsService(db_session).set_openstack_cloud_links(user, [cloud.id, cloud.id])
+    db_session.commit()
+    db_session.refresh(session)
+    assert session.token is not None
+
     UserAssociationsService(db_session).set_openstack_cloud_links(user, [])
     db_session.commit()
     db_session.refresh(session)

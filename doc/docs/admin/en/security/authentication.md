@@ -31,6 +31,12 @@ does not require step-up. Changing the effective endpoint or the persisted RGW
 user UID, tenant, or Account ID, including clearing identity information,
 requires recent WebAuthn when the Admin passkey policy is enabled.
 
+For UI user and group OpenStack cloud assignments, the backend compares the
+stored direct associations as a set. Submitting the same cloud IDs, regardless
+of order or duplicates, does not require step-up or invalidate OpenStack
+sessions. Changing the set requires recent WebAuthn when the Admin passkey
+policy is enabled.
+
 When that freshness window expires, a critical action offers an in-session
 passkey verification without locking the surrounding page. The challenge is bound to the current
 UI session; successful verification updates that session's `mfa_verified_at`

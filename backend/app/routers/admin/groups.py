@@ -25,6 +25,7 @@ from app.services.identity_security_policy import (
     admin_group_create_requires_step_up,
     admin_group_update_requires_step_up,
 )
+from app.services.openstack_associations_service import omit_unchanged_openstack_cloud_links
 from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_groups_service import UiGroupsService
@@ -135,9 +136,10 @@ def update_group(
     )
     try:
         existing_group = groups_service.get_group(group_id)
-        if admin_group_update_requires_step_up(existing_group, payload):
+        update_payload = omit_unchanged_openstack_cloud_links(db, existing_group, payload)
+        if admin_group_update_requires_step_up(existing_group, update_payload):
             require_admin_sensitive_action(request, db, current_user)
-        group = groups_service.update_group(group_id, payload)
+        group = groups_service.update_group(group_id, update_payload)
         audit_service.record_action(
             user=current_user,
             scope="admin",

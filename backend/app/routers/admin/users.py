@@ -50,6 +50,7 @@ from app.services.identity_security_policy import (
     validate_superadmin_delete,
     validate_superadmin_update,
 )
+from app.services.openstack_associations_service import omit_unchanged_openstack_cloud_links
 from app.utils.http_errors import (
     raise_bad_request_from_value_error,
     raise_http_error_from_value_error,
@@ -350,10 +351,11 @@ def update_user(
         group_ids=payload.group_ids,
     )
     require_admin_interactive_session(request, db, current_user)
-    if admin_user_update_requires_step_up(target, payload):
-        require_admin_sensitive_action(request, db, current_user)
     try:
-        user = update_service.update_user(user_id, payload)
+        update_payload = omit_unchanged_openstack_cloud_links(db, target, payload)
+        if admin_user_update_requires_step_up(target, update_payload):
+            require_admin_sensitive_action(request, db, current_user)
+        user = update_service.update_user(user_id, update_payload)
         audit_service.record_action(
             user=current_user,
             scope="admin",

@@ -16,7 +16,7 @@ from app.db import (
     User,
     UserUiGroup,
 )
-from app.db.openstack import OpenStackCloud, cloud_groups
+from app.db.openstack import cloud_groups
 from app.db.ui_group import ALL_USERS_SYSTEM_KEY
 from app.models.ui_group import (
     UiGroupCreate,
@@ -29,7 +29,6 @@ from app.models.user import (
 from app.services.s3_connection_associations_service import sync_connection_access
 from app.services.association_sync import (
     sync_simple_association_links,
-    sync_table_association_links,
     sync_workspace_association_links,
 )
 from app.services.association_validation import (
@@ -37,6 +36,7 @@ from app.services.association_validation import (
     ensure_shared_s3_connections,
     normalize_association_ids,
 )
+from app.services.openstack_associations_service import sync_openstack_cloud_links
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -283,38 +283,7 @@ class UiGroupsService:
         )
 
     def _set_openstack_cloud_links(self, group: UiGroup, target_ids: list[int]) -> None:
-        from app.services.openstack_service import OpenStackService
-
-        service = OpenStackService(self.db)
-        service.require_enabled()
-        cleaned_ids = normalize_association_ids(target_ids)
-        ensure_association_ids_exist(
-            self.db,
-            OpenStackCloud.id,
-            cleaned_ids,
-            entity_label="OpenStack clouds",
-        )
-        changed_ids = sync_table_association_links(
-            self.db,
-            table=cloud_groups,
-            owner_column=cloud_groups.c.group_id,
-            owner_id=group.id,
-            target_column=cloud_groups.c.cloud_id,
-            desired_ids=cleaned_ids,
-        )
-        if not changed_ids:
-            return
-
-        if group.system_key == ALL_USERS_SYSTEM_KEY:
-            service.invalidate_cloud_access(changed_ids)
-            return
-        user_ids = {
-            int(user_id)
-            for user_id in self.db.scalars(
-                select(UserUiGroup.user_id).where(UserUiGroup.group_id == group.id)
-            ).all()
-        }
-        service.invalidate_user_access(user_ids, changed_ids)
+        sync_openstack_cloud_links(self.db, group, target_ids)
 
     def _normalize_name(self, value: str) -> str:
         name = str(value or "").strip()

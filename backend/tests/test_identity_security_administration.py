@@ -23,6 +23,7 @@ from app.db import (
     WebAuthnCredential,
 )
 from app.core.domain_enums import StorageProvider, UserRole
+from app.db.openstack import OpenStackCloud
 from app.main import app
 from app.models.app_settings import AppSettings
 from app.models.user import ManagerToolAccess
@@ -780,6 +781,74 @@ def test_group_access_mutations_require_recent_webauthn_but_descriptive_changes_
     )
     assert verified_update.status_code == 200
     assert verified_update.json()[field] is True
+
+
+@pytest.mark.parametrize("principal_type", ["users", "groups"])
+def test_openstack_cloud_associations_require_step_up_only_when_changed(
+    auth_client, db_session, principal_type,
+):
+    _set_admin_passkey_policy(db_session, True)
+    settings = load_app_settings_for_db(db_session)
+    settings.general.openstack_enabled = True
+    app_settings_service.save_app_settings_for_db(db_session, settings)
+    admin = _user(
+        db_session, email="openstack-guard-admin@example.test", role=UserRole.UI_SUPERADMIN.value,
+    )
+    clouds = [
+        OpenStackCloud(name=name, auth_url="https://identity.example.test/v3", enabled=True)
+        for name in ("Cloud A", "Cloud B")
+    ]
+    db_session.add_all(clouds)
+    db_session.commit()
+    cloud_ids = [cloud.id for cloud in clouds]
+    stale = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=False)
+    headers = trusted_origin_headers(csrf_token=stale.csrf_token)
+    if principal_type == "users":
+        principal_id = _user(
+            db_session, email="openstack-guard-user@example.test", role=UserRole.UI_USER.value,
+        ).id
+    else:
+        created = auth_client.post(
+            "/api/admin/groups", json=_group_create_payload(name="OpenStack guard group"), headers=headers,
+        )
+        assert created.status_code == 201
+        principal_id = created.json()["id"]
+    url = f"/api/admin/{principal_type}/{principal_id}"
+    descriptive_field = "description" if principal_type == "groups" else "full_name"
+
+    def update(ids, request_headers, expected_status):
+        response = auth_client.patch(
+            url, json={"openstack_cloud_ids": ids, descriptive_field: "Updated"}, headers=request_headers,
+        )
+        assert response.status_code == expected_status, response.text
+        if expected_status == 200:
+            assert response.json()[descriptive_field] == "Updated"
+            assert {cloud["id"] for cloud in response.json()["openstack_cloud_details"]} == set(ids)
+        else:
+            assert response.json()["detail"] == "Recent WebAuthn verification required"
+
+    update([], headers, 200)
+    update(cloud_ids, headers, 403)
+    clear_ui_client(auth_client)
+    verified = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=True)
+    update(cloud_ids, trusted_origin_headers(csrf_token=verified.csrf_token), 200)
+    clear_ui_client(auth_client)
+    stale = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=False)
+    headers = trusted_origin_headers(csrf_token=stale.csrf_token)
+    update([cloud_ids[1], cloud_ids[0], cloud_ids[1]], headers, 200)
+    update([cloud_ids[0]], headers, 403)
+    update(cloud_ids, headers, 200)
+    clear_ui_client(auth_client)
+    verified = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=True)
+    update([], trusted_origin_headers(csrf_token=verified.csrf_token), 200)
+    settings = load_app_settings_for_db(db_session)
+    settings.general.openstack_enabled = False
+    app_settings_service.save_app_settings_for_db(db_session, settings)
+    disabled = auth_client.patch(
+        url, json={"openstack_cloud_ids": []}, headers=trusted_origin_headers(csrf_token=verified.csrf_token),
+    )
+    assert disabled.status_code == 403
+    assert disabled.json()["detail"]["code"] == "feature_disabled"
 
 
 def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_does_not(
