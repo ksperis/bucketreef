@@ -39,8 +39,12 @@ target invalidates the previous executor instead of redirecting it. Missing
 OpenStack credentials must never be replaced with administrative or ambient
 credentials.
 
-- Every human operator uses a dedicated IAM identity or owned private S3
-  connection; credentials are never shared between people.
+- Use a dedicated IAM identity or owned private S3 connection for individual
+  data-plane attribution. Shared Account root and RGW User key access in
+  standalone Browser require explicit grants and the opt-in shared-identity
+  setting. Shared S3 connections have their own explicit workspace grants.
+  Operations using a shared identity cannot be attributed to an individual
+  from provider access logs alone.
 - One personal identity may temporarily have multiple keys during rotation.
   Every key must still identify that same person and be retired after rotation.
 - Portal already executes S3 operations with the signed-in user's personal IAM
@@ -291,22 +295,25 @@ frontend API types share this contract.
 
 ## Account access axes
 
-Account associations carry two independent, nullable rights:
+Account associations carry three independent, nullable workspace grants:
 
 - `manager_role`: `account_administrator` or `NULL`;
-- `portal_role`: `portal_user`, `portal_manager`, or `NULL`.
+- `portal_role`: `portal_user`, `portal_manager`, or `NULL`;
+- `browser_mode`: `portal`, `personal_iam`, `account_root`, or `NULL`.
 
-At least one axis must be present. Direct and UI-group associations are
-combined separately: Manager access is the union of administrator grants,
-while Portal access takes the highest Portal role only. The effective-access
-response exposes separate direct and group provenance for both axes. There is
-no conversion between Manager and Portal roles.
+At least one grant must be present. Direct and UI-group associations are
+combined separately for each workspace. Manager access is the union of
+administrator grants, Portal selects the highest Portal role, and standalone
+Browser selects the highest available mode after applying feature and resource
+gates. The effective-access response retains grant provenance. RGW User links
+carry `manager_access` and `browser_mode` (`personal_key` or `shared_key`);
+shared S3 connection links carry `manager_access` and `browser_access`.
 
-Account-association API payloads require both fields, using `null` for an absent
-right. The removed `role` and `is_root` fields, missing role fields, empty
-associations, and Manager Browser access without `manager_role` are rejected.
-Ceph's technical `account-root` identity and RGW account credentials remain
-execution details; they do not grant a BucketReef Portal role.
+Account-association API payloads require both role fields, using `null` for an
+absent role. Empty associations and Manager Browser access without
+`manager_role` are rejected. Ceph's technical `account-root` identity and RGW
+account credentials remain execution details; they do not grant a BucketReef
+Portal role.
 
 ## Workspace authorization matrix
 
@@ -342,10 +349,17 @@ requires the configured recent-authentication check, including revocation.
 | Ceph Admin Browser | The explicit endpoint-wide Ceph Admin branch. |
 | Direct S3 session | The explicit session principal and its session capabilities. |
 
-Generic account contexts, RGW users, and shared connections are rejected by
-standard Browser before credential resolution. An enabled Portal project is
-published as the distinct `portal_account` context and resolved through the
-Portal authorization branch, never through account administrator credentials.
+Standalone Browser authorizes each selected resource against its effective
+Browser grant before credential resolution. Native Account modes are ordered
+`account_root`, `personal_iam`, `portal` and RGW User modes are ordered
+`shared_key`, `personal_key`, from highest to lowest priority among available
+modes. `general.allow_shared_identity_access` gates `account_root` and
+`shared_key`; the managed resource and shared connection feature gates apply
+as well. Portal mode requires the Portal and Portal Browser settings and a
+compatible Account. It is published as a `portal_account` context and uses
+personal Portal IAM credentials and Storage Space roles. A Browser-only Portal
+grant can use the internal `browser_portal` data role without granting access
+to the Portal workspace.
 The embedded Manager Browser has no catalogue or selection of its own. It
 reuses the active Manager identity and `ctx`, and every `/api/browser` request
 uses `X-S3-Workspace: manager-browser`. Explicit Account permission cannot be

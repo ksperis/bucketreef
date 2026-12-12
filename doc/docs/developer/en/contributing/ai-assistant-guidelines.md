@@ -169,8 +169,8 @@ Execution rules:
   `context_id` for UI users.
 - `/portal` APIs require explicit account context and must reject connection,
   S3 user, OpenStack project, and Ceph Admin contexts.
-- `X-Manager-Access-Mode` is ignored in manager account context; account root
-  credentials remain the source of execution.
+- Manager Account execution uses the Account root credentials. Client headers
+  cannot select another execution identity.
 - Session principals may default to their bound account when `context_id` is
   omitted.
 - The backend must not silently switch to a different context than the one
@@ -250,13 +250,19 @@ flows unless the pathway is explicit, authorized, and audited.
   exact-context authorization, workspace availability, and long-running
   workflow revalidation. Catalogue and execution must not implement separate
   policies.
-- Account links store two independent nullable axes: `manager_role` accepts
-  only `account_administrator`, and `portal_role` accepts only `portal_user` or
-  `portal_manager`. API payloads require both fields and use `null` for an
-  absent right. Never convert a Manager role into a Portal role.
-- Delete associations when both axes are absent. Manager Browser data access has
-  two additive authorization paths. `allow_manager_browser_data_access = true`
-  is an explicit per-association grant that remains effective independently of
+- Direct and group Account links store independent nullable `manager_role`,
+  `portal_role`, and `browser_mode` grants. Manager accepts
+  `account_administrator`; Portal accepts `portal_user` and `portal_manager`;
+  standalone Browser accepts `portal`, `personal_iam`, and `account_root`.
+  The API requires both role fields and uses `null` for an absent grant.
+  RGW User links carry `manager_access` and a nullable `browser_mode`
+  (`personal_key` or `shared_key`). Shared S3 connection links carry
+  `manager_access` and `browser_access`. Delete a link when all its workspace
+  grants are absent. Never convert an association grant into a grant for
+  another workspace.
+- Embedded Manager Browser data access has two additive authorization paths.
+  `allow_manager_browser_data_access = true` is an explicit per-association
+  grant that remains effective independently of
   `manager.feature_policies.manager_browser_data_access`. For RGW Accounts, the
   explicit grant and `manager_role = account_administrator` must exist on the
   same direct or group association. The global policy and the nullable
@@ -264,23 +270,28 @@ flows unless the pathway is explicit, authorized, and audited.
   only automatic access for all eligible administrators. `disabled` disables
   that automatic path, `targeted` requires a resource override of `true`, and
   `default_on` enables it unless the resource override is `false`.
-- Standard Browser accepts active, unexpired owned private connections with
-  Browser access and explicit `portal_account` contexts enabled by the
-  effective project Portal setting. Portal contexts must keep the Portal
-  profile and personal IAM identity. Embedded Manager Browser reuses the active
-  Manager `ctx` and must send `X-S3-Workspace: manager-browser` on every data-
-  plane request. Explicit Account grants require `account_administrator` and
-  `allow_manager_browser_data_access = true` on the same association. Explicit
-  RGW User grants aggregate the flag across direct and group links. Automatic
-  Account/RGW User access is resolved separately from the global policy and the
-  resource override, then ORed with the explicit grant. Private connections
-  still require both Manager and Browser access.
-  Shared connections and forged selections are rejected before credentials are
-  resolved.
+- Standalone Browser resolves independent direct, group, and eligible managed
+  self-service grants using `EffectiveAccessService`. Select one available mode
+  per native resource, in descending priority `account_root`, `personal_iam`,
+  `portal` for Accounts and `shared_key`, `personal_key` for RGW Users.
+  Apply the workspace, resource, and shared-identity feature gates before
+  selecting the mode. Connections must be active, unexpired, and free of
+  pending remediation. Owned manual private connections require Browser
+  access; shared connections require an effective Browser grant. Managed native private accesses appear under their native
+  resource. Portal mode uses the personal Portal IAM identity and Storage
+  Space authorization; a standalone Portal-mode grant alone does not grant
+  access to the Portal workspace.
+- Embedded Manager Browser reuses the active Manager `ctx` and must send
+  `X-S3-Workspace: manager-browser` on every data-plane request. Explicit RGW
+  User grants aggregate the flag across direct and group Manager links.
+  Automatic Account/RGW User access is resolved separately from the global
+  policy and resource override, then ORed with the explicit grant. Owned
+  private connections require both Manager and Browser access. Shared
+  connections are excluded from embedded Manager Browser. Reject unauthorized
+  selections before credential resolution.
 - Portal, direct S3 sessions, and Ceph Admin Browser remain explicit separate
-  authorization branches. Portal always requires an explicit `portal_role` and
-  executes with the user's personal IAM identity; Manager administrators have
-  no implicit Portal access.
+  authorization branches. The Portal workspace requires an explicit
+  `portal_role` and executes with the user's personal IAM identity.
 - Admin selectors for S3 connections must use the shared-only
   service scope and return `404` for private targets. Never expose private
   connection identifiers through Admin search, bulk actions, tags, or exports.
