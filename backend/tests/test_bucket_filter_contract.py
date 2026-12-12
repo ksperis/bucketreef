@@ -19,7 +19,7 @@ from app.models.bucket_filter import BucketFilterRule
             {"field": "name", "op": "has", "value": "bucket-a"},
             "Bucket field 'name' does not support op 'has'.",
         ),
-        ({"field": "name", "op": "eq"}, "Field rule requires value."),
+        ({"field": "name", "op": "eq"}, "Bucket field filter rule requires value."),
         (
             {"field": "name", "op": "eq", "value": "bucket-a", "state": "enabled"},
             "Field rule cannot define state or param.",
@@ -69,15 +69,15 @@ def test_bucket_filter_rule_rejects_invalid_shapes(payload, message):
         ),
         (
             {"field": "name", "op": "in", "value": "bucket-a"},
-            "Field rule in/not_in op requires a list value.",
+            "Bucket field in/not_in filter rule requires a list value.",
         ),
         (
             {"field": "name", "op": "eq", "value": ["bucket-a"]},
-            "Field rule scalar op does not accept a list value.",
+            "Bucket field scalar filter rule does not accept a list value.",
         ),
         (
             {"field": "tenant", "op": "is_null", "value": "legacy"},
-            "Null-check field rule does not accept value.",
+            "Bucket field null-check filter rule does not accept value.",
         ),
     ],
 )

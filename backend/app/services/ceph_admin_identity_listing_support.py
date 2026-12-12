@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable, Protocol, TypeVar
 
-from app.models.ceph_admin_identity_filters import CephAdminFilterMatch
+from app.models.filter_contract import FilterMatch
 from app.services.listing_progress import ListingProgressEmitter, emit_listing_ready
 from app.services.sequence_pagination import paginate_sequence
 from app.utils.cancellation import invoke_cancel_check
@@ -28,7 +28,7 @@ class _FilterQuery(Protocol[_R]):
     def rules(self) -> list[_R]: ...
 
     @property
-    def match(self) -> CephAdminFilterMatch: ...
+    def match(self) -> FilterMatch: ...
 
 
 def coerce_number(value: object) -> float | None:
