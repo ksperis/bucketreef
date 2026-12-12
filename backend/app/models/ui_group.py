@@ -15,16 +15,11 @@ from app.models.ui_principal_access import (
     UiPrincipalAccessPatchFields,
 )
 from app.models.user import (
-    AccountMembership,
-    LinkedS3Account,
-    LinkedS3ConnectionGrant,
-    LinkedS3User,
-    S3UserMembership,
     UiPrincipalCreateStorageAssociationsPayload,
+    UiPrincipalStorageAssociationsOut,
     UiPrincipalStorageAssociationsPayload,
     UserSummary,
 )
-from app.models.openstack import LinkedOpenStackCloud
 
 UiGroupAvatarSource = Literal["initials", "preset", "uploaded"]
 UiGroupAvatarIcon = Literal["users", "building", "shield", "briefcase", "academic"]
@@ -80,19 +75,13 @@ class UiGroupSummary(ApiModel):
     avatar: UiGroupAvatar
 
 
-class UiGroupOut(UiPrincipalAccessFields, ApiModel):
+class UiGroupOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):
     id: int
     name: str
     system_key: Optional[str]
     description: Optional[str]
     avatar: UiGroupAvatar
     user_details: list[UserSummary]
-    account_details: list[LinkedS3Account]
-    account_links: list[AccountMembership]
-    s3_user_links: list[S3UserMembership]
-    s3_user_details: list[LinkedS3User]
-    s3_connection_details: list[LinkedS3ConnectionGrant]
-    openstack_cloud_details: list[LinkedOpenStackCloud]
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
 

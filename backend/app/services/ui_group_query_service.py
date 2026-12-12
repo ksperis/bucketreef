@@ -21,7 +21,6 @@ from app.db import (
 )
 from app.db.openstack import OpenStackCloud, cloud_groups
 from app.models.admin_listing import AdminOptionListingRequest
-from app.models.openstack import LinkedOpenStackCloud
 from app.models.ui_group import (
     PaginatedUiGroupSummariesResponse,
     PaginatedUiGroupsResponse,
@@ -29,19 +28,9 @@ from app.models.ui_group import (
     UiGroupOut,
     UiGroupSummary,
 )
-from app.models.user import (
-    AccountMembership,
-    LinkedS3Account,
-    LinkedS3ConnectionGrant,
-    LinkedS3User,
-    S3UserMembership,
-    UserSummary,
-)
-from app.services.association_names import (
-    load_s3_user_names,
-    load_shared_s3_connection_names,
-)
+from app.models.user import UiPrincipalStorageAssociationsOut, UserSummary
 from app.services.ui_principal_access import read_principal_access
+from app.services.ui_principal_storage_projection import load_principal_storage_associations
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.user_avatar_service import UserAvatarService
@@ -50,14 +39,8 @@ from app.utils.name_ordering import name_order_by
 
 @dataclass(frozen=True)
 class _UiGroupOutputPreload:
-    users: list[User]
-    account_links: list[UiGroupS3Account]
-    s3_user_links: list[UiGroupS3User]
-    s3_connections: list[LinkedS3ConnectionGrant]
-    openstack_cloud_ids: list[int]
-    account_names: dict[int, tuple[str, str]]
-    s3_user_names: dict[int, str]
-    openstack_cloud_names: dict[int, str]
+    storage_by_group: dict[int, UiPrincipalStorageAssociationsOut]
+    members_by_group: dict[int, list[UserSummary]]
 
 
 class UiGroupQueryService:
@@ -177,143 +160,48 @@ class UiGroupQueryService:
             page=request.page,
             page_size=request.page_size,
         )
+        preload = self._preload_group_output([int(group.id) for group in rows])
         return PaginatedUiGroupsResponse(
-            items=[self.group_to_out(group) for group in rows],
+            items=[self.group_to_out(group, preloaded=preload) for group in rows],
             total=total,
             page=request.page,
             page_size=request.page_size,
             has_next=has_next,
         )
 
-    def _preload_group_output(self, group_id: int) -> _UiGroupOutputPreload:
-        user_rows = self.db.scalars(
-            select(User)
-            .join(UserUiGroup, UserUiGroup.user_id == User.id)
-            .where(UserUiGroup.group_id == group_id)
-            .order_by(User.email.asc())
-        ).all()
-        account_rows = self.db.scalars(
-            select(UiGroupS3Account)
-            .where(UiGroupS3Account.group_id == group_id)
-            .order_by(UiGroupS3Account.account_id.asc())
-        ).all()
-        s3_user_rows = self.db.scalars(
-            select(UiGroupS3User).where(UiGroupS3User.group_id == group_id)
-        ).all()
-        connection_links = self.db.execute(
-            select(UiGroupS3Connection, S3Connection.name)
-            .join(
-                S3Connection,
-                S3Connection.id == UiGroupS3Connection.s3_connection_id,
-            )
-            .where(
-                UiGroupS3Connection.group_id == group_id,
-                S3Connection.is_shared.is_(True),
-            )
-            .order_by(UiGroupS3Connection.s3_connection_id)
-        ).all()
-        openstack_rows = self.db.execute(
-            select(OpenStackCloud.id, OpenStackCloud.name)
-            .join(cloud_groups, cloud_groups.c.cloud_id == OpenStackCloud.id)
-            .where(cloud_groups.c.group_id == group_id)
-            .order_by(OpenStackCloud.name.asc(), OpenStackCloud.id.asc())
-        ).all()
-        s3_user_ids = sorted(row.s3_user_id for row in s3_user_rows)
-        openstack_cloud_ids = [
-            int(cloud_id)
-            for cloud_id, _ in openstack_rows
-        ]
-        account_ids = sorted(link.account_id for link in account_rows)
-        return _UiGroupOutputPreload(
-            users=user_rows,
-            account_links=account_rows,
-            s3_user_links=s3_user_rows,
-            s3_connections=[
-                LinkedS3ConnectionGrant(id=link.s3_connection_id, name=name,
-                                   manager_access=link.manager_access, browser_access=link.browser_access)
-                for link, name in connection_links
-            ],
-            openstack_cloud_ids=openstack_cloud_ids,
-            account_names=self._load_account_names(account_ids),
-            s3_user_names=load_s3_user_names(self.db, s3_user_ids),
-            openstack_cloud_names={
-                int(cloud_id): str(cloud_name)
-                for cloud_id, cloud_name in openstack_rows
-            },
-        )
+    def _preload_group_output(self, group_ids: list[int]) -> _UiGroupOutputPreload:
+        members_by_group: dict[int, list[UserSummary]] = {
+            group_id: [] for group_id in group_ids
+        }
+        storage_by_group = load_principal_storage_associations(self.db, UiGroup, group_ids)
+        if group_ids:
+            avatar_service = UserAvatarService(self.db)
+            user_rows = self.db.execute(
+                select(UserUiGroup.group_id, User)
+                .join(User, UserUiGroup.user_id == User.id)
+                .where(UserUiGroup.group_id.in_(group_ids))
+                .order_by(UserUiGroup.group_id, User.email)
+            ).all()
+            for group_id, user in user_rows:
+                members_by_group[group_id].append(
+                    UserSummary(
+                        id=user.id,
+                        email=user.email,
+                        full_name=user.full_name,
+                        avatar=avatar_service.descriptor(user),
+                        role=user.role,
+                    )
+                )
+        return _UiGroupOutputPreload(storage_by_group, members_by_group)
 
-    def _group_user_details(self, users: list[User]) -> list[UserSummary]:
-        avatar_service = UserAvatarService(self.db)
-        return [
-            UserSummary(
-                id=user.id,
-                email=user.email,
-                full_name=user.full_name,
-                avatar=avatar_service.descriptor(user),
-                role=user.role,
-            )
-            for user in users
-        ]
-
-    @staticmethod
-    def _group_account_details(
-        links: list[UiGroupS3Account],
-        names: dict[int, tuple[str, str]],
-    ) -> list[LinkedS3Account]:
-        return [
-            LinkedS3Account(
-                id=link.account_id,
-                name=names[link.account_id][0],
-                rgw_account_id=names[link.account_id][1],
-            )
-            for link in links
-        ]
-
-    @staticmethod
-    def _group_account_links(
-        links: list[UiGroupS3Account],
-    ) -> list[AccountMembership]:
-        return [
-            AccountMembership(
-                account_id=link.account_id,
-                manager_role=link.manager_role,
-                portal_role=link.portal_role,
-                browser_mode=link.browser_mode,
-                allow_manager_browser_data_access=link.allow_manager_browser_data_access,
-            )
-            for link in links
-        ]
-
-    @staticmethod
-    def _group_s3_user_links(
-        links: list[UiGroupS3User],
-    ) -> list[S3UserMembership]:
-        return [
-            S3UserMembership(
-                s3_user_id=link.s3_user_id,
-                manager_access=link.manager_access,
-                browser_mode=link.browser_mode,
-                allow_manager_browser_data_access=link.allow_manager_browser_data_access,
-            )
-            for link in links
-        ]
-
-    @staticmethod
-    def _group_s3_user_details(
-        links: list[UiGroupS3User],
-        names: dict[int, str],
-    ) -> list[LinkedS3User]:
-        ids = sorted(link.s3_user_id for link in links)
-        return [
-            LinkedS3User(
-                id=s3_id,
-                name=names.get(s3_id) or f"S3 User #{s3_id}",
-            )
-            for s3_id in ids
-        ]
-
-    def group_to_out(self, group: UiGroup) -> UiGroupOut:
-        preload = self._preload_group_output(int(group.id))
+    def group_to_out(
+        self,
+        group: UiGroup,
+        *,
+        preloaded: _UiGroupOutputPreload | None = None,
+    ) -> UiGroupOut:
+        group_id = int(group.id)
+        preload = preloaded or self._preload_group_output([group_id])
         return UiGroupOut(
             id=group.id,
             name=group.name,
@@ -321,40 +209,8 @@ class UiGroupQueryService:
             description=group.description,
             avatar=UiGroupAvatarService(self.db).descriptor(group),
             **read_principal_access(group),
-            user_details=self._group_user_details(preload.users),
-            account_details=self._group_account_details(
-                preload.account_links,
-                preload.account_names,
-            ),
-            account_links=self._group_account_links(preload.account_links),
-            s3_user_links=self._group_s3_user_links(preload.s3_user_links),
-            s3_user_details=self._group_s3_user_details(
-                preload.s3_user_links,
-                preload.s3_user_names,
-            ),
-            s3_connection_details=preload.s3_connections,
-            openstack_cloud_details=[
-                LinkedOpenStackCloud(
-                    id=cloud_id,
-                    name=preload.openstack_cloud_names[cloud_id],
-                )
-                for cloud_id in preload.openstack_cloud_ids
-            ],
+            **dict(preload.storage_by_group[group_id]),
+            user_details=preload.members_by_group[group_id],
             created_at=group.created_at,
             updated_at=group.updated_at,
         )
-
-    def _load_account_names(
-        self,
-        ids: list[int],
-    ) -> dict[int, tuple[str, str]]:
-        if not ids:
-            return {}
-        rows = self.db.execute(
-            select(
-                S3Account.id,
-                S3Account.name,
-                S3Account.rgw_account_id,
-            ).where(S3Account.id.in_(ids))
-        ).all()
-        return {row[0]: (row[1], row[2]) for row in rows}

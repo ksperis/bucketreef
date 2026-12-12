@@ -67,6 +67,15 @@ class S3UserMembership(S3UserAccessGrant):
     s3_user_id: int
 
 
+class UiPrincipalStorageAssociationsOut(ApiModel):
+    account_links: list[AccountMembership]
+    account_details: list[LinkedS3Account]
+    s3_user_links: list[S3UserMembership]
+    s3_user_details: list[LinkedS3User]
+    s3_connection_details: list[LinkedS3ConnectionGrant]
+    openstack_cloud_details: list[LinkedOpenStackCloud]
+
+
 class UiPrincipalStorageAssociationsPayload(ApiModel):
     account_links: Optional[list[AccountMembership]] = None
     s3_user_links: Optional[list[S3UserMembership]] = None
@@ -266,7 +275,7 @@ class EffectiveUserAccess(UiPrincipalAccessFields, ApiModel):
     s3_connection_details: list[LinkedS3Connection]
 
 
-class UserOut(UiPrincipalAccessFields, ApiModel):
+class UserOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):
     id: int
     email: str
     full_name: Optional[str]
@@ -280,13 +289,7 @@ class UserOut(UiPrincipalAccessFields, ApiModel):
     quota_alerts_enabled: bool
     quota_alerts_global_watch: bool
     ui_preferences: UiPreferences
-    account_links: list[AccountMembership]
-    account_details: list[LinkedS3Account]
     group_details: list[LinkedUiGroup]
-    s3_user_links: list[S3UserMembership]
-    s3_user_details: list[LinkedS3User]
-    s3_connection_details: list[LinkedS3ConnectionGrant]
-    openstack_cloud_details: list[LinkedOpenStackCloud]
     effective_access: EffectiveUserAccess
     last_login_at: Optional[datetime]
 

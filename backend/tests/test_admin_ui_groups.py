@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 
 from tests.feature_policy_fixtures import enable_manager_features
 from app.db import (
@@ -24,11 +24,14 @@ from app.db import (
 )
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, StorageProvider, UserRole
 from app.core.domain_errors import UiGroupNotFoundError
+from app.db.openstack import OpenStackCloud
 from app.main import app
-from app.models.ui_group import UiGroupCreate
+from app.models.ui_group import UiGroupCreate, UiGroupListingRequest
 from app.routers import dependencies, execution_contexts
+from app.services import app_settings_service
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.ui_group_avatar_service import UiGroupAvatarService
+from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_groups_service import UiGroupsService
 from app.services.user_output_service import UserOutputService
 from tests.auth_test_utils import authenticate_ui_client, trusted_origin_headers
@@ -399,6 +402,80 @@ def test_ui_group_projection_and_search_hide_private_connection_links(
     )
     assert hidden_search.status_code == 200, hidden_search.text
     assert hidden_search.json()["total"] == 0
+
+
+def test_ui_group_page_batches_direct_associations(client: TestClient, db_session):
+    settings = app_settings_service.load_app_settings_for_db(db_session)
+    settings.general.openstack_enabled = True
+    app_settings_service.save_app_settings_for_db(db_session, settings)
+    user = _user(db_session)
+    other_user = _user(db_session, email="other@example.com")
+    account = _account(db_session)
+    s3_user = _s3_user(db_session)
+    connection = _connection(db_session, creator_id=user.id)
+    clouds = [
+        OpenStackCloud(name=name, auth_url="https://keystone.example.test/v3")
+        for name in ("Zulu", "Alpha")
+    ]
+    db_session.add_all(clouds)
+    db_session.commit()
+    payloads = [
+        _group_create_payload(
+            name="Batch A",
+            user_ids=[user.id],
+            account_links=[{
+                "account_id": account.id,
+                "manager_role": "account_administrator",
+                "portal_role": None,
+                "allow_manager_browser_data_access": False,
+            }],
+            openstack_cloud_ids=[cloud.id for cloud in clouds],
+        ),
+        _group_create_payload(
+            name="Batch B",
+            user_ids=[other_user.id],
+            s3_user_links=[{
+                "s3_user_id": s3_user.id,
+                "manager_access": True,
+                "allow_manager_browser_data_access": True,
+            }],
+            s3_connection_ids=[connection.id],
+        ),
+        _group_create_payload(name="Batch C"),
+    ]
+    created = []
+    for payload in payloads:
+        response = client.post("/api/admin/groups", json=payload)
+        assert response.status_code == 201, response.text
+        created.append(response.json())
+
+    queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
+
+    service = UiGroupQueryService(db_session)
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        single = service.list_groups_page(UiGroupListingRequest(page_size=1))
+        single_query_count = len(queries)
+        queries.clear()
+        page = service.list_groups_page(UiGroupListingRequest(page_size=10))
+        page_query_count = len(queries)
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert single.total == page.total == 3
+    assert single_query_count == page_query_count == 7
+    assert [item.model_dump(mode="json") for item in page.items] == created
+    assert [cloud.name for cloud in page.items[0].openstack_cloud_details] == ["Alpha", "Zulu"]
+    assert page.items[0].account_links[0].manager_role == "account_administrator"
+    assert not page.items[0].s3_user_links
+    assert page.items[1].s3_user_links[0].allow_manager_browser_data_access
+    assert not page.items[1].account_links
+    assert not page.items[2].user_details
+    assert not page.items[2].openstack_cloud_details
 
 
 def test_ui_group_listings_share_stable_case_insensitive_order(client: TestClient, db_session):
