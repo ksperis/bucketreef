@@ -59,7 +59,6 @@ class FakeRGWAdmin:
         uid: str,
         tenant: Optional[str] = None,
         max_size_bytes: Optional[int] = None,
-        max_size_gb: Optional[int] = None,
         max_objects: Optional[int] = None,
         quota_type: str = "user",
         enabled: bool = True,
@@ -69,8 +68,6 @@ class FakeRGWAdmin:
         if enabled:
             if max_size_bytes is not None:
                 max_size_value = int(max_size_bytes)
-            elif max_size_gb is not None:
-                max_size_value = int(max_size_gb * 1024 ** 3)
             if max_objects is not None:
                 max_objects_value = int(max_objects)
         self.quota_by_uid[uid] = (max_size_value, max_objects_value)
@@ -78,7 +75,6 @@ class FakeRGWAdmin:
             {
                 "uid": uid,
                 "max_size_bytes": max_size_value,
-                "max_size_gb": max_size_gb,
                 "max_objects": max_objects,
                 "quota_type": quota_type,
                 "enabled": enabled,
@@ -159,7 +155,6 @@ def test_admin_create_s3_user_with_exact_quota_bytes(monkeypatch, client: TestCl
         {
             "uid": data["rgw_user_uid"],
             "max_size_bytes": 1024**4 + 1024,
-            "max_size_gb": None,
             "max_objects": 1000,
             "quota_type": "user",
             "enabled": True,

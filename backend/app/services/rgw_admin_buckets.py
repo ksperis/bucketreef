@@ -198,7 +198,6 @@ class RGWAdminBucketOperations:
         tenant: Optional[str] = None,
         uid: Optional[str] = None,
         max_size_bytes: Optional[int] = None,
-        max_size_gb: Optional[int] = None,
         max_objects: Optional[int] = None,
         enabled: bool = True,
     ) -> Dict[str, Any]:
@@ -212,8 +211,6 @@ class RGWAdminBucketOperations:
             params["uid"] = rgw_qualified_uid(uid, tenant)
         if max_size_bytes is not None:
             params["max-size-kb"] = int(max_size_bytes // 1024)
-        elif max_size_gb is not None:
-            params["max-size-kb"] = int(max_size_gb * 1024 * 1024)
         if max_objects is not None:
             params["max-objects"] = int(max_objects)
         if enabled:

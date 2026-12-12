@@ -340,7 +340,6 @@ class FakeRGWAdmin:
         self,
         account_id: str,
         max_size_bytes: Optional[int] = None,
-        max_size_gb: Optional[int] = None,
         max_objects: Optional[int] = None,
         quota_type: str = "account",
         enabled: bool = True,
@@ -349,7 +348,6 @@ class FakeRGWAdmin:
             {
                 "account_id": account_id,
                 "max_size_bytes": max_size_bytes,
-                "max_size_gb": max_size_gb,
                 "max_objects": max_objects,
                 "quota_type": quota_type,
                 "enabled": enabled,

@@ -371,9 +371,9 @@ def test_quota_helpers_and_usage_timestamp_format(monkeypatch):
     assert params["max-size-kb"] == 4
     assert params["max-objects"] == 10
 
-    client.set_user_quota("user-a", max_size_gb=1, enabled=False)
+    client.set_user_quota("user-a", max_size_bytes=1024**3 + 1024, enabled=False)
     params = captured[-1]["params"]
-    assert params["max-size"] == 1024 * 1024 * 1024
+    assert params["max-size"] == 1024**3 + 1024
     assert params["enabled"] == "false"
 
     assert client._format_usage_timestamp(datetime(2026, 3, 5, 10, 20, 30, tzinfo=timezone.utc)) == "2026-03-05 10:20:30"
@@ -700,7 +700,7 @@ def test_misc_admin_helpers_and_quota_paths(monkeypatch):
         "bucket-a",
         tenant="RGW1",
         uid="alice",
-        max_size_gb=2,
+        max_size_bytes=2 * 1024**3 + 1025,
         max_objects=50,
         enabled=False,
     )
@@ -711,7 +711,7 @@ def test_misc_admin_helpers_and_quota_paths(monkeypatch):
     assert "tenant" not in captured[1]["params"]
     assert captured[1]["params"]["uid"] == "RGW1$alice"
     assert "account-id" not in captured[1]["params"]
-    assert captured[1]["params"]["max-size-kb"] == 2 * 1024 * 1024
+    assert captured[1]["params"]["max-size-kb"] == 2 * 1024**2 + 1
     assert captured[2]["params"]["tenant"] == "RGW1"
     assert captured[2]["params"]["max-size"] == 2048
     assert captured[2]["params"]["max-objects"] == 5
@@ -956,10 +956,10 @@ def test_account_quota_and_get_account_success_paths(monkeypatch):
     assert bytes_params["max-objects"] == 3
     assert bytes_params["enabled"] == "false"
 
-    client.set_account_quota("RGW1", max_size_gb=2, enabled=True)
-    gb_params = captured[-1]["params"]
-    assert gb_params["max-size"] == 2 * 1024 * 1024 * 1024
-    assert gb_params["enabled"] == "true"
+    client.set_account_quota("RGW1", max_size_bytes=2 * 1024**3 + 1024, enabled=True)
+    enabled_params = captured[-1]["params"]
+    assert enabled_params["max-size"] == 2 * 1024**3 + 1024
+    assert enabled_params["enabled"] == "true"
 
 
 def test_get_account_optional_not_implemented_marks_api_unsupported_and_caches(monkeypatch):

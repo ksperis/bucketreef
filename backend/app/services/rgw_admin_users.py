@@ -397,7 +397,6 @@ class RGWAdminUserOperations:
         uid: str,
         tenant: Optional[str] = None,
         max_size_bytes: Optional[int] = None,
-        max_size_gb: Optional[int] = None,
         max_objects: Optional[int] = None,
         quota_type: str = "user",
         enabled: bool = True,
@@ -412,8 +411,6 @@ class RGWAdminUserOperations:
             params["tenant"] = tenant
         if max_size_bytes is not None:
             params["max-size"] = int(max_size_bytes)
-        elif max_size_gb is not None:
-            params["max-size"] = int(max_size_gb * 1024 * 1024 * 1024)
         if max_objects is not None:
             params["max-objects"] = int(max_objects)
         params["enabled"] = "true" if enabled else "false"
