@@ -30,12 +30,14 @@ from app.models.s3_connection import (
     S3ConnectionUpdate,
 )
 from app.models.s3_connection_admin import S3ConnectionAdminCreate, S3ConnectionAdminUpdate
+from app.services.effective_access_service import EffectiveAccessService
 from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.s3_connections_service import (
     S3_CONNECTION_NAME_CONFLICT_ERROR,
     S3ConnectionsService,
 )
 from tests.db_transaction_test_utils import fail_next_sqlite_statement_with_busy_snapshot
+from tests.feature_policy_fixtures import enable_manager_features
 from tests.s3_connection_factory import custom_endpoint_fields
 
 
@@ -151,50 +153,46 @@ def test_admin_shared_update_does_not_replay_unchanged_association_axis(
     assert db_session.scalar(select(model).where(model.s3_connection_id == row.id)) is None
 
 
-def test_list_for_user_and_list_owned_private_filters_scopes(db_session):
+def test_workspace_connections_and_owned_private_filter_scopes(db_session):
+    enable_manager_features(db_session)
     owner = _user(db_session, "owner@example.test")
     shared_user = _user(db_session, "shared@example.test")
     other = _user(db_session, "other@example.test")
 
-    owned_private = _create_row(db_session, created_by_user_id=owner.id, name="owned-private")
-    shared_row = _create_row(db_session, created_by_user_id=other.id, name="shared", is_shared=True)
-    _create_row(db_session, created_by_user_id=other.id, name="hidden-private")
+    _create_row(db_session, created_by_user_id=owner.id, name="owned-private", access_manager=True)
+    _create_row(db_session, created_by_user_id=owner.id, name="inactive-private", is_active=False, access_manager=True)
+    shared_row = _create_row(db_session, created_by_user_id=other.id, name="shared", is_shared=True, access_manager=True)
+    _create_row(db_session, created_by_user_id=other.id, name="hidden-private", access_manager=True)
     db_session.add(UserS3Connection(user_id=shared_user.id, s3_connection_id=shared_row.id))
     db_session.commit()
 
-    queries = S3ConnectionQueryService(db_session)
-    owner_visible = [item.name for item in queries.list_for_user(owner.id)]
+    access = EffectiveAccessService(db_session)
+    owner_visible = [item.name for item in access.list_workspace_connections(owner, workspace="manager")]
     assert owner_visible == ["owned-private"]
 
-    shared_visible = [item.name for item in queries.list_for_user(shared_user.id)]
+    shared_visible = [item.name for item in access.list_workspace_connections(shared_user, workspace="manager")]
     assert shared_visible == ["shared"]
 
+    queries = S3ConnectionQueryService(db_session)
     owned_private_list = [item.name for item in queries.list_owned_private(owner.id)]
-    assert owned_private_list == ["owned-private"]
-    assert owned_private.id > 0
+    assert owned_private_list == ["inactive-private", "owned-private"]
+    assert queries.list_owned_private(shared_user.id) == []
 
 
-def test_list_for_user_and_owned_private_are_sorted_case_insensitive(db_session):
+def test_list_owned_private_is_sorted_case_insensitive(db_session):
     owner = _user(db_session, "owner-sort@example.test")
-    shared_user = _user(db_session, "shared-sort@example.test")
     other = _user(db_session, "other-sort@example.test")
 
-    lower = _create_row(db_session, created_by_user_id=owner.id, name="alpha")
-    mixed = _create_row(db_session, created_by_user_id=owner.id, name="Beta")
-    shared = _create_row(db_session, created_by_user_id=other.id, name="Zulu", is_shared=True)
-    db_session.add(UserS3Connection(user_id=shared_user.id, s3_connection_id=shared.id))
-    db_session.commit()
+    _create_row(db_session, created_by_user_id=owner.id, name="Beta")
+    _create_row(db_session, created_by_user_id=owner.id, name="alpha")
+    _create_row(db_session, created_by_user_id=owner.id, name="Shared", is_shared=True)
+    _create_row(db_session, created_by_user_id=other.id, name="Hidden")
 
     queries = S3ConnectionQueryService(db_session)
 
-    owner_visible_names = [item.name for item in queries.list_for_user(owner.id)]
     owned_private_names = [item.name for item in queries.list_owned_private(owner.id)]
-    shared_visible_names = [item.name for item in queries.list_for_user(shared_user.id)]
 
-    assert owner_visible_names == ["alpha", "Beta"]
     assert owned_private_names == ["alpha", "Beta"]
-    assert shared_visible_names == ["Zulu"]
-    assert lower.id < mixed.id
 
 
 def test_get_owned_enforces_owner_access(db_session):

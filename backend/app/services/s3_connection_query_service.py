@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.domain_errors import S3ConnectionNotFoundError
-from app.db.s3_connection import ManagedPrivateAccess, S3Connection as DBS3Connection, UserS3Connection
+from app.db.s3_connection import ManagedPrivateAccess, S3Connection as DBS3Connection
 from app.models.s3_connection import S3Connection
 from app.services.mappers.s3_connection import s3_connection_from_db
 from app.services.tags_service import TagsService
@@ -20,30 +20,6 @@ class S3ConnectionQueryService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.tags = TagsService(db)
-
-    def list_for_user(self, user_id: int) -> list[S3Connection]:
-        """List connections visible to a UI user."""
-        rows = self.db.scalars(
-            select(DBS3Connection)
-            .outerjoin(
-                UserS3Connection,
-                UserS3Connection.s3_connection_id == DBS3Connection.id,
-            )
-            .where(
-                (
-                    (DBS3Connection.is_shared.is_(False))
-                    & (DBS3Connection.created_by_user_id == user_id)
-                )
-                | (
-                    (DBS3Connection.is_shared.is_(True))
-                    & (UserS3Connection.user_id == user_id)
-                    & UserS3Connection.manager_access.is_(True)
-                ),
-            )
-            .distinct()
-            .order_by(*name_order_by(DBS3Connection))
-        ).all()
-        return [self.serialize(row) for row in rows]
 
     def list_owned_private(self, user_id: int) -> list[S3Connection]:
         """List private connections managed by the authenticated creator."""
