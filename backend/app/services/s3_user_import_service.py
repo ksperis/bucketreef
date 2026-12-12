@@ -141,13 +141,6 @@ class S3UserImportService:
             )
         return prepared
 
-    def _pending_intent(self, item: _PreparedUserImport) -> S3UserImportIntent | None:
-        return self._pending_intent_for_identity(
-            endpoint_id=item.endpoint.id,
-            uid=item.uid,
-            tenant=item.tenant,
-        )
-
     def _pending_intent_for_identity(
         self,
         *,
@@ -231,17 +224,6 @@ class S3UserImportService:
         if intent is None:  # pragma: no cover - defensive consistency check
             raise RuntimeError("Pending S3 user import intent disappeared")
         return intent
-
-    @staticmethod
-    def _validate_intent(intent: S3UserImportIntent, item: _PreparedUserImport) -> None:
-        S3UserImportService._validate_intent_values(
-            intent,
-            endpoint_id=int(item.endpoint.id),
-            uid=item.uid,
-            tenant=item.tenant,
-            requested_name=item.source.name,
-            requested_email=item.source.email,
-        )
 
     @staticmethod
     def _validate_intent_values(
