@@ -6,7 +6,7 @@ from app.core.sensitive_data import sanitized_error_log_detail
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_execution_client import s3_execution_request_kwargs
 from app.services.bucket_configuration_service import BucketConfigurationService
-from app.services import bucket_feature_enrichment
+from app.services.bucket_listing_enrichment import enrich_manager_buckets
 from app.services import (
     s3_client,
     s3_deletion,
@@ -177,11 +177,11 @@ class BucketsService:
         if not include:
             return enriched
 
-        return bucket_feature_enrichment.enrich_bucket_features(
-            self.configuration,
+        return enrich_manager_buckets(
             enriched,
-            execution_context,
             include,
+            self.configuration,
+            execution_context,
         )
 
     @staticmethod

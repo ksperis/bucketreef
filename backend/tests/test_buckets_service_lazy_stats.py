@@ -3,7 +3,7 @@
 import pytest
 
 from app.db import S3Account, S3Connection, StorageEndpoint
-from app.models.bucket import BucketNotificationConfiguration, BucketProperties, BucketQuotaUpdate
+from app.models.bucket import BucketNotificationConfiguration, BucketProperties, BucketQuotaUpdate, BucketTag
 from app.services import s3_client
 from app.services import buckets_service as buckets_service_module
 from app.services.buckets_service import BucketStatsUnavailableError, BucketsService
@@ -455,6 +455,43 @@ def test_list_buckets_multiple_prop_features_use_bundle_properties(monkeypatch):
     assert buckets[0].features is not None
     assert buckets[0].features["versioning"].state == "Enabled"
     assert buckets[0].features["cors"].state == "Not set"
+
+
+def test_list_buckets_only_enriches_requested_manager_features(monkeypatch):
+    service = BucketsService()
+    account = _build_context()
+    monkeypatch.setattr(
+        s3_client,
+        "list_buckets",
+        lambda **kwargs: [{"name": "bucket-a"}, {"name": "bucket-b"}],
+    )
+
+    def get_tags(bucket_name, _context):
+        if bucket_name == "bucket-b":
+            raise S3OperationError("GetBucketTagging failed")
+        return [BucketTag(key="env", value="test")]
+
+    def unexpected_read(*_args, **_kwargs):
+        raise AssertionError("Unrequested configuration must not be fetched")
+
+    monkeypatch.setattr(service.configuration, "get_bucket_tags", get_tags)
+    monkeypatch.setattr(service.configuration, "get_policy", lambda *_args: {"Statement": []})
+    monkeypatch.setattr(service.configuration, "get_bucket_encryption", unexpected_read)
+    monkeypatch.setattr(service.configuration, "get_bucket_website", unexpected_read)
+    monkeypatch.setattr(service.configuration, "get_bucket_properties", unexpected_read)
+
+    buckets = service.list_buckets(
+        account,
+        include={"tags", "bucket_policy", "server_side_encryption", "website_index_document", "unknown"},
+        with_stats=False,
+    )
+
+    assert [bucket.name for bucket in buckets] == ["bucket-a", "bucket-b"]
+    assert buckets[0].tags == [BucketTag(key="env", value="test")]
+    assert buckets[1].tags == []
+    for bucket in buckets:
+        assert set(bucket.features) == {"bucket_policy"}
+        assert bucket.features["bucket_policy"].state == "Configured"
 
 
 def test_list_buckets_notifications_feature_statuses(monkeypatch):

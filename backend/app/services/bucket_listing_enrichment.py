@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, get_args
 
 from app.models.bucket import (
+    Bucket,
     BucketFeatureStatus,
     BucketTag,
 )
+from app.models.bucket_filter import BucketFeatureKey
 from app.models.bucket_listing import BucketListingSummary
 from app.services.bucket_feature_param_values import (
     dedupe_sorted_day_values,
@@ -92,18 +94,7 @@ COLUMN_DETAIL_KEYS = (
     | _COLUMN_DETAIL_NOTIFICATION_KEYS
     | _COLUMN_DETAIL_SSE_KEYS
 )
-BUCKET_FEATURE_INCLUDES = {
-    "versioning",
-    "object_lock",
-    "block_public_access",
-    "lifecycle_rules",
-    "static_website",
-    "bucket_policy",
-    "cors",
-    "access_logging",
-    "notifications",
-    "server_side_encryption",
-}
+BUCKET_FEATURE_INCLUDES = set(get_args(BucketFeatureKey))
 BUCKET_LISTING_INCLUDES = BUCKET_FEATURE_INCLUDES | COLUMN_DETAIL_KEYS
 
 
@@ -123,7 +114,7 @@ def _project_requested_details(
 
 
 def _enrich_website_configuration(
-    bucket: BucketListingSummary,
+    bucket_name: str,
     service: BucketConfigurationService,
     execution_context: S3ExecutionContext,
     *,
@@ -133,7 +124,7 @@ def _enrich_website_configuration(
     column_details: dict[str, Any],
 ) -> None:
     try:
-        website = service.get_bucket_website(bucket.name, execution_context)
+        website = service.get_bucket_website(bucket_name, execution_context)
     except S3OperationError:
         if wants_feature:
             feature_map["static_website"] = _feature_status_unavailable()
@@ -158,7 +149,7 @@ def _enrich_website_configuration(
 
 
 def _enrich_policy_configuration(
-    bucket: BucketListingSummary,
+    bucket_name: str,
     service: BucketConfigurationService,
     execution_context: S3ExecutionContext,
     *,
@@ -168,7 +159,7 @@ def _enrich_policy_configuration(
     column_details: dict[str, Any],
 ) -> None:
     try:
-        policy = service.get_policy(bucket.name, execution_context)
+        policy = service.get_policy(bucket_name, execution_context)
     except S3OperationError:
         if wants_feature:
             feature_map["bucket_policy"] = _feature_status_unavailable()
@@ -180,19 +171,22 @@ def _enrich_policy_configuration(
         feature_map["bucket_policy"] = (
             _feature_status_active("Configured") if configured else _feature_status_inactive("Not set")
         )
-    statement_count, has_conditions = extract_policy_statement_summary(policy if isinstance(policy, dict) else None)
-    _project_requested_details(
-        column_details,
-        detail_keys,
-        {
-            "policy_statement_count": statement_count,
-            "policy_has_conditions": has_conditions,
-        },
-    )
+    if detail_keys:
+        statement_count, has_conditions = extract_policy_statement_summary(
+            policy if isinstance(policy, dict) else None,
+        )
+        _project_requested_details(
+            column_details,
+            detail_keys,
+            {
+                "policy_statement_count": statement_count,
+                "policy_has_conditions": has_conditions,
+            },
+        )
 
 
 def _enrich_logging_configuration(
-    bucket: BucketListingSummary,
+    bucket_name: str,
     service: BucketConfigurationService,
     execution_context: S3ExecutionContext,
     *,
@@ -202,7 +196,7 @@ def _enrich_logging_configuration(
     column_details: dict[str, Any],
 ) -> None:
     try:
-        logging_config = service.get_bucket_logging(bucket.name, execution_context)
+        logging_config = service.get_bucket_logging(bucket_name, execution_context)
     except S3OperationError:
         if wants_feature:
             feature_map["access_logging"] = _feature_status_unavailable()
@@ -226,7 +220,7 @@ def _enrich_logging_configuration(
 
 
 def _enrich_notification_configuration(
-    bucket: BucketListingSummary,
+    bucket_name: str,
     service: BucketConfigurationService,
     execution_context: S3ExecutionContext,
     *,
@@ -243,7 +237,7 @@ def _enrich_notification_configuration(
         return
 
     try:
-        notifications = service.get_bucket_notifications(bucket.name, execution_context)
+        notifications = service.get_bucket_notifications(bucket_name, execution_context)
     except S3OperationError:
         if wants_feature:
             feature_map["notifications"] = _feature_status_unavailable()
@@ -261,7 +255,7 @@ def _enrich_notification_configuration(
 
 
 def _enrich_encryption_configuration(
-    bucket: BucketListingSummary,
+    bucket_name: str,
     service: BucketConfigurationService,
     execution_context: S3ExecutionContext,
     *,
@@ -271,7 +265,7 @@ def _enrich_encryption_configuration(
     column_details: dict[str, Any],
 ) -> None:
     try:
-        encryption = service.get_bucket_encryption(bucket.name, execution_context)
+        encryption = service.get_bucket_encryption(bucket_name, execution_context)
     except S3OperationError:
         if wants_feature:
             feature_map["server_side_encryption"] = _feature_status_unavailable()
@@ -433,38 +427,44 @@ class _BucketEnricher:
         plan: _BucketEnrichmentPlan,
         service: BucketConfigurationService,
         execution_context: S3ExecutionContext,
-        bucket_name_resolver: Callable[[BucketListingSummary], str],
     ) -> None:
         self.plan = plan
         self.service = service
         self.execution_context = execution_context
-        self.bucket_name_resolver = bucket_name_resolver
 
-    def enrich(self, bucket: BucketListingSummary) -> BucketListingSummary:
-        request_bucket = bucket.model_copy(
-            update={"name": self.bucket_name_resolver(bucket)},
-        )
-        tags = self._load_tags(request_bucket)
+    def enrich(
+        self,
+        bucket: BucketListingSummary,
+        bucket_name_resolver: Callable[[BucketListingSummary], str],
+    ) -> BucketListingSummary:
+        tags, feature_map, column_details = self.read(bucket_name_resolver(bucket))
+        return self._project_bucket(bucket, tags, feature_map, column_details)
+
+    def read(
+        self,
+        bucket_name: str,
+    ) -> tuple[list[BucketTag] | None, dict[str, BucketFeatureStatus], dict[str, Any]]:
+        tags = self._load_tags(bucket_name)
         feature_map: dict[str, BucketFeatureStatus] = {}
         column_details: dict[str, Any] = {}
         properties = load_bucket_properties_context(
             self.service,
-            request_bucket.name,
+            bucket_name,
             self.execution_context,
             uses_bundle=self.plan.use_properties_bundle,
         )
         self._enrich_property_features(properties, feature_map, column_details)
-        self._enrich_configuration_features(request_bucket, feature_map, column_details)
-        return self._project_bucket(bucket, tags, feature_map, column_details)
+        self._enrich_configuration_features(bucket_name, feature_map, column_details)
+        return tags, feature_map, column_details
 
     def _load_tags(
         self,
-        bucket: BucketListingSummary,
+        bucket_name: str,
     ) -> list[BucketTag] | None:
         if not self.plan.include_tags:
             return None
         try:
-            return self.service.get_bucket_tags(bucket.name, self.execution_context)
+            return self.service.get_bucket_tags(bucket_name, self.execution_context)
         except S3OperationError:
             return []
 
@@ -499,13 +499,13 @@ class _BucketEnricher:
 
     def _enrich_configuration_features(
         self,
-        bucket: BucketListingSummary,
+        bucket_name: str,
         feature_map: dict[str, BucketFeatureStatus],
         column_details: dict[str, Any],
     ) -> None:
         if self.plan.wants("static_website") or self.plan.website_details:
             _enrich_website_configuration(
-                bucket,
+                bucket_name,
                 self.service,
                 self.execution_context,
                 wants_feature=self.plan.wants("static_website"),
@@ -515,7 +515,7 @@ class _BucketEnricher:
             )
         if self.plan.wants("bucket_policy") or self.plan.policy_details:
             _enrich_policy_configuration(
-                bucket,
+                bucket_name,
                 self.service,
                 self.execution_context,
                 wants_feature=self.plan.wants("bucket_policy"),
@@ -525,7 +525,7 @@ class _BucketEnricher:
             )
         if self.plan.wants("access_logging") or self.plan.logging_details:
             _enrich_logging_configuration(
-                bucket,
+                bucket_name,
                 self.service,
                 self.execution_context,
                 wants_feature=self.plan.wants("access_logging"),
@@ -535,7 +535,7 @@ class _BucketEnricher:
             )
         if self.plan.wants("notifications") or self.plan.notification_details:
             _enrich_notification_configuration(
-                bucket,
+                bucket_name,
                 self.service,
                 self.execution_context,
                 sns_feature_enabled=self.plan.sns_feature_enabled,
@@ -546,7 +546,7 @@ class _BucketEnricher:
             )
         if self.plan.wants("server_side_encryption") or self.plan.encryption_details:
             _enrich_encryption_configuration(
-                bucket,
+                bucket_name,
                 self.service,
                 self.execution_context,
                 wants_feature=self.plan.wants("server_side_encryption"),
@@ -572,6 +572,29 @@ class _BucketEnricher:
         if not update:
             return bucket
         return type(bucket).model_validate({**bucket.model_dump(), **update})
+
+
+def enrich_manager_buckets(
+    buckets: list[Bucket],
+    include: set[str],
+    service: BucketConfigurationService,
+    execution_context: S3ExecutionContext,
+) -> list[Bucket]:
+    requested = include & (BUCKET_FEATURE_INCLUDES - {"server_side_encryption"})
+    include_tags = "tags" in include
+    if not buckets or (not requested and not include_tags):
+        return buckets
+    plan = _BucketEnrichmentPlan.build(
+        requested,
+        include_tags=include_tags,
+        execution_context=execution_context,
+    )
+    enricher = _BucketEnricher(plan=plan, service=service, execution_context=execution_context)
+    result: list[Bucket] = []
+    for bucket in buckets:
+        tags, features, _ = enricher.read(bucket.name)
+        result.append(bucket.model_copy(update={"tags": tags, "features": features or None}))
+    return result
 
 
 def enrich_buckets(
@@ -600,8 +623,8 @@ def enrich_buckets(
         plan=plan,
         service=service,
         execution_context=execution_context,
-        bucket_name_resolver=bucket_name_resolver or (lambda bucket: bucket.name),
     )
+    resolve_bucket_name = bucket_name_resolver or (lambda bucket: bucket.name)
 
     max_workers = min(BUCKET_ENRICH_MAX_WORKERS, len(buckets))
     total = len(buckets)
@@ -618,7 +641,7 @@ def enrich_buckets(
         enriched = []
         for index, bucket in enumerate(buckets, start=1):
             invoke_cancel_check(cancel_check)
-            enriched.append(enricher.enrich(bucket))
+            enriched.append(enricher.enrich(bucket, resolve_bucket_name))
             emit_progress(index)
             invoke_cancel_check(cancel_check)
         return enriched
@@ -626,7 +649,7 @@ def enrich_buckets(
     # Bucket-level S3 reads are network-bound and independent; run a bounded parallel fan-out.
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(enricher.enrich, bucket): index
+            executor.submit(enricher.enrich, bucket, resolve_bucket_name): index
             for index, bucket in enumerate(buckets)
         }
         enriched: list[BucketListingSummary | None] = [None] * len(buckets)

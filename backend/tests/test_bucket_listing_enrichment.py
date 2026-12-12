@@ -10,7 +10,6 @@ from app.models.bucket import (
     BucketWebsiteConfiguration,
     BucketWebsiteRedirectAllRequestsTo,
 )
-from app.models.bucket_listing import BucketListingSummary
 from app.services.bucket_listing_enrichment import _enrich_website_configuration, _project_property_details
 from app.services.bucket_property_feature_enrichment import BucketPropertiesContext
 from app.services.s3_client import S3OperationError
@@ -86,7 +85,7 @@ def test_enrich_website_configuration_projects_normalized_details(
     column_details = {}
 
     _enrich_website_configuration(
-        BucketListingSummary(name="bucket-a"),
+        "bucket-a",
         _WebsiteService(website),
         _context(),
         wants_feature=True,
@@ -105,7 +104,7 @@ def test_enrich_website_configuration_marks_only_requested_details_unavailable()
     column_details = {"unrelated": "keep"}
 
     _enrich_website_configuration(
-        BucketListingSummary(name="bucket-a"),
+        "bucket-a",
         _WebsiteService(unavailable=True),
         _context(),
         wants_feature=True,
@@ -130,7 +129,7 @@ def test_enrich_website_configuration_propagates_unexpected_runtime_error():
 
     with pytest.raises(RuntimeError, match="unexpected website enrichment regression"):
         _enrich_website_configuration(
-            BucketListingSummary(name="bucket-a"),
+            "bucket-a",
             BrokenService(),
             _context(),
             wants_feature=True,
