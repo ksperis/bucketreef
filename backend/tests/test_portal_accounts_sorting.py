@@ -75,7 +75,7 @@ def test_portal_accounts_are_sorted_case_insensitive(client, db_session, monkeyp
 
     monkeypatch.setattr(
         S3AccountMetricsService,
-        "get_quota",
+        "get_quota_bytes",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("Portal account catalog must stay local")),
     )
 

@@ -332,7 +332,7 @@ def test_update_account_user_links_missing_user(db_session, monkeypatch):
     db_session.commit()
 
     service = _update_service(db_session)
-    monkeypatch.setattr(service.metrics, "get_quota", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (None, None))
 
     with pytest.raises(ValueError, match="User not found"):
         service.update_account(
@@ -393,7 +393,7 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
 
     quota_calls: list[tuple] = []
     monkeypatch.setattr(service.quota, "update", lambda *args, **kwargs: quota_calls.append(args))
-    monkeypatch.setattr(service.metrics, "get_quota", lambda *args, **kwargs: (12.5, 42))
+    monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (12 * 1024**3 + 512 * 1024**2, 42))
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
@@ -503,7 +503,7 @@ def test_update_account_persists_privileged_bucket_quota_grant(db_session, monke
     assert account.allow_bucket_quota_management is None
 
     service = _update_service(db_session)
-    monkeypatch.setattr(service.metrics, "get_quota", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (None, None))
 
     updated = service.update_account(
         account.id,
@@ -519,7 +519,7 @@ def test_update_account_persists_project_usage_feature_overrides(db_session, mon
     endpoint = _seed_endpoint(db_session, name="ceph-usage-overrides", is_default=True)
     account = _seed_account(db_session, endpoint.id, name="usage-overrides", rgw_account_id="RGW-USAGE-OVERRIDES")
     service = _update_service(db_session)
-    monkeypatch.setattr(service.metrics, "get_quota", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (None, None))
 
     updated = service.update_account(
         account.id,
@@ -635,7 +635,7 @@ def test_update_account_explicit_null_clears_email(db_session, monkeypatch):
     db_session.commit()
 
     service = _update_service(db_session)
-    monkeypatch.setattr(service.metrics, "get_quota", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (None, None))
 
     updated = service.update_account(account.id, S3AccountUpdate(email=None))
 

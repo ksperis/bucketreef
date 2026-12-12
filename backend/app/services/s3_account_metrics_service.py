@@ -9,7 +9,6 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_endpoint_clients import get_endpoint_runtime_rgw_client
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.quota_stats import (
-    bytes_to_gb,
     extract_rgw_account_positive_limit,
     extract_rgw_account_quota_limits,
 )
@@ -60,33 +59,33 @@ class S3AccountMetricsService:
         )
         return used_bytes, used_objects, bucket_count
 
-    def get_quota(
+    def get_quota_bytes(
         self,
         context: S3ExecutionContext,
         admin: Optional[RGWAdminClient] = None,
-    ) -> tuple[Optional[float], Optional[int]]:
+    ) -> tuple[Optional[int], Optional[int]]:
         rgw_admin = admin or self.runtime_client(context, allow_missing=True)
         if not rgw_admin:
             return None, None
-        return self.get_quota_with_admin(context.rgw_account_id, rgw_admin)
+        return self.get_quota_bytes_with_admin(context.rgw_account_id, rgw_admin)
 
     @staticmethod
-    def get_quota_with_admin(
+    def get_quota_bytes_with_admin(
         rgw_account_id: Optional[str],
         admin: RGWAdminClient,
-    ) -> tuple[Optional[float], Optional[int]]:
+    ) -> tuple[Optional[int], Optional[int]]:
         try:
             max_size_bytes, max_objects = admin.get_account_quota(rgw_account_id)
         except RGWAdminError as exc:
             logger.warning("Unable to fetch account quota for %s: %s", rgw_account_id, exc)
             return None, None
-        return bytes_to_gb(max_size_bytes), max_objects
+        return max_size_bytes, max_objects
 
     def get_limits(
         self,
         context: S3ExecutionContext,
         admin: Optional[RGWAdminClient] = None,
-    ) -> tuple[Optional[float], Optional[int], Optional[int], Optional[int], Optional[int], Optional[int]]:
+    ) -> tuple[Optional[int], Optional[int], Optional[int], Optional[int], Optional[int], Optional[int]]:
         rgw_admin = admin or self.runtime_client(context, allow_missing=True)
         if not rgw_admin:
             return None, None, None, None, None, None
@@ -101,7 +100,7 @@ class S3AccountMetricsService:
             return None, None, None, None, None, None
         max_size_bytes, max_objects = extract_rgw_account_quota_limits(payload)
         return (
-            bytes_to_gb(max_size_bytes),
+            max_size_bytes,
             max_objects,
             extract_rgw_account_positive_limit(payload, "max_buckets"),
             extract_rgw_account_positive_limit(payload, "max_users"),

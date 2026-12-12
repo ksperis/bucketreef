@@ -21,6 +21,7 @@ from app.services.s3_import_state import (
     checkpoint_s3_import_intent,
     new_s3_import_credentials,
 )
+from app.utils.quota_stats import bytes_to_gb
 from app.utils.rgw_payloads import require_rgw_user_identity, split_rgw_tenant_uid
 from app.utils.time import utcnow
 
@@ -346,7 +347,7 @@ class S3UserImportService:
     ) -> _StagedLocalUser:
         name = item.source.name or item.user_info.get("display_name") or item.uid
         email = item.source.email or item.user_info.get("email")
-        quota_max_size_gb, quota_max_objects = self.metrics.get_quota_with_admin(
+        quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
             item.uid,
             item.tenant,
             item.admin,
@@ -360,7 +361,7 @@ class S3UserImportService:
             email=email,
             access_key_id=intent.access_key_id,
             secret_access_key=intent.secret_access_key,
-            quota_max_size_gb=quota_max_size_gb,
+            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
             quota_max_objects=quota_max_objects,
         )
 

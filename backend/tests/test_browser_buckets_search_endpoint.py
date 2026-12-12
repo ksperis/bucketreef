@@ -275,9 +275,9 @@ def test_browser_usage_summary_uses_live_account_usage(client, monkeypatch):
             assert received is account
             return 50, 2, 2
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             assert received is account
-            return 2.0, 200
+            return 2 * 1024**3 + 1024, 200
 
     monkeypatch.setattr(
         browser_usage_summary_service,
@@ -295,7 +295,7 @@ def test_browser_usage_summary_uses_live_account_usage(client, monkeypatch):
         "label": "Account",
         "used_bytes": 50,
         "object_count": 2,
-        "quota_max_size_bytes": 2 * 1024**3,
+        "quota_max_size_bytes": 2 * 1024**3 + 1024,
         "quota_max_objects": 200,
     }
 
@@ -308,7 +308,7 @@ def test_browser_usage_summary_hides_account_when_live_usage_is_unavailable(clie
             assert received is account
             return None, None, None
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             raise AssertionError("quota should not be fetched when live usage is unavailable")
 
     monkeypatch.setattr(
@@ -351,9 +351,9 @@ def test_browser_usage_summary_uses_live_s3_user_usage(client, db_session, monke
             assert received.s3_user_id == s3_user.id
             return 40, 4, 1
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             assert received is account
-            return 1.0, 100
+            return 1024**3 + 2048, 100
 
     monkeypatch.setattr(
         browser_usage_summary_service,
@@ -371,7 +371,7 @@ def test_browser_usage_summary_uses_live_s3_user_usage(client, db_session, monke
         "label": "S3 User",
         "used_bytes": 40,
         "object_count": 4,
-        "quota_max_size_bytes": 1024**3,
+        "quota_max_size_bytes": 1024**3 + 2048,
         "quota_max_objects": 100,
     }
 
@@ -395,7 +395,7 @@ def test_browser_usage_summary_hides_s3_user_when_live_usage_is_unavailable(clie
             assert received.s3_user_id == s3_user.id
             return None, None, None
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             raise AssertionError("quota should not be fetched when live usage is unavailable")
 
     monkeypatch.setattr(
@@ -430,9 +430,9 @@ def test_browser_usage_summary_uses_live_account_usage_for_portal_context(client
             assert received is account
             return 900, 90, 4
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             assert received is account
-            return 5.0, 500
+            return 5 * 1024**3, 500
 
     monkeypatch.setattr(
         browser_usage_summary_service,
@@ -475,7 +475,7 @@ def test_browser_usage_summary_does_not_fallback_to_portal_storage_space_rows(cl
             assert received is account
             return None, None, None
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             raise AssertionError("quota should not be fetched when live usage is unavailable")
 
     monkeypatch.setattr(

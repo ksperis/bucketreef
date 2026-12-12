@@ -174,7 +174,7 @@ def test_admin_accounts_page_enriches_only_selected_rows(client, db_session, mon
     monkeypatch.setattr(S3AccountRgwContextService, "admin_for_account", fake_admin_for_account)
     monkeypatch.setattr(
         S3AccountMetricsService,
-        "get_quota",
+        "get_quota_bytes",
         lambda self, account, admin=None: (None, None),
     )
 

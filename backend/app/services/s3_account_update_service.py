@@ -30,6 +30,7 @@ from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.tags_service import TagsService
+from app.utils.quota_stats import bytes_to_gb
 from app.utils.storage_endpoint_features import resolve_feature_flags
 
 
@@ -217,7 +218,7 @@ class S3AccountUpdateService:
         )
         endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
         admin = self.rgw_context.admin_for_account(account, allow_missing=True)
-        quota_max_size_gb, quota_max_objects = self.metrics.get_quota(
+        quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(
             S3ExecutionContext.from_account(account),
             admin,
         )
@@ -230,7 +231,7 @@ class S3AccountUpdateService:
 
         return s3_account_from_db(
             account,
-            quota_max_size_gb=quota_max_size_gb,
+            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
             quota_max_objects=quota_max_objects,
             max_buckets=max_buckets,
             max_users=max_users,

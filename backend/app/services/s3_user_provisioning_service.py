@@ -23,6 +23,7 @@ from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.services.tags_service import TagsService
+from app.utils.quota_stats import bytes_to_gb
 from app.utils.rgw_payloads import split_rgw_tenant_uid
 
 
@@ -114,7 +115,7 @@ class S3UserProvisioningService:
             raise
 
         self.db.refresh(s3_user)
-        quota_max_size_gb, quota_max_objects = self.metrics.get_quota_with_admin(
+        quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
             uid,
             tenant,
             admin,
@@ -122,7 +123,7 @@ class S3UserProvisioningService:
         return S3UserProvisioningResult(
             s3_user=s3_user,
             endpoint=endpoint,
-            quota_max_size_gb=quota_max_size_gb,
+            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
             quota_max_objects=quota_max_objects,
         )
 

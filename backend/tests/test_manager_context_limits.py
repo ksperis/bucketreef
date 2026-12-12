@@ -85,7 +85,7 @@ def test_manager_context_keeps_limits_deferred_by_default(db_session, monkeypatc
 
 def test_manager_context_loads_limits_on_explicit_request(db_session, monkeypatch):
     account, actor = _prepare_context(db_session, monkeypatch)
-    service = SimpleNamespace(get_limits=lambda _account: (10.5, 2_000, 8, 20, 12, 6))
+    service = SimpleNamespace(get_limits=lambda _account: (10 * 1024**3 + 512 * 1024**2, 2_000, 8, 20, 12, 6))
     monkeypatch.setattr(context_router, "S3AccountMetricsService", lambda: service)
 
     payload = context_router.get_manager_context(
@@ -113,7 +113,7 @@ def test_manager_context_loads_s3_user_limits_through_focused_services(db_sessio
         s3_user_id=17,
     )
     metrics = SimpleNamespace(
-        get_limits=lambda source: (4.5, 900, 5) if source is context else (None, None, None)
+        get_limits=lambda source: (4 * 1024**3 + 512 * 1024**2, 900, 5) if source is context else (None, None, None)
     )
     monkeypatch.setattr(context_router, "S3UserMetricsService", lambda: metrics)
 
@@ -156,7 +156,7 @@ def test_manager_context_limits_http_contract(db_session, monkeypatch, params, s
 
     def get_limits(source):
         loaded.append(source.id)
-        return (10.5, 2_000, 8, 20, 12, 6)
+        return (10 * 1024**3 + 512 * 1024**2, 2_000, 8, 20, 12, 6)
 
     monkeypatch.setattr(
         context_router,

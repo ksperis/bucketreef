@@ -1090,7 +1090,7 @@ def test_account_metrics_limits_return_quota_and_entity_limits(db_session, monke
                 "id": "RGW-LIMITED",
                 "quota": {
                     "enabled": True,
-                    "max_size": 10 * 1024 ** 3,
+                    "max_size": 10 * 1024**3 + 1024,
                     "max_objects": 2_000,
                 },
                 "limits": {
@@ -1108,7 +1108,7 @@ def test_account_metrics_limits_return_quota_and_entity_limits(db_session, monke
     )
 
     assert S3AccountMetricsService().get_limits(S3ExecutionContext.from_account(account)) == (
-        10,
+        10 * 1024**3 + 1024,
         2_000,
         8,
         20,

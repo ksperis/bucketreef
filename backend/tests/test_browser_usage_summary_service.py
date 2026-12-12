@@ -25,7 +25,7 @@ def test_browser_usage_summary_requires_the_complete_canonical_payload():
     }
 
 
-def test_browser_usage_summary_converts_quota_and_drops_invalid_values(monkeypatch):
+def test_browser_usage_summary_preserves_exact_quota_bytes(monkeypatch):
     account = _account_context()
 
     class FakeS3AccountMetricsService:
@@ -33,9 +33,9 @@ def test_browser_usage_summary_converts_quota_and_drops_invalid_values(monkeypat
             assert received is account
             return 1024, 5, 1
 
-        def get_quota(self, received):  # noqa: ANN001
+        def get_quota_bytes(self, received):  # noqa: ANN001
             assert received is account
-            return -1.0, 50
+            return 1024**3 + 1024, 50
 
     monkeypatch.setattr(
         "app.services.browser_usage_summary_service.S3AccountMetricsService",
@@ -45,7 +45,7 @@ def test_browser_usage_summary_converts_quota_and_drops_invalid_values(monkeypat
     result = BrowserUsageSummaryService().build(account)
 
     assert result.available is True
-    assert result.quota_max_size_bytes is None
+    assert result.quota_max_size_bytes == 1024**3 + 1024
     assert result.quota_max_objects == 50
 
 

@@ -42,11 +42,11 @@ from tests.s3_account_factory import make_s3_account
 
 
 class FakeAccountQuotaOperations:
-    def __init__(self, quota=(10.0, 123)) -> None:
+    def __init__(self, quota=(10 * 1024**3, 123)) -> None:
         self.quota = quota
         self.updates = []
 
-    def get_quota(self, account):  # noqa: ANN001
+    def get_quota_bytes(self, account):  # noqa: ANN001
         return self.quota
 
     def update(self, account, max_size_gb, max_objects, max_size_unit=None):  # noqa: ANN001
@@ -1061,11 +1061,21 @@ def test_approve_user_access_marks_failed_for_inactive_existing_user(db_session)
     assert audit.status == "failure"
 
 
-def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(db_session):
+@pytest.mark.parametrize(
+    ("current_bytes", "direction", "target_gib"),
+    [
+        (10 * 1024**3, "increase", 12),
+        (10 * 1024**3 - 1024, "increase", 10),
+        (10 * 1024**3 + 1024, "decrease", 10),
+    ],
+)
+def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(
+    db_session, current_bytes, direction, target_gib
+):
     account = _seed_account(db_session)
     requester = _seed_user(db_session, email="requester@example.org")
     admin = _seed_user(db_session, email="admin@example.org", role=UserRole.UI_ADMIN.value)
-    fake_quota = FakeAccountQuotaOperations(quota=(10.0, 123))
+    fake_quota = FakeAccountQuotaOperations(quota=(current_bytes, 123))
     fake_repository = FakeAccountRepository()
     service = PortalRequestsService(
         db_session,
@@ -1078,8 +1088,8 @@ def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(d
         _portal_access(account, requester),
         PortalAccountQuotaChangeRequestCreate(
             request_type="account_quota_change",
-            direction="increase",
-            target_quota_value=12,
+            direction=direction,
+            target_quota_value=target_gib,
             target_quota_unit="GiB",
         ),
     )
@@ -1089,7 +1099,9 @@ def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(d
 
     assert approved.status == "approved"
     assert fake_repository.checked_account_ids == [account.id]
-    assert fake_quota.updates == [(account.id, 12, 123, "GiB")]
+    assert fake_quota.updates == [(account.id, target_gib, 123, "GiB")]
+    assert result["previous_quota_size_gb"] == 10
+    assert result["target_quota_bytes"] == target_gib * 1024**3
 
 
 def test_setting_change_request_rejects_when_project_settings_are_delegated(db_session):
@@ -1300,7 +1312,7 @@ def test_quota_direction_mismatch_fails_request(db_session):
     account = _seed_account(db_session)
     requester = _seed_user(db_session, email="requester@example.org")
     admin = _seed_user(db_session, email="admin@example.org", role=UserRole.UI_ADMIN.value)
-    fake_quota = FakeAccountQuotaOperations(quota=(10.0, None))
+    fake_quota = FakeAccountQuotaOperations(quota=(10 * 1024**3, None))
     service = PortalRequestsService(
         db_session,
         account_metrics=fake_quota,
@@ -1331,7 +1343,7 @@ def test_quota_approval_rejects_account_pending_deletion(db_session):
     account = _seed_account(db_session)
     requester = _seed_user(db_session, email="requester@example.org")
     admin = _seed_user(db_session, email="admin@example.org", role=UserRole.UI_ADMIN.value)
-    fake_quota = FakeAccountQuotaOperations(quota=(10.0, 123))
+    fake_quota = FakeAccountQuotaOperations(quota=(10 * 1024**3, 123))
     service = PortalRequestsService(
         db_session,
         account_metrics=fake_quota,

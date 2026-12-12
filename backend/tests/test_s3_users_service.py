@@ -615,7 +615,7 @@ def test_import_users_mid_batch_failure_preserves_durable_intents_for_retry(
 
     monkeypatch.setattr(
         service.importer.metrics,
-        "get_quota_with_admin",
+        "get_quota_bytes_with_admin",
         quota_with_second_failure,
     )
 
@@ -643,7 +643,7 @@ def test_import_users_mid_batch_failure_preserves_durable_intents_for_retry(
 
     monkeypatch.setattr(
         service.importer.metrics,
-        "get_quota_with_admin",
+        "get_quota_bytes_with_admin",
         lambda *_args, **_kwargs: (None, None),
     )
     imported = service.import_users(
@@ -1071,7 +1071,7 @@ def test_user_metrics_limits_read_embedded_quota_without_repeating_lookup(db_ses
         "keys": [],
         "user_quota": {
             "enabled": True,
-            "max_size": 2 * 1024 ** 3,
+            "max_size": 2 * 1024**3 + 2048,
             "max_objects": 500,
         },
     }
@@ -1082,7 +1082,7 @@ def test_user_metrics_limits_read_embedded_quota_without_repeating_lookup(db_ses
     )
 
     assert S3UserMetricsService().get_limits(S3ExecutionContext.from_s3_user(s3_user)) == (
-        2,
+        2 * 1024**3 + 2048,
         500,
         None,
     )

@@ -30,6 +30,7 @@ from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
+from app.utils.quota_stats import bytes_to_gb
 from app.utils.sql_search import text_search_predicate
 
 
@@ -113,7 +114,7 @@ class S3AccountQueryService:
         endpoint_capabilities = self.rgw_context.endpoint_capabilities(endpoint)
         used_bytes = used_objects = bucket_count = None
         rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
-        quota_max_size_gb = quota_max_objects = None
+        quota_max_size_bytes = quota_max_objects = None
         max_buckets = max_users = max_roles = max_groups = None
         if include_usage_stats:
             used_bytes, used_objects, bucket_count = self.metrics.get_usage(execution_context)
@@ -121,7 +122,7 @@ class S3AccountQueryService:
         if include_quota or include_rgw_details:
             admin = self.rgw_context.admin_for_account(account, allow_missing=True)
         if include_quota and admin:
-            quota_max_size_gb, quota_max_objects = self.metrics.get_quota(execution_context, admin)
+            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(execution_context, admin)
         if include_rgw_details and admin:
             rgw_user_count, rgw_user_uids = self.rgw_users.resolve(
                 account.rgw_account_id,
@@ -137,7 +138,7 @@ class S3AccountQueryService:
             )
         return s3_account_from_db(
             account,
-            quota_max_size_gb=quota_max_size_gb,
+            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
             quota_max_objects=quota_max_objects,
             max_buckets=max_buckets,
             max_users=max_users,
@@ -225,7 +226,7 @@ class S3AccountQueryService:
             used_bytes, used_objects, bucket_count = self.metrics.get_usage(execution_context)
         admin = self.rgw_context.admin_for_account(account, allow_missing=True)
         rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
-        quota_max_size_gb, quota_max_objects = self.metrics.get_quota(execution_context, admin)
+        quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(execution_context, admin)
         max_buckets = max_users = max_roles = max_groups = None
         if admin is not None:
             _, _, max_buckets, max_users, max_roles, max_groups = self.metrics.get_limits(
@@ -249,7 +250,7 @@ class S3AccountQueryService:
             )
         return s3_account_from_db(
             account,
-            quota_max_size_gb=quota_max_size_gb,
+            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
             quota_max_objects=quota_max_objects,
             max_buckets=max_buckets,
             max_users=max_users,

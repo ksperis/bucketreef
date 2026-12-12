@@ -26,6 +26,7 @@ from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.services.tags_service import TagsService
+from app.utils.quota_stats import bytes_to_gb
 from app.utils.rgw_identifiers import generate_rgw_account_id
 from app.utils.rgw_payloads import (
     extract_rgw_account_ids,
@@ -161,7 +162,7 @@ class S3AccountProvisioningService:
                 secret_key=secret_key,
             )
             self._apply_requested_quota(payload, remote_account)
-            quota_max_size_gb, quota_max_objects = self.metrics.get_quota_with_admin(
+            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
                 remote_account.rgw_account_id,
                 admin,
             )
@@ -195,7 +196,7 @@ class S3AccountProvisioningService:
             account=account,
             endpoint=endpoint,
             admin=admin,
-            quota_max_size_gb=quota_max_size_gb,
+            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
             quota_max_objects=quota_max_objects,
         )
 
