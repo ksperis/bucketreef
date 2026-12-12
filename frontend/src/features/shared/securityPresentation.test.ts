@@ -16,6 +16,18 @@ describe("security session presentation", () => {
     expect(openSecuritySessions(sessions, now).map(value => value.id)).toEqual(["current", "other"]);
     expect(sessions).toHaveLength(5);
   });
+  it("uses UTC for backend timestamps without an explicit timezone", () => {
+    const sessions = [
+      session({ id: "older", current: false, last_activity_at: "2026-09-09T11:30:00" }),
+      session({ id: "newer", current: false, last_activity_at: "2026-09-09T11:45:00Z", idle_expires_at: "2026-09-09T12:01:00" }),
+      session({ id: "expired", idle_expires_at: "2026-09-09T12:00:00" }),
+      session({ id: "invalid", absolute_expires_at: "invalid" }),
+    ];
+    expect(openSecuritySessions(sessions, now).map(value => value.id)).toEqual(["newer", "older"]);
+    expect(securityDate("2026-09-09T12:00:00", "en", "unknown")).toBe(securityDate(new Date(now).toISOString(), "en", "unknown"));
+    expect(sessionActivity("2026-09-09T11:58:00", now, "en", text("en"))).toBe(sessionActivity("2026-09-09T11:58:00Z", now, "en", text("en")));
+    expect(sessionActivity("2026-09-09T11:58:00", Number.NaN, "en", text("en"))).toBe(text("en")("unknown"));
+  });
   it.each(["en", "fr", "de"] as const)("formats local dates and relative activity in %s", locale => {
     expect(securityDate(new Date(now).toISOString(), locale, "unknown")).toBe(new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(now)));
     const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });

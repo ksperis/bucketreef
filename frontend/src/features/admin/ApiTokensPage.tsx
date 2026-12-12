@@ -31,7 +31,7 @@ import { resolveListTableStatus } from "../../components/list/listTableStatus";
 import { toolbarCompactToggleClasses } from "../../components/toolbarControlClasses";
 import { extractApiError } from "../../utils/apiError";
 import { copyTextToClipboard } from "../../utils/clipboard";
-import { formatLocalDateTime } from "../../utils/dateTime";
+import { backendTimestamp, formatLocalDateTime } from "../../utils/dateTime";
 import { useAdminI18n } from "./adminI18n";
 import useAdminListController from "./useAdminListController";
 
@@ -53,8 +53,7 @@ const API_SCOPES = [
 
 function resolveTokenStatus(token: ApiTokenInfo): TokenStatus {
   if (token.revoked_at) return "revoked";
-  const expiry = new Date(token.expires_at);
-  if (!Number.isNaN(expiry.getTime()) && expiry.getTime() <= Date.now()) return "expired";
+  if (backendTimestamp(token.expires_at) <= Date.now()) return "expired";
   return "active";
 }
 
@@ -133,8 +132,8 @@ export default function ApiTokensPage({ onUnsavedChangesChange }: ApiTokensPageP
 
   const sortedTokens = useMemo(() => {
     return [...tokens].sort((a, b) => {
-      const left = new Date(a.created_at).getTime();
-      const right = new Date(b.created_at).getTime();
+      const left = backendTimestamp(a.created_at);
+      const right = backendTimestamp(b.created_at);
       if (Number.isNaN(left) || Number.isNaN(right)) return 0;
       return right - left;
     });

@@ -1,14 +1,12 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { ListBadge } from "../../components/list/ListControls";
-import { formatLocalDateTime } from "../../utils/dateTime";
+import { backendTimestamp, formatLocalDateTime } from "../../utils/dateTime";
 import { useManagerI18n } from "./managerI18n";
 
 type ExpirationState = "scheduled" | "retrying" | "enforced" | "blocked" | null | undefined;
 
 export function accessKeyExpirationIsPast(expiresAt?: string | null): boolean {
-  if (!expiresAt) return false;
-  const parsed = new Date(expiresAt);
-  return !Number.isNaN(parsed.getTime()) && parsed.getTime() <= Date.now();
+  return backendTimestamp(expiresAt) <= Date.now();
 }
 
 type Props = {

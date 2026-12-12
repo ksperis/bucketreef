@@ -28,6 +28,7 @@ import UiButton from "../../components/ui/UiButton";
 import UiDetails from "../../components/ui/UiDetails";
 import { cx, type UiTone, uiMutedTextClass, uiTitleTextClass } from "../../components/ui/styles";
 import { extractApiError } from "../../utils/apiError";
+import { securityDate } from "../shared/securityPresentation";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
 import { uiPrincipalRoleLabel } from "./AssociationSummary";
 import { useIdentitySecurityI18n, type IdentitySecurityMessageKey, type IdentitySecurityText } from "./identitySecurityMessage";
@@ -53,13 +54,6 @@ const AUTH_TYPE_LABELS: Record<string, IdentitySecurityMessageKey> = {
   s3_session: "s3AccessKey",
   webauthn: "passkey",
 };
-
-function formatDate(value: string, locale: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
-}
 
 function roleTone(role?: UiRole | null): UiTone {
   if (role === "ui_superadmin" || role === "ui_admin") return "primary";
@@ -189,8 +183,8 @@ export default function IdentitySecurityPage() {
         render: (request) => (
           <div className="space-y-1 ui-caption">
             <p>{requestSourceLabel(request.request_source, text)}</p>
-            <time dateTime={request.created_at}>{formatDate(request.created_at, locale)}</time>
-            <p className={uiMutedTextClass}>{text("expiresOn", { date: formatDate(request.expires_at, locale) })}</p>
+            <time dateTime={request.created_at}>{securityDate(request.created_at, locale, request.created_at)}</time>
+            <p className={uiMutedTextClass}>{text("expiresOn", { date: securityDate(request.expires_at, locale, request.expires_at) })}</p>
           </div>
         ),
       },
@@ -270,7 +264,7 @@ export default function IdentitySecurityPage() {
       {
         id: "activity",
         label: text("lastActivity"),
-        render: (session) => <time dateTime={session.last_activity_at}>{formatDate(session.last_activity_at, locale)}</time>,
+        render: (session) => <time dateTime={session.last_activity_at}>{securityDate(session.last_activity_at, locale, session.last_activity_at)}</time>,
       },
       {
         id: "actions",
@@ -428,11 +422,11 @@ export default function IdentitySecurityPage() {
                 </div>
                 <div className="ui-definition-row">
                   <dt className="settings-label">{text("requested")}</dt>
-                  <dd className="settings-body">{formatDate(pendingLinkDecision.request.created_at, locale)}</dd>
+                  <dd className="settings-body">{securityDate(pendingLinkDecision.request.created_at, locale, pendingLinkDecision.request.created_at)}</dd>
                 </div>
                 <div className="ui-definition-row">
                   <dt className="settings-label">{text("expires")}</dt>
-                  <dd className="settings-body">{formatDate(pendingLinkDecision.request.expires_at, locale)}</dd>
+                  <dd className="settings-body">{securityDate(pendingLinkDecision.request.expires_at, locale, pendingLinkDecision.request.expires_at)}</dd>
                 </div>
               </dl>
             </UiDetails>

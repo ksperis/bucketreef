@@ -26,6 +26,7 @@ import UiCheckboxField from "../../components/ui/UiCheckboxField";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError } from "../../utils/apiError";
+import { backendTimestamp } from "../../utils/dateTime";
 import { securityDate } from "../shared/securityPresentation";
 import useAdminResourceController from "./useAdminResourceController";
 import { useUserI18n } from "./userMessage";
@@ -295,8 +296,9 @@ export default function UserAuthenticationPanel({ userId, canMutate, onBusyChang
             {text("showRevokedExpired")}
           </UiCheckboxField>
           {security.sessions.map((session) => {
-            const expired = new Date(session.idle_expires_at).getTime() <= Date.now()
-              || new Date(session.absolute_expires_at).getTime() <= Date.now();
+            const now = Date.now();
+            const expired = backendTimestamp(session.idle_expires_at) <= now
+              || backendTimestamp(session.absolute_expires_at) <= now;
             const inactive = Boolean(session.revoked_at) || expired;
             const statusKey = session.revoked_at
               ? (session.revoke_reason === "expired" ? "expired" : "revoked")

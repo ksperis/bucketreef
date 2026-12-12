@@ -32,6 +32,10 @@ export function parseBackendDateTime(value?: string | null): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+export function backendTimestamp(value?: string | null): number {
+  return parseBackendDateTime(value)?.getTime() ?? Number.NaN;
+}
+
 export function getBackendElapsedTime(
   value?: string | null,
   now = Date.now(),
