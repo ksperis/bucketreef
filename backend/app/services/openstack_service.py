@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.db import AuthSession, User
+from app.db import AuthSession, StorageEndpoint, User
 from app.db.openstack import OpenStackCloud, OpenStackConnection, OpenStackProjectContext, OpenStackProjectCredential, OpenStackSession
 from app.models.execution_context import (
     ExecutionContext,
@@ -400,22 +400,40 @@ class OpenStackService:
                     display_name=connection.display_name, keystone_user_id=connection.keystone_user_id,
                     connected=connected, expires_at=session.expires_at if connected else None)
 
-    def _managed_endpoint(self, endpoint_url: str):
-        try:
-            canonical_url = validate_openstack_catalog_s3_endpoint(endpoint_url)
-        except ValueError:
-            return None
-        return StorageEndpointRepository(self.db).find_by_url(canonical_url)
+    def _managed_endpoints(self, endpoint_urls: set[str]) -> dict[str, StorageEndpoint]:
+        canonical_urls = {}
+        for endpoint_url in endpoint_urls:
+            try:
+                canonical_urls[endpoint_url] = validate_openstack_catalog_s3_endpoint(endpoint_url)
+            except ValueError:
+                continue
+        endpoints = {
+            endpoint.endpoint_url: endpoint
+            for endpoint in StorageEndpointRepository(self.db).list_by_urls(set(canonical_urls.values()))
+        }
+        return {
+            url: endpoints[canonical_url]
+            for url, canonical_url in canonical_urls.items()
+            if canonical_url in endpoints
+        }
+
+    def _managed_endpoint(self, endpoint_url: str) -> StorageEndpoint | None:
+        return self._managed_endpoints({endpoint_url}).get(endpoint_url)
+
+    @staticmethod
+    def _endpoint_allowed(cloud: OpenStackCloud, endpoint: StorageEndpoint | None) -> bool:
+        return not cloud.managed_endpoints_only or endpoint is not None
 
     def _annotate_targets(self, cloud: OpenStackCloud, targets: list[dict]) -> list[dict]:
+        endpoints = self._managed_endpoints({target["endpoint_url"] for target in targets})
         annotated = []
         for target in targets:
-            endpoint = self._managed_endpoint(target["endpoint_url"])
+            endpoint = endpoints.get(target["endpoint_url"])
             annotated.append({
                 **target,
                 "storage_endpoint_id": endpoint.id if endpoint is not None else None,
                 "storage_endpoint_name": endpoint.name if endpoint is not None else None,
-                "allowed": not cloud.managed_endpoints_only or endpoint is not None,
+                "allowed": self._endpoint_allowed(cloud, endpoint),
             })
         return annotated
 
@@ -574,31 +592,37 @@ class OpenStackService:
             and context.endpoint_interface in {"public", "internal"}
         )
 
-    def _is_context_endpoint_allowed(self, context: OpenStackProjectContext) -> bool:
-        return (
-            not context.connection.cloud.managed_endpoints_only
-            or self._managed_endpoint(context.endpoint_url) is not None
-        )
-
-    def _active_project_ids(self, session: OpenStackSession) -> set[str]:
+    def _active_projects_by_session(self, sessions: list[OpenStackSession]) -> dict[str, set[str]]:
+        sessions_by_id = {session.id: session for session in sessions}
+        active_projects: dict[str, set[str]] = {session_id: set() for session_id in sessions_by_id}
+        if not sessions_by_id:
+            return active_projects
         rows = self.db.execute(
             select(OpenStackProjectCredential, OpenStackProjectContext)
             .join(OpenStackProjectContext, OpenStackProjectContext.id == OpenStackProjectCredential.context_id)
             .where(
-                OpenStackProjectCredential.session_id == session.id,
-                OpenStackProjectContext.connection_id == session.connection_id,
+                tuple_(OpenStackProjectCredential.session_id, OpenStackProjectContext.connection_id).in_(
+                    [(session.id, session.connection_id) for session in sessions]
+                ),
             )
             .execution_options(populate_existing=True)
         )
         now = utcnow()
-        return {
-            context.project_id
+        candidates = [
+            (sessions_by_id[credential.session_id], context)
             for credential, context in rows
             if credential.secret_key
             and credential.expires_at > now
             and self._is_catalog_context(context)
-            and self._is_context_endpoint_allowed(context)
-        }
+        ]
+        endpoints = self._managed_endpoints({
+            context.endpoint_url for session, context in candidates
+            if session.connection.cloud.managed_endpoints_only
+        })
+        for session, context in candidates:
+            if self._endpoint_allowed(session.connection.cloud, endpoints.get(context.endpoint_url)):
+                active_projects[session.id].add(context.project_id)
+        return active_projects
 
     def _active_sessions(self, user: User, auth_id: str | None) -> list[OpenStackSession]:
         if not auth_id:
@@ -612,6 +636,7 @@ class OpenStackService:
         sessions = self.db.scalars(
             select(OpenStackSession)
             .join(OpenStackConnection)
+            .options(contains_eager(OpenStackSession.connection).joinedload(OpenStackConnection.cloud))
             .where(
                 OpenStackConnection.user_id == user.id,
                 OpenStackSession.auth_session_id == auth_id,
@@ -633,10 +658,8 @@ class OpenStackService:
         This remains a local database check so workspace discovery never makes
         workspace-access depend on Keystone network availability.
         """
-        return sum(
-            not self._active_project_ids(session)
-            for session in self._active_sessions(user, auth_id)
-        )
+        active_projects = self._active_projects_by_session(self._active_sessions(user, auth_id))
+        return sum(not project_ids for project_ids in active_projects.values())
 
     def project_options(self, user: User, auth_id: str) -> dict:
         """Return Keystone projects that still need a session-bound S3 context."""
@@ -671,7 +694,7 @@ class OpenStackService:
                 continue
             connection = self.owned(current_user, connection_id)
             session = self._session(current_user, auth_id, connection)
-            active_project_ids = self._active_project_ids(session)
+            active_project_ids = self._active_projects_by_session([session])[session.id]
             self.db.rollback()
             for project in sorted(
                 projects,
@@ -856,7 +879,9 @@ class OpenStackService:
                 "reauthentication_required",
                 "Reactivate this OpenStack project to discover its S3 region",
             )
-        if not self._is_context_endpoint_allowed(context):
+        cloud = context.connection.cloud
+        endpoint = self._managed_endpoint(context.endpoint_url) if cloud.managed_endpoints_only else None
+        if not self._endpoint_allowed(cloud, endpoint):
             raise OpenStackError(
                 "endpoint_not_allowed",
                 "This OpenStack S3 region is not managed by BucketReef",

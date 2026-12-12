@@ -479,6 +479,96 @@ def test_managed_endpoint_association_is_dynamic_for_existing_openstack_context(
     assert service.catalogue(user, auth.id)[0].endpoint_id == endpoint.id
 
 
+def test_target_annotation_batches_canonical_managed_endpoints(db_session, setup_cloud):
+    _, _, cloud = setup_cloud
+    cloud.managed_endpoints_only = True
+    endpoints = [StorageEndpoint(name=name, endpoint_url=f"https://{name}.example.test") for name in ("s3-a", "s3-b")]
+    db_session.add_all(endpoints)
+    db_session.commit()
+    first_id, second_id = (endpoint.id for endpoint in endpoints)
+    targets = [{"endpoint_url": url} for url in (
+        "https://S3-A.example.test/",
+        "https://s3-b.example.test",
+        "https://s3-a.example.test",
+        "https://missing.example.test",
+        "http://s3-a.example.test",
+    )]
+    queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT") and "FROM storage_endpoints" in statement:
+            queries.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        annotated = OpenStackService(db_session)._annotate_targets(cloud, targets)
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert [row["storage_endpoint_id"] for row in annotated] == [first_id, second_id, first_id, None, None]
+    assert [row["storage_endpoint_name"] for row in annotated] == ["s3-a", "s3-b", "s3-a", None, None]
+    assert [row["allowed"] for row in annotated] == [True, True, True, False, False]
+    assert len(queries) == 1, queries
+
+
+def test_pending_connections_batch_active_project_checks(db_session, setup_cloud, monkeypatch):
+    user, target, cloud = setup_cloud
+    auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    monkeypatch.setattr(KeystoneClient, "authenticate", lambda self, payload, domain: KeystoneIdentity(
+        "PRIVATE-KEYSTONE-TOKEN", payload.username, payload.username, utcnow() + timedelta(minutes=30),
+    ))
+    for index in range(6):
+        target.update(
+            target_id=f"target-{index}",
+            region_id=f"region-{index}",
+            endpoint_url=f"https://s3-{index}.example.test",
+        )
+        if index != 3:
+            db_session.add(StorageEndpoint(
+                name=f"Managed {index}", endpoint_url=target["endpoint_url"], features=persisted_endpoint_features(),
+            ))
+            db_session.commit()
+        connection = service.authenticate(user, auth.id, OpenStackAuthenticate(
+            cloud_id=cloud.id, method="password", username=f"person-{index}", password="PRIVATE-PASSWORD",
+        ))
+        if index == 5:
+            continue  # Connected identity without an activated project.
+        context_id = service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
+        if index == 2:
+            credential = db_session.scalar(select(OpenStackProjectCredential).where(
+                OpenStackProjectCredential.context_id == context_id.removeprefix("os-"),
+            ))
+            credential.expires_at = utcnow() - timedelta(seconds=1)
+            db_session.commit()
+        if index == 4:
+            session = db_session.scalar(select(OpenStackSession).where(OpenStackSession.connection_id == connection.id))
+            session.expires_at = utcnow() - timedelta(seconds=1)
+            db_session.commit()
+    cloud.managed_endpoints_only = True
+    db_session.commit()
+    user_id, auth_id = user.id, auth.id
+    db_session.expunge_all()
+    user = db_session.get(User, user_id)
+    monkeypatch.setattr(KeystoneClient, "project_access", Mock(side_effect=AssertionError("Unexpected Keystone call")))
+    queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        pending_count = service.pending_connection_count(user, auth_id)
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert pending_count == 3  # Expired credential, unmanaged region, and unactivated project.
+    assert len([query for query in queries if "FROM openstack_project_credentials" in query]) == 1
+    assert len([query for query in queries if "FROM storage_endpoints" in query]) == 1
+    assert len([query for query in queries if "FROM openstack_sessions" in query]) == 1
+
+
 def test_catalogue_batches_visible_endpoint_tags_for_active_session(db_session, setup_cloud, monkeypatch):
     user, target, cloud = setup_cloud
     auth, _ = authenticated(db_session, user)

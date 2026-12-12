@@ -47,6 +47,12 @@ def test_optional_endpoint_lookups_return_default_and_match_url(db_session):
     assert repository.get_default() is default_endpoint
     assert repository.find_by_url(other_endpoint.endpoint_url) is other_endpoint
     assert repository.find_by_url("https://missing.example.test") is None
+    assert repository.list_by_urls(set()) == []
+    assert set(repository.list_by_urls({
+        default_endpoint.endpoint_url,
+        other_endpoint.endpoint_url,
+        "https://missing.example.test",
+    })) == {default_endpoint, other_endpoint}
 
 
 def test_ordered_and_preferred_endpoint_queries_preserve_catalog_semantics(db_session):

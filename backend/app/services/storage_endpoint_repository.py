@@ -54,6 +54,13 @@ class StorageEndpointRepository:
             .limit(1)
         )
 
+    def list_by_urls(self, endpoint_urls: set[str]) -> list[StorageEndpoint]:
+        if not endpoint_urls:
+            return []
+        return list(self.db.scalars(
+            select(StorageEndpoint).where(StorageEndpoint.endpoint_url.in_(endpoint_urls))
+        ))
+
     def list_by_ids_with_tags(self, endpoint_ids: set[int]) -> list[StorageEndpoint]:
         if not endpoint_ids:
             return []
