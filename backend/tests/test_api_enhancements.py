@@ -308,7 +308,7 @@ def test_manager_get_bucket_versioning_returns_status(client: TestClient):
     account.id = 12
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: S3ExecutionContext.from_account(account)
-    app.dependency_overrides[manager_bucket_config_core.get_bucket_configuration_service] = lambda: FakeBucketService()
+    app.dependency_overrides[manager_bucket_config_core.BucketConfigurationService] = lambda: FakeBucketService()
 
     response = client.get("/api/manager/buckets/demo-bucket/versioning")
 

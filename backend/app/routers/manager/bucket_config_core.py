@@ -26,10 +26,7 @@ from app.routers.manager.bucket_config_common import (
 )
 from app.services import bucket_config_actions
 from app.services.bucket_config_mutation_service import BucketConfigMutationService
-from app.services.bucket_configuration_service import (
-    BucketConfigurationService,
-    get_bucket_configuration_service,
-)
+from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.s3_execution_context import S3ExecutionContext
 
 router = APIRouter(tags=["manager-buckets"])
@@ -39,7 +36,7 @@ router = APIRouter(tags=["manager-buckets"])
 def get_versioning(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketVersioningStatus:
     return run_bucket_config_action(
@@ -76,7 +73,7 @@ def update_versioning(
 def get_object_lock(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketObjectLock:
     return run_bucket_config_action(
@@ -104,7 +101,7 @@ def put_object_lock(
 def get_bucket_encryption(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketEncryptionConfiguration:
     require_sse_feature(context.storage_endpoint)

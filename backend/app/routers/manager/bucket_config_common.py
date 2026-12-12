@@ -16,10 +16,7 @@ from app.routers.dependencies import get_audit_service
 from app.services.audit_service import AuditService
 from app.services.bucket_config_mutation_registry import BucketConfigArea
 from app.services.bucket_config_mutation_service import BucketConfigMutationService
-from app.services.bucket_configuration_service import (
-    BucketConfigurationService,
-    get_bucket_configuration_service,
-)
+from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.bucket_listing_cache import invalidate_bucket_listing_cache_for_context
 from app.services.s3_execution_context import S3ExecutionContext
 
@@ -33,7 +30,7 @@ def _invalidate_manager_bucket_config_cache(
 
 def get_manager_bucket_config_mutation_service(
     request: Request,
-    configuration_service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    configuration_service: BucketConfigurationService = Depends(BucketConfigurationService),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> BucketConfigMutationService:
     return BucketConfigMutationService(

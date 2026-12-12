@@ -11,10 +11,7 @@ from app.routers.dependencies import (
     require_manager_feature_rules_enabled,
 )
 from app.services.buckets_service import BucketsService, get_buckets_service
-from app.services.bucket_configuration_service import (
-    BucketConfigurationService,
-    get_bucket_configuration_service,
-)
+from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.feature_rule_inventory_service import FeatureRuleInventoryService
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
@@ -28,7 +25,7 @@ def list_feature_rule_inventory(
     feature: FeatureRuleInventoryFeature = Query(..., description="Bucket feature to inventory."),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     buckets_service: BucketsService = Depends(get_buckets_service),
-    configuration_service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    configuration_service: BucketConfigurationService = Depends(BucketConfigurationService),
     _tool_user: User = Depends(require_manager_feature_rules_enabled),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> list[FeatureRuleInventoryBucket]:

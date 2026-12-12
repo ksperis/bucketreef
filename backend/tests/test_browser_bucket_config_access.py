@@ -17,7 +17,7 @@ from app.routers import dependencies
 from app.routers.browser_bucket_config import require_advanced_browser_bucket_config
 from app.routers.manager.bucket_config_common import get_manager_bucket_config_mutation_service
 from app.services.bucket_config_mutation_service import BucketConfigMutationService
-from app.services.bucket_configuration_service import get_bucket_configuration_service
+from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.main import app
 
@@ -151,7 +151,7 @@ def test_http_bucket_configuration_mutation_respects_browser_profile(
 
     app.dependency_overrides[dependencies.get_current_actor] = lambda: browser_user
     app.dependency_overrides[dependencies.get_s3_execution_context] = lambda: _context()
-    app.dependency_overrides[get_bucket_configuration_service] = lambda: SimpleNamespace()
+    app.dependency_overrides[BucketConfigurationService] = lambda: SimpleNamespace()
     app.dependency_overrides[get_manager_bucket_config_mutation_service] = lambda: SimpleNamespace(update=fake_update)
 
     headers = {} if workspace is None else {"X-S3-Workspace": workspace}

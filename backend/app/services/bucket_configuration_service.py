@@ -622,7 +622,3 @@ class BucketConfigurationService:
             raise s3_client.S3OperationError(f"Unable to update object lock for bucket {name}: {exc}") from exc
 
         return self.get_object_lock(name, execution_context)
-
-
-def get_bucket_configuration_service() -> BucketConfigurationService:
-    return BucketConfigurationService()

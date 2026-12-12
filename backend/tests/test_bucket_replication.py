@@ -68,7 +68,7 @@ def test_manager_put_bucket_replication_returns_200(client: TestClient):
             return BucketReplicationConfiguration(configuration=payload.configuration)
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = _build_context
-    app.dependency_overrides[manager_bucket_config_rules.get_bucket_configuration_service] = lambda: FakeService()
+    app.dependency_overrides[manager_bucket_config_rules.BucketConfigurationService] = lambda: FakeService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     payload = {
@@ -108,7 +108,7 @@ def test_manager_put_bucket_replication_rejects_zone(client: TestClient):
             raise ValueError("Destination.Zone is not supported in V1.")
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = _build_context
-    app.dependency_overrides[manager_bucket_config_rules.get_bucket_configuration_service] = lambda: FakeService()
+    app.dependency_overrides[manager_bucket_config_rules.BucketConfigurationService] = lambda: FakeService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     payload = {
@@ -144,7 +144,7 @@ def test_manager_put_bucket_replication_requires_endpoint_feature(client: TestCl
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: _build_context(
         replication_enabled=False
     )
-    app.dependency_overrides[manager_bucket_config_rules.get_bucket_configuration_service] = lambda: FakeService()
+    app.dependency_overrides[manager_bucket_config_rules.BucketConfigurationService] = lambda: FakeService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     payload = {
@@ -168,7 +168,7 @@ def test_manager_delete_bucket_replication_returns_204(client: TestClient):
             captured["account_id"] = context.id
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = _build_context
-    app.dependency_overrides[manager_bucket_config_rules.get_bucket_configuration_service] = lambda: FakeService()
+    app.dependency_overrides[manager_bucket_config_rules.BucketConfigurationService] = lambda: FakeService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.delete("/api/manager/buckets/demo-bucket/replication")

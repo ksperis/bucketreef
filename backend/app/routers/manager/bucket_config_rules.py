@@ -26,10 +26,7 @@ from app.routers.manager.bucket_config_common import (
 )
 from app.services import bucket_config_actions
 from app.services.bucket_config_mutation_service import BucketConfigMutationService
-from app.services.bucket_configuration_service import (
-    BucketConfigurationService,
-    get_bucket_configuration_service,
-)
+from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.s3_execution_context import S3ExecutionContext
 
 router = APIRouter(tags=["manager-buckets"])
@@ -39,7 +36,7 @@ router = APIRouter(tags=["manager-buckets"])
 def get_lifecycle(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketLifecycleConfig:
     return run_bucket_config_action(
@@ -81,7 +78,7 @@ def delete_lifecycle(
 def get_cors(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketCors:
     return run_bucket_config_action(
@@ -121,7 +118,7 @@ def delete_cors(
 def get_notifications(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketNotificationConfiguration:
     return run_bucket_config_action(
@@ -165,7 +162,7 @@ def delete_notifications(
 def get_replication(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketReplicationConfiguration:
     require_replication_feature(context.storage_endpoint)
@@ -266,7 +263,7 @@ def delete_website(
 def get_tags(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketTags:
     return run_bucket_config_action(

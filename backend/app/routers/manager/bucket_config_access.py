@@ -23,10 +23,7 @@ from app.routers.manager.bucket_config_common import (
 )
 from app.services import bucket_config_actions
 from app.services.bucket_config_mutation_service import BucketConfigMutationService
-from app.services.bucket_configuration_service import (
-    BucketConfigurationService,
-    get_bucket_configuration_service,
-)
+from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.s3_execution_context import S3ExecutionContext
 
 router = APIRouter(tags=["manager-buckets"])
@@ -36,7 +33,7 @@ router = APIRouter(tags=["manager-buckets"])
 def get_acl(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketAcl:
     return run_bucket_config_action(
@@ -62,7 +59,7 @@ def put_acl(
 def get_public_access_block(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketConfigurationService = Depends(get_bucket_configuration_service),
+    service: BucketConfigurationService = Depends(BucketConfigurationService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketPublicAccessBlock:
     return run_bucket_config_action(
