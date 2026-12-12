@@ -26,12 +26,6 @@ from app.utils.http_errors import raise_http_error_from_value_error, raise_http_
 router = APIRouter(prefix="/manager/ceph/keys", tags=["manager-ceph-keys"])
 
 
-def get_manager_ceph_key_service(
-    db: Session = Depends(get_db),
-) -> S3UserKeyManagementService:
-    return S3UserKeyManagementService(db)
-
-
 def _resolve_s3_user_id(context: S3ExecutionContext) -> int:
     s3_user_id = context.s3_user_id
     if not isinstance(s3_user_id, int) or s3_user_id <= 0:
@@ -45,12 +39,12 @@ def _resolve_s3_user_id(context: S3ExecutionContext) -> int:
 @router.get("", response_model=list[S3UserAccessKey])
 def list_ceph_access_keys(
     context: S3ExecutionContext = Depends(require_manager_rgw_access_key_management),
-    service: S3UserKeyManagementService = Depends(get_manager_ceph_key_service),
     _: User = Depends(get_current_account_user),
     db: Session = Depends(get_db),
 ) -> list[S3UserAccessKey]:
     try:
         source_id = _resolve_s3_user_id(context)
+        service = S3UserKeyManagementService(db)
         keys = service.list_keys(source_id)
         metadata_service = AccessKeyMetadataService(db)
         metadata_service.apply_metadata(
@@ -80,12 +74,12 @@ def list_ceph_access_keys(
 def create_ceph_access_key(
     payload: AccessKeyMetadataInput | None = None,
     context: S3ExecutionContext = Depends(require_manager_rgw_access_key_management),
-    service: S3UserKeyManagementService = Depends(get_manager_ceph_key_service),
     current_user: User = Depends(get_current_account_user),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> S3UserGeneratedKey:
     s3_user_id = _resolve_s3_user_id(context)
+    service = S3UserKeyManagementService(db)
     metadata_service = AccessKeyMetadataService(db)
     if payload is not None and payload.model_fields_set:
         try:
@@ -119,12 +113,12 @@ def update_ceph_access_key_metadata(
     access_key: str,
     payload: AccessKeyMetadataInput,
     context: S3ExecutionContext = Depends(require_manager_rgw_access_key_management),
-    service: S3UserKeyManagementService = Depends(get_manager_ceph_key_service),
     current_user: User = Depends(get_current_account_user),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> AccessKeyMetadata:
     s3_user_id = _resolve_s3_user_id(context)
+    service = S3UserKeyManagementService(db)
     metadata_service = AccessKeyMetadataService(db)
     try:
         metadata_service.validate_payload(context, payload)
@@ -171,12 +165,12 @@ def update_ceph_access_key_status(
     access_key: str,
     payload: AccessKeyStatusChange,
     context: S3ExecutionContext = Depends(require_manager_rgw_access_key_management),
-    service: S3UserKeyManagementService = Depends(get_manager_ceph_key_service),
     current_user: User = Depends(get_current_account_user),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> S3UserAccessKey:
     s3_user_id = _resolve_s3_user_id(context)
+    service = S3UserKeyManagementService(db)
     if ManagedPrivateAccessQueryService(db).managed_key(
         "s3_user",
         s3_user_id,
@@ -219,12 +213,12 @@ def update_ceph_access_key_status(
 def delete_ceph_access_key(
     access_key: str,
     context: S3ExecutionContext = Depends(require_manager_rgw_access_key_management),
-    service: S3UserKeyManagementService = Depends(get_manager_ceph_key_service),
     current_user: User = Depends(get_current_account_user),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> Response:
     s3_user_id = _resolve_s3_user_id(context)
+    service = S3UserKeyManagementService(db)
     if ManagedPrivateAccessQueryService(db).managed_key(
         "s3_user",
         s3_user_id,

@@ -104,12 +104,23 @@ def _ui_user() -> User:
     )
 
 
-def test_manager_ceph_keys_list_ok(client):
+def _install_key_service(monkeypatch, service):
+    constructed_with = []
+
+    def build(db):
+        constructed_with.append(db)
+        return service
+
+    monkeypatch.setattr(manager_ceph_keys_router, "S3UserKeyManagementService", build)
+    return constructed_with
+
+
+def test_manager_ceph_keys_list_ok(client, monkeypatch, db_session):
     service = _FakeS3UserKeyManagementService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    constructed_with = _install_key_service(monkeypatch, service)
 
     response = client.get("/api/manager/ceph/keys")
 
@@ -117,15 +128,16 @@ def test_manager_ceph_keys_list_ok(client):
     assert [entry["access_key_id"] for entry in response.json()] == ["AK-1", "AK-2"]
     assert response.json()[0]["created_at"] == "2026-03-12T10:00:00Z"
     assert service.calls == [("list_keys", 77)]
+    assert constructed_with == [db_session]
 
 
-def test_manager_ceph_keys_create_records_audit(client):
+def test_manager_ceph_keys_create_records_audit(client, monkeypatch):
     service = _FakeS3UserKeyManagementService()
     audit = _FakeAuditService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    _install_key_service(monkeypatch, service)
     app.dependency_overrides[manager_ceph_keys_router.get_audit_service] = lambda: audit
 
     response = client.post("/api/manager/ceph/keys")
@@ -138,13 +150,13 @@ def test_manager_ceph_keys_create_records_audit(client):
     assert audit.calls[0]["action"] == "create_s3_user_access_key"
 
 
-def test_manager_ceph_keys_update_status_records_audit(client):
+def test_manager_ceph_keys_update_status_records_audit(client, monkeypatch):
     service = _FakeS3UserKeyManagementService()
     audit = _FakeAuditService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    _install_key_service(monkeypatch, service)
     app.dependency_overrides[manager_ceph_keys_router.get_audit_service] = lambda: audit
 
     response = client.put("/api/manager/ceph/keys/AK-2/status", json={"active": False})
@@ -167,7 +179,7 @@ def test_manager_ceph_keys_rejects_reenable_when_expiration_is_due(client, monke
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    _install_key_service(monkeypatch, service)
     app.dependency_overrides[manager_ceph_keys_router.get_audit_service] = lambda: audit
 
     response = client.put("/api/manager/ceph/keys/AK-2/status", json={"active": True})
@@ -178,13 +190,13 @@ def test_manager_ceph_keys_rejects_reenable_when_expiration_is_due(client, monke
     assert audit.calls == []
 
 
-def test_manager_ceph_keys_delete_records_audit(client):
+def test_manager_ceph_keys_delete_records_audit(client, monkeypatch):
     service = _FakeS3UserKeyManagementService()
     audit = _FakeAuditService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    _install_key_service(monkeypatch, service)
     app.dependency_overrides[manager_ceph_keys_router.get_audit_service] = lambda: audit
 
     response = client.delete("/api/manager/ceph/keys/AK-2")
@@ -207,6 +219,7 @@ def test_manager_ceph_keys_delete_records_audit(client):
 )
 def test_manager_ceph_key_endpoints_forbid_operations_before_ceph_call(
     client,
+    monkeypatch,
     method,
     path,
     json_payload,
@@ -218,7 +231,7 @@ def test_manager_ceph_key_endpoints_forbid_operations_before_ceph_call(
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = _forbidden_context
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    constructed_with = _install_key_service(monkeypatch, service)
 
     response = (
         getattr(client, method)(path, json=json_payload)
@@ -229,28 +242,30 @@ def test_manager_ceph_key_endpoints_forbid_operations_before_ceph_call(
     assert response.status_code == 403, response.text
     assert "not available" in response.json()["detail"].lower()
     assert service.calls == []
+    assert constructed_with == []
 
 
-def test_manager_ceph_keys_forbidden_when_context_is_not_s3_user(client):
+def test_manager_ceph_keys_forbidden_when_context_is_not_s3_user(client, monkeypatch):
     service = _FakeS3UserKeyManagementService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context(s3_user_id=None)
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    constructed_with = _install_key_service(monkeypatch, service)
 
     response = client.get("/api/manager/ceph/keys")
 
     assert response.status_code == 403, response.text
     assert "not available" in response.json()["detail"].lower()
     assert service.calls == []
+    assert constructed_with == []
 
 
-def test_manager_ceph_keys_rejects_disabling_portal_key(client):
+def test_manager_ceph_keys_rejects_disabling_portal_key(client, monkeypatch):
     service = _FakePortalKeyLockedService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    _install_key_service(monkeypatch, service)
 
     response = client.put("/api/manager/ceph/keys/AK-PORTAL/status", json={"active": False})
 
@@ -258,12 +273,12 @@ def test_manager_ceph_keys_rejects_disabling_portal_key(client):
     assert "cannot disable" in response.json()["detail"].lower()
 
 
-def test_manager_ceph_keys_rejects_deleting_portal_key(client):
+def test_manager_ceph_keys_rejects_deleting_portal_key(client, monkeypatch):
     service = _FakePortalKeyLockedService()
 
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = lambda: service
+    _install_key_service(monkeypatch, service)
 
     response = client.delete("/api/manager/ceph/keys/AK-PORTAL")
 
@@ -271,10 +286,10 @@ def test_manager_ceph_keys_rejects_deleting_portal_key(client):
     assert "cannot delete" in response.json()["detail"].lower()
 
 
-def test_manager_ceph_keys_maps_typed_missing_key_to_not_found(client):
+def test_manager_ceph_keys_maps_typed_missing_key_to_not_found(client, monkeypatch):
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = _FakeMissingKeyService
+    _install_key_service(monkeypatch, _FakeMissingKeyService())
 
     response = client.put("/api/manager/ceph/keys/AK-MISSING/status", json={"active": False})
 
@@ -282,10 +297,10 @@ def test_manager_ceph_keys_maps_typed_missing_key_to_not_found(client):
     assert response.json()["detail"] == "Access key not found"
 
 
-def test_manager_ceph_keys_does_not_infer_not_found_from_validation_text(client):
+def test_manager_ceph_keys_does_not_infer_not_found_from_validation_text(client, monkeypatch):
     app.dependency_overrides[manager_ceph_keys_router.require_manager_rgw_access_key_management] = lambda: _s3_user_context()
     app.dependency_overrides[manager_ceph_keys_router.get_current_account_user] = _ui_user
-    app.dependency_overrides[manager_ceph_keys_router.get_manager_ceph_key_service] = _FakeValidationWithNotFoundWording
+    _install_key_service(monkeypatch, _FakeValidationWithNotFoundWording())
 
     response = client.put("/api/manager/ceph/keys/AK-BAD/status", json={"active": False})
 
