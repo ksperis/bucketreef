@@ -70,7 +70,7 @@ class IdentityProviderRepository(Generic[_PersistedProviderT]):
             run_replayable_db_unit(self.db, create_once)
         except IntegrityError as exc:
             raise IdentityProviderAlreadyExistsError(f"{self.provider_label} provider already exists") from exc
-        provider = self._get(provider_id)
+        provider = self._get_from(self.db, provider_id)
         if provider is None:  # pragma: no cover - defensive consistency check
             raise IdentityProviderNotFoundError(f"{self.provider_label} provider not found after creation")
         return provider
@@ -91,7 +91,7 @@ class IdentityProviderRepository(Generic[_PersistedProviderT]):
             provider.updated_at = updated_at
 
         run_replayable_db_unit(self.db, update_once)
-        provider = self._get(provider_id)
+        provider = self._get_from(self.db, provider_id)
         if provider is None:  # pragma: no cover - defensive consistency check
             raise IdentityProviderNotFoundError(f"{self.provider_label} provider not found after update")
         return provider
@@ -106,9 +106,6 @@ class IdentityProviderRepository(Generic[_PersistedProviderT]):
             write_db.delete(provider)
 
         run_replayable_db_unit(self.db, delete_once)
-
-    def _get(self, provider_id: str) -> _PersistedProviderT | None:
-        return self._get_from(self.db, provider_id)
 
     def _get_from(self, db: Session, provider_id: str) -> _PersistedProviderT | None:
         return db.scalar(
