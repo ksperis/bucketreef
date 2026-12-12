@@ -122,26 +122,6 @@ class PortalSharingMixin:
             validated.append(share)
         return validated
 
-    def _add_storage_space_initial_grants(
-        self,
-        metadata: PortalStorageSpaceMetadata,
-        user: User,
-        initial_shares: list[PortalStorageSpaceInitialShare],
-    ) -> None:
-        for share in initial_shares:
-            grant = self._storage_space_grant(metadata.id, share.user_id)
-            if grant is None:
-                grant = PortalStorageSpaceGrant(
-                    storage_space_metadata_id=metadata.id,
-                    user_id=share.user_id,
-                    role=share.role,
-                    created_by_user_id=user.id,
-                )
-            else:
-                grant.role = share.role
-                grant.updated_at = utcnow()
-            self.db.add(grant)
-
     def _storage_space_owner_card(
         self,
         metadata: PortalStorageSpaceMetadata | None,
