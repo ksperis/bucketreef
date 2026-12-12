@@ -19,6 +19,7 @@ from app.models.s3_user import (
 def test_s3_user_responses_require_complete_canonical_payloads() -> None:
     assert set(S3UserUserLink.model_json_schema()["required"]) == {
         "allow_manager_browser_data_access",
+        "manager_access",
         "user_id",
         "user_email",
         "user_full_name",
@@ -26,6 +27,7 @@ def test_s3_user_responses_require_complete_canonical_payloads() -> None:
     }
     assert set(S3UserGroupLink.model_json_schema()["required"]) == {
         "allow_manager_browser_data_access",
+        "manager_access",
         "group_id",
         "group_name",
         "group_description",
@@ -98,14 +100,16 @@ def test_s3_user_create_requires_explicit_rgw_tenant() -> None:
 
 def test_s3_user_update_uses_minimal_association_inputs() -> None:
     payload = S3UserUpdate(
-        user_links=[{"user_id": 12, "allow_manager_browser_data_access": False}],
-        group_links=[{"group_id": 34, "allow_manager_browser_data_access": False}],
+        user_links=[{"user_id": 12, "manager_access": True, "allow_manager_browser_data_access": False}],
+        group_links=[{"group_id": 34, "manager_access": True, "allow_manager_browser_data_access": False}],
     )
     assert payload.user_links is not None
     assert payload.user_links[0].user_id == 12
+    assert payload.user_links[0].manager_access is True
     assert payload.user_links[0].allow_manager_browser_data_access is False
     assert payload.group_links is not None
     assert payload.group_links[0].group_id == 34
+    assert payload.group_links[0].manager_access is True
     assert payload.group_links[0].allow_manager_browser_data_access is False
 
 
@@ -138,11 +142,13 @@ def test_s3_user_update_validates_non_negative_integer_max_buckets() -> None:
         (S3UserGroupLinkInput, {"group_id": 34}),
     ],
 )
-def test_s3_user_association_inputs_require_explicit_browser_access(
+def test_s3_user_association_inputs_require_explicit_manager_access_flags(
     model_type,
     payload,
 ) -> None:
     with pytest.raises(ValidationError):
-        model_type.model_validate(payload)
+        model_type.model_validate({**payload, "manager_access": True})
     with pytest.raises(ValidationError):
-        model_type.model_validate({**payload, "allow_manager_browser_data_access": None})
+        model_type.model_validate({**payload, "manager_access": True, "allow_manager_browser_data_access": None})
+    with pytest.raises(ValidationError):
+        model_type.model_validate({**payload, "allow_manager_browser_data_access": False})
