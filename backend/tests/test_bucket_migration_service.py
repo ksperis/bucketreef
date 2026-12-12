@@ -1563,6 +1563,50 @@ def test_build_source_copy_grant_policy_uses_target_principal(db_session):
     assert "s3:GetObjectVersion" in actions
 
 
+def test_policy_builders_replace_managed_statements_and_preserve_external_rules(db_session):
+    service = BucketMigrationService(db_session)
+    external_statement = {
+        "Sid": "ExternalBucketRule",
+        "Effect": "Allow",
+        "Action": ["s3:GetObject"],
+        "Resource": ["arn:aws:s3:::bucket-a/*"],
+    }
+    builders = (
+        (
+            "BucketReefMigrationSourceCopyGrantAllow",
+            lambda policy: service._build_source_copy_grant_policy(
+                "bucket-a",
+                policy,
+                principal="arn:aws:iam:::user/target-user",
+            ),
+        ),
+        (
+            "BucketReefMigrationReadOnlyDeny",
+            lambda policy: service._build_read_only_policy("bucket-a", policy),
+        ),
+        (
+            "BucketReefMigrationTargetWriteLockDeny",
+            lambda policy: service._build_target_write_lock_policy("bucket-a", policy),
+        ),
+    )
+
+    for managed_sid, build_policy in builders:
+        existing_policy = {
+            "Statement": [
+                external_statement,
+                {"Sid": managed_sid, "Effect": "Allow"},
+                {"Sid": managed_sid, "Effect": "Deny"},
+            ]
+        }
+
+        policy = build_policy(existing_policy)
+        statements = policy["Statement"]
+
+        assert statements.count(external_statement) == 1
+        assert sum(statement.get("Sid") == managed_sid for statement in statements) == 1
+        assert len(existing_policy["Statement"]) == 3
+
+
 def test_source_copy_grant_candidates_use_canonical_account_root_uid(db_session):
     target = _create_account(
         db_session,

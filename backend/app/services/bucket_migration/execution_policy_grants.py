@@ -92,9 +92,6 @@ class BucketMigrationPolicyGrantsMixin:
             policy_doc["Version"] = "2012-10-17"
         return policy_doc
 
-    def _without_managed_source_copy_grant_statement(self, policy: Any) -> Optional[dict[str, Any]]:
-        return self._without_managed_policy_statement(policy, sid=_SOURCE_COPY_GRANT_POLICY_SID)
-
     def _build_source_copy_grant_policy(
         self,
         source_bucket: str,
@@ -102,9 +99,12 @@ class BucketMigrationPolicyGrantsMixin:
         *,
         principal: str,
     ) -> dict[str, Any]:
-        base_policy = self._without_managed_source_copy_grant_statement(existing_policy)
+        base_policy = self._without_managed_policy_statement(
+            existing_policy,
+            sid=_SOURCE_COPY_GRANT_POLICY_SID,
+        )
         if isinstance(base_policy, dict):
-            policy_doc: dict[str, Any] = deepcopy(base_policy)
+            policy_doc = base_policy
         else:
             policy_doc = {"Version": "2012-10-17", "Statement": []}
 
@@ -265,9 +265,12 @@ class BucketMigrationPolicyGrantsMixin:
         *,
         deny_delete: bool = True,
     ) -> dict[str, Any]:
-        base_policy = self._without_managed_read_only_statement(existing_policy)
+        base_policy = self._without_managed_policy_statement(
+            existing_policy,
+            sid=_READ_ONLY_POLICY_SID,
+        )
         if isinstance(base_policy, dict):
-            policy_doc: dict[str, Any] = deepcopy(base_policy)
+            policy_doc = base_policy
         else:
             policy_doc = {"Version": "2012-10-17", "Statement": []}
 
@@ -277,11 +280,6 @@ class BucketMigrationPolicyGrantsMixin:
         if not isinstance(statements, list):
             statements = []
 
-        filtered_statements = [
-            statement
-            for statement in statements
-            if not (isinstance(statement, dict) and statement.get("Sid") == _READ_ONLY_POLICY_SID)
-        ]
         actions = [
             # Object write operations that can introduce source/target drift.
             "s3:PutObject",
@@ -308,7 +306,7 @@ class BucketMigrationPolicyGrantsMixin:
             )
             resources.append(f"arn:aws:s3:::{source_bucket}")
 
-        filtered_statements.append(
+        statements.append(
             {
                 "Sid": _READ_ONLY_POLICY_SID,
                 "Effect": "Deny",
@@ -317,7 +315,7 @@ class BucketMigrationPolicyGrantsMixin:
                 "Resource": resources,
             }
         )
-        policy_doc["Statement"] = filtered_statements
+        policy_doc["Statement"] = statements
         if "Version" not in policy_doc:
             policy_doc["Version"] = "2012-10-17"
         return policy_doc
@@ -327,9 +325,12 @@ class BucketMigrationPolicyGrantsMixin:
         target_bucket: str,
         existing_policy: Optional[dict[str, Any]],
     ) -> dict[str, Any]:
-        base_policy = self._without_managed_target_write_lock_statement(existing_policy)
+        base_policy = self._without_managed_policy_statement(
+            existing_policy,
+            sid=_TARGET_WRITE_LOCK_POLICY_SID,
+        )
         if isinstance(base_policy, dict):
-            policy_doc: dict[str, Any] = deepcopy(base_policy)
+            policy_doc = base_policy
         else:
             policy_doc = {"Version": "2012-10-17", "Statement": []}
 
@@ -339,12 +340,7 @@ class BucketMigrationPolicyGrantsMixin:
         if not isinstance(statements, list):
             statements = []
 
-        filtered_statements = [
-            statement
-            for statement in statements
-            if not (isinstance(statement, dict) and statement.get("Sid") == _TARGET_WRITE_LOCK_POLICY_SID)
-        ]
-        filtered_statements.append(
+        statements.append(
             {
                 "Sid": _TARGET_WRITE_LOCK_POLICY_SID,
                 "Effect": "Deny",
@@ -376,16 +372,10 @@ class BucketMigrationPolicyGrantsMixin:
                 },
             }
         )
-        policy_doc["Statement"] = filtered_statements
+        policy_doc["Statement"] = statements
         if "Version" not in policy_doc:
             policy_doc["Version"] = "2012-10-17"
         return policy_doc
-
-    def _without_managed_read_only_statement(self, policy: Any) -> Optional[dict[str, Any]]:
-        return self._without_managed_policy_statement(policy, sid=_READ_ONLY_POLICY_SID)
-
-    def _without_managed_target_write_lock_statement(self, policy: Any) -> Optional[dict[str, Any]]:
-        return self._without_managed_policy_statement(policy, sid=_TARGET_WRITE_LOCK_POLICY_SID)
 
     def _remove_managed_policy_statement(
         self,
