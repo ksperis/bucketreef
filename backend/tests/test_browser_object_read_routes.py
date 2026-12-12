@@ -98,7 +98,7 @@ _READ_CASES = [
 def test_browser_object_read_routes_forward_common_arguments(client, endpoint, result, expected):  # noqa: ANN001
     service = _FakeObjectReadService(result)
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: service
+    app.dependency_overrides[browser_router.BrowserService] = lambda: service
 
     response = client.get(
         f"/api/browser/buckets/my-bucket/{endpoint}"
@@ -114,7 +114,7 @@ def test_browser_object_read_routes_forward_common_arguments(client, endpoint, r
 def test_browser_object_read_routes_reject_empty_key(client, endpoint, result, _expected):  # noqa: ANN001
     service = _FakeObjectReadService(result)
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: service
+    app.dependency_overrides[browser_router.BrowserService] = lambda: service
 
     response = client.get(
         f"/api/browser/buckets/my-bucket/{endpoint}?key=&context_id=s3u-1"
@@ -129,7 +129,7 @@ def test_browser_object_read_routes_reject_empty_key(client, endpoint, result, _
 def test_browser_object_read_routes_map_s3_operation_errors(client, endpoint, result, _expected):  # noqa: ANN001
     service = _FakeObjectReadService(result, error=S3OperationError("S3 object detail read failed"))
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: service
+    app.dependency_overrides[browser_router.BrowserService] = lambda: service
 
     response = client.get(
         f"/api/browser/buckets/my-bucket/{endpoint}"
@@ -145,7 +145,7 @@ def test_browser_object_read_routes_map_s3_operation_errors(client, endpoint, re
 def test_browser_object_read_routes_propagate_unexpected_runtime_errors(client, endpoint, result, _expected):  # noqa: ANN001
     service = _FakeObjectReadService(result, error=RuntimeError("unexpected object detail regression"))
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: service
+    app.dependency_overrides[browser_router.BrowserService] = lambda: service
 
     with pytest.raises(RuntimeError, match="unexpected object detail regression"):
         client.get(

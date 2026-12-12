@@ -39,7 +39,7 @@ def test_browser_put_object_tags_passes_key_tags_and_version_id(client):
             return ObjectTags(key=key, tags=tags, version_id=version_id)
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
     app.dependency_overrides[browser_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.put(
@@ -73,7 +73,7 @@ def test_browser_put_object_tags_preserves_whitespace_only_tag_key(client):
             return ObjectTags(key=key, tags=tags, version_id=version_id)
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
     app.dependency_overrides[browser_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.put(
@@ -127,7 +127,7 @@ def test_browser_put_object_tags_rejects_missing_key(client):
             raise AssertionError("put_object_tags should not be called when key is empty")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
     app.dependency_overrides[browser_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.put(
@@ -145,7 +145,7 @@ def test_browser_put_object_tags_maps_s3_operation_error_to_bad_gateway(client):
             raise S3OperationError("S3 put_object_tagging failed")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
     app.dependency_overrides[browser_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.put(
@@ -163,7 +163,7 @@ def test_browser_put_object_tags_maps_object_validation_error_to_bad_request(cli
             raise BrowserObjectValidationError("invalid object mutation")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
     app.dependency_overrides[browser_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.put(
@@ -181,7 +181,7 @@ def test_browser_put_object_tags_propagates_unexpected_runtime_error(client):
             raise RuntimeError("unexpected object tag regression")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
     app.dependency_overrides[browser_router.get_audit_service] = lambda: _FakeAuditService()
 
     with pytest.raises(RuntimeError, match="unexpected object tag regression"):

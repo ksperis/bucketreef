@@ -37,7 +37,7 @@ def test_browser_download_returns_stream(client):
             return S3ObjectDownload(StreamingBody(BytesIO(b"file-bytes"), 10), "text/plain", "demo.txt")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/my-bucket/download?key=folder/demo.txt&version_id=v1")
     assert response.status_code == 200
@@ -59,7 +59,7 @@ def test_browser_download_rejects_missing_key(client):
             raise AssertionError("download_object should not be called when key is empty")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/my-bucket/download?key=")
     assert response.status_code == 400
@@ -72,7 +72,7 @@ def test_browser_download_maps_service_error_to_bad_gateway(client):
             raise S3OperationError("S3 get_object failed")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/my-bucket/download?key=demo.txt")
     assert response.status_code == 502
@@ -85,7 +85,7 @@ def test_browser_download_propagates_unexpected_runtime_error(client):
             raise RuntimeError("unexpected download regression")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     with pytest.raises(RuntimeError, match="unexpected download regression"):
         client.get("/api/browser/buckets/my-bucket/download?key=demo.txt")
@@ -105,7 +105,7 @@ def test_browser_download_passes_sse_customer_context_to_service(client):
             return S3ObjectDownload(StreamingBody(BytesIO(b"ok"), 2), "application/octet-stream", "demo.bin")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get(
         "/api/browser/buckets/my-bucket/download?key=demo.txt",
@@ -128,7 +128,7 @@ def test_browser_download_rejects_invalid_sse_customer_key(client):
             raise AssertionError("download_object should not be called for invalid SSE-C key")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get(
         "/api/browser/buckets/my-bucket/download?key=demo.txt",

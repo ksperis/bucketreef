@@ -56,7 +56,7 @@ def test_browser_bucket_search_endpoint_contract(client):
             )
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get(
         "/api/browser/buckets/search",
@@ -89,7 +89,7 @@ def test_browser_object_listing_maps_cursor_mismatch_to_unprocessable_entity(cli
             raise BrowserListingCursorError("Listing filters changed; restart pagination")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get(
         "/api/browser/buckets/my-bucket/objects",
@@ -106,7 +106,7 @@ def test_browser_object_listing_maps_scan_limit_to_bad_gateway(client):
             raise BrowserListingScanLimitError("Sorted scan limit reached")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/my-bucket/objects")
 
@@ -120,7 +120,7 @@ def test_browser_object_listing_propagates_unexpected_runtime_error(client):
             raise RuntimeError("unexpected object listing regression")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     with pytest.raises(RuntimeError, match="unexpected object listing regression"):
         client.get("/api/browser/buckets/my-bucket/objects")
@@ -185,7 +185,7 @@ def test_browser_bucket_search_endpoint_paginates_results(client):
             )
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/search", params={"search": "a", "page": 2, "page_size": 2})
     assert response.status_code == 200
@@ -222,7 +222,7 @@ def test_browser_bucket_search_endpoint_returns_enriched_display_fields(client):
             )
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/search", params={"search": "alpha"})
     assert response.status_code == 200
@@ -248,7 +248,7 @@ def test_browser_bucket_search_endpoint_maps_service_error(client):
             raise S3OperationError("bucket search failed")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.get("/api/browser/buckets/search")
     assert response.status_code == 502
@@ -261,7 +261,7 @@ def test_browser_bucket_search_endpoint_propagates_unexpected_runtime_error(clie
             raise RuntimeError("unexpected bucket search regression")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     with pytest.raises(RuntimeError, match="unexpected bucket search regression"):
         client.get("/api/browser/buckets/search")

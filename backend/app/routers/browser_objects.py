@@ -36,7 +36,7 @@ from app.routers.dependencies import (
     get_current_account_admin,
     get_optional_sse_customer_context,
 )
-from app.services.browser_service import BrowserService, get_browser_service
+from app.services.browser_service import BrowserService
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.http_errors import (
@@ -87,7 +87,7 @@ def list_versions(
     version_id_marker: Optional[str] = None,
     max_keys: int = Query(default=1000, ge=1, le=1000),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ListObjectVersionsResponse:
     return _run_object_action(
@@ -109,7 +109,7 @@ def head_object(
     key: str,
     version_id: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectMetadata:
@@ -132,7 +132,7 @@ def update_object_metadata(
     bucket_name: str,
     payload: ObjectMetadataUpdate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectMetadata:
     return _run_object_action(service.update_object_metadata, bucket_name, context, payload)
@@ -144,7 +144,7 @@ def get_object_tags(
     key: str,
     version_id: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectTags:
     return _read_object_detail(
@@ -161,7 +161,7 @@ def put_object_tags(
     bucket_name: str,
     payload: ObjectTagsUpdate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectTags:
     if not payload.key:
@@ -182,7 +182,7 @@ def get_object_acl(
     key: str,
     version_id: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectAcl:
     return _read_object_detail(
@@ -199,7 +199,7 @@ def put_object_acl(
     bucket_name: str,
     payload: ObjectAclUpdate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectAcl:
     return _run_object_action(service.put_object_acl, bucket_name, context, payload)
@@ -211,7 +211,7 @@ def get_object_legal_hold(
     key: str,
     version_id: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectLegalHold:
     return _read_object_detail(
@@ -228,7 +228,7 @@ def put_object_legal_hold(
     bucket_name: str,
     payload: ObjectLegalHoldUpdate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectLegalHold:
     return _run_object_action(service.put_object_legal_hold, bucket_name, context, payload)
@@ -240,7 +240,7 @@ def get_object_retention(
     key: str,
     version_id: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectRetention:
     return _read_object_detail(
@@ -257,7 +257,7 @@ def put_object_retention(
     bucket_name: str,
     payload: ObjectRetentionUpdate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectRetention:
     return _run_object_action(service.put_object_retention, bucket_name, context, payload)
@@ -268,7 +268,7 @@ def delete_objects(
     bucket_name: str,
     payload: DeleteObjectsPayload,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> DeleteObjectsResponse:
     if not payload.objects:
@@ -285,7 +285,7 @@ def copy_object(
     bucket_name: str,
     payload: CopyObjectPayload,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> None:
     if not payload.source_key or not payload.destination_key:
@@ -308,7 +308,7 @@ def create_folder(
     bucket_name: str,
     payload: CreateFolderPayload,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> None:
     if not payload.prefix:
@@ -325,7 +325,7 @@ def restore_object(
     bucket_name: str,
     payload: ObjectRestoreRequest,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> None:
     _run_object_action(service.restore_object, bucket_name, context, payload)
@@ -337,7 +337,7 @@ def cleanup_object_versions(
     bucket_name: str,
     payload: CleanupObjectVersionsPayload,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> CleanupObjectVersionsResponse:
     return _run_object_action(service.cleanup_object_versions, bucket_name, context, payload)

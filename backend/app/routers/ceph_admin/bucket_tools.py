@@ -37,7 +37,7 @@ from app.services.bucket_comparison_service import BucketComparisonService
 from app.services.rgw_bucket_metadata import build_bucket_summary
 from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.bucket_owner_enrichment import invalidate_bucket_owner_metadata_cache
-from app.services.browser_service import BrowserService, get_browser_service
+from app.services.browser_service import BrowserService
 from app.services.rgw_admin import RGWAdminError
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext, build_ceph_admin_s3_context
@@ -191,7 +191,7 @@ def list_bucket_objects(
     max_keys: int = Query(default=1000, ge=1, le=1000),
     tenant: str | None = None,
     ctx: CephAdminContext = Depends(get_ceph_admin_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
 ) -> ListBrowserObjectsResponse:
     target = ceph_admin_bucket_target(ctx, bucket_name, tenant)
     try:

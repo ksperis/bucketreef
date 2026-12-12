@@ -21,7 +21,3 @@ class BrowserService(
     BrowserObjectOperationsMixin,
 ):
     pass
-
-
-def get_browser_service() -> BrowserService:
-    return BrowserService()

@@ -50,7 +50,7 @@ from app.routers.dependencies import (
 from app.routers.dependencies_internal.workspace_context import browser_workspace_header
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.audit_service import AuditService
-from app.services.browser_service import BrowserService, get_browser_service
+from app.services.browser_service import BrowserService
 from app.services.browser_usage_summary_service import BrowserUsageSummaryService
 from app.services.effective_access_service import standalone_browser_enabled
 from app.services.s3_client import S3OperationError
@@ -98,7 +98,7 @@ def get_browser_settings(
 def search_buckets(
     query: Annotated[BrowserBucketSearchRequest, Depends()],
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> PaginatedBrowserBucketsResponse:
     try:
@@ -123,7 +123,7 @@ def get_usage_summary(
 def create_bucket(
     payload: CreateBucketPayload,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     actor: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> Response:
@@ -150,7 +150,7 @@ def create_bucket(
 def get_bucket_versioning(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketVersioningStatus:
     try:
@@ -166,7 +166,7 @@ def list_objects(
     bucket_name: str,
     query: Annotated[BrowserObjectListingRequest, Depends()],
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ListBrowserObjectsResponse:
     try:
@@ -186,7 +186,7 @@ def get_object_columns(
     bucket_name: str,
     payload: ObjectColumnsRequest,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectColumnsResponse:
@@ -204,7 +204,7 @@ def get_bucket_cors(
     bucket_name: str,
     origin: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BucketCorsStatus:
     return service.get_bucket_cors_status(bucket_name, context, origin=origin)
@@ -215,7 +215,7 @@ def ensure_bucket_cors(
     bucket_name: str,
     payload: EnsureCorsPayload,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     actor: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> BucketCorsStatus:

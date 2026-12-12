@@ -25,7 +25,7 @@ def storage(monkeypatch, client):
     account = make_s3_execution_context()
     monkeypatch.setattr(service, "_client", lambda *_args, **_kwargs: sdk)
     app.dependency_overrides[dependencies.get_s3_execution_context] = lambda: account
-    app.dependency_overrides[browser.get_browser_service] = lambda: service
+    app.dependency_overrides[browser.BrowserService] = lambda: service
     for cache in (browser_cache.OBJECT_LAZY_HEAD_CACHE, browser_cache.OBJECT_LAZY_TAGS_CACHE):
         cache.invalidate_where(lambda _key: True)
     yield sdk

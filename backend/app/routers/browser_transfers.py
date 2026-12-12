@@ -33,7 +33,7 @@ from app.routers.dependencies import (
     get_optional_sse_customer_context,
 )
 from app.routers.dependencies_internal.auth_session import current_auth_session
-from app.services.browser_service import BrowserService, get_browser_service
+from app.services.browser_service import BrowserService
 from app.services.browser.sts import BrowserStsRequestError, BrowserStsUnavailableError
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
@@ -67,7 +67,7 @@ def _run_s3_transfer_action(
 @router.get("/sts", response_model=StsStatus)
 def get_sts_status(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> StsStatus:
     return service.check_sts(context)
@@ -78,7 +78,7 @@ def get_sts_credentials(
     request: Request,
     response: Response,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     db: Session = Depends(get_db),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BrowserStsCredentials:
@@ -102,7 +102,7 @@ def upload_via_proxy(
     key: str = Form(...),
     content_type: Optional[str] = Form(default=None),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ObjectUploadResponse:
@@ -128,7 +128,7 @@ def download_object(
     key: str,
     version_id: Optional[str] = None,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> StreamingResponse:
@@ -152,7 +152,7 @@ def presign(
     bucket_name: str,
     payload: PresignRequest,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> PresignedUrl:
@@ -172,7 +172,7 @@ def multipart_init(
     bucket_name: str,
     payload: MultipartUploadInitRequest,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> MultipartUploadInitResponse:
@@ -197,7 +197,7 @@ def list_multipart_uploads(
     upload_id_marker: Optional[str] = None,
     max_uploads: int = Query(default=1000, ge=1, le=1000),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> ListMultipartUploadsResponse:
     return _run_s3_transfer_action(
@@ -218,7 +218,7 @@ def presign_part_for_upload(
     upload_id: str,
     payload: PresignPartRequest,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     sse_customer: Optional[SseCustomerContext] = Depends(get_optional_sse_customer_context),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> PresignedUrl:
@@ -246,7 +246,7 @@ def complete_multipart_upload(
     key: str,
     payload: CompleteMultipartUploadRequest,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> None:
     if not key:
@@ -271,7 +271,7 @@ def abort_multipart_upload(
     upload_id: str,
     key: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserService = Depends(get_browser_service),
+    service: BrowserService = Depends(BrowserService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> None:
     if not key:

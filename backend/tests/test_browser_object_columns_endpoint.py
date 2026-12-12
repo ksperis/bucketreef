@@ -51,7 +51,7 @@ def test_browser_get_object_columns_passes_keys_and_columns(client):
             )
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     response = client.post(
         "/api/browser/buckets/my-bucket/objects/columns?context_id=s3u-1",
@@ -84,7 +84,7 @@ def test_browser_get_object_columns_passes_keys_and_columns(client):
     assert captured["sse_customer"] is None
 
     app.dependency_overrides.pop(dependencies.get_s3_execution_context, None)
-    app.dependency_overrides.pop(browser_router.get_browser_service, None)
+    app.dependency_overrides.pop(browser_router.BrowserService, None)
 
 
 def test_browser_get_object_columns_propagates_unexpected_runtime_error(client):
@@ -93,7 +93,7 @@ def test_browser_get_object_columns_propagates_unexpected_runtime_error(client):
             raise RuntimeError("unexpected object columns regression")
 
     app.dependency_overrides[dependencies.get_s3_execution_context] = _account
-    app.dependency_overrides[browser_router.get_browser_service] = lambda: FakeService()
+    app.dependency_overrides[browser_router.BrowserService] = lambda: FakeService()
 
     with pytest.raises(RuntimeError, match="unexpected object columns regression"):
         client.post(
@@ -105,4 +105,4 @@ def test_browser_get_object_columns_propagates_unexpected_runtime_error(client):
         )
 
     app.dependency_overrides.pop(dependencies.get_s3_execution_context, None)
-    app.dependency_overrides.pop(browser_router.get_browser_service, None)
+    app.dependency_overrides.pop(browser_router.BrowserService, None)
