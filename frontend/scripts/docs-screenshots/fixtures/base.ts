@@ -1,5 +1,7 @@
 import type { AccountUserLink } from "../../../src/api/accounts";
 import type { GeneralSettings } from "../../../src/api/appSettings";
+import type { ManagerContext } from "../../../src/api/managerContext";
+import type { BucketMigrationListItem } from "../../../src/api/managerMigrations";
 import {
   DEFAULT_MANAGER_FEATURE_POLICIES,
   DEFAULT_PROJECT_COLLECTION_POLICIES,
@@ -620,53 +622,35 @@ const MANAGER_MIGRATIONS = [
     id: 31,
     source_context_id: "acc-helios",
     target_context_id: "conn-blueharbor",
-    mode: "pre_sync",
-    copy_bucket_settings: true,
-    strong_integrity_check: true,
-    lock_target_writes: true,
-    use_same_endpoint_copy: false,
-    auto_grant_source_read_for_copy: false,
     status: "running",
-    pause_requested: false,
-    cancel_requested: false,
-    precheck_report: null,
     precheck_checked_at: NOW,
-    parallelism_max: 8,
+    preparation_status: "ready",
+    preparation_completed_items: 4,
+    maintenance_status: "idle",
     total_items: 4,
     completed_items: 2,
     failed_items: 0,
-    skipped_items: 0,
+    canceled_items: 0,
     awaiting_items: 0,
-    error_message: null,
-    created_at: NOW,
     updated_at: NOW,
   },
   {
     id: 32,
     source_context_id: "acc-helios",
     target_context_id: "conn-blueharbor",
-    mode: "one_shot",
-    copy_bucket_settings: false,
-    strong_integrity_check: false,
-    lock_target_writes: false,
-    use_same_endpoint_copy: false,
-    auto_grant_source_read_for_copy: false,
     status: "completed_with_errors",
-    pause_requested: false,
-    cancel_requested: false,
-    precheck_report: { errors: 1, warnings: 1 },
     precheck_checked_at: NOW,
-    parallelism_max: 4,
+    preparation_status: "ready",
+    preparation_completed_items: 2,
+    maintenance_status: "idle",
     total_items: 2,
     completed_items: 1,
     failed_items: 1,
-    skipped_items: 0,
+    canceled_items: 0,
     awaiting_items: 0,
-    error_message: "One bucket failed validation.",
-    created_at: NOW,
     updated_at: NOW,
   },
-];
+] satisfies BucketMigrationListItem[];
 
 const PORTAL_ACCOUNTS = [
   {
@@ -1699,29 +1683,36 @@ export function buildBaseRules(): MockRule[] {
       id: "manager-context",
       path: /^\/manager\/context$/,
       body: ({ url }) => {
-        const accountId = url.searchParams.get("context_id") ?? url.searchParams.get("account_id") ?? "acc-helios";
-        const isConnection = accountId.startsWith("conn-");
-        const isS3User = accountId.startsWith("s3u-");
+        const contextId = url.searchParams.get("context_id") ?? "acc-helios";
+        const isConnection = contextId.startsWith("conn-");
+        const isS3User = contextId.startsWith("s3u-");
+        const hasLimits = url.searchParams.get("include_limits") === "true" && !isConnection;
+        const hasAccountLimits = hasLimits && !isS3User;
         return {
           feature_states: {
-            activity_history: { enabled: true, source: "platform" },
-            bucket_usage_stats: { enabled: true, source: "platform" },
+            activity_history: { enabled: true, source: "platform", blocked_reason: null },
+            bucket_usage_stats: { enabled: true, source: "platform", blocked_reason: null },
           },
           access_mode: isConnection ? "connection" : isS3User ? "s3_user" : "admin",
+          naming_validation_profile: isConnection ? "standard" : "ceph",
           iam_identity: isConnection ? "conn-blueharbor" : isS3User ? "platform-admin" : "helios-admin",
           manager_stats_enabled: true,
+          manager_stats_message: null,
           manager_browser_enabled: true,
+          manager_browser_message: null,
+          manager_bucket_quota_enabled: !isConnection && !isS3User,
           manager_ceph_keys_enabled: isS3User,
           manager_access_key_metadata_enabled: isS3User,
           manager_access_key_expiration_enabled: isS3User,
           manager_private_access_enabled: isS3User,
-          quota_max_size_gb: isConnection ? null : 3,
-          quota_max_objects: isConnection ? null : 4000,
-          max_buckets: isConnection ? null : 4,
-          max_users: isConnection ? null : 5,
-          max_roles: isConnection ? null : 6,
-          max_groups: isConnection ? null : 4,
-        };
+          manager_private_access_state: null,
+          quota_max_size_gb: hasLimits ? 3 : null,
+          quota_max_objects: hasLimits ? 4000 : null,
+          max_buckets: hasLimits ? 4 : null,
+          max_users: hasAccountLimits ? 5 : null,
+          max_roles: hasAccountLimits ? 6 : null,
+          max_groups: hasAccountLimits ? 4 : null,
+        } satisfies ManagerContext;
       },
     },
     {

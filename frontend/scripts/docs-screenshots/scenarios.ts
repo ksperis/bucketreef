@@ -343,6 +343,18 @@ const bucketPurgeEnabledGeneralSettingsRule: MockRule = {
   },
 };
 
+const bucketMigrationEnabledGeneralSettingsRule: MockRule = {
+  id: "settings-general-bucket-migration-enabled",
+  path: /^\/settings\/general$/,
+  body: {
+    ...GENERAL_SETTINGS,
+    manager_feature_policies: {
+      ...DEFAULT_MANAGER_FEATURE_POLICIES,
+      bucket_migration: "default_on",
+    },
+  },
+};
+
 const endpointStatusLatencyOverviewRule: MockRule = {
   id: "admin-endpoint-status-latency-overview",
   path: /^\/admin\/health\/latency-overview$/,
@@ -2248,7 +2260,11 @@ export const scenarios: DocScreenshotScenario[] = [
     waitFor: "h1:has-text('Bucket Migration')",
     user: adminUser,
     storage: { ...baseStorage(), selectedWorkspace: "manager" },
-    mockRules: withBaseRules(),
+    actions: [
+      { type: "wait", selector: "button:has-text('Migration #31')" },
+      { type: "wait", selector: "button:has-text('Migration #32')" },
+    ],
+    mockRules: withBaseRules(bucketMigrationEnabledGeneralSettingsRule),
   },
   {
     id: "troubleshooting",
