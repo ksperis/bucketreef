@@ -36,6 +36,20 @@ def workspace_access_changes(
     return {field: value for field, value in values.items() if getattr(row, field) != value}
 
 
+def workspace_access_removal_changes(
+    row: WorkspaceAccessLink, *, preserve_hidden_browser: bool,
+) -> dict[str, str | bool | None] | None:
+    """Return column changes for an omitted link, or None when it must be deleted."""
+    if not preserve_hidden_browser or row.browser_mode is None:
+        return None
+    values: dict[str, str | bool | None] = {"allow_manager_browser_data_access": False}
+    if isinstance(row, (UserS3Account, UiGroupS3Account)):
+        values.update(manager_role=None, portal_role=None)
+    else:
+        values["manager_access"] = False
+    return {field: value for field, value in values.items() if getattr(row, field) != value}
+
+
 def update_workspace_access_link(row: WorkspaceAccessLink, grant: WorkspaceAccessGrant) -> None:
     changes = workspace_access_changes(row, grant)
     for field, value in changes.items():
@@ -172,15 +186,14 @@ def sync_workspace_association_links(
 
     for target_id in set(existing_by_id) - set(desired):
         row = existing_by_id[target_id]
-        if preserve_hidden_browser and row.browser_mode is not None:
-            if isinstance(row, (UserS3Account, UiGroupS3Account)):
-                row.manager_role = None
-                row.portal_role = None
-            else:
-                row.manager_access = False
-            row.allow_manager_browser_data_access = False
-        else:
+        changes = workspace_access_removal_changes(
+            row, preserve_hidden_browser=preserve_hidden_browser,
+        )
+        if changes is None:
             db.delete(row)
+        else:
+            for field, value in changes.items():
+                setattr(row, field, value)
 
     for target_id, metadata in desired.items():
         row = existing_by_id.get(target_id)

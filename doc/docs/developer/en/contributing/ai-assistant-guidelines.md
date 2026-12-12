@@ -263,6 +263,11 @@ flows unless the pathway is explicit, authorized, and audited.
   For an existing Account or RGW User link, an omitted `browser_mode` preserves
   its standalone Browser grant and an explicit `null` removes it. Administrative
   step-up checks and association writes use the same column-change mapping.
+  When standalone Browser is disabled, omitting a link preserves its hidden
+  Browser grant while removing its Manager and Portal grants. A replacement
+  that leaves all persisted grants unchanged is omitted from the administrative
+  update before persistence, unless it also changes the user's UI role.
+  Actual grant changes still require step-up.
 - Embedded Manager Browser data access has two additive authorization paths.
   `allow_manager_browser_data_access = true` is an explicit per-association
   grant that remains effective independently of

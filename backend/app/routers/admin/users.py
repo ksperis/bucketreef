@@ -47,6 +47,7 @@ from app.services.user_query_service import UserQueryService
 from app.services.user_update_service import UserUpdateService
 from app.services.identity_security_policy import (
     admin_user_update_requires_step_up,
+    omit_unchanged_workspace_links,
     validate_superadmin_delete,
     validate_superadmin_update,
 )
@@ -353,6 +354,7 @@ def update_user(
     require_admin_interactive_session(request, db, current_user)
     try:
         update_payload = omit_unchanged_openstack_cloud_links(db, target, payload)
+        update_payload = omit_unchanged_workspace_links(db, target, update_payload)
         if admin_user_update_requires_step_up(target, update_payload):
             require_admin_sensitive_action(request, db, current_user)
         user = update_service.update_user(user_id, update_payload)

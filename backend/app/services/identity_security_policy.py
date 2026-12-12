@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import TypeVar
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -25,7 +26,11 @@ from app.models.user import (
     S3UserMembership,
     UserUpdate,
 )
-from app.services.association_sync import WorkspaceAccessLink, workspace_access_changes
+from app.services.association_sync import (
+    WorkspaceAccessLink,
+    workspace_access_changes,
+    workspace_access_removal_changes,
+)
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
 from app.services.s3_connection_endpoint_planner import S3ConnectionEndpointPlan
 from app.services.ui_principal_access import principal_access_column_values
@@ -36,14 +41,60 @@ def _workspace_links_changed(
     persisted: Iterable[WorkspaceAccessLink],
     requested: list[AccountMembership] | list[S3UserMembership],
     target_field: str,
+    *,
+    preserve_hidden_browser: bool = False,
 ) -> bool:
     by_id = {int(getattr(link, target_field)): link for link in persisted}
-    if set(by_id) != {int(getattr(grant, target_field)) for grant in requested}:
+    desired = {int(getattr(grant, target_field)): grant for grant in requested}
+    if set(desired) - set(by_id):
         return True
-    return any(
-        workspace_access_changes(by_id[int(getattr(grant, target_field))], grant)
-        for grant in requested
+    for target_id in set(by_id) - set(desired):
+        changes = workspace_access_removal_changes(
+            by_id[target_id], preserve_hidden_browser=preserve_hidden_browser,
+        )
+        if changes is None or changes:
+            return True
+    return any(workspace_access_changes(by_id[target_id], grant) for target_id, grant in desired.items())
+
+
+Payload = TypeVar("Payload", UserUpdate, UiGroupUpdate)
+
+
+def omit_unchanged_workspace_links(
+    db: Session, principal: User | UiGroup, payload: Payload,
+) -> Payload:
+    """Exclude unchanged grants from both step-up authorization and persistence."""
+    if payload.account_links is None and payload.s3_user_links is None:
+        return payload
+
+    from app.services.app_settings_service import load_app_settings_for_db
+    from app.services.effective_access_service import standalone_browser_enabled
+
+    preserve_hidden_browser = not standalone_browser_enabled(load_app_settings_for_db(db).general)
+    # A nonempty account replacement also promotes a user whose resulting
+    # UI role is ui_none. Keep that operation even when the grants match.
+    promotes_user = (
+        isinstance(principal, User)
+        and isinstance(payload, UserUpdate)
+        and bool(payload.account_links)
+        and (payload.role or principal.role) == UserRole.UI_NONE.value
     )
+    unchanged = set()
+    if payload.account_links is not None and not promotes_user and not _workspace_links_changed(
+        principal.account_links, payload.account_links, "account_id",
+        preserve_hidden_browser=preserve_hidden_browser,
+    ):
+        unchanged.add("account_links")
+    if payload.s3_user_links is not None and not _workspace_links_changed(
+        principal.s3_user_links, payload.s3_user_links, "s3_user_id",
+        preserve_hidden_browser=preserve_hidden_browser,
+    ):
+        unchanged.add("s3_user_links")
+    if not unchanged:
+        return payload
+    # Never replay a no-op replacement after a concurrent grant or feature
+    # gate change, as that could otherwise mutate access without step-up.
+    return type(payload).model_validate(payload.model_dump(exclude_unset=True, exclude=unchanged))
 
 
 def _principal_access_changed(entity: User | UiGroup, payload: UserUpdate | UiGroupUpdate) -> bool:

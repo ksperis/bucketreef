@@ -18,8 +18,14 @@ from app.db import (
     RecoveryCode,
     S3Connection,
     S3Session,
+    S3User,
     StorageEndpoint,
+    UiGroup,
+    UiGroupS3Account,
+    UiGroupS3User,
     User,
+    UserS3Account,
+    UserS3User,
     WebAuthnCredential,
 )
 from app.core.domain_enums import StorageProvider, UserRole
@@ -36,6 +42,7 @@ from app.services.mfa_reset_service import MfaResetService
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
 from tests.db_transaction_test_utils import fail_next_transaction_commit
+from tests.s3_account_factory import make_s3_account
 from tests.s3_connection_factory import custom_endpoint_fields
 from tests.service_identity_helpers import service_identity
 from tests.storage_endpoint_features import persisted_endpoint_features
@@ -781,6 +788,109 @@ def test_group_access_mutations_require_recent_webauthn_but_descriptive_changes_
     )
     assert verified_update.status_code == 200
     assert verified_update.json()[field] is True
+
+
+@pytest.mark.parametrize("principal_type", ["users", "groups"])
+@pytest.mark.parametrize("resource_type", ["account", "s3_user"])
+def test_hidden_browser_associations_require_step_up_only_when_changed(
+    auth_client, db_session, principal_type, resource_type,
+):
+    _set_admin_passkey_policy(db_session, True)
+    settings = load_app_settings_for_db(db_session)
+    settings.general.browser_enabled = True
+    settings.general.browser_root_enabled = False
+    app_settings_service.save_app_settings_for_db(db_session, settings)
+    admin = _user(db_session, email="hidden-browser-admin@example.test", role=UserRole.UI_SUPERADMIN.value)
+    if principal_type == "users":
+        principal = _user(db_session, email="hidden-browser-user@example.test", role=UserRole.UI_USER.value)
+        owner = {"user_id": principal.id}
+    else:
+        principal = UiGroup(name="Hidden Browser group")
+        db_session.add(principal)
+        db_session.commit()
+        owner = {"group_id": principal.id}
+
+    account = make_s3_account(db_session, name="hidden-browser", rgw_access_key="AK", rgw_secret_key="SK")
+    db_session.add(account)
+    db_session.flush()
+    if resource_type == "account":
+        model = UserS3Account if principal_type == "users" else UiGroupS3Account
+        row = model(**owner, account_id=account.id, browser_mode="personal_iam")
+        manager_field, manager_grant, manager_absent = "manager_role", "account_administrator", None
+    else:
+        s3_user = S3User(
+            name="hidden-browser-rgw-user", rgw_user_uid="browser-user",
+            storage_endpoint_id=account.storage_endpoint_id,
+            rgw_access_key="USER-AK", rgw_secret_key="USER-SK",
+        )
+        db_session.add(s3_user)
+        db_session.flush()
+        model = UserS3User if principal_type == "users" else UiGroupS3User
+        row = model(**owner, s3_user_id=s3_user.id, manager_access=False, browser_mode="personal_key")
+        manager_field, manager_grant, manager_absent = "manager_access", True, False
+    db_session.add(row)
+    db_session.commit()
+    row_id, browser_mode = row.id, row.browser_mode
+    url = f"/api/admin/{principal_type}/{principal.id}"
+    field = f"{resource_type}_links"
+    descriptive_field = "full_name" if principal_type == "users" else "description"
+
+    def update(*, verified, status, links=None):
+        clear_ui_client(auth_client)
+        session = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=verified)
+        response = auth_client.patch(
+            url, json={field: links if links is not None else [], descriptive_field: "Updated"},
+            headers=trusted_origin_headers(csrf_token=session.csrf_token),
+        )
+        assert response.status_code == status, response.text
+        if status == 200:
+            assert response.json()[descriptive_field] == "Updated"
+        else:
+            assert response.json()["detail"] == "Recent WebAuthn verification required"
+
+    update(verified=False, status=200)
+    db_session.refresh(row)
+    assert row.browser_mode == browser_mode
+    assert getattr(row, manager_field) == manager_absent
+
+    setattr(row, manager_field, manager_grant)
+    row.allow_manager_browser_data_access = True
+    db_session.commit()
+    grant = {
+        f"{resource_type}_id": getattr(row, f"{resource_type}_id"),
+        manager_field: manager_grant,
+        "allow_manager_browser_data_access": True,
+    }
+    if resource_type == "account":
+        grant["portal_role"] = None
+    revoked_browser = {**grant, "browser_mode": None}
+    update(verified=False, status=200, links=[revoked_browser, grant])
+    db_session.refresh(row)
+    assert row.browser_mode == browser_mode
+    update(verified=False, status=403, links=[grant, revoked_browser])
+    if principal_type == "users" and resource_type == "account":
+        principal.role = UserRole.UI_NONE.value
+        db_session.commit()
+        update(verified=False, status=403, links=[grant])
+        update(verified=True, status=200, links=[grant])
+        db_session.refresh(principal)
+        assert principal.role == UserRole.UI_USER.value
+    update(verified=False, status=403)
+    db_session.refresh(row)
+    assert getattr(row, manager_field) == manager_grant
+    assert row.allow_manager_browser_data_access
+    update(verified=True, status=200)
+    db_session.refresh(row)
+    assert getattr(row, manager_field) == manager_absent
+    assert not row.allow_manager_browser_data_access
+    assert row.browser_mode == browser_mode
+
+    settings = load_app_settings_for_db(db_session)
+    settings.general.browser_root_enabled = True
+    app_settings_service.save_app_settings_for_db(db_session, settings)
+    update(verified=False, status=403)
+    update(verified=True, status=200)
+    assert db_session.get(model, row_id) is None
 
 
 @pytest.mark.parametrize("principal_type", ["users", "groups"])
