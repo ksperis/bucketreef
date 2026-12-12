@@ -274,6 +274,7 @@ if any(
     for surface in ("manager", "portal", "browser")
 ):
     app.include_router(execution_contexts.router, prefix=settings.api_prefix)
+    app.include_router(user_connections.managed_access_router, prefix=settings.api_prefix)
     app.include_router(
         user_connections.router,
         prefix=settings.api_prefix,

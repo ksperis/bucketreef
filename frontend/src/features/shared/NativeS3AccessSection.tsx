@@ -20,9 +20,10 @@ const STATES = {
 
 const NATIVE_ACCESS_TITLE = { en: "Managed S3 access", fr: "Accès S3 gérés", de: "Verwalteter S3-Zugriff", zh: "托管 S3 访问" };
 
-export default function NativeS3AccessSection({ items, reload }: {
+export default function NativeS3AccessSection({ items, reload, canRemoveSelfServiceLink }: {
   items: NativeS3Access[];
   reload: () => void;
+  canRemoveSelfServiceLink: boolean;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState<number | null>(null);
@@ -57,7 +58,7 @@ export default function NativeS3AccessSection({ items, reload }: {
                   : t({ en: "Open Browser", fr: "Ouvrir Browser", de: "Browser öffnen", zh: "打开 Browser" })}
               </Link>
             )}
-            {item.self_service && item.id !== null && (
+            {canRemoveSelfServiceLink && item.self_service && item.id !== null && (
               <ListActionButton type="button" disabled={busy !== null} onClick={() => void revoke(item.id!)}>
                 {t({ en: "Remove my access link", fr: "Retirer mon lien d’accès", de: "Meinen Zugriffslink entfernen", zh: "移除我的访问链接" })}
               </ListActionButton>

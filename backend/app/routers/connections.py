@@ -44,6 +44,7 @@ from app.utils.http_errors import (
 )
 
 router = APIRouter(prefix="/connections", tags=["connections"])
+managed_access_router = APIRouter(prefix="/connections", tags=["connections"])
 
 
 _SENSITIVE_UPDATE_FIELDS = frozenset(
@@ -80,7 +81,7 @@ def list_connections(
     return S3ConnectionQueryService(db).list_owned_private(user.id)
 
 
-@router.get("/managed-access", response_model=list[NativeS3Access])
+@managed_access_router.get("/managed-access", response_model=list[NativeS3Access])
 def list_native_s3_access(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_account_user),

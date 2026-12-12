@@ -2,10 +2,14 @@
 # Licensed under the Apache License, Version 2.0
 
 from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.orm import Session
 
 from app.db import (
     AccountIAMUser,
@@ -32,6 +36,7 @@ from app.models.managed_private_access import (
 from app.models.policy import Policy
 from app.models.s3_connection import S3ConnectionUpdate
 from app.models.s3_user import S3UserGeneratedKey
+from app.routers.dependencies import get_current_account_user
 from app.services.managed_private_access_errors import (
     ManagedPrivateAccessConflict,
     ManagedPrivateAccessError,
@@ -349,6 +354,144 @@ def test_native_browser_and_manager_share_one_identity_and_preserve_its_policy(d
     original_policy = "BucketReefPersonalBrowserAccess" if admin_first else "inline-read"
     assert fake.inline == [(name, original_policy)]
     assert managed.iam_inline_policy_names == [original_policy]
+
+
+@pytest.mark.parametrize(
+    ("loses_claim", "succeeds"),
+    [(False, True), (True, True), (False, False)],
+    ids=["sees-provisioning", "loses-unique-claim", "winner-fails"],
+)
+def test_concurrent_browser_credentials_share_the_winning_attempt(db_session, monkeypatch, loses_claim, succeeds):
+    user = _user(db_session)
+    account = _account(db_session, user, _endpoint(db_session))
+    grant = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.account_id == account.id))
+    grant.browser_mode = "personal_iam"
+    db_session.commit()
+    user_id, account_id = user.id, account.id
+    bind = db_session.get_bind()
+    db_session.rollback()
+
+    claimed, release_iam = Event(), Event()
+
+    class PausedIAM(FakeIAM):
+        def get_user(self, name):
+            claimed.set()
+            assert release_iam.wait(10)
+            return None if succeeds else IAMUser(name=name)
+
+    fake = PausedIAM()
+    _disable_capability_probe(monkeypatch)
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(ManagedPrivateAccessIAMService, "for_context", lambda *_args: fake)
+
+    def provision():
+        with Session(bind) as winner_db:
+            return ManagedPrivateAccessService(winner_db).browser_credentials(
+                winner_db.get(User, user_id), winner_db.get(S3Account, account_id),
+            )
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        def start_winner():
+            future = executor.submit(provision)
+            assert claimed.wait(10)
+            return future
+
+        if loses_claim:
+            find_access = service.lifecycle.queries.active_for_source
+
+            def read_empty_slot_then_start_winner(*args):
+                nonlocal winner
+                existing = find_access(*args)
+                if winner is None:
+                    assert existing is None
+                    winner = start_winner()
+                return existing
+
+            winner = None
+            monkeypatch.setattr(service.lifecycle.queries, "active_for_source", read_empty_slot_then_start_winner)
+        else:
+            winner = start_winner()
+
+        def complete_winner_during_wait(_delay):
+            release_iam.set()
+            if succeeds:
+                assert winner.result(timeout=10) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
+            else:
+                with pytest.raises(ManagedPrivateAccessConflict, match="already exists"):
+                    winner.result(timeout=10)
+
+        monkeypatch.setattr("app.services.managed_private_access_service.sleep", complete_winner_during_wait)
+        try:
+            if succeeds:
+                assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
+            else:
+                with pytest.raises(ManagedPrivateAccessConflict, match="credentials are unavailable"):
+                    service.browser_credentials(user, account)
+            assert release_iam.is_set()
+        finally:
+            release_iam.set()
+
+    managed = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
+    if succeeds:
+        assert managed.state == "active"
+        assert managed.connection is not None
+        assert fake.created_keys == [f"bkr-private-u{user_id}-acc{account_id}"]
+    else:
+        assert managed.state == "failed"
+        assert managed.connection is None
+        assert fake.created_keys == []
+
+
+def test_browser_provisioning_wait_is_bounded(db_session, monkeypatch):
+    user = _user(db_session)
+    account = _account(db_session, user, _endpoint(db_session))
+    grant = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.account_id == account.id))
+    grant.browser_mode = "personal_iam"
+    db_session.commit()
+    service = ManagedPrivateAccessService(db_session)
+    source = service.iam_sources.account_source(user.id, account)
+    service.lifecycle.state.claim(user, source)
+
+    monkeypatch.setattr("app.services.managed_private_access_service.BROWSER_PROVISIONING_WAIT_SECONDS", 0)
+    with pytest.raises(ManagedPrivateAccessConflict, match="still in progress"):
+        service.browser_credentials(user, account)
+
+    assert db_session.scalars(sa.select(ManagedPrivateAccess)).one().state == "provisioning"
+
+
+def test_profile_lists_owned_managed_access_with_private_connections_disabled(db_session, client, monkeypatch):
+    user = _user(db_session)
+    other = _user(db_session, email="other@example.test")
+    account = _account(db_session, user, _endpoint(db_session))
+    service = ManagedPrivateAccessService(db_session)
+    fake = FakeIAM()
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    _disable_capability_probe(monkeypatch)
+    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    settings = app_settings_service.load_app_settings_for_db(db_session)
+    settings.general.private_s3_connections_enabled = False
+    route = "/api/connections/managed-access"
+
+    assert client.get(route).status_code == 401
+    overrides = client.app.dependency_overrides
+    monkeypatch.setitem(overrides, get_current_account_user, lambda: user)
+    response = client.get(route)
+    assert response.status_code == 200
+    assert response.json() == [{
+        "id": result.provisioning_id,
+        "resource_kind": "account",
+        "resource_id": account.id,
+        "resource_name": account.name,
+        "mode": "personal_iam",
+        "state": "active",
+        "self_service": True,
+        "browser_available": False,
+    }]
+    assert client.get("/api/connections").status_code == 403
+    assert client.delete(f"{route}/{result.provisioning_id}/self-service").status_code == 403
+
+    monkeypatch.setitem(overrides, get_current_account_user, lambda: other)
+    assert client.get(route).json() == []
 
 
 def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_session, monkeypatch):

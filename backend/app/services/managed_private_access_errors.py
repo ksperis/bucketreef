@@ -14,6 +14,10 @@ class ManagedPrivateAccessConflict(ResourceConflictError, ManagedPrivateAccessEr
     pass
 
 
+class ManagedPrivateAccessClaimConflict(ManagedPrivateAccessConflict):
+    pass
+
+
 class ManagedPrivateAccessForbidden(ManagedPrivateAccessError):
     pass
 

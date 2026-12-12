@@ -21,13 +21,15 @@ on a connection when you want it to appear as a standalone Browser context.
 
 ## Managed S3 access
 
-This section shows personal managed access to RGW Accounts and RGW Users, with
-one row per resource. BucketReef stores and maintains the credentials. Use
+The **S3 access** tab shows personal managed access to RGW Accounts and RGW Users
+even when private S3 connections are disabled. It lists one row per resource.
+BucketReef stores and maintains the credentials. Use
 **Open Browser** to access the resource or retry provisioning after an error.
 
-**Remove my access link** withdraws the link you created in Manager. The
-managed identity, key, and policies are retained even after the last link is
-withdrawn. An Admin or group grant can continue to provide Browser access.
+When private S3 connections are enabled, **Remove my access link** withdraws
+the link you created in Manager. BucketReef retains the managed identity, key,
+and policies even after you withdraw the last link. An Admin or group grant can
+continue to provide Browser access.
 
 ## Security
 

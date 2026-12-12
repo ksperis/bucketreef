@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+from time import monotonic, sleep
+
 from sqlalchemy.orm import Session
 
-from app.db import S3Account, S3Connection, S3User, User
+from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3User, User
 from app.models.managed_private_access import (
     ManagedInlinePolicy,
     ManagedIAMPrivateAccessRequest,
@@ -33,8 +35,10 @@ from app.services.managed_private_access_destination_service import (
     ManagedPrivateAccessDestinationService,
 )
 from app.services.managed_private_access_errors import (
+    ManagedPrivateAccessClaimConflict,
     ManagedPrivateAccessConflict,
     ManagedPrivateAccessError,
+    ManagedPrivateAccessForbidden,
 )
 from app.services.managed_private_access_iam_service import (
     ManagedPrivateAccessIAMService,
@@ -60,6 +64,10 @@ from app.services.managed_private_access_state_service import (
 from app.services.managed_private_access_sources import ManagedPrivateAccessSource
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.time import utcnow
+
+
+BROWSER_PROVISIONING_WAIT_SECONDS = 5.0
+BROWSER_PROVISIONING_POLL_SECONDS = 0.1
 
 
 class ManagedPrivateAccessService:
@@ -217,15 +225,37 @@ class ManagedPrivateAccessService:
             self.cleanup.retry_provisioning_cleanup(user=user, provisioning_id=existing.id, use_persisted_source=True)
             existing = None
         if existing is None:
-            self._provision_for_browser(user, resource)
-            self.db.expire_all()
-            existing = self.lifecycle.queries.active_for_source(user.id, kind, resource_id)
+            try:
+                self._provision_for_browser(user, resource)
+            except ManagedPrivateAccessClaimConflict:
+                # The claim rolled back. Only recover if this exact slot has a winner.
+                existing = self.lifecycle.queries.active_for_source(user.id, kind, resource_id)
+                if existing is None:
+                    raise
+            else:
+                self.db.expire_all()
+                existing = self.lifecycle.queries.active_for_source(user.id, kind, resource_id)
+        if existing and existing.state == "provisioning":
+            existing = self._wait_for_browser_provisioning(existing.id)
         connection = existing.connection if existing and existing.state == "active" else None
         if not self._usable_browser_credentials(connection, user, resource):
             raise ManagedPrivateAccessConflict("Managed Browser credentials are unavailable")
         if self.access.resolve_user(user).browser_mode(kind, resource_id) != mode:
             raise ManagedPrivateAccessForbidden("Personal Browser access is no longer authorized")
         return connection.access_key_id, connection.secret_access_key
+
+    def _wait_for_browser_provisioning(self, provisioning_id: int) -> ManagedPrivateAccess | None:
+        deadline = monotonic() + BROWSER_PROVISIONING_WAIT_SECONDS
+        while True:
+            # Release the read snapshot before sleeping and reload the same attempt.
+            self.db.rollback()
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise ManagedPrivateAccessConflict("Managed Browser provisioning is still in progress")
+            sleep(min(remaining, BROWSER_PROVISIONING_POLL_SECONDS))
+            provisioning = self.db.get(ManagedPrivateAccess, provisioning_id)
+            if provisioning is None or provisioning.state != "provisioning":
+                return provisioning
 
     @staticmethod
     def _usable_browser_credentials(connection: S3Connection | None, user: User, resource: S3Account | S3User) -> bool:

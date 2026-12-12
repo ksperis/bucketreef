@@ -134,7 +134,13 @@ export default function AccountProfilePage() {
         ) : null}
         {activeTab === "connections" ? (
           <>
-            {nativeAccess.length > 0 && <NativeS3AccessSection items={nativeAccess} reload={() => setAccessRevision((value) => value + 1)} />}
+            {nativeAccess.length > 0 && (
+              <NativeS3AccessSection
+                items={nativeAccess}
+                reload={() => setAccessRevision((value) => value + 1)}
+                canRemoveSelfServiceLink={generalSettings.private_s3_connections_enabled}
+              />
+            )}
             {canAccessPrivateConnections && <ProfilePage profilePath={profilePath} showSettingsCards={false} showConnectionsSection
               onUnsavedChangesChange={setHasUnsavedChanges} />}
           </>

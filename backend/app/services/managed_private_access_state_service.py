@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
 from app.db import ManagedPrivateAccess, User
-from app.services.managed_private_access_errors import ManagedPrivateAccessConflict
+from app.services.managed_private_access_errors import ManagedPrivateAccessClaimConflict
 from app.services.managed_private_access_sources import ManagedPrivateAccessSource
 from app.utils.time import utcnow
 
@@ -59,7 +59,7 @@ class ManagedPrivateAccessStateService:
         try:
             row_id = run_replayable_db_unit(self.db, claim_once)
         except IntegrityError as exc:
-            raise ManagedPrivateAccessConflict(
+            raise ManagedPrivateAccessClaimConflict(
                 "A managed private access operation already exists for this execution context"
             ) from exc
         row = self.db.get(ManagedPrivateAccess, row_id)

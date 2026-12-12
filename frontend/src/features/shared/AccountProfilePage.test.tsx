@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, Link, MemoryRouter, Route, RouterProvider, Routes, useLocation } from "react-router-dom";
 
 import AccountProfilePage from "./AccountProfilePage";
+import { listNativeS3Access } from "../../api/nativeS3Access";
 import { setSessionUserCache } from "../../utils/workspaces";
 import { buildEffectiveUserAccess } from "../../test/effectiveAccess";
 
@@ -15,6 +16,10 @@ const generalSettings = vi.hoisted(() => ({
 }));
 vi.mock("../../components/GeneralSettingsContext", () => ({
   useGeneralSettings: () => ({ generalSettings, runtimeSurfaces }),
+}));
+vi.mock("../../api/nativeS3Access", () => ({
+  listNativeS3Access: vi.fn(),
+  removeNativeS3SelfService: vi.fn(),
 }));
 
 vi.mock("./ProfilePage", () => ({
@@ -60,6 +65,7 @@ describe("AccountProfilePage", () => {
     runtimeSurfaces.manager = true;
     generalSettings.openstack_enabled = true;
     generalSettings.private_s3_connections_enabled = true;
+    vi.mocked(listNativeS3Access).mockResolvedValue([]);
     // Node fetch requires its own AbortSignal rather than the JSDOM implementation.
     vi.stubGlobal("AbortController", function () { return transferableAbortController(); });
     setSessionUserCache({
@@ -115,6 +121,33 @@ describe("AccountProfilePage", () => {
     renderPage("/profile?tab=connections");
     expect(screen.queryByRole("tab", { name: "Private S3 connections" })).not.toBeInTheDocument();
     expect(screen.getByText("Profile content")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("shows managed S3 access when private connections are enabled=%s", async (privateConnectionsEnabled) => {
+    generalSettings.private_s3_connections_enabled = privateConnectionsEnabled;
+    vi.mocked(listNativeS3Access).mockResolvedValue([{
+      id: 11,
+      resource_kind: "account",
+      resource_id: 2,
+      resource_name: "Project01",
+      mode: "personal_iam",
+      state: "active",
+      self_service: true,
+      browser_available: true,
+    }]);
+
+    renderPage("/browser/profile?tab=connections");
+
+    expect(await screen.findByRole("tab", { name: "S3 access", selected: true })).toBeInTheDocument();
+    expect(screen.getByText("Project01")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Browser" })).toHaveAttribute("href", "/browser?ctx=2");
+    if (privateConnectionsEnabled) {
+      expect(screen.getByRole("button", { name: "Remove my access link" })).toBeInTheDocument();
+      expect(screen.getByText("Connections content")).toBeInTheDocument();
+    } else {
+      expect(screen.queryByRole("button", { name: "Remove my access link" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Connections content")).not.toBeInTheDocument();
+    }
   });
 
   it("hides OpenStack when neither Browser nor Manager is deployed", () => {
