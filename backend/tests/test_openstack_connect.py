@@ -511,7 +511,7 @@ def test_target_annotation_batches_canonical_managed_endpoints(db_session, setup
     assert len(queries) == 1, queries
 
 
-def test_pending_connections_batch_active_project_checks(db_session, setup_cloud, monkeypatch):
+def test_workspace_context_count_batches_active_project_checks(db_session, setup_cloud, monkeypatch):
     user, target, cloud = setup_cloud
     auth, _ = authenticated(db_session, user)
     service = OpenStackService(db_session)
@@ -559,14 +559,15 @@ def test_pending_connections_batch_active_project_checks(db_session, setup_cloud
 
     event.listen(db_session.bind, "before_cursor_execute", capture_sql)
     try:
-        pending_count = service.pending_connection_count(user, auth_id)
+        context_count = service.workspace_context_count(user, auth_id)
     finally:
         event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
-    assert pending_count == 3  # Expired credential, unmanaged region, and unactivated project.
+    assert context_count == 5  # Two active contexts and three identities awaiting activation.
     assert len([query for query in queries if "FROM openstack_project_credentials" in query]) == 1
     assert len([query for query in queries if "FROM storage_endpoints" in query]) == 1
-    assert len([query for query in queries if "FROM openstack_sessions" in query]) == 1
+    assert len([query for query in queries if "FROM openstack_sessions" in query]) == 3
+    assert not any("storage_endpoint_tags" in query or "tag_definitions" in query for query in queries)
 
 
 def test_catalogue_batches_visible_endpoint_tags_for_active_session(db_session, setup_cloud, monkeypatch):
@@ -619,13 +620,11 @@ def test_catalogue_batches_visible_endpoint_tags_for_active_session(db_session, 
     db_session.expunge_all()
     user = db_session.get(User, user_id)
     monkeypatch.setattr(KeystoneClient, "project_access", Mock(side_effect=AssertionError("Unexpected Keystone call")))
-    tag_queries = []
+    queries = []
 
     def capture_sql(conn, cursor, statement, parameters, context, executemany):
-        if statement.lstrip().upper().startswith("SELECT") and (
-            "storage_endpoint_tags" in statement or "tag_definitions" in statement
-        ):
-            tag_queries.append(statement)
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
 
     event.listen(db_session.bind, "before_cursor_execute", capture_sql)
     try:
@@ -634,7 +633,14 @@ def test_catalogue_batches_visible_endpoint_tags_for_active_session(db_session, 
         event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
     assert {row.id: [tag.label for tag in row.endpoint_tags] for row in catalogue} == expected
+    tag_queries = [
+        query for query in queries if "storage_endpoint_tags" in query or "tag_definitions" in query
+    ]
     assert len(tag_queries) == 1, tag_queries
+    assert len([query for query in queries if "FROM openstack_project_credentials" in query]) == 1
+    assert len([query for query in queries if "FROM storage_endpoints" in query]) == 2
+    assert len([query for query in queries if "FROM openstack_sessions" in query]) == 2
+    assert service.workspace_context_count(user, auth_id) == len(expected)
     metadata = service.resolve(user, auth_id, next(iter(expected)), metadata_only=True)
     assert metadata.access_key is None
     assert metadata.secret_key is None
@@ -733,14 +739,14 @@ def test_removed_managed_endpoint_makes_project_available_for_reactivation(db_se
     db_session.commit()
     service, user, auth, _, context_id = connect(db_session, setup_cloud)
     assert [row.id for row in service.catalogue(user, auth.id)] == [context_id]
-    assert service.pending_connection_count(user, auth.id) == 0
+    assert service.workspace_context_count(user, auth.id) == 1
     assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
 
     db_session.delete(endpoint)
     db_session.commit()
 
     assert service.catalogue(user, auth.id) == []
-    assert service.pending_connection_count(user, auth.id) == 1
+    assert service.workspace_context_count(user, auth.id) == 1
     assert [item["project_id"] for item in service.project_options(user, auth.id)["options"]] == ["project-a"]
     access = ExecutionContextCatalogService(db_session, auth.id).workspace_access(user)
     assert access.manager.available and access.manager.context_count == 1
@@ -755,7 +761,7 @@ def test_removed_managed_endpoint_makes_project_available_for_reactivation(db_se
     ))
     db_session.commit()
     assert [row.id for row in service.catalogue(user, auth.id)] == [context_id]
-    assert service.pending_connection_count(user, auth.id) == 0
+    assert service.workspace_context_count(user, auth.id) == 1
     assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
 
 
@@ -1380,7 +1386,7 @@ def test_cloud_expiration_erases_secrets_on_access(db_session, setup_cloud):
     assert db_session.scalar(select(OpenStackSession.token)) is None
 
 
-@pytest.mark.parametrize("cleanup", ["disconnect", "revocation", "access", "scheduled"])
+@pytest.mark.parametrize("cleanup", ["disconnect", "revocation", "access", "catalogue", "scheduled"])
 def test_session_secret_erasure_preserves_other_ui_sessions(db_session, setup_cloud, cleanup):
     service, user, auth, connection, ctx = connect(db_session, setup_cloud)
     _, _, other_auth, other_connection, other_ctx = connect(db_session, setup_cloud)
@@ -1392,12 +1398,14 @@ def test_session_secret_erasure_preserves_other_ui_sessions(db_session, setup_cl
     }
     session_id = sessions[auth.id].id
     other_session_id = sessions[other_auth.id].id
-    if cleanup in {"access", "scheduled"}:
+    if cleanup in {"access", "catalogue", "scheduled"}:
         sessions[auth.id].expires_at = utcnow() - timedelta(seconds=1)
         db_session.commit()
         if cleanup == "access":
             with pytest.raises(OpenStackError, match="Reconnect"):
                 service.resolve(user, auth.id, ctx)
+        elif cleanup == "catalogue":
+            assert service.catalogue(user, auth.id) == []
         else:
             AuthSessionService(db_session).cleanup_expired()
     elif cleanup == "disconnect":
@@ -1430,7 +1438,7 @@ def test_cloud_expiration_cleanup_retries_sqlite_busy(db_session, setup_cloud):
     assert db_session.scalar(select(OpenStackSession.token)) is None
 
 
-@pytest.mark.parametrize("cleanup", ["access", "scheduled"])
+@pytest.mark.parametrize("cleanup", ["access", "catalogue", "scheduled"])
 def test_project_credential_expiration_erases_secret_without_ending_ui_session(db_session, setup_cloud, cleanup):
     service, user, auth, _, ctx = connect(db_session, setup_cloud)
     credential = db_session.scalar(select(OpenStackProjectCredential))
@@ -1438,6 +1446,8 @@ def test_project_credential_expiration_erases_secret_without_ending_ui_session(d
     db_session.commit()
     if cleanup == "scheduled":
         AuthSessionService(db_session).cleanup_expired()
+    elif cleanup == "catalogue":
+        assert service.catalogue(user, auth.id) == []
     else:
         with pytest.raises(OpenStackError, match="Reconnect"):
             service.resolve(user, auth.id, ctx)

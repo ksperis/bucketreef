@@ -355,12 +355,10 @@ class ExecutionContextCatalogService:
             )
         )
         from app.services.openstack_service import OpenStackService
-        openstack = OpenStackService(self.db)
-        external_count = len(openstack.catalogue(user, self.auth_session_id))
-        pending_openstack_count = openstack.pending_connection_count(user, self.auth_session_id)
+        openstack_count = OpenStackService(self.db).workspace_context_count(user, self.auth_session_id)
         storage_ops_count = manager_count
-        manager_count += external_count + pending_openstack_count
-        browser_count += external_count + pending_openstack_count
+        manager_count += openstack_count
+        browser_count += openstack_count
         return {
             "manager": manager_count,
             "storage-ops": storage_ops_count,

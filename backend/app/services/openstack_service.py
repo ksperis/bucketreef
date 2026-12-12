@@ -29,6 +29,7 @@ from app.services.iam_capability_probe import probe_iam_list_users
 from app.services.keystone_client import KeystoneClient, KeystoneIdentity, OpenStackError
 from app.services.openstack_access_policy import admitted_openstack_clouds
 from app.services.openstack_sessions import (
+    cleanup_expired_openstack_secrets_for_auth_session,
     erase_expired_openstack_project_credential,
     erase_expired_openstack_session,
     erase_openstack_connection_sessions,
@@ -69,6 +70,14 @@ class _OpenStackSessionSnapshot:
     keystone_user_id: str
     display_name: str
     expires_at: datetime
+
+
+@dataclass(frozen=True)
+class _ActiveOpenStackProject:
+    session: OpenStackSession
+    context: OpenStackProjectContext
+    credential: OpenStackProjectCredential
+    endpoint: StorageEndpoint | None
 
 
 class OpenStackService:
@@ -584,11 +593,12 @@ class OpenStackService:
             and context.endpoint_interface in {"public", "internal"}
         )
 
-    def _active_projects_by_session(self, sessions: list[OpenStackSession]) -> dict[str, set[str]]:
+    def _active_project_contexts(
+        self, sessions: list[OpenStackSession],
+    ) -> list[_ActiveOpenStackProject]:
         sessions_by_id = {session.id: session for session in sessions}
-        active_projects: dict[str, set[str]] = {session_id: set() for session_id in sessions_by_id}
         if not sessions_by_id:
-            return active_projects
+            return []
         rows = self.db.execute(
             select(OpenStackProjectCredential, OpenStackProjectContext)
             .join(OpenStackProjectContext, OpenStackProjectContext.id == OpenStackProjectCredential.context_id)
@@ -601,28 +611,32 @@ class OpenStackService:
         )
         now = utcnow()
         candidates = [
-            (sessions_by_id[credential.session_id], context)
+            (sessions_by_id[credential.session_id], context, credential)
             for credential, context in rows
             if credential.secret_key
             and credential.expires_at > now
             and self._is_catalog_context(context)
         ]
         endpoints = self._managed_endpoints({
-            context.endpoint_url for session, context in candidates
-            if session.connection.cloud.managed_endpoints_only
+            context.endpoint_url for _, context, _ in candidates
         })
-        for session, context in candidates:
-            if self._endpoint_allowed(session.connection.cloud, endpoints.get(context.endpoint_url)):
-                active_projects[session.id].add(context.project_id)
-        return active_projects
+        return [
+            _ActiveOpenStackProject(session, context, credential, endpoints.get(context.endpoint_url))
+            for session, context, credential in candidates
+            if self._endpoint_allowed(session.connection.cloud, endpoints.get(context.endpoint_url))
+        ]
 
-    def _active_sessions(self, user: User, auth_id: str | None) -> list[OpenStackSession]:
+    def _active_sessions(
+        self, user: User, auth_id: str | None, *, cleanup_expired: bool = False,
+    ) -> list[OpenStackSession]:
         if not auth_id:
             return []
         try:
             self._auth(user, auth_id)
         except OpenStackError:
             return []
+        if cleanup_expired:
+            cleanup_expired_openstack_secrets_for_auth_session(self.db, user.id, auth_id, utcnow())
         allowed_cloud_ids = {cloud.id for cloud in self.allowed_clouds(user)}
         now = utcnow()
         sessions = self.db.scalars(
@@ -644,14 +658,23 @@ class OpenStackService:
             and session.cloud_version == session.connection.cloud.config_version
         ]
 
-    def pending_connection_count(self, user: User, auth_id: str | None) -> int:
-        """Count connected identities that do not already expose an executable context.
+    def workspace_context_count(self, user: User, auth_id: str | None) -> int:
+        """Count active contexts and identities still awaiting project activation.
 
         This remains a local database check so workspace discovery never makes
         workspace-access depend on Keystone network availability.
         """
-        active_projects = self._active_projects_by_session(self._active_sessions(user, auth_id))
-        return sum(not project_ids for project_ids in active_projects.values())
+        if not auth_id or not self.enabled():
+            return 0
+        sessions = self._active_sessions(user, auth_id, cleanup_expired=True)
+        if not sessions:
+            return 0
+        projects = self._active_project_contexts(sessions)
+        try:
+            self._auth(user, auth_id)
+        except OpenStackError:
+            return 0
+        return len(projects) + len(sessions) - len({project.session.id for project in projects})
 
     def project_options(self, user: User, auth_id: str) -> dict:
         """Return Keystone projects that still need a session-bound S3 context."""
@@ -686,7 +709,9 @@ class OpenStackService:
                 continue
             connection = self.owned(current_user, connection_id)
             session = self._session(current_user, auth_id, connection)
-            active_project_ids = self._active_projects_by_session([session])[session.id]
+            active_project_ids = {
+                project.context.project_id for project in self._active_project_contexts([session])
+            }
             self.db.rollback()
             for project in sorted(
                 projects,
@@ -1041,20 +1066,19 @@ class OpenStackService:
     def catalogue(self, user: User, auth_id: str | None) -> list[ExecutionContext]:
         if not auth_id or not self.enabled():
             return []
-        contexts = self.db.scalars(select(OpenStackProjectContext).join(OpenStackConnection).where(OpenStackConnection.user_id == user.id)).all()
+        sessions = self._active_sessions(user, auth_id, cleanup_expired=True)
         result = []
-        for context in contexts:
-            try:
-                execution = self.resolve(user, auth_id, f"os-{context.id}", metadata_only=True)
-            except OpenStackError:
-                continue
-            endpoint = execution.storage_endpoint
+        for project in self._active_project_contexts(sessions):
+            context = project.context
+            endpoint = project.endpoint
+            connection = project.session.connection
+            can_manage_iam = project.credential.can_manage_iam
             if endpoint is not None:
                 caps = resolve_endpoint_capabilities(endpoint)
                 caps.update({
                     "admin": False,
                     "sts": False,
-                    "iam": execution.manager_capabilities.can_manage_iam,
+                    "iam": can_manage_iam,
                 })
                 endpoint_id = endpoint.id
                 endpoint_name = endpoint.name
@@ -1067,7 +1091,7 @@ class OpenStackService:
                     "usage": False,
                     "metrics": False,
                     "static_website": False,
-                    "iam": execution.manager_capabilities.can_manage_iam,
+                    "iam": can_manage_iam,
                     "sns": False,
                     "sse": False,
                     "replication": False,
@@ -1077,7 +1101,7 @@ class OpenStackService:
                 endpoint_is_default = False
                 endpoint_provider = "other"
             result.append(ExecutionContext(
-                kind="openstack_project", id=execution.context_id, display_name=context.project_name,
+                kind="openstack_project", id=f"os-{context.id}", display_name=context.project_name,
                 connection_scope="private", manager_role=None, portal_role=None, rgw_account_id=None,
                 endpoint_id=endpoint_id,
                 endpoint_name=endpoint_name,
@@ -1088,11 +1112,11 @@ class OpenStackService:
                 destination_switching_allowed=False,
                 execution_destinations=[],
                 tags=[], endpoint_tags=[],
-                capabilities=ExecutionContextCapabilities(can_manage_iam=execution.manager_capabilities.can_manage_iam, sts_capable=False, admin_api_capable=False),
+                capabilities=ExecutionContextCapabilities(can_manage_iam=can_manage_iam, sts_capable=False, admin_api_capable=False),
                 openstack=OpenStackExecutionContextMetadata(
                     connection_id=context.connection_id,
-                    cloud_name=context.connection.cloud.name,
-                    identity_name=context.connection.display_name,
+                    cloud_name=connection.cloud.name,
+                    identity_name=connection.display_name,
                     project_id=context.project_id,
                     project_name=context.project_name,
                     region_id=context.region_id,
@@ -1106,6 +1130,11 @@ class OpenStackService:
         }
         for row in result:
             row.endpoint_tags = endpoint_tags.get(row.endpoint_id, [])
+        if result:
+            try:
+                self._auth(user, auth_id)
+            except OpenStackError:
+                return []
         return result
 
     def _erase_connection(self, connection: OpenStackConnection, auth_id: str | None = None) -> None:
