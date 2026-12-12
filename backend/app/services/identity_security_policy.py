@@ -26,24 +26,13 @@ from app.models.s3_connection_admin import S3ConnectionAdminUpdate
 from app.models.ui_group import UiGroupCreate, UiGroupUpdate
 from app.models.user import (
     AccountMembership,
-    ManagerToolAccess,
     S3UserMembership,
     UserUpdate,
 )
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
-from app.services.manager_tool_access import read_manager_tool_access
+from app.services.ui_principal_access import principal_access_column_values
 from app.utils.normalize import normalize_optional_string
 from app.utils.s3_connection_endpoint import resolve_connection_details
-
-
-_DIRECT_ACCESS_FIELDS = (
-    "can_access_ceph_admin",
-    "can_access_storage_ops",
-    "can_create_manual_private_connections",
-    "can_provision_managed_private_connections",
-    "browser_advanced_features_enabled",
-)
-_GROUP_DIRECT_ACCESS_FIELDS = _DIRECT_ACCESS_FIELDS
 
 
 _AccountLink = UserS3Account | UiGroupS3Account | AccountMembership
@@ -74,17 +63,10 @@ def _s3_user_link_values(
     }
 
 
-def _manager_tool_access_enabled(value: ManagerToolAccess | None) -> bool:
-    if value is None:
-        return False
-    return any(value.model_dump().values())
-
-
-def _direct_access_fields_changed(entity, payload, fields=_DIRECT_ACCESS_FIELDS) -> bool:
+def _principal_access_changed(entity: User | UiGroup, payload: UserUpdate | UiGroupUpdate) -> bool:
     return any(
-        (requested := getattr(payload, field)) is not None
-        and requested != getattr(entity, field)
-        for field in fields
+        requested != bool(getattr(entity, field))
+        for field, requested in principal_access_column_values(payload).items()
     )
 
 
@@ -92,10 +74,6 @@ def _requested_ids_changed(requested, persisted) -> bool:
     if requested is None:
         return False
     return {int(value) for value in requested} != {int(value) for value in persisted}
-
-
-def _manager_tool_access_changed(entity, requested: ManagerToolAccess | None) -> bool:
-    return requested is not None and read_manager_tool_access(entity) != requested
 
 
 def _admin_user_scalar_security_changed(user: User, payload: UserUpdate) -> bool:
@@ -149,8 +127,7 @@ def admin_user_update_requires_step_up(user: User, payload: UserUpdate) -> bool:
     return any(
         (
             _admin_user_scalar_security_changed(user, payload),
-            _direct_access_fields_changed(user, payload),
-            _manager_tool_access_changed(user, payload.manager_tool_access),
+            _principal_access_changed(user, payload),
             _account_links_changed(user, payload),
             _s3_user_links_changed(user, payload),
             _admin_user_memberships_changed(user, payload),
@@ -163,9 +140,7 @@ def admin_group_create_requires_step_up(payload: UiGroupCreate) -> bool:
     """Return whether group creation introduces access-bearing state."""
     if payload.user_ids or payload.account_links or payload.s3_user_links or payload.s3_connection_ids or payload.browser_s3_connection_ids or payload.openstack_cloud_ids:
         return True
-    if any(getattr(payload, field) for field in _GROUP_DIRECT_ACCESS_FIELDS):
-        return True
-    return _manager_tool_access_enabled(payload.manager_tool_access)
+    return any(principal_access_column_values(payload).values())
 
 
 def _group_account_links_changed(group: UiGroup, payload: UiGroupUpdate) -> bool:
@@ -186,9 +161,7 @@ def _group_s3_user_links_changed(group: UiGroup, payload: UiGroupUpdate) -> bool
 
 def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) -> bool:
     """Return whether a group update changes effective access or security state."""
-    if _direct_access_fields_changed(group, payload, _GROUP_DIRECT_ACCESS_FIELDS):
-        return True
-    if _manager_tool_access_changed(group, payload.manager_tool_access):
+    if _principal_access_changed(group, payload):
         return True
     if _requested_ids_changed(
         payload.user_ids,

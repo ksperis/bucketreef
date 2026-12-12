@@ -621,6 +621,40 @@ def test_user_update_step_up_depends_on_persisted_security_change(auth_client, d
     assert role_change_without_policy.json()["role"] == UserRole.UI_NONE.value
 
 
+def test_user_multisite_permission_changes_require_recent_webauthn(auth_client, db_session):
+    _set_admin_passkey_policy(db_session, True)
+    admin = _user(db_session, email="multisite-guard-admin@example.com", role=UserRole.UI_SUPERADMIN.value)
+    target = _user(db_session, email="multisite-guard-target@example.com", role=UserRole.UI_USER.value)
+    credentials = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=False)
+    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    url = f"/api/admin/users/{target.id}"
+
+    unchanged = auth_client.patch(url, json={"allow_multisite_endpoint_switching": False}, headers=headers)
+    assert unchanged.status_code == 200
+    blocked = auth_client.patch(url, json={"allow_multisite_endpoint_switching": True}, headers=headers)
+    assert blocked.status_code == 403
+    assert blocked.json()["detail"] == "Recent WebAuthn verification required"
+
+    clear_ui_client(auth_client)
+    verified = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=True)
+    granted = auth_client.patch(
+        url,
+        json={"allow_multisite_endpoint_switching": True},
+        headers=trusted_origin_headers(csrf_token=verified.csrf_token),
+    )
+    assert granted.status_code == 200
+    assert granted.json()["allow_multisite_endpoint_switching"] is True
+
+    clear_ui_client(auth_client)
+    stale = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=False)
+    headers = trusted_origin_headers(csrf_token=stale.csrf_token)
+    unchanged = auth_client.patch(url, json={"allow_multisite_endpoint_switching": True}, headers=headers)
+    assert unchanged.status_code == 200
+    blocked_revoke = auth_client.patch(url, json={"allow_multisite_endpoint_switching": False}, headers=headers)
+    assert blocked_revoke.status_code == 403
+    assert blocked_revoke.json()["detail"] == "Recent WebAuthn verification required"
+
+
 def test_storage_endpoint_mutations_require_recent_webauthn_and_detection_rejects_bearer(
     auth_client,
     db_session,
@@ -690,9 +724,11 @@ def test_storage_endpoint_mutations_require_recent_webauthn_and_detection_reject
     assert verified_update.json()["name"] == "endpoint-guard-renamed"
 
 
+@pytest.mark.parametrize("field", ["can_access_storage_ops", "allow_multisite_endpoint_switching"])
 def test_group_access_mutations_require_recent_webauthn_but_descriptive_changes_do_not(
     auth_client,
     db_session,
+    field,
 ):
     _set_admin_passkey_policy(db_session, True)
     admin = _user(db_session, email="group-guard-admin@example.com", role=UserRole.UI_SUPERADMIN.value)
@@ -719,14 +755,14 @@ def test_group_access_mutations_require_recent_webauthn_but_descriptive_changes_
 
     blocked_update = auth_client.patch(
         f"/api/admin/groups/{group_id}",
-        json={"can_access_storage_ops": True},
+        json={field: True},
         headers=headers,
     )
     blocked_create = auth_client.post(
         "/api/admin/groups",
         json=_group_create_payload(
             name="Sensitive group",
-            can_access_storage_ops=True,
+            **{field: True},
         ),
         headers=headers,
     )
@@ -739,11 +775,11 @@ def test_group_access_mutations_require_recent_webauthn_but_descriptive_changes_
     verified = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=True)
     verified_update = auth_client.patch(
         f"/api/admin/groups/{group_id}",
-        json={"can_access_storage_ops": True},
+        json={field: True},
         headers=trusted_origin_headers(csrf_token=verified.csrf_token),
     )
     assert verified_update.status_code == 200
-    assert verified_update.json()["can_access_storage_ops"] is True
+    assert verified_update.json()[field] is True
 
 
 def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_does_not(
