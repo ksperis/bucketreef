@@ -7,8 +7,8 @@ import { DEFAULT_MANAGER_FEATURE_POLICIES } from "../../src/api/featurePolicies"
 function baseStorage(): LocalStorageSeed {
   return {
     selectedWorkspace: "admin",
-    selectedManagerExecutionContextId: "acc-helios",
-    selectedBrowserExecutionContextId: "acc-helios",
+    selectedManagerExecutionContextId: "101",
+    selectedBrowserExecutionContextId: "s3u-904",
     selectedPortalAccountId: "101",
     selectedCephAdminEndpointId: "11",
   };
@@ -42,7 +42,7 @@ function buildBrowserRootUiStateEntry(layout: {
 }
 
 const browserContextSelectionsEntry = JSON.stringify({
-  "acc-helios": {
+  "s3u-904": {
     bucketName: BROWSER_FOCUSED_BUCKET,
     prefix: BROWSER_FOCUSED_PREFIX,
   },
@@ -203,27 +203,11 @@ const managerBucketDetailRules: MockRule[] = [
   },
 ];
 
+// Simulate a catalogue becoming empty after the Manager workspace was advertised.
 const noManagerContextsRule: MockRule = {
   id: "no-manager-contexts",
   path: /^\/me\/execution-contexts$/,
-  body: ({ url }) => {
-    const workspace = url.searchParams.get("workspace") ?? "manager";
-    if (workspace === "manager") return [];
-    return [
-      {
-        kind: "account",
-        id: "acc-helios",
-        display_name: "Helios Retail",
-        manager_account_is_admin: true,
-        endpoint_id: 11,
-        endpoint_name: "Default",
-        endpoint_provider: "ceph",
-        endpoint_url: "https://s3-default.docs.example.com",
-        storage_endpoint_capabilities: { iam: true, sns: true, usage: true, metrics: true, static_website: true, sts: false, replication: true },
-        capabilities: { can_manage_iam: true, sts_capable: false, admin_api_capable: true },
-      },
-    ];
-  },
+  body: [],
 };
 
 const bucketCompareWithDifferencesRule: MockRule = {
@@ -240,8 +224,8 @@ const bucketCompareWithDifferencesRule: MockRule = {
     const sourceBucket = String(payload.source_bucket ?? "helios-retail-logs");
     const targetBucket = String(payload.target_bucket ?? "blueharbor-curated");
     return {
-      source_context_id: "acc-helios",
-      target_context_id: String(payload.target_context_id ?? "conn-blueharbor"),
+      source_context_id: "101",
+      target_context_id: String(payload.target_context_id ?? "conn-701"),
       source_bucket: sourceBucket,
       target_bucket: targetBucket,
       compare_mode: "md5_or_size",
@@ -776,9 +760,9 @@ const portalCostMeRule: MockRule = {
 const storageOpsBucketsPayload = {
   items: [
     {
-      name: "acc-helios::helios-retail-logs",
+      name: "101::helios-retail-logs",
       bucket_name: "helios-retail-logs",
-      context_id: "acc-helios",
+      context_id: "101",
       context_name: "Helios Retail",
       context_kind: "account",
       endpoint_name: "Default",
@@ -796,9 +780,9 @@ const storageOpsBucketsPayload = {
       },
     },
     {
-      name: "conn-blueharbor::northwind-iot-events",
+      name: "conn-701::northwind-iot-events",
       bucket_name: "northwind-iot-events",
-      context_id: "conn-blueharbor",
+      context_id: "conn-701",
       context_name: "BlueHarbor Shared Connection",
       context_kind: "connection",
       endpoint_name: "Archive",
@@ -1472,7 +1456,7 @@ export const scenarios: DocScreenshotScenario[] = [
   {
     id: "manager-activity",
     docPage: "manager/en/activity.md",
-    route: "/manager?ctx=acc-helios",
+    route: "/manager?ctx=101",
     outputBasename: "manager-activity",
     waitFor: "h1:has-text('Manager dashboard')",
     user: adminUser,
@@ -1759,14 +1743,14 @@ export const scenarios: DocScreenshotScenario[] = [
   {
     id: "manager-embedded-browser",
     docPage: "manager/en/browser/object-operations.md",
-    route: "/manager/browser?ctx=acc-helios&bucket=helios-retail-logs",
+    route: "/manager/browser?ctx=101&bucket=helios-retail-logs",
     outputBasename: "manager-embedded-browser",
     waitFor: "h1:has-text('Browser')",
     user: adminUser,
     storage: {
       ...baseStorage(),
       selectedWorkspace: "manager",
-      selectedManagerExecutionContextId: "acc-helios",
+      selectedManagerExecutionContextId: "101",
     },
     actions: [
       { type: "wait", selector: "text=Data access uses a shared S3 identity" },
@@ -2204,7 +2188,7 @@ export const scenarios: DocScreenshotScenario[] = [
       { type: "click", selector: "table tbody tr:first-child input[type='checkbox']" },
       { type: "click", selector: "button:has-text('Compare selected')" },
       { type: "wait", selector: "label:has-text('Target context')" },
-      { type: "select", selector: "select", value: "conn-blueharbor" },
+      { type: "select", selector: 'role=combobox[name="Target context"]', value: "conn-701" },
       { type: "fill", selector: "input[type='datetime-local']", value: "2026-03-09T00:00" },
       { type: "click", selector: "button:has-text('Run comparison')" },
       { type: "wait", selector: "text=With differences: 1" },

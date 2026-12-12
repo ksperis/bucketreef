@@ -1,5 +1,6 @@
 import type { AccountUserLink } from "../../../src/api/accounts";
 import type { GeneralSettings } from "../../../src/api/appSettings";
+import type { ExecutionContext, WorkspaceAccess } from "../../../src/api/executionContexts";
 import type { ManagerContext } from "../../../src/api/managerContext";
 import type { BucketMigrationListItem } from "../../../src/api/managerMigrations";
 import {
@@ -22,8 +23,8 @@ const ADMIN_ACCOUNTS = [
     name: "Helios Retail",
     tags: [{ id: 901, label: "prod", color_key: "emerald", scope: "standard" }],
     user_links: [
-      { user_id: 1, manager_role: "account_administrator", portal_role: "portal_manager", user_email: "admin.docs@example.com", user_full_name: null, user_avatar: null, allow_manager_browser_data_access: false },
-      { user_id: 2, manager_role: "account_administrator", portal_role: "portal_manager", user_email: "platform.admin@example.com", user_full_name: null, user_avatar: null, allow_manager_browser_data_access: false },
+      { user_id: 1, manager_role: "account_administrator", portal_role: "portal_manager", user_email: "admin.docs@example.com", user_full_name: null, user_avatar: null, allow_manager_browser_data_access: true },
+      { user_id: 2, manager_role: "account_administrator", portal_role: "portal_manager", user_email: "platform.admin@example.com", user_full_name: null, user_avatar: null, allow_manager_browser_data_access: true },
       { user_id: 3, manager_role: null, portal_role: "portal_user", user_email: "storage.user@example.com", user_full_name: null, user_avatar: null, allow_manager_browser_data_access: false },
     ] satisfies AccountUserLink[],
     group_links: [],
@@ -243,111 +244,19 @@ const LOGIN_SETTINGS = {
   login_logo_url: null,
 };
 
-const EXECUTION_CONTEXTS = [
-  {
-    kind: "account",
-    id: "acc-helios",
-    display_name: "Helios Retail",
-    manager_account_is_admin: true,
-    rgw_account_id: "RGW-HELIOS",
-    max_buckets: 4,
-    max_users: 5,
-    max_roles: 6,
-    max_groups: 4,
-    quota_max_size_gb: 3,
-    quota_max_objects: 4000,
-    endpoint_id: 11,
-    endpoint_name: "Default",
-    endpoint_provider: "ceph",
-    endpoint_url: "https://s3-default.docs.example.com",
-    destination_switching_allowed: false,
-    execution_destinations: [],
-    storage_endpoint_capabilities: {
-      iam: true,
-      sns: true,
-      usage: true,
-      metrics: true,
-      static_website: true,
-      sts: false,
-      replication: true,
-    },
-    capabilities: {
-      can_manage_iam: true,
-      sts_capable: false,
-      admin_api_capable: true,
-    },
-  },
-  {
-    kind: "s3_user",
-    id: "s3u-903",
-    display_name: "platform-admin",
-    tags: [{ id: 961, label: "managed", color_key: "sky", scope: "standard" }],
-    endpoint_tags: [{ id: 962, label: "prod", color_key: "emerald", scope: "standard" }],
-    manager_account_is_admin: false,
-    rgw_account_id: "RGW-HELIOS",
-    endpoint_id: 11,
-    endpoint_name: "Default",
-    endpoint_is_default: true,
-    endpoint_provider: "ceph",
-    endpoint_url: "https://s3-default.docs.example.com",
-    destination_switching_allowed: false,
-    execution_destinations: [],
-    storage_endpoint_capabilities: {
-      iam: true,
-      sns: true,
-      usage: true,
-      metrics: true,
-      static_website: true,
-      sts: false,
-      replication: true,
-    },
-    capabilities: {
-      can_manage_iam: false,
-      sts_capable: false,
-      admin_api_capable: true,
-    },
-  },
-  {
-    kind: "connection",
-    id: "conn-blueharbor",
-    display_name: "BlueHarbor Shared Connection",
-    manager_account_is_admin: false,
-    endpoint_id: 12,
-    endpoint_name: "Archive",
-    endpoint_provider: "other",
-    endpoint_url: "https://s3-archive.docs.example.com",
-    destination_switching_allowed: false,
-    execution_destinations: [],
-    storage_endpoint_capabilities: {
-      iam: false,
-      sns: true,
-      usage: true,
-      metrics: false,
-      static_website: false,
-      sts: false,
-      replication: false,
-    },
-    capabilities: {
-      can_manage_iam: false,
-      sts_capable: false,
-      admin_api_capable: false,
-    },
-  },
-];
+const NO_EXECUTION_CAPABILITIES = {
+  can_manage_iam: false,
+  sts_capable: false,
+  admin_api_capable: false,
+};
 
-const PORTAL_BROWSER_EXECUTION_CONTEXT = {
-  kind: "portal_account",
-  id: "101",
-  display_name: "Helios Retail",
-  account_role: "portal_user",
-  manager_account_is_admin: false,
-  rgw_account_id: "RGW-HELIOS",
-  quota_max_size_gb: 20 * 1024,
-  quota_max_objects: 45_000_000,
+const DEFAULT_EXECUTION_ENDPOINT = {
   endpoint_id: 11,
   endpoint_name: "Default",
+  endpoint_is_default: true,
   endpoint_provider: "ceph",
   endpoint_url: "https://s3-default.docs.example.com",
+  endpoint_tags: [{ id: 962, label: "prod", color_key: "emerald", scope: "standard" }],
   destination_switching_allowed: false,
   execution_destinations: [],
   storage_endpoint_capabilities: {
@@ -359,12 +268,114 @@ const PORTAL_BROWSER_EXECUTION_CONTEXT = {
     sts: false,
     replication: true,
   },
-  capabilities: {
-    can_manage_iam: false,
-    sts_capable: false,
-    admin_api_capable: false,
-  },
+} satisfies Pick<
+  ExecutionContext,
+  "endpoint_id" | "endpoint_name" | "endpoint_is_default" | "endpoint_provider" | "endpoint_url"
+  | "endpoint_tags" | "destination_switching_allowed" | "execution_destinations" | "storage_endpoint_capabilities"
+>;
+
+const ACCOUNT_EXECUTION_CONTEXT: ExecutionContext = {
+  ...DEFAULT_EXECUTION_ENDPOINT,
+  kind: "account",
+  id: "101",
+  display_name: "Helios Retail",
+  connection_scope: null,
+  tags: [{ id: 901, label: "prod", color_key: "emerald", scope: "standard" }],
+  manager_role: "account_administrator",
+  portal_role: null,
+  rgw_account_id: "RGW-HELIOS",
+  capabilities: { ...NO_EXECUTION_CAPABILITIES, can_manage_iam: true, admin_api_capable: true },
 };
+
+function s3UserExecutionContext(id: number, name: string): ExecutionContext {
+  return {
+    ...DEFAULT_EXECUTION_ENDPOINT,
+    kind: "s3_user",
+    id: `s3u-${id}`,
+    display_name: name,
+    connection_scope: null,
+    tags: [{ id: 961, label: "managed", color_key: "sky", scope: "standard" }],
+    manager_role: null,
+    portal_role: null,
+    rgw_account_id: null,
+    capabilities: NO_EXECUTION_CAPABILITIES,
+  };
+}
+
+const SHARED_EXECUTION_CONTEXT: ExecutionContext = {
+  kind: "connection",
+  id: "conn-701",
+  display_name: "BlueHarbor Shared Connection",
+  connection_scope: "shared",
+  tags: [],
+  endpoint_tags: [],
+  manager_role: null,
+  portal_role: null,
+  rgw_account_id: null,
+  endpoint_id: 12,
+  endpoint_name: "Archive",
+  endpoint_is_default: false,
+  endpoint_provider: "other",
+  endpoint_url: "https://s3-archive.docs.example.com",
+  destination_switching_allowed: false,
+  execution_destinations: [],
+  storage_endpoint_capabilities: {
+    iam: false,
+    sns: true,
+    usage: true,
+    metrics: false,
+    static_website: false,
+    sts: false,
+    replication: false,
+  },
+  capabilities: NO_EXECUTION_CAPABILITIES,
+};
+
+// Documentation personas use direct grants on the fixture resources.
+function executionContexts(user: User | null, workspace: string): ExecutionContext[] {
+  if (!user) return [];
+  const contexts: ExecutionContext[] = [];
+  const account = user.account_links.find(link => link.account_id === 101);
+  if (workspace === "manager" && account?.manager_role) {
+    contexts.push(ACCOUNT_EXECUTION_CONTEXT);
+  }
+  for (const link of user.s3_user_links) {
+    const identity = user.s3_user_details.find(detail => detail.id === link.s3_user_id);
+    if (!identity) continue;
+    if (workspace === "manager" && link.manager_access) {
+      contexts.push(s3UserExecutionContext(identity.id, identity.name));
+    } else if (workspace === "browser" && link.browser_mode === "personal_key") {
+      contexts.push({ ...s3UserExecutionContext(identity.id, identity.name), browser_mode: link.browser_mode });
+    }
+  }
+  const connection = user.s3_connection_details.find(detail => detail.id === 701);
+  if (workspace === "manager" && connection?.manager_access) {
+    contexts.push(SHARED_EXECUTION_CONTEXT);
+  } else if (workspace === "browser" && connection?.browser_access) {
+    contexts.push({ ...SHARED_EXECUTION_CONTEXT, browser_mode: "connection" });
+  }
+  return contexts;
+}
+
+function executionContextOptions(user: User | null, query: URLSearchParams) {
+  const search = (query.get("search") ?? "").trim().toLowerCase();
+  const excludeId = query.get("exclude_id");
+  const adminOnly = query.get("manager_account_admin_only") === "true";
+  const contexts = executionContexts(user, query.get("workspace") ?? "manager")
+    .filter(context =>
+      context.id !== excludeId &&
+      (!adminOnly || context.kind !== "account" || context.manager_role === "account_administrator") &&
+      (!search || [context.id, context.display_name, context.endpoint_name].some(value => value.toLowerCase().includes(search))),
+    )
+    .sort((left, right) => left.display_name.toLowerCase().localeCompare(right.display_name.toLowerCase()) || left.id.localeCompare(right.id));
+  const page = Number(query.get("page") ?? 1);
+  const page_size = Number(query.get("page_size") ?? 25);
+  const items = contexts.slice((page - 1) * page_size, page * page_size).map(
+    ({ kind, id, display_name, manager_role, endpoint_id, endpoint_url }) =>
+      ({ kind, id, display_name, manager_role, endpoint_id, endpoint_url }),
+  );
+  return { items, total: contexts.length, page, page_size, has_next: page * page_size < contexts.length };
+}
 
 const MANAGER_BUCKETS = [
   {
@@ -420,7 +431,7 @@ const MANAGER_TOTAL_OBJECTS = MANAGER_BUCKETS.reduce((acc, item) => acc + (item.
 const MANAGER_BUCKET_COUNT = MANAGER_BUCKETS.length;
 const MANAGER_USAGE_STATS_AGGREGATE = {
   scope_kind: "manager_account",
-  scope_id: "acc-helios",
+  scope_id: "101",
   scope_name: "Helios Retail",
   bucket_count: MANAGER_BUCKET_COUNT,
   buckets_with_snapshot: MANAGER_BUCKET_COUNT,
@@ -620,8 +631,8 @@ const TOPICS = [
 const MANAGER_MIGRATIONS = [
   {
     id: 31,
-    source_context_id: "acc-helios",
-    target_context_id: "conn-blueharbor",
+    source_context_id: "101",
+    target_context_id: "conn-701",
     status: "running",
     precheck_checked_at: NOW,
     preparation_status: "ready",
@@ -636,8 +647,8 @@ const MANAGER_MIGRATIONS = [
   },
   {
     id: 32,
-    source_context_id: "acc-helios",
-    target_context_id: "conn-blueharbor",
+    source_context_id: "101",
+    target_context_id: "conn-701",
     status: "completed_with_errors",
     precheck_checked_at: NOW,
     preparation_status: "ready",
@@ -1658,36 +1669,44 @@ export function buildBaseRules(): MockRule[] {
     {
       id: "execution-contexts",
       path: /^\/me\/execution-contexts$/,
-      body: ({ url }) => {
-        const workspace = url.searchParams.get("workspace") ?? "manager";
-        if (workspace === "browser") {
-          return [...EXECUTION_CONTEXTS, PORTAL_BROWSER_EXECUTION_CONTEXT];
-        }
-        return EXECUTION_CONTEXTS;
-      },
+      body: ({ url, user }) => executionContexts(user, url.searchParams.get("workspace") ?? "manager"),
+    },
+    {
+      id: "execution-context-options",
+      path: /^\/me\/execution-contexts\/options$/,
+      body: ({ url, user }) => executionContextOptions(user, url.searchParams),
     },
     {
       id: "workspace-access",
       path: /^\/me\/workspace-access$/,
-      body: {
-        admin: { available: false, context_count: 0 },
-        ceph_admin: { available: false, context_count: 0 },
-        storage_ops: { available: false, context_count: 0 },
-        manager: { available: true, context_count: EXECUTION_CONTEXTS.length },
-        browser: { available: true, context_count: 1 },
-        portal: { available: true, context_count: 1 },
-        default_workspace: "portal",
+      body: ({ user }) => {
+        const manager = executionContexts(user, "manager").length;
+        const browser = executionContexts(user, "browser").length;
+        const portal = user?.account_links.filter(link => link.portal_role).length ?? 0;
+        return {
+          admin: { available: Boolean(user?.is_admin), context_count: user?.is_admin ? 1 : 0 },
+          ceph_admin: { available: Boolean(user?.can_access_ceph_admin), context_count: user?.can_access_ceph_admin ? 1 : 0 },
+          storage_ops: { available: Boolean(user?.can_access_storage_ops) && manager > 0, context_count: manager },
+          manager: { available: manager > 0, context_count: manager },
+          browser: { available: browser > 0, context_count: browser },
+          portal: { available: portal > 0, context_count: portal },
+          default_workspace: user?.is_admin ? "admin" : manager ? "manager" : portal ? "portal" : browser ? "browser" : user?.can_access_ceph_admin ? "ceph-admin" : null,
+        } satisfies WorkspaceAccess;
       },
     },
     {
       id: "manager-context",
       path: /^\/manager\/context$/,
-      body: ({ url }) => {
-        const contextId = url.searchParams.get("context_id") ?? "acc-helios";
+      body: ({ url, user }) => {
+        const contextId = url.searchParams.get("context_id") ?? "101";
         const isConnection = contextId.startsWith("conn-");
         const isS3User = contextId.startsWith("s3u-");
         const hasLimits = url.searchParams.get("include_limits") === "true" && !isConnection;
         const hasAccountLimits = hasLimits && !isS3User;
+        const s3User = user?.s3_user_details.find(detail => `s3u-${detail.id}` === contextId);
+        const canBrowse = !isConnection && (isS3User
+          ? Boolean(user?.s3_user_links.find(link => `s3u-${link.s3_user_id}` === contextId)?.allow_manager_browser_data_access)
+          : Boolean(user?.account_links.find(link => String(link.account_id) === contextId)?.allow_manager_browser_data_access));
         return {
           feature_states: {
             activity_history: { enabled: true, source: "platform", blocked_reason: null },
@@ -1695,11 +1714,11 @@ export function buildBaseRules(): MockRule[] {
           },
           access_mode: isConnection ? "connection" : isS3User ? "s3_user" : "admin",
           naming_validation_profile: isConnection ? "standard" : "ceph",
-          iam_identity: isConnection ? "conn-blueharbor" : isS3User ? "platform-admin" : "helios-admin",
+          iam_identity: isConnection ? "conn-blueharbor" : isS3User ? s3User?.name ?? null : "helios-admin",
           manager_stats_enabled: true,
           manager_stats_message: null,
-          manager_browser_enabled: true,
-          manager_browser_message: null,
+          manager_browser_enabled: canBrowse,
+          manager_browser_message: canBrowse ? null : "Manager Browser data access is not allowed for this context.",
           manager_bucket_quota_enabled: !isConnection && !isS3User,
           manager_ceph_keys_enabled: isS3User,
           manager_access_key_metadata_enabled: isS3User,
@@ -2025,6 +2044,7 @@ export function buildBaseRules(): MockRule[] {
         total: MANAGER_BUCKETS.length,
         page: 1,
         page_size: 25,
+        has_next: false,
       },
     },
     {

@@ -26,6 +26,7 @@ export type MockRule = {
   body:
     | MockResponse
     | ((ctx: {
+        user: AuthUser | null;
         url: URL;
         method: string;
         requestBodyText: string;

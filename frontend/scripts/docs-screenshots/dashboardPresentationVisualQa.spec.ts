@@ -188,16 +188,11 @@ for (const language of ["en", "fr", "de"] as const) {
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const scenario = scenarios.find((candidate) => candidate.id === "workspace-manager")!;
-      const rules = scenario.mockRules.map((rule) => {
+      const rules = scenario.mockRules.map((rule): MockRule => {
         if (rule.id !== "manager-context") return rule;
         return {
           ...rule,
-          body: (requestContext: {
-            url: URL;
-            method: string;
-            requestBodyText: string;
-            state: Map<string, unknown>;
-          }) => {
+          body: (requestContext) => {
             const body = typeof rule.body === "function" ? rule.body(requestContext) : rule.body;
             return {
               ...(body as Record<string, unknown>),

@@ -371,7 +371,7 @@ async function expectManagerQuotaStatusRows(page: Page) {
 
 test.describe("Workspace visual QA", () => {
   for (const { contextId, identity } of [
-    { contextId: "acc-helios", identity: "helios-admin" },
+    { contextId: "101", identity: "helios-admin" },
     { contextId: "s3u-903", identity: "platform-admin" },
   ]) {
     test(`manager browser shared identity ${contextId}`, async ({ page }) => {

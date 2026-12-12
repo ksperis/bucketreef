@@ -85,7 +85,7 @@ export async function registerApiMocks(
 
     const payload =
       typeof rule.body === "function"
-        ? rule.body({ url, method, requestBodyText, state })
+        ? rule.body({ user, url, method, requestBodyText, state })
         : rule.body;
 
     if (rule.delayMs && rule.delayMs > 0) {

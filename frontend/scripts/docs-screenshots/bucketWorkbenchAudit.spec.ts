@@ -192,7 +192,7 @@ function bucketWorkbenchRules(): MockRule[] {
         if (!Array.isArray(payload)) return payload;
         return payload.map((context) => {
           if (!context || typeof context !== "object" || Array.isArray(context)) return context;
-          if (!("id" in context) || context.id !== "acc-helios") return context;
+          if (!("id" in context) || context.id !== "101") return context;
           const capabilities =
             "storage_endpoint_capabilities" in context &&
             context.storage_endpoint_capabilities &&
@@ -248,7 +248,7 @@ async function openBucketConfiguration(
   await page.setViewportSize({ width, height: 900 });
   await seedUiPreferences(page, {
     selectedWorkspace: surface,
-    selectedManagerExecutionContextId: "acc-helios",
+    selectedManagerExecutionContextId: "101",
     selectedCephAdminEndpointId: "11",
     theme,
   });
@@ -398,7 +398,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await seedUiPreferences(page, {
       selectedWorkspace: "manager",
-      selectedManagerExecutionContextId: "acc-helios",
+      selectedManagerExecutionContextId: "101",
       theme: "light",
     });
     await page.goto("/manager/buckets/helios-retail-logs");
@@ -492,7 +492,7 @@ function encryptionVisualQaMockRules(): MockRule[] {
         if (!Array.isArray(payload)) return payload;
         return payload.map((context) => {
           if (!context || typeof context !== "object" || Array.isArray(context)) return context;
-          if (!("id" in context) || context.id !== "acc-helios") return context;
+          if (!("id" in context) || context.id !== "101") return context;
           const capabilities =
             "storage_endpoint_capabilities" in context &&
             context.storage_endpoint_capabilities &&
@@ -524,7 +524,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await seedUiPreferences(page, {
       selectedWorkspace: "manager",
-      selectedManagerExecutionContextId: "acc-helios",
+      selectedManagerExecutionContextId: "101",
       theme: "light",
     });
     await page.goto("/manager/buckets/helios-retail-logs");
@@ -704,7 +704,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await seedUiPreferences(page, {
       selectedWorkspace: "manager",
-      selectedManagerExecutionContextId: "acc-helios",
+      selectedManagerExecutionContextId: "101",
       theme: "light",
     });
     await page.goto("/manager/buckets/helios-retail-logs");

@@ -1,7 +1,8 @@
 import type { Page, Request, Route } from "@playwright/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { portalUser } from "./fixtures/users";
+import { buildBaseRules } from "./fixtures/base";
+import { adminUser, portalUser, storageUser, superAdminUser } from "./fixtures/users";
 import { registerApiMocks } from "./mockApi";
 
 function mockPage() {
@@ -115,6 +116,45 @@ describe("documentation API mocks", () => {
     expect(JSON.parse(response.fulfill.mock.calls[0][0].body)).toEqual({
       key: "reports/annual report.csv", method: "POST", payload: { page: 2 },
     });
+    expect(() => registry.assertNoUnmatched()).not.toThrow();
+  });
+
+  it.each([
+    { user: superAdminUser, manager: ["101", "s3u-901", "conn-701"], browser: [] },
+    { user: adminUser, manager: ["101", "s3u-903", "conn-701"], browser: [] },
+    { user: storageUser, manager: ["s3u-904", "conn-701"], browser: ["s3u-904"] },
+    { user: portalUser, manager: [], browser: [] },
+  ])("projects the granted contexts and matching workspace counts for $user.email", async ({ user, manager, browser }) => {
+    const { page, dispatch } = mockPage();
+    const registry = await registerApiMocks(page, buildBaseRules(), "contexts", user);
+    const read = async (path: string) => JSON.parse((await dispatch(`/api${path}`)).fulfill.mock.calls[0][0].body);
+    const managerContexts = await read("/me/execution-contexts?workspace=manager");
+    const browserContexts = await read("/me/execution-contexts?workspace=browser");
+    expect(managerContexts.map((context: { id: string }) => context.id)).toEqual(manager);
+    expect(browserContexts.map((context: { id: string }) => context.id)).toEqual(browser);
+    expect(browserContexts.every((context: { browser_mode: string }) => context.browser_mode === "personal_key")).toBe(true);
+    expect(await read("/me/workspace-access")).toMatchObject({
+      manager: { available: manager.length > 0, context_count: manager.length },
+      browser: { available: browser.length > 0, context_count: browser.length },
+    });
+    expect(() => registry.assertNoUnmatched()).not.toThrow();
+  });
+
+  it("paginates execution options using the same granted catalog and backend option projection", async () => {
+    const { page, dispatch } = mockPage();
+    const registry = await registerApiMocks(page, buildBaseRules(), "options", adminUser);
+    const read = async (query: string) => JSON.parse((await dispatch(`/api/me/execution-contexts/options?workspace=manager&${query}`)).fulfill.mock.calls[0][0].body);
+    expect(await read("exclude_id=101&page_size=1")).toEqual({
+      items: [{ kind: "connection", id: "conn-701", display_name: "BlueHarbor Shared Connection", manager_role: null, endpoint_id: 12, endpoint_url: "https://s3-archive.docs.example.com" }],
+      total: 2, page: 1, page_size: 1, has_next: true,
+    });
+    expect(await read("exclude_id=101&page_size=1&page=2")).toMatchObject({
+      items: [{ id: "s3u-903" }], total: 2, page: 2, page_size: 1, has_next: false,
+    });
+    expect(await read("search=%20ARCHIVE%20&manager_account_admin_only=true")).toMatchObject({
+      items: [{ id: "conn-701" }], total: 1, has_next: false,
+    });
+    expect(await read("search=absent")).toMatchObject({ items: [], total: 0, has_next: false });
     expect(() => registry.assertNoUnmatched()).not.toThrow();
   });
 

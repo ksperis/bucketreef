@@ -114,7 +114,7 @@ function fixtureUser(input: Pick<AuthUser, "id" | "email" | "role"> & Partial<Au
 }
 
 const superAdminAccountLinks: AccountMembership[] = [
-  { account_id: 101, manager_role: "account_administrator", portal_role: "portal_manager", allow_manager_browser_data_access: false },
+  { account_id: 101, manager_role: "account_administrator", portal_role: "portal_manager", allow_manager_browser_data_access: true },
 ];
 const heliosAccountDetails = [{ id: 101, name: "Helios Retail", rgw_account_id: "RGW-HELIOS" }];
 const superAdminS3Users = [{ id: 901, name: "helios-admin" }];
@@ -133,6 +133,7 @@ export const superAdminUser = fixtureUser({
   manager_tool_access: managerTools,
   account_links: superAdminAccountLinks,
   account_details: heliosAccountDetails,
+  s3_user_links: [{ s3_user_id: 901, manager_access: true, allow_manager_browser_data_access: true }],
   s3_user_details: superAdminS3Users,
   s3_connection_details: sharedConnectionGrants,
   effective_access: effectiveAccess({
@@ -150,6 +151,7 @@ export const adminUser = fixtureUser({
   email: "platform.admin@example.com",
   full_name: "Platform Administrator",
   role: "ui_admin",
+  s3_user_links: [{ s3_user_id: 903, manager_access: true, allow_manager_browser_data_access: true }],
   s3_user_details: adminS3Users,
   effective_access: effectiveAccess({
     canAccessCephAdmin: true,
@@ -188,6 +190,7 @@ export const storageUser = fixtureUser({
   ...portalUser,
   browser_advanced_features_enabled: true,
   manager_tool_access: managerTools,
+  s3_user_links: [{ s3_user_id: 904, manager_access: true, allow_manager_browser_data_access: false, browser_mode: "personal_key" }],
   s3_user_details: storageS3Users,
   s3_connection_details: sharedConnectionGrants,
   effective_access: effectiveAccess({
