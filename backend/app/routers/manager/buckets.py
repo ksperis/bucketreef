@@ -38,10 +38,7 @@ from app.services.bucket_purge_audit import (
 from app.routers.manager import bucket_config
 from app.services.audit_service import AuditService
 from app.services.bucket_comparison_service import BucketComparisonService
-from app.services.bucket_quota_service import (
-    BucketQuotaService,
-    get_bucket_quota_service,
-)
+from app.services.bucket_quota_service import BucketQuotaService
 from app.services.buckets_service import BucketsService, get_buckets_service
 from app.services.s3_execution_context import ResolvedS3BucketTarget, S3ExecutionContext
 from app.services import bucket_config_actions
@@ -239,7 +236,7 @@ def update_quota(
     bucket_name: str,
     payload: BucketQuotaUpdate,
     context: S3ExecutionContext = Depends(require_manager_bucket_quota),
-    service: BucketQuotaService = Depends(get_bucket_quota_service),
+    service: BucketQuotaService = Depends(BucketQuotaService),
     current_user: User = Depends(get_current_user),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> Response:

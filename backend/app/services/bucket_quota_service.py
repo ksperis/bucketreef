@@ -86,7 +86,3 @@ class BucketQuotaService:
             raise BucketQuotaOperationError("Unable to set bucket quota: bucket or owner scope not found")
         if isinstance(response, dict) and response.get("not_implemented"):
             raise BucketQuotaOperationError("Unable to set bucket quota: operation not supported on this cluster")
-
-
-def get_bucket_quota_service() -> BucketQuotaService:
-    return BucketQuotaService()
