@@ -22,7 +22,6 @@ from app.services import app_settings_service
 from app.services.execution_context_catalog_service import ExecutionContextCatalogService
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.keystone_client import KeystoneClient, KeystoneIdentity, OpenStackError
-from app.services.openstack_access_policy import can_connect_openstack_cloud
 from app.services.openstack_service import OpenStackService
 from app.services.user_associations_service import UserAssociationsService
 from app.services.s3_execution_client import s3_execution_cache_key
@@ -984,9 +983,14 @@ def test_openstack_all_users_group_grants_implicit_access(db_session):
     db_session.commit()
 
     service = EffectiveAccessService(db_session)
-    assert can_connect_openstack_cloud(db_session, eligible, cloud) is True
-    assert can_connect_openstack_cloud(db_session, inactive, cloud) is False
-    assert can_connect_openstack_cloud(db_session, ui_none, cloud) is False
+    openstack = OpenStackService(db_session)
+    assert openstack.cloud(eligible, cloud.id) is cloud
+    assert openstack.allowed_clouds(eligible) == [cloud]
+    for denied in (inactive, ui_none):
+        assert openstack.allowed_clouds(denied) == []
+        with pytest.raises(OpenStackError) as caught:
+            openstack.cloud(denied, cloud.id)
+        assert caught.value.code == "cloud_not_found"
     assert db_session.scalar(
         select(UserUiGroup.id).where(
             UserUiGroup.user_id == eligible.id,
@@ -994,6 +998,51 @@ def test_openstack_all_users_group_grants_implicit_access(db_session):
         )
     ) is None
     assert group.id in service.resolve_user(eligible).group_ids
+
+
+def test_cloud_discovery_batches_direct_and_group_admission(db_session, setup_cloud):
+    user, _, direct = setup_cloud
+    member_group = UiGroup(name="Team")
+    implicit_group = UiGroup(name="All users", system_key="all_users")
+    unrelated_group = UiGroup(name="Other team")
+    db_session.add_all([member_group, implicit_group, unrelated_group])
+    db_session.flush()
+    db_session.add(UserUiGroup(user_id=user.id, group_id=member_group.id))
+    direct.groups = [member_group]
+    clouds = [
+        OpenStackCloud(name="A group", auth_url="https://group.example.test/v3", enabled=True, groups=[member_group]),
+        OpenStackCloud(name="B implicit", auth_url="https://implicit.example.test/v3", enabled=True, groups=[implicit_group]),
+        OpenStackCloud(name="Denied", auth_url="https://denied.example.test/v3", enabled=True, groups=[unrelated_group]),
+        OpenStackCloud(name="Disabled", auth_url="https://disabled.example.test/v3", enabled=False, users=[user]),
+    ]
+    db_session.add_all(clouds)
+    db_session.commit()
+    allowed_ids = [clouds[0].id, clouds[1].id, direct.id]
+    denied_ids = [clouds[2].id, clouds[3].id]
+    user_id = user.id
+    db_session.expunge_all()
+    user = db_session.get(User, user_id)
+    service = OpenStackService(db_session)
+    admission_queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT") and (
+            "openstack_cloud_users" in statement or "openstack_cloud_groups" in statement
+        ):
+            admission_queries.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        assert [cloud.id for cloud in service.allowed_clouds(user)] == allowed_ids
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+    assert len(admission_queries) == 1, admission_queries
+    for cloud_id in allowed_ids:
+        assert service.cloud(user, cloud_id).id == cloud_id
+    for cloud_id in denied_ids:
+        with pytest.raises(OpenStackError) as caught:
+            service.cloud(user, cloud_id)
+        assert caught.value.code == "cloud_not_found"
 
 
 def test_removing_direct_openstack_access_invalidates_session(db_session, setup_cloud):

@@ -27,7 +27,7 @@ from app.models.s3_connection import S3Connection, S3ConnectionCreate
 from app.services.access_context_contracts import AccountCapabilities
 from app.services.iam_capability_probe import probe_iam_list_users
 from app.services.keystone_client import KeystoneClient, KeystoneIdentity, OpenStackError
-from app.services.openstack_access_policy import can_connect_openstack_cloud
+from app.services.openstack_access_policy import admitted_openstack_clouds
 from app.services.rgw_iam import get_iam_client
 from app.services.s3_connections_service import S3ConnectionsService
 from app.services.s3_execution_context import S3ExecutionContext
@@ -81,8 +81,7 @@ class OpenStackService:
     def allowed_clouds(self, user: User) -> list[OpenStackCloud]:
         if not self.enabled():
             return []
-        return [cloud for cloud in self.db.scalars(select(OpenStackCloud).order_by(OpenStackCloud.name)).all()
-                if can_connect_openstack_cloud(self.db, user, cloud)]
+        return list(self.db.scalars(admitted_openstack_clouds(user.id).order_by(OpenStackCloud.name)))
 
     def user_connections(self, user: User, auth_id: str) -> list[dict]:
         rows = self.db.scalars(
@@ -92,8 +91,8 @@ class OpenStackService:
 
     def cloud(self, user: User, cloud_id: int) -> OpenStackCloud:
         self.require_enabled()
-        cloud = self.db.get(OpenStackCloud, cloud_id, populate_existing=True)
-        if cloud is None or not can_connect_openstack_cloud(self.db, user, cloud):
+        cloud = self.db.scalar(admitted_openstack_clouds(user.id).where(OpenStackCloud.id == cloud_id))
+        if cloud is None:
             raise OpenStackError("cloud_not_found", "OpenStack cloud is not available", 404)
         return cloud
 
