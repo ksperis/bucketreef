@@ -125,7 +125,7 @@ export const renderAdvancedFilterDraftSummary = (
   text: SharedText = identityText,
 ) => (
   <section className={advancedFilterSummaryClass}>
-    <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+    <p className="ui-overline-muted">
       {text("Draft summary")}
     </p>
     {items.length === 0 ? (
@@ -249,14 +249,14 @@ export const renderAdvancedSearchProgress = (
   const progressDetails = progress.total > 0 ? ` · ${progress.processed} / ${progress.total}` : "";
   return (
     <div className="mb-3 rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-surface)] p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+      <div className="ui-wrap-between">
+        <p className="ui-caption-strong">
           {progress.determinate
             ? text("Advanced search in progress · {percent}%", { percent })
             : text("Advanced search in progress...")}
         </p>
         {(progress.message || progress.stage) && (
-          <p className="ui-caption text-slate-500 dark:text-slate-400">
+          <p className="ui-caption-muted">
             {text(progress.message || formatAdvancedSearchStage(progress.stage))}
             {progressDetails}
           </p>

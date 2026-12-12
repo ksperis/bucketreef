@@ -59,13 +59,13 @@ export default function AdvancedFilterNumericRangesSection<Key extends string>({
 
   return (
     <section className={advancedFilterSectionClass}>
-      <p className="mb-3 ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+      <p className="ui-overline-block">
         {surfaceText("Limits and Quotas")}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">{ranges.map((field) => renderRange(field))}</div>
       {canViewUsage && (
         <div className="mt-4">
-          <p className="mb-3 ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <p className="ui-overline-block">
             {surfaceText("Quota usage %")}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">

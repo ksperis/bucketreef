@@ -249,23 +249,23 @@ export default function EndpointStatusDetailPage() {
           : null;
 
       return (
-        <div className="rounded-md border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <p className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+        <div className="ui-elevated-field">
+          <p className="ui-caption-strong">
             {typeof label === "number" ? formatLatencyTick(label) : "-"}
           </p>
-          <p className="ui-caption text-slate-600 dark:text-slate-300">
+          <p className="ui-caption-secondary">
             {text("statusPrefix")} <span className={`font-semibold ${statusTextClass(point.status)}`}>{statusLabel}</span>
           </p>
-          <p className="ui-caption text-slate-600 dark:text-slate-300">
+          <p className="ui-caption-secondary">
             {text(latencyDisplayMode === "rollup" ? "rollupLatencyPrefix" : "averageLatencyPrefix")}{" "}
             <span className="font-semibold">{formatLatency(point.latency_ms)}</span>
           </p>
           {latencyDisplayMode === "daily" && (
-            <p className="ui-caption text-slate-600 dark:text-slate-300">
+            <p className="ui-caption-secondary">
               {text("p95LatencyPrefix")} <span className="font-semibold">{formatLatency(point.p95_latency_ms)}</span>
             </p>
           )}
-          {missingLatencyMessage && <p className="ui-caption text-slate-500 dark:text-slate-400">{missingLatencyMessage}</p>}
+          {missingLatencyMessage && <p className="ui-caption-muted">{missingLatencyMessage}</p>}
         </div>
       );
     },
@@ -438,10 +438,10 @@ export default function EndpointStatusDetailPage() {
       {seriesError && <PageBanner tone="error">{seriesError}</PageBanner>}
 
       <div className="ui-surface-card">
-        <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="endpoint-status-section-header">
           <div>
-            <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{text("healthDetail")}</p>
-            <p className="ui-caption text-slate-500 dark:text-slate-400">
+            <p className="ui-body-strongest">{text("healthDetail")}</p>
+            <p className="ui-caption-muted">
               {text("checkMode", { mode: formatCheckMode(series?.check_mode ?? selectedEndpoint?.check_mode) })}
               {series?.check_target_url ? text("checkTarget", { target: series.check_target_url }) : ""}
             </p>
@@ -458,7 +458,7 @@ export default function EndpointStatusDetailPage() {
         </div>
 
         <div className="space-y-6 px-6 py-6">
-          {summaryLoading && <p className="ui-body text-slate-500 dark:text-slate-400">{text("loadingEndpointMetadata")}</p>}
+          {summaryLoading && <p className="ui-body-muted">{text("loadingEndpointMetadata")}</p>}
           {!summaryLoading && !selectedEndpoint && (
             <PageBanner tone="warning">{text("endpointMissingInSummary")}</PageBanner>
           )}
@@ -468,48 +468,48 @@ export default function EndpointStatusDetailPage() {
           )}
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("currentStatus")}</p>
+            <div className="ui-soft-note">
+              <p className="ui-caption-muted">{text("currentStatus")}</p>
               <div className="mt-2">
                 <StatusPill status={selectedEndpoint?.status ?? "unknown"} />
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("currentLatency")}</p>
-              <p className="mt-2 ui-body font-semibold text-slate-900 dark:text-slate-100">
+            <div className="ui-soft-note">
+              <p className="ui-caption-muted">{text("currentLatency")}</p>
+              <p className="ui-body-heading">
                 {formatLatency(selectedEndpoint?.status === "down" ? null : selectedEndpoint?.latency_ms)}
               </p>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("availabilityWindow", { window: text(`windowMetric_${windowValue}`) })}</p>
-              <p className="mt-2 ui-body font-semibold text-slate-900 dark:text-slate-100">{formatPercent(windowAvailability)}</p>
+            <div className="ui-soft-note">
+              <p className="ui-caption-muted">{text("availabilityWindow", { window: text(`windowMetric_${windowValue}`) })}</p>
+              <p className="ui-body-heading">{formatPercent(windowAvailability)}</p>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("averageLatencyWindow", { window: text(`windowMetric_${windowValue}`) })}</p>
-              <p className="mt-2 ui-body font-semibold text-slate-900 dark:text-slate-100">{formatLatency(windowAverageLatency)}</p>
+            <div className="ui-soft-note">
+              <p className="ui-caption-muted">{text("averageLatencyWindow", { window: text(`windowMetric_${windowValue}`) })}</p>
+              <p className="ui-body-heading">{formatLatency(windowAverageLatency)}</p>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("p95LatencyWindow", { window: text(`windowMetric_${windowValue}`) })}</p>
-              <p className="mt-2 ui-body font-semibold text-slate-900 dark:text-slate-100">{formatLatency(windowP95Latency)}</p>
+            <div className="ui-soft-note">
+              <p className="ui-caption-muted">{text("p95LatencyWindow", { window: text(`windowMetric_${windowValue}`) })}</p>
+              <p className="ui-body-heading">{formatLatency(windowP95Latency)}</p>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("checksInRange")}</p>
-              <p className="mt-2 ui-body font-semibold text-slate-900 dark:text-slate-100">{series?.data_points ?? 0}</p>
+            <div className="ui-soft-note">
+              <p className="ui-caption-muted">{text("checksInRange")}</p>
+              <p className="ui-body-heading">{series?.data_points ?? 0}</p>
             </div>
           </div>
 
-          {seriesLoading && <p className="ui-body text-slate-500 dark:text-slate-400">{text("loadingEndpointCharts")}</p>}
+          {seriesLoading && <p className="ui-body-muted">{text("loadingEndpointCharts")}</p>}
 
           {!seriesLoading && (
             <div className="space-y-6">
               <div>
-                <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{text("endpointTimeline")}</p>
-                <p className="ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-body-strongest">{text("endpointTimeline")}</p>
+                <p className="ui-caption-muted">
                   {text("detailTimelineDescription")}
                 </p>
                 <div className="mt-3">
                   {(series?.series.length ?? 0) === 0 ? (
-                    <p className="ui-caption text-slate-500 dark:text-slate-400">{text("noTimelineInRange")}</p>
+                    <p className="ui-caption-muted">{text("noTimelineInRange")}</p>
                   ) : (
                     <div className="space-y-3">
                       <EndpointTimelineBar
@@ -521,34 +521,34 @@ export default function EndpointStatusDetailPage() {
                         onSegmentSelect={(segment) => setSelectedTimelineSegmentKey(segment.key)}
                       />
                       {selectedTimelineSegment && (
-                        <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40">
-                          <p className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+                        <div className="ui-soft-note">
+                          <p className="ui-caption-strong">
                             {text("selectedSegment", {
                               index: timelineSegments.findIndex((segment) => segment.key === selectedTimelineSegment.key) + 1,
                               total: timelineSegments.length,
                             })}
                           </p>
                           <div className="mt-1 grid gap-1">
-                            <p className="ui-caption text-slate-600 dark:text-slate-300">
+                            <p className="ui-caption-secondary">
                               {text("statusPrefix")}{" "}
                               <span className={`font-semibold ${statusTextClass(selectedTimelineSegment.status)}`}>
                                 {formatStatusLabel(selectedTimelineSegment.status, locale)}
                               </span>
                             </p>
-                            <p className="ui-caption text-slate-600 dark:text-slate-300">
+                            <p className="ui-caption-secondary">
                               {text("startPrefix")} <span className="font-semibold">{formatTimestamp(selectedTimelineSegment.startTimestamp, locale)}</span>
                             </p>
-                            <p className="ui-caption text-slate-600 dark:text-slate-300">
+                            <p className="ui-caption-secondary">
                               {text("endPrefix")} <span className="font-semibold">{formatTimestamp(selectedTimelineSegment.endTimestamp, locale)}</span>
                             </p>
-                            <p className="ui-caption text-slate-600 dark:text-slate-300">
+                            <p className="ui-caption-secondary">
                               {text("durationPrefix")} <span className="font-semibold">{formatDurationShort(selectedTimelineSegment.durationMs, locale)}</span>
                             </p>
-                            <p className="ui-caption text-slate-600 dark:text-slate-300">
+                            <p className="ui-caption-secondary">
                               {text("latencyPrefix")} <span className="font-semibold">{formatLatency(selectedTimelineSegment.latencyMs ?? null)}</span>
                             </p>
                             {selectedTimelineSegment.cause && (
-                              <p className="ui-caption text-slate-600 dark:text-slate-300">
+                              <p className="ui-caption-secondary">
                                 {text("causePrefix")} <span className="font-semibold">{selectedTimelineSegment.cause}</span>
                               </p>
                             )}
@@ -562,8 +562,8 @@ export default function EndpointStatusDetailPage() {
               </div>
 
               <div>
-                <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{text("latencyChartTitle")}</p>
-                <p className="ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-body-strongest">{text("latencyChartTitle")}</p>
+                <p className="ui-caption-muted">
                   {text(latencyDisplayMode === "rollup" ? "rollupLatencyDescription" : "dailyLatencyDescription", {
                     mode: formatCheckMode(series?.check_mode ?? selectedEndpoint?.check_mode),
                   })}
@@ -590,7 +590,7 @@ export default function EndpointStatusDetailPage() {
                 </div>
                 <div className="mt-3 h-64">
                   {latencyPoints.length === 0 ? (
-                    <p className="ui-caption text-slate-500 dark:text-slate-400">{text("noLatencyInRange")}</p>
+                    <p className="ui-caption-muted">{text("noLatencyInRange")}</p>
                   ) : (
                     <>
                       <ResponsiveContainer width="100%" height="100%">
@@ -663,10 +663,10 @@ export default function EndpointStatusDetailPage() {
               <div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{text("rawHealthchecks")}</p>
-                    <p className="ui-caption text-slate-500 dark:text-slate-400">{text("rawChecksDescription")}</p>
+                    <p className="ui-body-strongest">{text("rawHealthchecks")}</p>
+                    <p className="ui-caption-muted">{text("rawChecksDescription")}</p>
                   </div>
-                  <p className="ui-caption text-slate-500 dark:text-slate-400">{text("rawChecksCount", { count: rawChecksTotal })}</p>
+                  <p className="ui-caption-muted">{text("rawChecksCount", { count: rawChecksTotal })}</p>
                 </div>
                 <div className="mt-3 overflow-hidden rounded-lg border border-slate-200/80 dark:border-slate-700">
                   <DataTableShell

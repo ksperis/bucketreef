@@ -176,10 +176,10 @@ function DetailItemRow({
   return (
     <div className="ui-caption flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold text-[var(--ui-text)]">
+        <p className="ui-break-strong">
           {item.label}
         </p>
-        <p className="ui-caption text-[var(--ui-text-muted)]">
+        <p className="ui-caption-token-muted">
           {label}
           {showSize && item.sizeBytes != null
             ? ` · ${formatBytes(item.sizeBytes, intlLocale)}`
@@ -244,7 +244,7 @@ export function BrowserTransferOperationGroupCard({
   });
   const downloadDetails = () => onDownloadDetails(kind, group.op.id);
   const renderShowMore = (section: BrowserOperationSection) => (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="ui-wrap-row">
       <ListActionButton
         type="button"
         onClick={() => onShowMore(group.op.id, section)}

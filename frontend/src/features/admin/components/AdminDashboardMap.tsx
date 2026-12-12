@@ -804,7 +804,7 @@ export default function AdminDashboardMap({ markers, loading = false, error = nu
         ))}
       </svg>
       {projectedMarkers.length === 0 && (
-        <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-md border border-slate-200/80 bg-white/85 px-3 py-2 text-center ui-caption font-medium text-slate-600 shadow-sm dark:border-slate-700/70 dark:bg-slate-900/85 dark:text-slate-300">
+        <div className="admin-dashboard-map-empty">
           {text("noCoordinates")}
         </div>
       )}

@@ -797,7 +797,7 @@ export default function GroupsPage() {
                 <SettingsSection title={text("groupPictogram")} presentation="compact"
                   description={text("pictogramDescription")}>
                   <div className="settings-fields">
-                    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={text("groupPictogram")}>
+                    <div className="ui-wrap-row" role="group" aria-label={text("groupPictogram")}>
                       <GroupAvatar avatar={avatarPreview} name={String(form.name || text("uiGroup"))} size="md" />
                       <SettingsButton variant={form.avatar_source === "initials" && !avatarFile ? "primary" : "secondary"}
                         aria-pressed={form.avatar_source === "initials" && !avatarFile}

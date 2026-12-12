@@ -84,7 +84,7 @@ export default function TopicsPage() {
       cellClassName: "ui-table-wide",
       render: (topic) => (
         <div className="flex min-w-0 flex-col">
-          <span className="ui-body font-semibold text-slate-900 dark:text-slate-100">{topic.name}</span>
+          <span className="ui-body-strongest">{topic.name}</span>
           <span className="break-all font-mono ui-caption text-slate-500 dark:text-slate-400">{topic.arn}</span>
         </div>
       ),

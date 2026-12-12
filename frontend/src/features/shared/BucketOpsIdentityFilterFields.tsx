@@ -167,7 +167,7 @@ export default function BucketOpsIdentityFilterFields({
         placeholder={surfaceText("env=prod, team=storage")}
         value={advancedDraft.s3Tags}
       >
-        <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+        <p className="ui-caption-muted-top">
           {surfaceText("Comma or newline separated expressions. Format examples:")}{" "}
           <code>{surfaceText("key=value")}</code>, <code>{surfaceText("env")}</code>.
         </p>

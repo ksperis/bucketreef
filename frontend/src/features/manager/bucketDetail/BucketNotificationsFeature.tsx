@@ -78,7 +78,7 @@ function NotificationTopicEditor({
   if (!editable) {
     return (
       <BucketFeatureEditorItem testId="notifications-advanced-topic">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="ui-wrap-start-between">
           <div className="min-w-0 space-y-1">
             <p className="settings-label break-all">{topicLabel}</p>
             <p className="settings-description break-all">
@@ -104,7 +104,7 @@ function NotificationTopicEditor({
 
   return (
     <BucketFeatureEditorItem testId="notifications-visual-topic">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <div>
           <p className="settings-label">{text("Topic notification")} {index + 1}</p>
         </div>
@@ -258,7 +258,7 @@ export default function BucketNotificationsFeature({
       headerClassName: "min-w-44",
       cellClassName: "min-w-44",
       render: ({ topic }) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <span className="break-all">{notificationTopicId(topic) ?? text("(no ID)")}</span>
           {!isNotificationTopicVisuallyEditable(topic) ? (
             <UiBadge tone="warning">{text("Advanced")}</UiBadge>

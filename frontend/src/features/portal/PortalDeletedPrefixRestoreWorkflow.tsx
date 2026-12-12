@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { portalMessages } from "./portalI18n";
 import { streamPortalDeletedPrefixRestore, type PortalDeletedPrefixRestoreProgress, type PortalDeletedPrefixRestoreResult } from "../../api/portal";
 import type { S3AccountId } from "../../api/accountParams";
 import InlineSummary from "../../components/InlineSummary";
@@ -23,7 +24,7 @@ export default function PortalDeletedPrefixRestoreWorkflow({ accountId, spaceId,
     execute: options => streamPortalDeletedPrefixRestore(accountId, spaceId, target.key, options),
     onResult: () => { onBrowserRefresh(); onWorkspaceRefresh(); },
     onStopped: onBrowserRefresh,
-    stoppedMessage: t({ en: "Restoration stopped. Files already restored remain available.", fr: "Restauration arrêtée. Les fichiers déjà restaurés restent disponibles.", de: "Wiederherstellung gestoppt. Bereits wiederhergestellte Dateien bleiben verfügbar.", zh: "恢复已停止。已恢复的文件仍然可用。" }),
+    stoppedMessage: t(portalMessages.restorationStopped),
     errorMessage: cause => extractApiError(cause, t({ en: "Unable to restore the deleted files in this folder.", fr: "Impossible de restaurer les fichiers supprimés de ce dossier.", de: "Gelöschte Dateien in diesem Ordner konnten nicht wiederhergestellt werden.", zh: "无法恢复此文件夹中的已删除文件。" })),
   });
   const counts = result ?? progress;
@@ -90,8 +91,8 @@ export default function PortalDeletedPrefixRestoreWorkflow({ accountId, spaceId,
         de: `${formatCompactNumber(counts?.scanned_versions ?? 0)} Versionen und ${formatCompactNumber(counts?.scanned_delete_markers ?? 0)} Löschvermerke geprüft.`,
         zh: `已扫描 ${formatCompactNumber(counts?.scanned_versions ?? 0)} 个版本和 ${formatCompactNumber(counts?.scanned_delete_markers ?? 0)} 条删除记录。`,
       })} />}
-    {result && <WorkflowSection title={t({ en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" })}>
-      {result.status === "canceled" && <UiInlineMessage tone="warning" role="status">{t({ en: "Restoration stopped. Files already restored remain available.", fr: "Restauration arrêtée. Les fichiers déjà restaurés restent disponibles.", de: "Wiederherstellung gestoppt. Bereits wiederhergestellte Dateien bleiben verfügbar.", zh: "恢复已停止。已恢复的文件仍然可用。" })}</UiInlineMessage>}
+    {result && <WorkflowSection title={t(portalMessages.result)}>
+      {result.status === "canceled" && <UiInlineMessage tone="warning" role="status">{t(portalMessages.restorationStopped)}</UiInlineMessage>}
       <InlineSummary items={[
         { label: t({ en: "Found", fr: "Trouvés", de: "Gefunden", zh: "已找到" }), value: formatCompactNumber(result.restore_candidates), hint: t({ en: "recoverable files", fr: "fichiers récupérables", de: "wiederherstellbare Dateien", zh: "个可恢复文件" }) },
         { label: t({ en: "Restored", fr: "Restaurés", de: "Wiederhergestellt", zh: "已恢复" }), value: formatCompactNumber(result.restored_objects), hint: t({ en: "returned to their folders", fr: "replacés dans leurs dossiers", de: "in ihre Ordner zurückgelegt", zh: "已放回原文件夹" }) },

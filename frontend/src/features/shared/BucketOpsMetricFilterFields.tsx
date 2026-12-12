@@ -125,7 +125,7 @@ export default function BucketOpsMetricFilterFields({
   return (
     <div className="space-y-3">
       {!usageFeatureEnabled && (
-        <p className="ui-caption text-slate-500 dark:text-slate-400">
+        <p className="ui-caption-muted">
           {usageUnavailableDescription}
         </p>
       )}
@@ -140,11 +140,11 @@ export default function BucketOpsMetricFilterFields({
                 disabled ? "opacity-75" : "",
               )}
             >
-              <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <p className="ui-overline-muted">
                 {sectionTitle}
               </p>
               {disabled && (
-                <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-caption-muted-top">
                   {surfaceText("Requires bucket stats.")}</p>
               )}
               <div className="mt-2 grid gap-2 sm:grid-cols-2">

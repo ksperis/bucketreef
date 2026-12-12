@@ -172,7 +172,7 @@ export default function IdentitySecurityPage() {
         label: text("externalSignIn"),
         render: (request) => (
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-wrap-row">
               <UiBadge tone="info">{providerLabel(request.provider_type, text)}</UiBadge>
               {request.provider_type === "oidc" && request.email_verified
                 ? <UiBadge tone="success">{text("verifiedEmail")}</UiBadge>
@@ -310,7 +310,7 @@ export default function IdentitySecurityPage() {
     >
       {error ? (
         <PageBanner tone="error">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="ui-wrap-between-wide">
             <span>{error}</span>
             <UiButton size="xs" variant="secondary" onClick={() => void load()}>{text("retry")}</UiButton>
           </div>
@@ -408,29 +408,29 @@ export default function IdentitySecurityPage() {
               <dl className="mt-3 grid gap-2">
                 {pendingLinkDecision.request.provider_type === "oidc" ? (
                   <>
-                    <div className="grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                    <div className="ui-definition-row">
                       <dt className="settings-label">{text("issuer")}</dt>
                       <dd className="settings-body min-w-0 break-all font-mono">{pendingLinkDecision.request.issuer ?? text("unknown")}</dd>
                     </div>
-                    <div className="grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                    <div className="ui-definition-row">
                       <dt className="settings-label">{text("emailVerified")}</dt>
                       <dd className="settings-body">{text(pendingLinkDecision.request.email_verified ? "yes" : "no")}</dd>
                     </div>
                   </>
                 ) : null}
-                <div className="grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                <div className="ui-definition-row">
                   <dt className="settings-label">{text("subject")}</dt>
                   <dd className="settings-body min-w-0 break-all font-mono">{pendingLinkDecision.request.subject}</dd>
                 </div>
-                <div className="grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                <div className="ui-definition-row">
                   <dt className="settings-label">{text("requestSource")}</dt>
                   <dd className="settings-body">{requestSourceLabel(pendingLinkDecision.request.request_source, text)}</dd>
                 </div>
-                <div className="grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                <div className="ui-definition-row">
                   <dt className="settings-label">{text("requested")}</dt>
                   <dd className="settings-body">{formatDate(pendingLinkDecision.request.created_at, locale)}</dd>
                 </div>
-                <div className="grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                <div className="ui-definition-row">
                   <dt className="settings-label">{text("expires")}</dt>
                   <dd className="settings-body">{formatDate(pendingLinkDecision.request.expires_at, locale)}</dd>
                 </div>

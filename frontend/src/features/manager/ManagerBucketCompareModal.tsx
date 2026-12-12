@@ -658,7 +658,7 @@ export default function ManagerBucketCompareModal({
                 disabled={running || targetContextCatalog.loading}
               />
               {targetContextCatalog.error && (
-                <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+                <p className="ui-caption-danger">
                   {targetContextCatalog.error}
                 </p>
               )}
@@ -708,10 +708,10 @@ export default function ManagerBucketCompareModal({
                 size="compact"
               />
               {targetBucketCatalog.loading && (
-                <p className="ui-caption text-slate-500 dark:text-slate-400">{text("Loading target buckets...")}</p>
+                <p className="ui-caption-muted">{text("Loading target buckets...")}</p>
               )}
               {targetBucketCatalog.error && (
-                <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">{targetBucketCatalog.error}</p>
+                <p className="ui-caption-danger">{targetBucketCatalog.error}</p>
               )}
               <BucketCompareManualMappingEditor
                 rawMappingText={rawMappingText}
@@ -737,10 +737,10 @@ export default function ManagerBucketCompareModal({
             </div>
           )}
         </BucketCompareSetup>
-        {runError && <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">{runError}</p>}
+        {runError && <p className="ui-caption-danger">{runError}</p>}
         {(running || progress.total > 0) && <BucketCompareProgress running={running} progress={progress} percent={progressPercent} />}
         {items.length > 0 && !running && (
-          <p className="ui-caption text-slate-600 dark:text-slate-300">
+          <p className="ui-caption-secondary">
             {text("Done:")} {resultSummary.success} {text("/ Failed:")} {resultSummary.failed} {text("/ Cancelled:")} {resultSummary.cancelled} {text("/ With\n            differences:")} {resultSummary.withDiff}
           </p>
         )}
@@ -922,7 +922,7 @@ export default function ManagerBucketCompareModal({
               );
             })}
             {filteredItems.length === 0 && (
-              <div className="rounded-lg border border-dashed border-slate-300 px-3 py-4 ui-body text-slate-600 dark:border-slate-700 dark:text-slate-300">
+              <div className="ui-empty-compare-panel">
                 {text("No result matches the current filters.")}
               </div>
             )}

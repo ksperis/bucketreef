@@ -342,7 +342,7 @@ function WorkspaceDashboardMetricCard({ metric }: { metric: WorkspaceDashboardMe
   return (
     <Link
       to={metric.to}
-      className="block h-full rounded-lg transition hover:-translate-y-[1px] hover:shadow-[var(--shell-menu-shadow)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="workspace-dashboard-card-link"
     >
       {content}
     </Link>

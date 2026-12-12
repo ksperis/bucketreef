@@ -60,7 +60,7 @@ export default function ManagerIamPoliciesCell({
   const inline = inlinePolicies ?? [];
 
   if (managed.length === 0 && inline.length === 0) {
-    return <span className="ui-caption text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-caption-muted">-</span>;
   }
 
   return (

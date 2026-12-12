@@ -251,7 +251,7 @@ export function CompactAssociationSummary({
   const { text } = useAssociationSummaryI18n();
   const visibleCategories = categories.filter((category) => category.items.length > 0);
   if (visibleCategories.length === 0) {
-    return <span className="ui-caption text-slate-500 dark:text-slate-400">{text("none")}</span>;
+    return <span className="ui-caption-muted">{text("none")}</span>;
   }
   const total = visibleCategories.reduce((sum, category) => sum + category.items.length, 0);
   const entries = visibleCategories.flatMap((category) =>
@@ -314,7 +314,7 @@ export function AssociationPrincipalStack({
   tooltipLimit?: number;
 }) {
   const { locale, text } = useAssociationSummaryI18n();
-  if (items.length === 0) return <span className="ui-caption text-slate-500 dark:text-slate-400">{text("none")}</span>;
+  if (items.length === 0) return <span className="ui-caption-muted">{text("none")}</span>;
   const visible = items.slice(0, maxVisible);
   const remaining = items.length - visible.length;
   const entries = items.map(item => principalTooltipEntry(item, locale));
@@ -363,7 +363,7 @@ export function AssociationPrincipalStack({
       {remaining > 0 ? (
         <span
           aria-hidden="true"
-          className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[var(--ui-surface)] bg-slate-200 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100"
+          className="association-avatar"
         >
           +{remaining}
         </span>

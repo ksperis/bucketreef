@@ -28,7 +28,7 @@ export default function BucketFeatureJsonExample({
   const exampleId = useId();
   return (
     <div className="space-y-2 settings-description">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ui-wrap-row">
         <SettingsButton
           type="button"
           onClick={onToggle}

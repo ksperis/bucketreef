@@ -74,7 +74,7 @@ function ReplicationRuleEditor({
   if (!editable) {
     return (
       <BucketFeatureEditorItem testId="replication-advanced-rule">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="ui-wrap-start-between">
           <div className="min-w-0 space-y-1">
             <p className="settings-label break-all">{summary.id}</p>
             <p className="settings-description break-all">
@@ -95,7 +95,7 @@ function ReplicationRuleEditor({
       testId="replication-visual-rule"
       ruleId={uiId}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <div>
           <p className="settings-label">{text("Rule")} {index + 1}</p>
         </div>

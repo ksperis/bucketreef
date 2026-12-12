@@ -28,7 +28,7 @@ import { clampedPercentageOf } from "../../utils/numbers";
 import BucketUsageStatsAggregateCard from "../shared/BucketUsageStatsAggregateCard";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
 import PortalPageTabs, { PortalTabPanel } from "./PortalPageTabs";
-import { formatPortalCurrency } from "./portalI18n";
+import { portalMessages, formatPortalCurrency } from "./portalI18n";
 import {
   portalActivitySourceTitle,
   portalTrafficLabels,
@@ -51,7 +51,7 @@ function backendStatusLabel(status: HealthCheckStatus, t: ReturnType<typeof useI
   if (status === "up") return t({ en: "Operational", fr: "Opérationnel", de: "Betriebsbereit", zh: "正常" });
   if (status === "degraded") return t({ en: "Degraded", fr: "Dégradé", de: "Beeinträchtigt", zh: "性能下降" });
   if (status === "down") return t({ en: "Issue", fr: "Incident", de: "Problem", zh: "异常" });
-  return t({ en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" });
+  return t(portalMessages.unavailable);
 }
 
 function backendStatusHint(status: HealthCheckStatus, t: ReturnType<typeof useI18n>["t"]): string {
@@ -341,7 +341,7 @@ export default function PortalUsagePage() {
         description={t({ en: "See how much room is left, which spaces are growing, and how files move in this workspace.", fr: "Voyez l'espace restant, les espaces qui grandissent et la façon dont les fichiers circulent dans cet espace de travail.", de: "Sehen Sie, wie viel Platz bleibt, welche Bereiche wachsen und wie Dateien in diesem Arbeitsbereich bewegt werden.", zh: "查看此工作区的剩余容量、空间增长情况及文件传输情况。" })}
         breadcrumbs={portalBreadcrumbs({ label: t({ en: "Storage health", fr: "État du stockage", de: "Speicherstatus", zh: "存储健康状况" }) })}
         actions={[
-          { label: t({ en: "Open spaces", fr: "Ouvrir les espaces", de: "Bereiche öffnen", zh: "打开空间列表" }), to: "/portal/storage-spaces", variant: "secondary" },
+          { label: t(portalMessages.openSpaces), to: "/portal/storage-spaces", variant: "secondary" },
         ]}
     >
 
@@ -363,23 +363,23 @@ export default function PortalUsagePage() {
             {usageError ? (
               <PageBanner tone="warning">{t({ en: "Usage data is unavailable from storage metrics. Available workspace data is still shown.", fr: "Les données d'utilisation sont indisponibles depuis les métriques de stockage. Les données disponibles de l'espace de travail restent affichées.", de: "Nutzungsdaten sind aus Speichermetriken nicht verfügbar. Verfügbare Arbeitsbereichsdaten werden weiterhin angezeigt.", zh: "无法从存储指标中获取用量数据。仍显示可用的工作区数据。" })}</PageBanner>
             ) : null}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="ui-metric-grid">
               <MetricsSnapshotCard
                 label={t({ en: "Storage used", fr: "Stockage utilisé", de: "Genutzter Speicher", zh: "已用存储" })}
                 value={formatBytes(totalUsedBytes)}
-                hint={quotaPercent == null ? t({ en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" }) : t({ en: `${formatPercentage(quotaPercent)} of quota`, fr: `${formatPercentage(quotaPercent)} du quota`, de: `${formatPercentage(quotaPercent)} der Quote`, zh: `配额的 ${formatPercentage(quotaPercent)}` })}
+                hint={quotaPercent == null ? t(portalMessages.quotaUnavailable) : t({ en: `${formatPercentage(quotaPercent)} of quota`, fr: `${formatPercentage(quotaPercent)} du quota`, de: `${formatPercentage(quotaPercent)} der Quote`, zh: `配额的 ${formatPercentage(quotaPercent)}` })}
                 loading={usageLoading}
               />
               <MetricsSnapshotCard
                 label={t({ en: "Room left", fr: "Espace restant", de: "Verbleibender Platz", zh: "剩余容量" })}
                 value={formatBytes(remainingBytes)}
-                hint={quotaBytes == null ? t({ en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" }) : t({ en: `${formatBytes(quotaBytes)} total`, fr: `${formatBytes(quotaBytes)} au total`, de: `${formatBytes(quotaBytes)} insgesamt`, zh: `总计 ${formatBytes(quotaBytes)}` })}
+                hint={quotaBytes == null ? t(portalMessages.quotaUnavailable) : t({ en: `${formatBytes(quotaBytes)} total`, fr: `${formatBytes(quotaBytes)} au total`, de: `${formatBytes(quotaBytes)} insgesamt`, zh: `总计 ${formatBytes(quotaBytes)}` })}
                 loading={usageLoading}
               />
               <MetricsSnapshotCard
-                label={t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" })}
+                label={t(portalMessages.files)}
                 value={formatCompactNumber(totalObjects)}
-                hint={objectQuotaPercent == null ? (totalObjects == null ? t({ en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" }) : t({ en: "Tracked", fr: "Suivis", de: "Erfasst", zh: "已统计" })) : t({ en: `${formatPercentage(objectQuotaPercent)} of file quota`, fr: `${formatPercentage(objectQuotaPercent)} du quota de fichiers`, de: `${formatPercentage(objectQuotaPercent)} der Dateiquote`, zh: `文件配额的 ${formatPercentage(objectQuotaPercent)}` })}
+                hint={objectQuotaPercent == null ? (totalObjects == null ? t(portalMessages.unavailable) : t({ en: "Tracked", fr: "Suivis", de: "Erfasst", zh: "已统计" })) : t({ en: `${formatPercentage(objectQuotaPercent)} of file quota`, fr: `${formatPercentage(objectQuotaPercent)} du quota de fichiers`, de: `${formatPercentage(objectQuotaPercent)} der Dateiquote`, zh: `文件配额的 ${formatPercentage(objectQuotaPercent)}` })}
                 loading={usageLoading}
               />
               <MetricsSnapshotCard
@@ -491,7 +491,7 @@ export default function PortalUsagePage() {
             inventoryChartTitle: t({ en: "Files & spaces", fr: "Fichiers et espaces", de: "Dateien & Bereiche", zh: "文件与空间" }),
             inventoryChartSubtitle: t({ en: "File counts over time", fr: "Nombre de fichiers dans le temps", de: "Dateizahlen im Zeitverlauf", zh: "文件数量随时间变化" }),
             storageLineName: t({ en: "Storage", fr: "Stockage", de: "Speicher", zh: "存储" }),
-            objectLineName: t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" }),
+            objectLineName: t(portalMessages.files),
             bucketLineName: t(spacesMessage),
             emptyMessage: t({ en: "No storage trend readings for this window yet.", fr: "Aucune mesure d'évolution du stockage pour cette période.", de: "Noch keine Speichertrend-Messwerte für dieses Fenster.", zh: "此时间范围内暂无存储趋势读数。" }),
           }}
@@ -523,7 +523,7 @@ export default function PortalUsagePage() {
           actions={costMonthControl}
         >
           {costLoading && !costDetail ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="ui-metric-grid">
               <MetricsSnapshotCard label={t({ en: "Estimated cost", fr: "Coût estimé", de: "Geschätzte Kosten", zh: "预计费用" })} value="-" loading />
               <MetricsSnapshotCard label={t({ en: "Average storage", fr: "Stockage moyen", de: "Durchschnittlicher Speicher", zh: "平均存储用量" })} value="-" loading />
               <MetricsSnapshotCard label={t({ en: "File actions", fr: "Actions fichier", de: "Dateiaktionen", zh: "文件操作" })} value="-" loading />
@@ -531,7 +531,7 @@ export default function PortalUsagePage() {
             </div>
           ) : costDetail ? (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="ui-metric-grid">
                 <MetricsSnapshotCard
                   label={t({ en: "Estimated cost", fr: "Coût estimé", de: "Geschätzte Kosten", zh: "预计费用" })}
                   value={formatPortalCurrency(cost?.total_cost, cost?.currency, locale)}
@@ -553,7 +553,7 @@ export default function PortalUsagePage() {
                 <MetricsSnapshotCard
                   label={t({ en: "Coverage", fr: "Couverture", de: "Abdeckung", zh: "覆盖范围" })}
                   value={costCoverage ? t({ en: `${costCoverage.days_collected}/${costCoverage.days_in_month} days`, fr: `${costCoverage.days_collected}/${costCoverage.days_in_month} jours`, de: `${costCoverage.days_collected}/${costCoverage.days_in_month} Tage`, zh: `${costCoverage.days_collected}/${costCoverage.days_in_month} 天` }) : "-"}
-                  hint={costCoverage ? formatPercentage(costCoverage.coverage_ratio * 100) : t({ en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" })}
+                  hint={costCoverage ? formatPercentage(costCoverage.coverage_ratio * 100) : t(portalMessages.unavailable)}
                   loading={costLoading}
                 />
               </div>

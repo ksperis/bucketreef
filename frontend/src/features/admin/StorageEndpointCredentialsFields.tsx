@@ -139,7 +139,7 @@ function ServiceIdentityRow(props: Props & { kind: ServiceKind; modeChanged: boo
     description={kind === "runtime" ? text("liveReadsManagerPortal") : text("usageMetricsCollection")}
     status={<span className="settings-description">{!props.editing && form.service_identity_mode === "managed"
       ? required ? text("creationPlanned") : text("notNeededFeatures") : savedStatusLabel(identity, text)}</span>}
-    action={check ? <div className="flex flex-wrap items-center gap-2"><CredentialStatusBadge {...check} /></div> : undefined}>
+    action={check ? <div className="ui-wrap-row"><CredentialStatusBadge {...check} /></div> : undefined}>
     {hasDetails && <div className="settings-stack">
       {blocked && <p className="settings-description">{kind === "runtime" ? text("liveEnrichmentUnavailable") : text("monitoringUnavailable")}</p>}
       {diagnostic && <UiDetails className="settings-stack">
@@ -152,7 +152,7 @@ function ServiceIdentityRow(props: Props & { kind: ServiceKind; modeChanged: boo
       {monitoringChecks && props.detection && <UiDetails className="settings-stack"
         defaultOpen={!props.detection.metrics || !props.detection.usage}>
         <summary className="settings-label">{text("monitoringChecks")}</summary>
-        <div className="flex flex-wrap items-center gap-2"><SupervisionValidationBadges
+        <div className="ui-wrap-row"><SupervisionValidationBadges
           metrics={props.detection.metrics} usage={props.detection.usage}
           metricsError={props.detection.metrics_error} usageError={props.detection.usage_error} /></div>
         {props.detection.metrics_error && <p className="settings-description">{text("bucketStatistics", { error: props.detection.metrics_error })}</p>}
@@ -215,7 +215,7 @@ export default function StorageEndpointCredentialsFields(props: Props) {
   return <>
     <SettingsSection title={text("administrationSection")} description={text("administrationDescription")} presentation="compact">
       <div className="settings-stack">
-        {adminCheck && <div className="flex flex-wrap items-center gap-2"><CredentialStatusBadge {...adminCheck} /></div>}
+        {adminCheck && <div className="ui-wrap-row"><CredentialStatusBadge {...adminCheck} /></div>}
         {adminCheck?.status === "misconfigured" && adminCheck.message && <UiInlineMessage tone="error">{adminCheck.message}</UiInlineMessage>}
         <ExternalCredentialFields {...props} kind="admin" label={text("adminLabel")} required={required.runtime || (form.service_identity_mode === "managed" && required.supervision)} />
         {adminCheck?.status === "valid" && permissions && <UiDetails className="settings-stack"
@@ -252,7 +252,7 @@ export default function StorageEndpointCredentialsFields(props: Props) {
           <ServiceIdentityRow {...props} kind="supervision" modeChanged={modeChanged} />
         </div>
         {(showIdentityAction || (needsReconciliation && props.configurationDirty && !initialProvisioning)) && <div className="settings-stack">
-          {showIdentityAction && <div className="flex flex-wrap items-center gap-2">
+          {showIdentityAction && <div className="ui-wrap-row">
             <SettingsButton variant="secondary" disabled={identityActionDisabled} onClick={props.onReconcile}
               aria-describedby={initialProvisioning && props.usersWrite !== true ? identityActionHelpId : undefined}>
               {initialProvisioning ? text("createManagedIdentities") : text("retryConfiguration")}
@@ -283,7 +283,7 @@ export default function StorageEndpointCredentialsFields(props: Props) {
           action={<SettingsSwitch ariaLabel={text("allowCephAdmin")} checked={form.ceph_admin_allowed}
             disabled={props.readOnly} onChange={value => props.setForm(previous => ({ ...previous, ceph_admin_allowed: value }))} />} />
         <p role="status" className="settings-description">{text("endpointAuthorization", { status: form.ceph_admin_allowed ? text("allowed") : text("notAllowed"), workspace: props.cephAdminActive ? text("active") : text("inactive") })}</p>
-        {cephAdminCheck && <div className="flex flex-wrap items-center gap-2"><CredentialStatusBadge {...cephAdminCheck} /></div>}
+        {cephAdminCheck && <div className="ui-wrap-row"><CredentialStatusBadge {...cephAdminCheck} /></div>}
         {cephAdminIdentity?.last_error && <UiDetails className="settings-stack">
           <summary className="settings-label">{text("diagnostics", { label: "Ceph Admin" })}</summary>
           <p className="settings-description">{cephAdminIdentity.last_error}</p>

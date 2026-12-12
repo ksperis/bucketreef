@@ -140,7 +140,7 @@ export default function AdminUsersList({
       field: "role",
       mobileLayout: "compact",
       render: (user) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <span>{roleLabel(user.role)}</span>
           {cephAdminFeatureEnabled &&
             isAdminLikeRole(user.role) &&

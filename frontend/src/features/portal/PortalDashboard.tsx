@@ -54,7 +54,7 @@ import {
   resolvePortalWorkspacePageState,
 } from "./portalUi";
 import { usePortalWorkspaceData } from "./usePortalWorkspaceData";
-import {
+import { portalMessages,
   portalTrendPeriodLabel,
 } from "./portalI18n";
 
@@ -232,7 +232,7 @@ function StorageOverviewCard({
       percentage={usagePercent}
       percentageLabel={usagePercent == null ? "" : formatPercentage(usagePercent)}
       progressLabel={t({ en: "Portal storage quota usage", fr: "Utilisation du quota de stockage Portal", de: "Portal-Speicherquotennutzung", zh: "Portal 存储配额使用量" })}
-      quotaFallback={<p className="mt-3 ui-dashboard-note">{t({ en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" })}</p>}
+      quotaFallback={<p className="mt-3 ui-dashboard-note">{t(portalMessages.quotaUnavailable)}</p>}
       chart={{
         points: storageTrendPoints,
         emptyLabel: t({ en: "Storage usage unavailable.", fr: "Utilisation du stockage indisponible.", de: "Speichernutzung nicht verfügbar.", zh: "无法获取存储用量。" }),
@@ -263,7 +263,7 @@ function TopStorageSpacesCard({ rows }: { rows: StorageSpaceRow[] }) {
           <div className="ui-dashboard-ranking-row ui-dashboard-note">
             <span>{t({ en: "Storage space", fr: "Espace de stockage", de: "Speicherbereich", zh: "存储空间" })}</span>
             <span>{t({ en: "Storage", fr: "Stockage", de: "Speicher", zh: "存储" })}</span>
-            <span className="text-right">{t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" })}</span>
+            <span className="text-right">{t(portalMessages.files)}</span>
           </div>
           {rows.map((row) => {
             const content = (
@@ -502,7 +502,7 @@ export default function PortalDashboard() {
       label: t({ en: "Storage used", fr: "Stockage utilisé", de: "Genutzter Speicher", zh: "已用存储" }),
       usedBytes: workspace.usedBytes,
       quotaBytes: workspace.quotaBytes,
-      quotaUnavailableDetail: t({ en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" }),
+      quotaUnavailableDetail: t(portalMessages.quotaUnavailable),
       progressLabel: t({ en: "Portal storage quota usage", fr: "Utilisation du quota de stockage Portal", de: "Portal-Speicherquotennutzung", zh: "Portal 存储配额使用量" }),
       trendBaseline: storageTrendBaseline,
       quotaOfLabel,
@@ -527,7 +527,7 @@ export default function PortalDashboard() {
       to: "/portal/storage-spaces",
     },
     objects: {
-      label: t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" }),
+      label: t(portalMessages.files),
       value: workspace.usedObjects,
       quota: workspace.quotaObjects,
       unitLabel: t({ en: "files", fr: "fichiers", de: "Dateien", zh: "个文件" }),
@@ -554,7 +554,7 @@ export default function PortalDashboard() {
     },
   });
   const collaboratorsMetric: WorkspaceDashboardMetric = {
-    label: t({ en: "Collaborators", fr: "Collaborateurs", de: "Mitwirkende", zh: "协作者" }),
+    label: t(portalMessages.collaborators),
     value: formatSpacedCompactNumber(collaborators?.summary.collaborator_count),
     detail: externalToolAccessDetail(collaborators?.summary.external_access_key_count, t),
     trend: collaboratorsError
@@ -581,7 +581,7 @@ export default function PortalDashboard() {
       icon: <BucketCollectionIcon className="h-4 w-4" />,
     },
     {
-      label: t({ en: "Collaborators", fr: "Collaborateurs", de: "Mitwirkende", zh: "协作者" }),
+      label: t(portalMessages.collaborators),
       detail: t({ en: "Review collaborator access", fr: "Voir les accès des collaborateurs", de: "Zugriffe der Mitwirkenden prüfen", zh: "查看协作者访问权限" }),
       to: "/portal/shares",
       tone: "violet",
@@ -621,7 +621,7 @@ export default function PortalDashboard() {
 
       {(stateError || storageSpacesError) && (
         <PageBanner tone="warning">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="ui-wrap-between-wide">
             <span>{storageSpacesError ?? stateError}</span>
             <WorkspaceDashboardAction
               type="button"

@@ -242,7 +242,7 @@ export default function ManagerCephKeysPage() {
         const managedPrivate = key.is_private_access_managed;
         const locked = Boolean(key.is_ui_managed || managedPrivate);
         return (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             <span>{key.access_key_id}</span>
             {locked && (
               <ListBadge

@@ -45,7 +45,7 @@ export default function BucketObjectsPreview({
     <SplitView
       left={
         <div className="space-y-2 p-3">
-          <p className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+          <p className="ui-body-strong">
             {text("Prefixes")}
           </p>
           <div className={tightStackClass}>
@@ -90,7 +90,7 @@ export default function BucketObjectsPreview({
       right={
         <div className="space-y-3 p-4">
           <div className={tightStackClass}>
-            <p className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+            <p className="ui-body-strong">
               {text("Path")}
             </p>
             <div className="ui-caption text-slate-500 dark:text-slate-300">

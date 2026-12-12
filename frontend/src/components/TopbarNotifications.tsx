@@ -236,7 +236,7 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
                 de: `Benachrichtigung löschen: ${item.title}`,
                 zh: `删除通知：${item.title}`,
               })}
-              className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[var(--shell-muted)] transition hover:bg-[var(--shell-hover)] hover:text-[var(--shell-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="shell-notification-badge-button"
             >
               {deleting === item.id
                 ? t({ en: "Deleting...", fr: "Suppression...", de: "Wird gelöscht...", zh: "正在删除..." })
@@ -382,7 +382,7 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
                   type="button"
                   onClick={() => void clearRead()}
                   disabled={notifications.length === 0 || deleting !== null}
-                  className="rounded-md px-2 py-1 ui-caption font-semibold text-[var(--shell-muted)] transition hover:bg-[var(--shell-hover)] hover:text-[var(--shell-text)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="shell-notification-action"
                 >
                   {deleting === "read"
                     ? t({ en: "Clearing...", fr: "Suppression...", de: "Wird bereinigt...", zh: "正在清除..." })
@@ -392,7 +392,7 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
                   type="button"
                   onClick={markAllRead}
                   disabled={unreadCount <= 0 || deleting !== null}
-                  className="rounded-md px-2 py-1 ui-caption font-semibold text-primary-700 transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-200 dark:hover:bg-white/[0.06]"
+                  className="shell-notification-link"
                 >
                   {t({
                     en: "Mark all as read",
@@ -411,7 +411,7 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
                 </div>
               )}
               {loading && notifications.length === 0 ? (
-                <div className="rounded-md border border-[color:var(--shell-border-soft)] px-3 py-6 text-center ui-caption text-[var(--shell-muted)]">
+                <div className="shell-notifications-empty">
                   {t({
                     en: "Loading notifications...",
                     fr: "Chargement des notifications...",
@@ -420,7 +420,7 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
                   })}
                 </div>
               ) : notifications.length === 0 ? (
-                <div className="rounded-md border border-[color:var(--shell-border-soft)] px-3 py-6 text-center ui-caption text-[var(--shell-muted)]">
+                <div className="shell-notifications-empty">
                   {t({
                     en: "No notifications.",
                     fr: "Aucune notification.",

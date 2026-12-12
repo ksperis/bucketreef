@@ -98,10 +98,10 @@ export function UsageStatsDistributionTooltip({
     ? text("versionCount", { count: formatCompactNumber(item.count) })
     : text("logicalByteCount", { bytes: formatBytes(item.bytes) });
   return (
-    <div className="rounded-md border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div className="ui-elevated-field">
       <p className="ui-caption font-semibold text-slate-900 dark:text-slate-100">{distributionLabel(item, distributionKind)}</p>
-      <p className="ui-caption text-slate-600 dark:text-slate-300">{primaryValue}</p>
-      <p className="ui-caption text-slate-500 dark:text-slate-400">{secondaryValue}</p>
+      <p className="ui-caption-secondary">{primaryValue}</p>
+      <p className="ui-caption-muted">{secondaryValue}</p>
     </div>
   );
 }
@@ -195,7 +195,7 @@ export function UsageStatsDataTypeDonut({
                 <span className="mt-1 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: usageStatsChartColor(index) }} />
                 <div className="min-w-0">
                   <p className="truncate ui-caption font-semibold text-slate-700 dark:text-slate-200">{distributionLabel(entry, distributionKind)}</p>
-                  <p className="ui-caption text-slate-500 dark:text-slate-400">
+                  <p className="ui-caption-muted">
                     {formatBytes(entry.bytes)} · {formatPercentage(entry.ratio_bytes * 100)}
                   </p>
                 </div>

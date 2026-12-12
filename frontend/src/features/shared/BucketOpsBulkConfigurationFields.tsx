@@ -64,7 +64,7 @@ function JsonConfigurationFields({
         rows={8}
         placeholder={placeholder}
       />
-      <p className="ui-caption text-slate-500 dark:text-slate-400">
+      <p className="ui-caption-muted">
         {description}
       </p>
       {updateOnlyExisting && (
@@ -73,7 +73,7 @@ function JsonConfigurationFields({
           onChange={(event) =>
             updateOnlyExisting.onChange(event.target.checked)
           }
-          className="ui-caption text-slate-600 dark:text-slate-300"
+          className="ui-caption-secondary"
         >
           {updateOnlyExisting.label}
         </UiCheckboxField>
@@ -134,7 +134,7 @@ function DeleteCriteriaFields<Key extends string>({
             </UiCheckboxField>
           ))}
         </div>
-        <p className="ui-caption text-slate-500 dark:text-slate-400">
+        <p className="ui-caption-muted">
           {description}
         </p>
       </div>
@@ -164,13 +164,13 @@ function QuotaFields({ controller }: { controller: BulkFormController }) {
         <UiCheckboxField
           checked={bulkQuotaApplySize}
           onChange={(event) => setBulkQuotaApplySize(event.target.checked)}
-          className="ui-caption text-slate-600 dark:text-slate-300"
+          className="ui-caption-secondary"
         >
           {surfaceText("Update storage quota")}</UiCheckboxField>
         <UiCheckboxField
           checked={bulkQuotaApplyObjects}
           onChange={(event) => setBulkQuotaApplyObjects(event.target.checked)}
-          className="ui-caption text-slate-600 dark:text-slate-300"
+          className="ui-caption-secondary"
         >
           {surfaceText("Update object quota")}</UiCheckboxField>
       </div>
@@ -214,10 +214,10 @@ function QuotaFields({ controller }: { controller: BulkFormController }) {
       <UiCheckboxField
         checked={bulkQuotaSkipConfigured}
         onChange={(event) => setBulkQuotaSkipConfigured(event.target.checked)}
-        className="ui-caption text-slate-600 dark:text-slate-300"
+        className="ui-caption-secondary"
       >
         {surfaceText("Do not change buckets that already have a quota.")}</UiCheckboxField>
-      <p className="ui-caption text-slate-500 dark:text-slate-400">
+      <p className="ui-caption-muted">
         {surfaceText("Leave both fields empty to remove quotas from the selected buckets.")}</p>
     </div>
   );
@@ -259,7 +259,7 @@ function PublicAccessBlockFields({
           </UiCheckboxField>
         ))}
       </div>
-      <p className="ui-caption text-slate-500 dark:text-slate-400">
+      <p className="ui-caption-muted">
         {surfaceText("Only selected options are updated. Unselected options remain unchanged.")}</p>
     </div>
   );

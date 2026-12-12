@@ -2,7 +2,18 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function api(page: Page, path: string, method = "GET", body?: unknown) {
   return page.evaluate(async ({ path, method, body }) => {
-    const response = await fetch(`/api${path}`, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (path.startsWith("/browser/") && location.pathname.startsWith("/manager/")) {
+      headers["X-S3-Workspace"] = "manager-browser";
+    } else if (path.startsWith("/browser/") && location.pathname.startsWith("/portal/")) {
+      headers["X-S3-Workspace"] = "portal";
+    }
+    const response = await fetch(`/api${path}`, {
+      method,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
     const text = await response.text(); return { status: response.status, data: text ? JSON.parse(text) : null };
   }, { path, method, body });
 }
@@ -69,7 +80,11 @@ test("files: bytes, tags, versions, restore, deletion and reload", async ({ page
   await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
   const upload = (text: string) => page.evaluate(async text => {
     const form = new FormData(); form.append("key", "demo-note.txt"); form.append("file", new Blob([text], { type: "text/plain" }), "demo-note.txt");
-    return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=101", { method: "POST", body: form })).status;
+    return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=101", {
+      method: "POST",
+      headers: { "X-S3-Workspace": "manager-browser" },
+      body: form,
+    })).status;
   }, text);
   expect(await upload("first version")).toBe(204); expect(await upload("second version")).toBe(204);
   expect((await api(page, "/browser/buckets/helios-documents/object-tags?context_id=101", "PUT", { key: "demo-note.txt", tags: [{ key: "project", value: "demo" }] })).status).toBe(200);

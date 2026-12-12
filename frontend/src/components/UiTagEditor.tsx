@@ -242,7 +242,7 @@ export default function UiTagEditor({
             </div>
           )}
         </div>
-        {hint && <p className="ui-caption text-slate-500 dark:text-slate-400">{hint}</p>}
+        {hint && <p className="ui-caption-muted">{hint}</p>}
       </div>
 
       <UiTagSettingsPopover

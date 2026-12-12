@@ -418,7 +418,7 @@ export default function CephAdminUsersPage() {
 
   const renderSuspended = (value?: boolean | null) => {
     if (value === null || value === undefined) {
-      return <span className="ui-body text-slate-500 dark:text-slate-400">{loadingDetails ? surfaceText("Loading...") : "-"}</span>;
+      return <span className="ui-body-muted">{loadingDetails ? surfaceText("Loading...") : "-"}</span>;
     }
     return (
       <ListBadge
@@ -741,7 +741,7 @@ export default function CephAdminUsersPage() {
                     }
                     onClose={advancedFilterCloseGuard.requestClose}
                     footer={
-                      <div className="flex flex-wrap items-center justify-end gap-2">
+                      <div className="ui-wrap-end">
                         <ListActionButton
                           variant="secondary"
                           onClick={resetAdvancedFilter}
@@ -757,7 +757,7 @@ export default function CephAdminUsersPage() {
                           {renderAdvancedFilterDraftSummary(advancedDraftSummaryItems, sharedText)}
 
                           <section className={advancedFilterSectionClass}>
-                            <p className="mb-3 ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            <p className="ui-overline-block">
                               {surfaceText("Identity")}</p>
                             <div className="grid gap-3 md:grid-cols-2">
                               {[

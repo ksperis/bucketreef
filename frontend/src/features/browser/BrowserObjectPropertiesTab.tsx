@@ -107,7 +107,7 @@ export default function BrowserObjectPropertiesTab({
   return (
     <div className="settings-compact settings-form">
       {readOnly && <UiInlineMessage tone="info">{text("Properties are read-only in the Standard Browser profile.")}</UiInlineMessage>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <p className="settings-description" role="status">{loading ? text("Loading object details...") : text("Save each section independently. Refresh keeps unsaved edits.")}</p>
         <SettingsButton variant="secondary" onClick={() => void onRefresh()} disabled={loading || saving}>
           {error ? text("Retry") : text("Refresh")}

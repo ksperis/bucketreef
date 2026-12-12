@@ -671,7 +671,7 @@ export default function BrowserToolbar({
                       <span className="block">{text("Operations overview")}</span>
                       <span
                         aria-hidden="true"
-                        className="block text-[11px] font-medium leading-tight text-slate-400 dark:text-slate-500"
+                        className="browser-toolbar-control-label"
                       >
                         {moreMenu.status.operationsCount === 1
                           ? text("1 operation")
@@ -717,7 +717,7 @@ export default function BrowserToolbar({
                   <SlidersIcon className="h-3.5 w-3.5" />
                   <span className="min-w-0 flex-1">
                     <span className="block">{text("Columns")}</span>
-                    <span className="block text-[11px] font-medium leading-tight text-slate-400 dark:text-slate-500">
+                    <span className="browser-toolbar-control-label">
                       {moreMenu.columns.summary}
                     </span>
                   </span>
@@ -786,7 +786,7 @@ export default function BrowserToolbar({
                       <SettingsIcon className="h-3.5 w-3.5" />
                       <span className="min-w-0 flex-1">
                         <span className="block">SSE-C</span>
-                        <span className="block text-[11px] font-medium leading-tight text-slate-400 dark:text-slate-500">
+                        <span className="browser-toolbar-control-label">
                           {sse.active
                             ? text("Enabled for this bucket")
                             : text("Configure customer key")}

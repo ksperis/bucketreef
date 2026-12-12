@@ -77,7 +77,7 @@ export default function PortalStorageSpaceCollaboratorsPanel({
         <div className="space-y-4">
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="ui-wrap-row">
                 <UiBadge tone={savedAccessMode === "private" ? "neutral" : "info"}>
                   {savedAccessMode === "account"
                     ? portalShareScopeLabel("shared", "account", t)
@@ -150,7 +150,7 @@ export default function PortalStorageSpaceCollaboratorsPanel({
                 modeLabel={t({ en: "Who can access this space?", fr: "Qui peut accéder à cet espace ?", de: "Wer kann auf diesen Bereich zugreifen?", zh: "谁可以访问此空间？" })}
                 roleLabel={t({ en: "Default role for team members", fr: "Rôle par défaut des membres", de: "Standardrolle für Teammitglieder", zh: "团队成员默认角色" })}
               />
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="ui-wrap-row">
                 <UiButton
                   size="sm"
                   disabled={!accessChanged || accessBusy || isArchived}
@@ -168,7 +168,7 @@ export default function PortalStorageSpaceCollaboratorsPanel({
           ) : null}
 
           <div className="space-y-2 border-t border-[color:var(--ui-border-soft)] pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ui-wrap-between">
               <h3 className={cx("text-sm font-bold", uiTitleTextClass)}>
                 {t({ en: "Direct collaborators", fr: "Collaborateurs directs", de: "Direkte Mitwirkende", zh: "直接协作者" })}
               </h3>
@@ -230,7 +230,7 @@ export default function PortalStorageSpaceCollaboratorsPanel({
 
           {summary.can_manage_access && savedAccessMode === "restricted" ? (
             <div className="space-y-3 border-t border-[color:var(--ui-border-soft)] pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="ui-wrap-between-wide">
                 <div className="min-w-0">
                   <h3 className={cx("text-sm font-bold", uiTitleTextClass)}>
                     {t({ en: "Add people", fr: "Ajouter des personnes", de: "Personen hinzufügen", zh: "添加人员" })}

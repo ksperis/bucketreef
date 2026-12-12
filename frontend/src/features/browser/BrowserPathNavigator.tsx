@@ -223,7 +223,7 @@ export default function BrowserPathNavigator({
                     event.stopPropagation();
                     onSelectPrefix(crumb.prefix);
                   }}
-                  className="max-w-[220px] truncate rounded-md px-1.5 py-0.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 sm:max-w-[320px] md:max-w-[420px]"
+                  className="browser-path-segment"
                   title={crumb.prefix}
                 >
                   {crumb.label}

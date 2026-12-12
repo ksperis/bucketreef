@@ -289,7 +289,7 @@ export default function BrowserOperationsPanel({
         <div className="flex items-stretch bg-[var(--ui-surface)]">
           <button
             type="button"
-            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left transition hover:bg-[var(--ui-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+            className="browser-operation-row"
             onClick={onToggleOpen}
             aria-expanded={open}
             aria-label={open ? text("Collapse operations") : text("Expand operations")}
@@ -322,7 +322,7 @@ export default function BrowserOperationsPanel({
             {canDismiss ? (
               <button
                 type="button"
-                className="flex w-9 items-center justify-center text-[var(--ui-text-muted)] transition hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                className="browser-operation-panel-toggle"
                 onClick={onDismiss}
                 aria-label={text("Dismiss operations panel")}
                 title={text("Dismiss operations panel")}

@@ -177,7 +177,7 @@ function PortalRequestDetails({ request }: { request: PortalAdminRequest }) {
           <div className="mt-2 grid gap-2">
             {request.messages.map((message) => (
               <div key={message.id} className="min-w-0">
-                <p className="ui-caption font-semibold text-[var(--ui-text)]">
+                <p className="ui-caption-token-strong">
                   {message.author_email} ·{" "}
                   {formatLocalDateTime(message.created_at)}
                 </p>

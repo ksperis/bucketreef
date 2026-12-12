@@ -93,9 +93,9 @@ export default function ManagerMigrationsListPage() {
             countLabel={text(sortedMigrations.length === 1 ? "{count} result" : "{count} results", { count: sortedMigrations.length })}
         >
           <div className="max-h-[720px] space-y-2 overflow-auto p-4">
-            {migrationsLoading && <p className="ui-caption text-slate-500 dark:text-slate-400">{text("Loading migrations...")}</p>}
+            {migrationsLoading && <p className="ui-caption-muted">{text("Loading migrations...")}</p>}
             {!migrationsLoading && sortedMigrations.length === 0 && (
-              <p className="ui-caption text-slate-500 dark:text-slate-400">{text("No migrations yet.")}</p>
+              <p className="ui-caption-muted">{text("No migrations yet.")}</p>
             )}
 
             {sortedMigrations.map((migration) => {
@@ -117,7 +117,7 @@ export default function ManagerMigrationsListPage() {
                   </p>
 
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                    <p className="ui-caption text-slate-500 dark:text-slate-400">
+                    <p className="ui-caption-muted">
                       {migration.status === "draft"
                         ? text("{checked}/{total} checked", { checked: migration.preparation_completed_items, total: migration.total_items })
                         : text("{verified} verified · {failed} failed · {awaiting} awaiting cutover · {canceled} canceled", {
@@ -127,7 +127,7 @@ export default function ManagerMigrationsListPage() {
                             canceled: migration.canceled_items,
                           })}
                     </p>
-                    <p className="ui-caption text-slate-500 dark:text-slate-400">{text("updated:")} {formatDateTime(migration.updated_at)}</p>
+                    <p className="ui-caption-muted">{text("updated:")} {formatDateTime(migration.updated_at)}</p>
                   </div>
                 </button>
               );

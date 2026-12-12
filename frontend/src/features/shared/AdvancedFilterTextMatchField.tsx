@@ -62,7 +62,7 @@ export default function AdvancedFilterTextMatchField({
 
   return (
     <div className={advancedFilterFieldCardClass(className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <AdvancedFilterFieldLabel
           costLevel={costLevel}
           costTooltip={costTooltip}

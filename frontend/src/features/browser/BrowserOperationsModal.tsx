@@ -204,8 +204,8 @@ export default function BrowserOperationsModal(props: BrowserOperationsModalProp
           group.activeItems.map((op) => (
             <div key={op.id} className="flex items-center justify-between gap-3 ui-caption">
               <div className="min-w-0">
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold text-[var(--ui-text)]">{op.itemLabel ?? op.path}</p>
-                <p className="ui-caption text-[var(--ui-text-muted)]">
+                <p className="ui-break-strong">{op.itemLabel ?? op.path}</p>
+                <p className="ui-caption-token-muted">
                   {text("Uploading")} · {op.progress > 0 ? `${op.progress}%` : text("In progress")}
                 </p>
               </div>
@@ -222,15 +222,15 @@ export default function BrowserOperationsModal(props: BrowserOperationsModalProp
           visibleQueuedItems.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-3 ui-caption">
               <div className="min-w-0">
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold text-[var(--ui-text)]">{item.itemLabel || item.key}</p>
-                <p className="ui-caption text-[var(--ui-text-muted)]">{text("Queued")} · {formatBytes(item.file.size, intlLocale)}</p>
+                <p className="ui-break-strong">{item.itemLabel || item.key}</p>
+                <p className="ui-caption-token-muted">{text("Queued")} · {formatBytes(item.file.size, intlLocale)}</p>
               </div>
               <ListActionButton type="button" variant="danger" onClick={() => removeQueuedUpload(item.id)}>
                 {text("Stop")}</ListActionButton>
             </div>
           ))}
         {showQueuedSection && hasMoreQueued && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             <ListActionButton
               type="button"
               onClick={() => showMoreSection(group.id, "queued")}
@@ -244,10 +244,10 @@ export default function BrowserOperationsModal(props: BrowserOperationsModalProp
           visibleCompletedItems.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-3 ui-caption">
               <div className="min-w-0">
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold text-[var(--ui-text)]">
+                <p className="ui-break-strong">
                   {item.itemLabel ?? item.path}
                 </p>
-                <p className="ui-caption text-[var(--ui-text-muted)]">
+                <p className="ui-caption-token-muted">
                   {text(operationCompletionLabel(item.completionStatus))}
                   {item.sizeBytes != null ? ` · ${formatBytes(item.sizeBytes, intlLocale)}` : ""}
                 </p>
@@ -255,7 +255,7 @@ export default function BrowserOperationsModal(props: BrowserOperationsModalProp
             </div>
           ))}
         {showCompletedSection && hasMoreCompleted && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             <ListActionButton
               type="button"
               onClick={() => showMoreSection(group.id, "completed")}
@@ -269,8 +269,8 @@ export default function BrowserOperationsModal(props: BrowserOperationsModalProp
           visibleFailedItems.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-3 ui-caption">
               <div className="min-w-0">
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold text-[var(--ui-text)]">{item.itemLabel ?? item.path}</p>
-                <p className="ui-caption text-[var(--ui-text-muted)]">
+                <p className="ui-break-strong">{item.itemLabel ?? item.path}</p>
+                <p className="ui-caption-token-muted">
                   {text("Failed")}
                   {item.sizeBytes != null ? ` · ${formatBytes(item.sizeBytes, intlLocale)}` : ""}
                 </p>
@@ -281,7 +281,7 @@ export default function BrowserOperationsModal(props: BrowserOperationsModalProp
             </div>
           ))}
         {showFailedSection && hasMoreFailed && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             <ListActionButton
               type="button"
               onClick={() => showMoreSection(group.id, "failed")}

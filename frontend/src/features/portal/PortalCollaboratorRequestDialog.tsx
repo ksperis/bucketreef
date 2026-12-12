@@ -9,7 +9,7 @@ import UiSelect from "../../components/ui/UiSelect";
 import type { PortalRequestedRole } from "../../api/portalRequests";
 import { extractApiError } from "../../utils/apiError";
 import { PortalMemberIdentityFields } from "./PortalRequestFields";
-import { portalAccountRoleLabel } from "./portalI18n";
+import { portalMessages, portalAccountRoleLabel } from "./portalI18n";
 
 export default function PortalCollaboratorRequestDialog({ initialName, initialEmail, onSubmit, onClose, onDraftStateChange }: {
   initialName: string;
@@ -55,13 +55,13 @@ export default function PortalCollaboratorRequestDialog({ initialName, initialEm
       <SettingsForm label={title} presentation="dialog" busy={locked} submitDisabled={disabled}
         formRef={node => { initialFocus.current = node?.querySelector("input:not(:disabled)") ?? null; }}
         onSubmit={submit} onCancel={requestClose} noValidate={false}
-        submitLabel={t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}
+        submitLabel={t(portalMessages.sendRequest)}
         busyLabel={t({ en: "Sending...", fr: "Envoi...", de: "Wird gesendet...", zh: "正在发送…" })}
         actions={<>
           <SettingsButton variant="secondary" disabled={locked} onClick={requestClose}>{labels.cancel}</SettingsButton>
           <SettingsButton type="submit" disabled={locked || disabled} loading={locked}>{locked
             ? t({ en: "Sending...", fr: "Envoi...", de: "Wird gesendet...", zh: "正在发送…" })
-            : t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}</SettingsButton>
+            : t(portalMessages.sendRequest)}</SettingsButton>
         </>}>
         <p className="settings-description">{t({
           en: portalRole === "portal_manager"

@@ -226,7 +226,7 @@ export default function UserAuthenticationPanel({ userId, canMutate, onBusyChang
     <div className="settings-stack">
       {loading && <PageBanner tone="info">{text("loadingAuthentication")}</PageBanner>}
       {loadError && <PageBanner tone="error">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="ui-wrap-between">
           <span>{loadError}</span>
           <SettingsButton variant="secondary" disabled={loading || busy} onClick={() => void load()}>{text("retry")}</SettingsButton>
         </div>

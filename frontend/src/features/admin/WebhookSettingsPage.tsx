@@ -172,7 +172,7 @@ export default function WebhookSettingsPage() {
       id: "last-delivery",
       label: adminText("Last delivery"),
       render: (endpoint) => endpoint.last_delivery ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <ListBadge tone={webhookDeliveryTone(endpoint.last_delivery.status)}>{endpoint.last_delivery.status}</ListBadge>
           <span>{formatWebhookDate(endpoint.last_delivery.delivered_at ?? endpoint.last_delivery.updated_at, intlLocale)}</span>
         </div>

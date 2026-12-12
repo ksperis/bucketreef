@@ -629,7 +629,7 @@ export default function CephAdminAccountsPage() {
                     }
                     onClose={advancedFilterCloseGuard.requestClose}
                     footer={
-                      <div className="flex flex-wrap items-center justify-end gap-2">
+                      <div className="ui-wrap-end">
                         <ListActionButton
                           variant="secondary"
                           onClick={resetAdvancedFilter}
@@ -645,7 +645,7 @@ export default function CephAdminAccountsPage() {
                           {renderAdvancedFilterDraftSummary(advancedDraftSummaryItems, sharedText)}
 
                           <section className={advancedFilterSectionClass}>
-                            <p className="mb-3 ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            <p className="ui-overline-block">
                               {surfaceText("Identity")}</p>
                             <div className="grid gap-3 md:grid-cols-2">
                               <AdvancedFilterTextMatchField

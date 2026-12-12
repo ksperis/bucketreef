@@ -593,7 +593,7 @@ export default function OnboardingPage() {
                     </>
                   )}
                   {endpointConfigured && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="ui-wrap-row">
                       <EndpointHttpStatusBadge
                         checking={endpointValidation.status === "loading"}
                         check={endpointValidation.result?.http_check}
@@ -699,7 +699,7 @@ export default function OnboardingPage() {
                 <WorkflowSection title={t(copy.credentialsTitle)} description={t(copy.credentialsHelp)}>
                   <p className={uiMutedTextClass}>{t(copy.credentialsIntro)}</p>
                   <p className={cx("ui-caption", uiMutedTextClass)}>{t(copy.keysNotSaved)}</p>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="ui-wrap-row">
                     <EndpointHttpStatusBadge
                       checking={endpointValidation.status === "loading"}
                       check={endpointValidation.result?.http_check}
@@ -899,8 +899,8 @@ export default function OnboardingPage() {
                       check={endpointValidation.result?.http_check}
                     />
                     {(draft.manager || draft.portal) && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="ui-caption font-semibold text-[var(--ui-text)]">
+                      <div className="ui-wrap-row">
+                        <span className="ui-caption-token-strong">
                           {t(copy.adminCredentials)}
                         </span>
                         <CredentialStatusBadge
@@ -917,8 +917,8 @@ export default function OnboardingPage() {
                       </div>
                     )}
                     {draft.supervision && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="ui-caption font-semibold text-[var(--ui-text)]">
+                      <div className="ui-wrap-row">
+                        <span className="ui-caption-token-strong">
                           {t(copy.supervisionCredentials)}
                         </span>
                         <CredentialStatusBadge
@@ -934,8 +934,8 @@ export default function OnboardingPage() {
                       </div>
                     )}
                     {draft.ceph_admin && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="ui-caption font-semibold text-[var(--ui-text)]">
+                      <div className="ui-wrap-row">
+                        <span className="ui-caption-token-strong">
                           {adminText("Ceph Admin credentials")}</span>
                         <CredentialStatusBadge
                           status={cephAdminCredentialCheck.status}
@@ -946,7 +946,7 @@ export default function OnboardingPage() {
                   </div>
                   {draft.private_connection && (
                     <div className="space-y-1.5">
-                      <span className="ui-caption font-semibold text-[var(--ui-text)]">
+                      <span className="ui-caption-token-strong">
                         {t(copy.privateCredentials)}
                       </span>
                       <S3CredentialsValidationMessage validation={privateValidation} />

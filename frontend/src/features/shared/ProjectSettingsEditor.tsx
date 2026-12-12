@@ -625,7 +625,7 @@ export default function ProjectSettingsEditor({
                 }
                 action={
                   editable ? (
-                    <div className="flex flex-wrap items-center justify-end gap-2">
+                    <div className="ui-wrap-end">
                       {draft.versionHistoryRetentionOverride && (
                         <SettingsField
                           label={retentionTitle}
@@ -687,7 +687,7 @@ export default function ProjectSettingsEditor({
                 }
                 action={
                   editable ? (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="ui-wrap-row">
                       {draft.corsOriginsOverride && (
                         <SettingsButton
                           variant="secondary"

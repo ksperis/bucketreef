@@ -480,7 +480,7 @@ export function AdminAssociationPickerPanel({
           disabled={loading}
         />
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <span className={cx("ui-caption", uiMutedTextClass)}>{text("selectedCount", { count: selectedCount })}</span>
         <div className="flex items-center gap-2">
           <UiButton variant="secondary" size="xs" onClick={onCancel}>

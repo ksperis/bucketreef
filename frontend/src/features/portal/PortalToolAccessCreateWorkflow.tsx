@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { portalMessages } from "./portalI18n";
 import { useEffect, useId, useState } from "react";
 import type { S3AccountSelector } from "../../api/accountParams";
 import { listPortalStorageSpaces, type PortalStorageSpaceSummary } from "../../api/portal";
@@ -92,9 +93,9 @@ export default function PortalToolAccessCreateWorkflow({
       de: "Kann sich der Empfänger bei Portal anmelden, geben Sie den Bereich dort frei. Werkzeugzugriff ist für Desktop-Apps, Skripte und direkte S3-Clients gedacht.",
       zh: "如果接收者可以登录 Portal，请在 Portal 中共享空间。工具访问用于桌面应用、脚本和直接连接 S3 的客户端。",
     })}</p>
-    <SettingsSection title={t({ en: "Recipient", fr: "Destinataire", de: "Empfänger", zh: "接收人" })} presentation="compact">
+    <SettingsSection title={t(portalMessages.recipient)} presentation="compact">
       <fieldset className="min-w-0">
-        <legend className="sr-only">{t({ en: "Recipient", fr: "Destinataire", de: "Empfänger", zh: "接收人" })}</legend>
+        <legend className="sr-only">{t(portalMessages.recipient)}</legend>
         <SettingsChoiceRow type="radio" name={`${groupId}-target`} title={myself} ariaLabel={myself}
           checked={target === "self"} onChange={() => setTarget("self")} disabled={!personalAccessEnabled || personalAccessLimitReached}
           description={t({ en: "Uses my current Portal grants.", fr: "Utilise mes droits Portal actuels.", de: "Verwendet meine aktuellen Portal-Berechtigungen.", zh: "使用我当前的 Portal 授权。" })} />
@@ -116,7 +117,7 @@ export default function PortalToolAccessCreateWorkflow({
           placeholder={t({ en: "name@example.org", fr: "nom@example.org", de: "name@example.org", zh: "name@example.org" })} />
         <UiSelect label={t(spaceMessage)} value={selectedSpace?.id ?? ""}
           onChange={event => setSpaceId(event.target.value)} disabled={loading || Boolean(loadError) || !spaces.length}>
-          {loading ? <option value="">{t({ en: "Loading...", fr: "Chargement...", de: "Wird geladen...", zh: "正在加载…" })}</option>
+          {loading ? <option value="">{t(portalMessages.loading)}</option>
             : !spaces.length ? <option value="">{t({ en: "No owned space", fr: "Aucun espace propriétaire", de: "Kein eigener Bereich", zh: "没有自己拥有的空间" })}</option>
             : spaces.map(space => <option key={space.id} value={space.id}>{space.name}</option>)}
         </UiSelect>

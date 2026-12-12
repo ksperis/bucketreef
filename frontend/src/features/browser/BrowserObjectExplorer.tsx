@@ -169,7 +169,7 @@ export default function BrowserObjectExplorer({
         {viewedItem && viewedItemPosition ? ` · ${viewedItemPosition}` : ""}
       </span>
       {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/75 text-center ui-body font-semibold text-slate-700 backdrop-blur-sm dark:bg-slate-950/70 dark:text-slate-100">
+        <div className="browser-explorer-overlay">
           <div className="rounded-xl border border-primary/20 bg-white/90 px-5 py-4 shadow-sm dark:border-primary-500/30 dark:bg-slate-900/85">
             <div>{text("Drop files or folders to upload")}</div>
             <div className="mt-1 ui-caption font-normal text-slate-500 dark:text-slate-400">
@@ -222,7 +222,7 @@ export default function BrowserObjectExplorer({
         aria-label={text("Objects list")}
       >
         {loading && items.length > 0 && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center bg-white/45 pt-5 ui-caption font-semibold text-slate-600 backdrop-blur-[1px] dark:bg-slate-900/40 dark:text-slate-200">
+          <div className="browser-explorer-disabled-overlay">
             <span className="rounded-md border border-slate-200 bg-white/90 px-3 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
               {text("Refreshing objects...")}</span>
           </div>

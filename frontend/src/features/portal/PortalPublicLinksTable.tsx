@@ -13,7 +13,7 @@ import type { ListTableStatus } from "../../components/list/listTableStatus";
 
 import UiBadge from "../../components/ui/UiBadge";
 import { spaceMessage, useI18n } from "../../i18n";
-import {
+import { portalMessages,
   portalDateLabel,
   portalDateTimeLabel,
   portalPublicLinkStatusLabel,
@@ -105,7 +105,7 @@ export default function PortalPublicLinksTable({
       },
       {
         id: "action",
-        label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
+        label: t(portalMessages.action),
         align: "right",
         mobileRole: "actions",
         headerClassName: fitContainer ? "!w-56" : undefined,

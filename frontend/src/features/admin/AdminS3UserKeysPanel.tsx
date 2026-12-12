@@ -179,7 +179,7 @@ export default function AdminS3UserKeysPanel({ user }: AdminS3UserKeysPanelProps
       render: (key) => key.is_ui_managed ? (
         <ListBadge tone="neutral">{adminText("Interface key")}</ListBadge>
       ) : (
-        <span className="ui-caption text-slate-500 dark:text-slate-400">{adminText("Custom")}</span>
+        <span className="ui-caption-muted">{adminText("Custom")}</span>
       ),
     },
     {

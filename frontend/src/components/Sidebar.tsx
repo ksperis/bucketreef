@@ -345,14 +345,14 @@ export default function Sidebar({
             onClick={onCollapseToggle}
             aria-label={text("expandSidebar")}
             title={text("expandSidebar")}
-            className="shell-touch-target group relative flex h-10 w-10 items-center justify-center rounded-lg bg-transparent transition-colors hover:bg-[var(--shell-hover)] focus:outline-none focus-visible:bg-[var(--shell-hover)] focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--shell-sidebar-bg)]"
+            className="shell-touch-target group shell-sidebar-menu-button"
           >
-            <span className="absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-150 group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0">
+            <span className="shell-sidebar-default-icon">
               <BrandMark className="h-9 w-9" />
             </span>
             <ExpandIcon
               aria-hidden="true"
-              className="h-5 w-5 scale-75 text-[var(--shell-text)] opacity-0 transition-[opacity,transform] duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
+              className="shell-sidebar-hover-icon"
             />
           </button>
         ) : (
@@ -365,7 +365,7 @@ export default function Sidebar({
                 onClick={onCollapseToggle}
                 aria-label={text("collapseSidebar")}
                 title={text("collapseSidebar")}
-                className="shell-sidebar-item shell-touch-target ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--shell-muted)] transition-colors hover:text-[var(--shell-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+                className="shell-sidebar-item shell-touch-target shell-sidebar-trailing-action"
               >
                 <CollapseIcon className="h-4 w-4" />
               </button>

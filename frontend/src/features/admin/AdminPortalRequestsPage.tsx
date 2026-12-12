@@ -415,7 +415,7 @@ function AdminPortalRequestDetails({
           <div className="mt-2 grid gap-2">
             {request.messages.map((message) => (
               <div key={message.id}>
-                <p className="ui-caption font-semibold text-[var(--ui-text)]">
+                <p className="ui-caption-token-strong">
                   {message.author_email} · {formatLocalDateTime(message.created_at)}
                 </p>
                 <p className={cx("mt-1 ui-body", uiMutedTextClass)}>{message.message}</p>

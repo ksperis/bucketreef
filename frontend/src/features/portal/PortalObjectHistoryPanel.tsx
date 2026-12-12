@@ -56,7 +56,7 @@ export default function PortalObjectHistoryPanel({
       >
         {error ? (
           <PageBanner tone="warning">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="ui-wrap-between-wide">
               <span>{error}</span>
               <UiButton size="xs" variant="secondary" onClick={onRetry}>
                 {t({ en: "Try again", fr: "Réessayer", de: "Erneut versuchen", zh: "重试" })}
@@ -127,7 +127,7 @@ export default function PortalObjectHistoryPanel({
                   <div className="rounded-md border border-[color:var(--ui-border)] bg-[var(--ui-surface)] p-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="ui-wrap-row">
                           <h3 className={cx("text-sm font-bold", uiTitleTextClass)}>
                             {version.is_delete_marker
                               ? t({

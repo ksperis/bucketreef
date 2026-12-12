@@ -234,7 +234,7 @@ export default function TopbarAccountMenu({
               role="menuitem"
               data-account-menu-item="true"
               onClick={triggerLogout}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left ui-caption font-semibold text-primary-700 transition hover:bg-primary-50 dark:text-primary-200 dark:hover:bg-white/[0.06]"
+              className="shell-account-menu-primary"
             >
               <LogoutIcon className="h-4 w-4" />
               <span>{text("signOut")}</span>

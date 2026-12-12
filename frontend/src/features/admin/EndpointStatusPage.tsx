@@ -192,7 +192,7 @@ export default function EndpointStatusPage() {
         cellClassName: "min-w-[16rem]",
         render: (incident) => (
           <span className="block max-w-full">
-            <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{incident.endpoint_name}</p>
+            <p className="ui-body-strongest">{incident.endpoint_name}</p>
             <p className="break-all ui-caption text-slate-500 dark:text-slate-400">{incident.endpoint_url || "-"}</p>
           </span>
         ),
@@ -255,8 +255,8 @@ export default function EndpointStatusPage() {
         { label: text("refresh"), onClick: refresh, variant: "ghost" },
       ]}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={text("globalStatusFilter")}>
+      <div className="ui-wrap-between">
+        <div className="ui-wrap-row" role="group" aria-label={text("globalStatusFilter")}>
           {[
             { key: "all" as const, label: text("all"), value: stats.total },
             { key: "up" as const, label: text("status_up"), value: stats.up },
@@ -282,15 +282,15 @@ export default function EndpointStatusPage() {
 
       <div className="ui-surface-card">
         <div className="border-b border-slate-100 px-6 py-4 dark:border-slate-800">
-          <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{text("endpointLatency")}</p>
-          <p className="ui-caption text-slate-500 dark:text-slate-400">
+          <p className="ui-body-strongest">{text("endpointLatency")}</p>
+          <p className="ui-caption-muted">
             {text("latencyDescription")}
           </p>
         </div>
         <div className="px-4 py-4 sm:px-6">
-          {latencyLoading && <p className="ui-body text-slate-500 dark:text-slate-400">{text("latencyLoading")}</p>}
+          {latencyLoading && <p className="ui-body-muted">{text("latencyLoading")}</p>}
           {!latencyLoading && filteredLatencyEndpoints.length === 0 && (
-            <p className="ui-body text-slate-500 dark:text-slate-400">{text("noEndpointsForFilter")}</p>
+            <p className="ui-body-muted">{text("noEndpointsForFilter")}</p>
           )}
           {!latencyLoading && filteredLatencyEndpoints.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -318,8 +318,8 @@ export default function EndpointStatusPage() {
                       <StatusPill status={endpoint.status} />
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">{text("currentLatency")}</p>
-                      <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{formatLatency(currentLatency)}</p>
+                      <p className="ui-caption-muted">{text("currentLatency")}</p>
+                      <p className="ui-body-strongest">{formatLatency(currentLatency)}</p>
                     </div>
                     <div className="relative mt-1 h-2.5">
                       <div className="absolute inset-x-0 top-0.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800" />
@@ -337,13 +337,13 @@ export default function EndpointStatusPage() {
                       )}
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">{relativeLabel}</p>
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">{formatCheckMode(endpoint.check_mode)}</p>
+                      <p className="ui-caption-muted">{relativeLabel}</p>
+                      <p className="ui-caption-muted">{formatCheckMode(endpoint.check_mode)}</p>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">{text("minLatency", { latency: formatLatency(minLatency) })}</p>
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">{text("avgLatency", { latency: formatLatency(avgLatency) })}</p>
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">{text("maxLatency", { latency: formatLatency(maxLatency) })}</p>
+                      <p className="ui-caption-muted">{text("minLatency", { latency: formatLatency(minLatency) })}</p>
+                      <p className="ui-caption-muted">{text("avgLatency", { latency: formatLatency(avgLatency) })}</p>
+                      <p className="ui-caption-muted">{text("maxLatency", { latency: formatLatency(maxLatency) })}</p>
                     </div>
                   </button>
                 );
@@ -354,10 +354,10 @@ export default function EndpointStatusPage() {
       </div>
 
       <div className="ui-surface-card">
-        <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="endpoint-status-section-header">
           <div>
-            <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">{text("endpointTimelines")}</p>
-            <p className="ui-caption text-slate-500 dark:text-slate-400">
+            <p className="ui-body-strongest">{text("endpointTimelines")}</p>
+            <p className="ui-caption-muted">
               {text("timelinesDescription")}
             </p>
           </div>
@@ -369,9 +369,9 @@ export default function EndpointStatusPage() {
           />
         </div>
         <div className="space-y-3 px-6 py-4">
-          {timelineLoading && <p className="ui-body text-slate-500 dark:text-slate-400">{text("timelinesLoading")}</p>}
+          {timelineLoading && <p className="ui-body-muted">{text("timelinesLoading")}</p>}
           {!timelineLoading && filteredTimelineEndpoints.length === 0 && (
-            <p className="ui-body text-slate-500 dark:text-slate-400">{text("noTimelinesForFilter")}</p>
+            <p className="ui-body-muted">{text("noTimelinesForFilter")}</p>
           )}
           {!timelineLoading &&
             filteredTimelineEndpoints.map((endpoint) => (
@@ -384,8 +384,8 @@ export default function EndpointStatusPage() {
                 <div className="flex items-center justify-between gap-3">
                   <p className="ui-caption font-semibold text-slate-900 dark:text-slate-100">{endpoint.name}</p>
                   <div className="flex items-center gap-2">
-                    <span className="ui-caption text-slate-500 dark:text-slate-400">{text("availabilityPercent", { percent: formatPercent(endpoint.availability_pct ?? null) })}</span>
-                    <span className="ui-caption text-slate-500 dark:text-slate-400">{formatCheckMode(endpoint.check_mode)}</span>
+                    <span className="ui-caption-muted">{text("availabilityPercent", { percent: formatPercent(endpoint.availability_pct ?? null) })}</span>
+                    <span className="ui-caption-muted">{formatCheckMode(endpoint.check_mode)}</span>
                     <StatusPill status={endpoint.status} />
                   </div>
                 </div>

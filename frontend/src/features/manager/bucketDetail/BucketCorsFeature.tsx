@@ -91,7 +91,7 @@ function StringListEditor({
   );
   return (
     <BucketFeatureEditorGroup>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="ui-wrap-start-between">
         <div>
           <p className="settings-label">{title}</p>
           <p className="settings-description">{description}</p>
@@ -168,7 +168,7 @@ function CorsRuleEditor({
   if (!editable) {
     return (
       <BucketFeatureEditorItem testId="cors-advanced-rule">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="ui-wrap-start-between">
           <div className="min-w-0">
             <p className="settings-label break-all">{label}</p>
             <p className="settings-description mt-1">
@@ -194,7 +194,7 @@ function CorsRuleEditor({
 
   return (
     <BucketFeatureEditorItem testId="cors-visual-rule">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="ui-wrap-start-between">
         <div>
           <p className="settings-label">{text("Rule")} {index + 1}</p>
         </div>
@@ -339,7 +339,7 @@ export default function BucketCorsFeature({ controller }: BucketCorsFeatureProps
       headerClassName: "min-w-40",
       cellClassName: "min-w-40",
       render: ({ rule, index }) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <span className="break-all">{ruleLabel(rule, index)}</span>
           {!isCorsRuleVisuallyEditable(rule) ? <UiBadge tone="warning">{text("Advanced")}</UiBadge> : null}
         </div>

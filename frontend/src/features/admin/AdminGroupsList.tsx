@@ -135,7 +135,7 @@ export default function AdminGroupsList({
                 !group.can_access_storage_ops &&
                 !group.can_create_manual_private_connections &&
                 toolCount === 0 && (
-                  <span className="ui-caption text-slate-500 dark:text-slate-400">
+                  <span className="ui-caption-muted">
                     {text("noWorkspaceToolRights")}
                   </span>
                 )}

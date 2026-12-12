@@ -226,7 +226,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
       mobileRole: "primary",
       cellClassName: "font-mono",
       render: (key) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <span>{key.access_key_id}</span>
           {key.is_private_access_managed && (
             <ListBadge tone="neutral" title={text("Managed personal access key")}>

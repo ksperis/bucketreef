@@ -302,7 +302,7 @@ export default function PortalStorageSpacesPage() {
                 })}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-wrap-row">
               <UiBadge tone="warning">
                 {t({
                   en: "No spaces yet",

@@ -58,7 +58,7 @@ export default function PortalQuotaChangePreview({
 
   return (
     <div className="rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <p className={cx("ui-caption font-semibold", uiTitleTextClass)}>
           {t({
             en: "Storage limit preview",

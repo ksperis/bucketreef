@@ -40,7 +40,7 @@ import {
   storageSpacePath,
 } from "./portalWorkspaceModel";
 import { resolvePortalWorkspacePageState } from "./portalUi";
-import {
+import { portalMessages,
   portalAccessSourceLabel,
   portalAccountRoleLabel,
   portalCollaboratorRoleLabel,
@@ -94,7 +94,7 @@ function CollaboratorsInventory({
     () => [
       {
         id: "person",
-        label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }),
+        label: t(portalMessages.person),
         primary: true,
         render: (collaborator) => (
           <span className="flex min-w-0 items-center gap-2.5">
@@ -166,7 +166,7 @@ function CollaboratorsInventory({
       },
       {
         id: "action",
-        label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
+        label: t(portalMessages.action),
         align: "right" as const,
         mobileRole: "actions" as const,
         mobileActions: (collaborator) => collaborator.can_review_access ? [
@@ -538,7 +538,7 @@ export default function PortalSharesPage() {
                   >
                     {selectedPublicLinkSpace
                       ? t({ en: "Open files", fr: "Ouvrir les fichiers", de: "Dateien öffnen", zh: "打开文件" })
-                      : t({ en: "Open spaces", fr: "Ouvrir les espaces", de: "Bereiche öffnen", zh: "打开空间列表" })}
+                      : t(portalMessages.openSpaces)}
                   </UiButtonLink>
                 </div>
               ) : (
@@ -581,7 +581,7 @@ export default function PortalSharesPage() {
           busy={memberRequestBusy}
           disabled={!canRequestMemberChanges || !memberRequestName.trim() || !memberRequestEmail.trim()}
           error={memberRequestError}
-          submitLabel={t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}
+          submitLabel={t(portalMessages.sendRequest)}
           onSubmit={handleMemberRequest}
           onClose={closeMemberRequest}
         >

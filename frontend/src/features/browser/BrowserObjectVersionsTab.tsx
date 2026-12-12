@@ -38,8 +38,8 @@ export default function BrowserObjectVersionsTab({
   const busy = loading || savingAction;
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="ui-caption text-slate-500 dark:text-slate-400">
+      <div className="ui-wrap-between">
+        <p className="ui-caption-muted">
           {text("Inspect and download previous object states, delete markers, and restore the latest state when needed.")}</p>
         <ListActionButton
           type="button"

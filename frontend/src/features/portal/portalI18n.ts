@@ -14,6 +14,29 @@ import type { PortalCollaboratorStorageSpaceAccessSource } from "../../api/porta
 
 type TFunction = (message: I18nMessage) => string;
 
+export const portalMessages = {
+  quotaUnavailable: { en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" },
+  sendRequest: { en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" },
+  action: { en: "Action", fr: "Action", de: "Aktion", zh: "操作" },
+  unavailable: { en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" },
+  restorationStopped: {
+    en: "Restoration stopped. Files already restored remain available.",
+    fr: "Restauration arrêtée. Les fichiers déjà restaurés restent disponibles.",
+    de: "Wiederherstellung gestoppt. Bereits wiederhergestellte Dateien bleiben verfügbar.",
+    zh: "恢复已停止。已恢复的文件仍然可用。",
+  },
+  files: { en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" },
+  configuredStorageService: { en: "Configured storage service", fr: "Service de stockage configuré", de: "Konfigurierter Speicherdienst", zh: "已配置的存储服务" },
+  accessId: { en: "Access ID", fr: "ID d'accès", de: "Zugriffs-ID", zh: "访问密钥 ID" },
+  personOrKey: { en: "Person or key", fr: "Personne ou clé", de: "Person oder Schlüssel", zh: "人员或密钥" },
+  result: { en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" },
+  openSpaces: { en: "Open spaces", fr: "Ouvrir les espaces", de: "Bereiche öffnen", zh: "打开空间列表" },
+  recipient: { en: "Recipient", fr: "Destinataire", de: "Empfänger", zh: "接收人" },
+  person: { en: "Person", fr: "Personne", de: "Person", zh: "人员" },
+  loading: { en: "Loading...", fr: "Chargement...", de: "Wird geladen...", zh: "正在加载…" },
+  collaborators: { en: "Collaborators", fr: "Collaborateurs", de: "Mitwirkende", zh: "协作者" },
+} satisfies Record<string, I18nMessage>;
+
 export function portalRoleLabel(role: PortalStorageSpaceRole, t: TFunction): string {
   if (role === "Manager") return t({ en: "Manager", fr: "Gestionnaire", de: "Manager", zh: "管理员" });
   if (role === "Owner") return t({ en: "Owner", fr: "Propriétaire", de: "Eigentümer", zh: "所有者" });

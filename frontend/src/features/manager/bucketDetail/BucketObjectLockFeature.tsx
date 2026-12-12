@@ -170,7 +170,7 @@ export default function BucketObjectLockFeature({
                   {configuration.years != null ? ` · ${configuration.years} year(s)` : ""}
                 </p>
               )}
-              <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+              <p className="ui-caption-muted-top">
                 {text("Choose a mode plus days or years. Leave it empty to remove the default retention (Object Lock must already be enabled on the bucket).")}
               </p>
             </>

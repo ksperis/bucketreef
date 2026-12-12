@@ -218,7 +218,7 @@ export default function BucketSelectionActionsBar({
   return (
     <ListSelectionBar>
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <p className="ui-list-selection-summary">
             {surfaceText(
               selectedCount === 1 ? "{count} bucket selected" : "{count} buckets selected",

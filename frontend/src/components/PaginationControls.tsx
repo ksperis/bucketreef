@@ -36,7 +36,7 @@ export default function PaginationControls({
 
   return (
     <div className={cx("ui-list-pagination flex flex-wrap items-center justify-between gap-2 border-t", uiDividerClass, uiMutedTextClass)}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ui-wrap-row">
         <ListActionButton
           type="button"
           onClick={() => onPageChange(safePage - 1)}

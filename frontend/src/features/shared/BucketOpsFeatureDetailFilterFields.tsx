@@ -242,11 +242,11 @@ function FeatureDetailCard({
 }) {
   return (
     <div className={advancedFilterFieldCardClass(disabled ? "opacity-60" : "")}>
-      <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+      <p className="ui-overline-muted">
         {title}
       </p>
       {description && (
-        <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+        <p className="ui-caption-muted-top">
           {description}
         </p>
       )}
@@ -684,7 +684,7 @@ export default function BucketOpsFeatureDetailFilterFields({
         disabled={!sseFeatureEnabled}
       >
         {!sseFeatureEnabled && (
-          <p className="ui-caption text-slate-500 dark:text-slate-400">
+          <p className="ui-caption-muted">
             {surfaceText("Server-side encryption is disabled on this endpoint.")}</p>
         )}
         <TextFilterField

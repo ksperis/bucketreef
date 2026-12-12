@@ -143,7 +143,7 @@ export default function PageHeader({
         )}
         <div className="ui-page-header-title flex min-w-0 flex-wrap items-center gap-2">
           <h1 className={cx("min-w-0 text-[17px] font-bold leading-6 [overflow-wrap:anywhere]", uiTitleTextClass)}>{title}</h1>
-          {inlineContent ? <div className="flex flex-wrap items-center gap-2">{inlineContent}</div> : null}
+          {inlineContent ? <div className="ui-wrap-row">{inlineContent}</div> : null}
         </div>
         {description ? <p className={cx("ui-page-header-description mt-1 max-w-3xl text-xs leading-5", adaptiveSingleAction && "max-sm:mt-0", uiMutedTextClass)}>{description}</p> : null}
         {metaContent ? <div className="ui-page-header-meta mt-2 min-w-0">{metaContent}</div> : null}

@@ -53,7 +53,7 @@ export default function UiField({
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+        <p id={errorId} className="ui-caption-danger">
           {error}
         </p>
       ) : null}

@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { portalMessages } from "./portalI18n";
 import type { useI18n } from "../../i18n";
 import type { BucketUsageStatsCompositionLabels } from "../shared/BucketUsageStatsVisuals";
 
@@ -13,7 +14,7 @@ export function portalUsageCompositionLabels(t: PortalTranslate): BucketUsageSta
     currentBytes: t({ en: "Current files", fr: "Fichiers courants", de: "Aktuelle Dateien", zh: "当前文件" }),
     noncurrentBytes: t({ en: "Older versions", fr: "Anciennes versions", de: "Ältere Versionen", zh: "旧版本" }),
     versionsUnit: t({ en: "versions", fr: "versions", de: "Versionen", zh: "个版本" }),
-    unavailable: t({ en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" }),
+    unavailable: t(portalMessages.unavailable),
     versionListingWarning: t({
       en: "Older file versions could not be listed, so their storage distribution is unavailable.",
       fr: "Les anciennes versions de fichiers n’ont pas pu être listées : leur répartition de stockage est indisponible.",

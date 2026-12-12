@@ -57,7 +57,7 @@ export default function ActionProgressCard({
         barClassName="bg-primary-500 transition-[width] duration-200"
       />
       {progress.failed > 0 && (
-        <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+        <p className="ui-caption-danger">
           {surfaceText("Failures so far: {count}", { count: progress.failed })}
         </p>
       )}

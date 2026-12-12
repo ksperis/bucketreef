@@ -365,7 +365,7 @@ export default function ManagerMigrationDetailPage() {
       contentClassName="space-y-6"
     >
       <MigrationStages current={stage} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="ui-wrap-between-wide">
         <UiBadge
           tone={
             migration.failed_items ||

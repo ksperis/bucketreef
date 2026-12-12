@@ -125,7 +125,7 @@ export default function AdminUserLdapImportFields({
                 {searchLoading ? text("searching") : text("search")}
               </SettingsButton>
             </div>
-            <p id="admin-user-ldap-search-hint" className="ui-caption text-[var(--ui-text-muted)]">
+            <p id="admin-user-ldap-search-hint" className="ui-caption-token-muted">
               {text("ldapSearchHint")}
             </p>
             {searchError && <UiInlineMessage tone="error" role="alert">{searchError}</UiInlineMessage>}
@@ -145,15 +145,15 @@ export default function AdminUserLdapImportFields({
                   const isSelected = selected?.selection_token === item.selection_token;
                   return (
                     <div key={item.selection_token} role="listitem" className={`${uiPanelMutedClass} p-3`}>
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="ui-wrap-start-between">
                         <div className="min-w-0">
                           <div className="font-medium text-[var(--ui-text)]">
                             {item.full_name || item.email || item.directory_dn}
                           </div>
-                          {item.email && <div className="ui-caption text-[var(--ui-text-muted)]">{item.email}</div>}
+                          {item.email && <div className="ui-caption-token-muted">{item.email}</div>}
                           <div className="ui-caption break-all text-[var(--ui-text-muted)]">{item.directory_dn}</div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="ui-wrap-row">
                           {item.identity_state === "linked" && <UiBadge tone="neutral">{text("alreadyLinked")}</UiBadge>}
                           {item.identity_state === "revoked" && <UiBadge tone="warning">{text("revokedLink")}</UiBadge>}
                           {isSelected && <UiBadge tone="primary">{text("selected")}</UiBadge>}

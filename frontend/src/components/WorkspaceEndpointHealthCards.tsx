@@ -55,7 +55,7 @@ export default function WorkspaceEndpointHealthCards({
               {text("storedEndpointStatus")}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             {data?.generated_at && (
               <span className={cx("ui-dashboard-note", uiMutedTextClass)}>
                 {text("updatedAt", { timestamp: formatLocalDateTime(data.generated_at) })}

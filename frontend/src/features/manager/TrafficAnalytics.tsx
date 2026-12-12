@@ -303,7 +303,7 @@ function BucketRanking({ rankings, loading }: BucketRankingProps) {
             <div className="flex items-center justify-between ui-body">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-[var(--ui-text)]" title={entry.bucket}>{entry.bucket}</p>
-                <p className="ui-caption text-[var(--ui-text-muted)]">
+                <p className="ui-caption-token-muted">
                   {text("{ops} ops · success {success}", {
                     ops: formatCompactNumber(entry.ops),
                     success: entry.success_ratio != null ? formatPercentage(entry.success_ratio * 100) : "n/a",

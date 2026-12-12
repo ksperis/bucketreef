@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { portalMessages } from "./portalI18n";
 import { ListActions, ListActionLink, ListActionButton } from "../../components/list/ListControls";
 import { useMemo, useState } from "react";
 
@@ -131,7 +132,7 @@ export default function PortalActivityPanel({ workspace }: PortalActivityPanelPr
   const activityFilters = (
     <>
       <UiSelect
-        label={t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" })}
+        label={t(portalMessages.action)}
         size="compact"
         value={actionFilter}
         onChange={(event) => setActionFilter(event.target.value)}
@@ -169,7 +170,7 @@ export default function PortalActivityPanel({ workspace }: PortalActivityPanelPr
             <dl className={cx(uiCardMutedClass, "grid gap-2 px-3 py-2 text-xs sm:grid-cols-[140px_1fr]")}>
               <dt className={cx("font-semibold", uiMutedTextClass)}>{t({ en: "Resource", fr: "Ressource", de: "Ressource", zh: "资源" })}</dt>
               <dd className={cx(uiTitleTextClass, "break-all")}>{item.target}</dd>
-              <dt className={cx("font-semibold", uiMutedTextClass)}>{t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" })}</dt>
+              <dt className={cx("font-semibold", uiMutedTextClass)}>{t(portalMessages.action)}</dt>
               <dd className={uiTitleTextClass}>{item.action}</dd>
               <dt className={cx("font-semibold", uiMutedTextClass)}>{t({ en: "IP address", fr: "Adresse IP", de: "IP-Adresse", zh: "IP 地址" })}</dt>
               <dd className={uiTitleTextClass}>{item.ipAddress || "-"}</dd>
@@ -193,7 +194,7 @@ export default function PortalActivityPanel({ workspace }: PortalActivityPanelPr
             de: "Erstellen Sie Bereiche, verwalten Sie Mitwirkende und Links oder ändern Sie Einstellungen. Die letzten Governance-Änderungen erscheinen hier.",
             zh: "创建空间、管理协作者和链接或更新设置。最新的管理变更将显示在这里。",
           })}
-          primaryAction={{ label: t({ en: "Open spaces", fr: "Ouvrir les espaces", de: "Bereiche öffnen", zh: "打开空间列表" }), to: "/portal/storage-spaces" }}
+          primaryAction={{ label: t(portalMessages.openSpaces), to: "/portal/storage-spaces" }}
         />
       ) : (
         <ListPageSection variant="page"

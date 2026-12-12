@@ -355,7 +355,7 @@ export default function S3AccountsPage() {
             </ListActionButton>
           </ListActions>
         ) : (
-          <span className="ui-caption text-slate-500 dark:text-slate-400">-</span>
+          <span className="ui-caption-muted">-</span>
         );
       },
     },

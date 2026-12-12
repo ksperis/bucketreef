@@ -241,7 +241,7 @@ export default function AdminMetricsPage() {
                   description={text("storageSnapshotDescription")}
                   updatedAt={storage?.generated_at}
                 >
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="ui-metric-grid">
                     <MetricsSnapshotCard
                       label={text("storedVolume")}
                       value={storageTotals?.used_bytes != null ? formatBytes(storageTotals.used_bytes) : "—"}

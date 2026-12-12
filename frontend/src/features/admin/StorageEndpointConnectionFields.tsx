@@ -59,7 +59,7 @@ export default function StorageEndpointConnectionFields({
           <UiInput label={text("optionalRegion")} value={form.region} readOnly={readOnly} placeholder="us-east-1"
             onChange={event => onRegionChange(event.target.value)} />
         </div>
-        {validationStatus ? <div className="flex flex-wrap items-center gap-2">{validationStatus}</div> : null}
+        {validationStatus ? <div className="ui-wrap-row">{validationStatus}</div> : null}
         <SettingsItem title={text("forcePathStyle")} compact action={<SettingsSwitch ariaLabel={text("forcePathStyle")}
           checked={form.force_path_style} disabled={readOnly}
           onChange={value => setForm(previous => ({ ...previous, force_path_style: value }))} />} />

@@ -41,7 +41,7 @@ export function SetupOption({
       onChange={(event) => onChange(event.target.checked)}
     >
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
+        <span className="ui-wrap-row">
           <span className="ui-body font-semibold text-[var(--ui-text)]">{title}</span>
           {recommended && <UiBadge tone="neutral">{recommended}</UiBadge>}
           {experimental && <UiBadge tone="neutral">{experimental}</UiBadge>}
@@ -103,7 +103,7 @@ export function CredentialSection({
 }) {
   return (
     <WorkflowSection title={title} description={description}>
-      {validation ? <div className="flex flex-wrap items-center gap-2">{validation}</div> : null}
+      {validation ? <div className="ui-wrap-row">{validation}</div> : null}
       {stored ? (
         <UiInlineMessage tone="success">{storedLabel}</UiInlineMessage>
       ) : (

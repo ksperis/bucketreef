@@ -116,7 +116,7 @@ export function BucketOpsNameCell({
       data-table-default-action="true"
       data-bucket-row-key={rowKey ?? bucket.name}
       aria-current={viewed ? "true" : undefined}
-      className="block w-full truncate text-left hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:hover:text-primary-200"
+      className="bucket-ops-table-link"
       title={surfaceText("Configure {bucket} with the S3 API", { bucket: displayName })}
     >
       {displayName}
@@ -140,7 +140,7 @@ export function BucketOpsS3TagsCell({
     ? bucket.tags.filter((tag) => (tag.key ?? "").trim())
     : [];
   if (safeTags.length === 0) {
-    return <span className="ui-body text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-body-muted">-</span>;
   }
 
   const shown = safeTags.slice(0, 3);
@@ -229,7 +229,7 @@ export function BucketOpsOwnerCell({
         placement="bottom-start"
         offset={4}
         minWidth={288}
-        className="pointer-events-none w-72 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+        className="ui-floating-tooltip-panel"
       >
         <div>
           <p className="ui-caption font-semibold text-slate-800 dark:text-slate-100">
@@ -279,7 +279,7 @@ export function BucketOpsFeatureCell({
 }) {
   const status = bucket.features?.[featureKey] ?? null;
   if (!status) {
-    return <span className="ui-body text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-body-muted">-</span>;
   }
 
   return (

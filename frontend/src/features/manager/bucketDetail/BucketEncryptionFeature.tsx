@@ -76,7 +76,7 @@ function EncryptionRuleEditor({
   if (!editable) {
     return (
       <BucketFeatureEditorItem testId="encryption-advanced-rule">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="ui-wrap-start-between">
           <div>
             <p className="settings-label">{text("Rule")} {index + 1}</p>
             <p className="settings-description mt-1">
@@ -96,7 +96,7 @@ function EncryptionRuleEditor({
 
   return (
     <BucketFeatureEditorItem testId="encryption-visual-rule">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="ui-wrap-start-between">
         <div>
           <p className="settings-label">{text("Rule")} {index + 1}</p>
         </div>

@@ -222,7 +222,7 @@ export default function SettingsJsonEditor({
               className={cx("ui-control settings-control settings-json-input", className)}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="ui-wrap-between">
             <span
               aria-live="polite"
               className={cx(

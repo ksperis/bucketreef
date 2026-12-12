@@ -5,7 +5,7 @@ const MAX_VISIBLE_NAMES = 2;
 
 export default function ManagerIamNameListCell({ names }: { names?: string[] | null }) {
   if (!names || names.length === 0) {
-    return <span className="ui-caption text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-caption-muted">-</span>;
   }
 
   const hiddenNames = names.slice(MAX_VISIBLE_NAMES);

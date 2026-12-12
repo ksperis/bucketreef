@@ -30,7 +30,7 @@ import { spaceMessage, useI18n } from "../../i18n";
 import { classifyApiError, extractApiError } from "../../utils/apiError";
 import { usePortalAccountContext } from "./PortalAccountContext";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
-import {
+import { portalMessages,
   portalAccessSourceLabel,
   portalAccountRoleLabel,
   portalCollaboratorRoleLabel,
@@ -186,7 +186,7 @@ export default function PortalCollaboratorAccessPage() {
       },
       {
         id: "action",
-        label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
+        label: t(portalMessages.action),
         align: "right",
         mobileRole: "actions",
         render: (access) => (
@@ -402,7 +402,7 @@ export default function PortalCollaboratorAccessPage() {
       })}
       breadcrumbs={portalBreadcrumbs(
         {
-          label: t({ en: "Collaborators", fr: "Collaborateurs", de: "Mitwirkende", zh: "协作者" }),
+          label: t(portalMessages.collaborators),
           to: "/portal/shares",
         },
         { label: title },
@@ -542,7 +542,7 @@ export default function PortalCollaboratorAccessPage() {
           confirmLabel={t({ en: "Remove access", fr: "Retirer l'accès", de: "Zugriff entfernen", zh: "移除访问权限" })}
           loading={busy}
           details={[
-            { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: title },
+            { label: t(portalMessages.person), value: title },
             { label: t(spaceMessage), value: pendingAction.access.storage_space_name },
             { label: t({ en: "Role", fr: "Rôle", de: "Rolle", zh: "角色" }), value: portalRoleLabel(pendingAction.access.role, t) },
           ]}
@@ -574,10 +574,10 @@ export default function PortalCollaboratorAccessPage() {
             de: "Senden Sie diese Anfrage zur Entfernung aus dem Projekt an einen Speicheradministrator.",
             zh: "将此移除项目成员资格的请求发送给存储管理员审批。",
           })}
-          confirmLabel={t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}
+          confirmLabel={t(portalMessages.sendRequest)}
           loading={busy}
           details={[
-            { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: title },
+            { label: t(portalMessages.person), value: title },
             { label: t({ en: "Email", fr: "E-mail", de: "E-Mail", zh: "邮箱" }), value: collaborator.email },
           ]}
           impacts={[
@@ -611,7 +611,7 @@ export default function PortalCollaboratorAccessPage() {
           confirmLabel={t({ en: "Confirm role change", fr: "Confirmer le changement", de: "Rollenänderung bestätigen", zh: "确认角色变更" })}
           loading={busy}
           details={[
-            { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: title },
+            { label: t(portalMessages.person), value: title },
             { label: t({ en: "Current role", fr: "Rôle actuel", de: "Aktuelle Rolle", zh: "当前角色" }), value: portalCollaboratorRoleLabel(collaborator.portal_role, t) },
             { label: t({ en: "Requested role", fr: "Rôle demandé", de: "Angeforderte Rolle", zh: "申请角色" }), value: portalAccountRoleLabel(pendingAction.portalRole, t) },
           ]}

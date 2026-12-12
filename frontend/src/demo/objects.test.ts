@@ -43,6 +43,20 @@ describe("demo Browser evolutions", () => {
     expect(first.prefixes).toEqual(["docs/empty/"]); expect(first.objects).toEqual([]);
     expect(list(`max_keys=1&continuation_token=${first.next_continuation_token}`).objects[0].key).toBe("docs/a.csv");
   });
+  it("preserves the Browser workspace on simulated direct-upload presigns", async () => {
+    const { state, request } = fixture();
+    const demoRequest = request({ key: "report.txt", operation: "put_object", content_type: "text/plain" }, "presign");
+    demoRequest.persona = "manager";
+    demoRequest.user = currentUser(state, "manager");
+    demoRequest.request = new Request(demoRequest.url, { headers: { "X-S3-Workspace": "manager-browser" } });
+
+    const response = await objects(demoRequest);
+
+    expect(await response!.json()).toMatchObject({
+      method: "PUT",
+      headers: { "Content-Type": "text/plain", "X-S3-Workspace": "manager-browser" },
+    });
+  });
 });
 
 describe("demo Manager object preview", () => {

@@ -157,7 +157,7 @@ function PolicyStatementEditor({
   if (!editable) {
     return (
       <BucketFeatureEditorItem testId="policy-advanced-statement">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="ui-wrap-between">
           <div className="min-w-0">
             <p className="settings-label break-all">{label}</p>
             <p className="settings-description mt-1 break-all">
@@ -176,7 +176,7 @@ function PolicyStatementEditor({
 
   return (
     <BucketFeatureEditorItem testId="policy-visual-statement">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <div>
           <p className="settings-label">{text("Statement")} {index + 1}</p>
         </div>
@@ -388,7 +388,7 @@ export default function BucketPolicyFeature({
       headerClassName: "min-w-40",
       cellClassName: "min-w-40",
       render: ({ statement, index }) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <span className="break-all">{policyStatementSid(statement, index)}</span>
           {!isPolicyStatementVisuallyEditable(statement) ? <UiBadge tone="warning">{text("Advanced")}</UiBadge> : null}
         </div>

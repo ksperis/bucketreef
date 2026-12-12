@@ -53,10 +53,10 @@ export default function CephAdminEntityMetricsPanel({
           </div>
           <div className={cx(uiPanelMutedClass, "px-4 py-3")}>
             <div className="flex items-center justify-between gap-2">
-              <p className="ui-body font-semibold text-slate-900 dark:text-slate-100">
+              <p className="ui-body-strongest">
                 {surfaceText("Top buckets by usage")}
               </p>
-              <p className="ui-caption text-slate-500 dark:text-slate-400">
+              <p className="ui-caption-muted">
                 {surfaceText(metrics.bucket_count === 1 ? "{count} bucket" : "{count} buckets", {
                   count: metrics.bucket_count,
                 })}

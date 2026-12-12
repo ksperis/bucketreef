@@ -119,7 +119,7 @@ export default function BucketQuotaFeature({
         </div>
         {error && <UiInlineMessage tone="error">{text(error)}</UiInlineMessage>}
       </form>
-      <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+      <p className="ui-caption-muted-top">
         {featureEnabled
           ? `${text("Leave empty to remove the quota.")} ${editable ? "" : text("(Privileged Ceph access required.)")}`
           : text("Quota management is unavailable on this endpoint.")}

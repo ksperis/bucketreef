@@ -50,20 +50,20 @@ export default function BrowserObjectVersionsList({
     <div className={containerClassName}>
       <div className="flex items-center justify-between">
         <p className={titleClassName}>{title}</p>
-        {loading && <span className="ui-caption text-slate-500 dark:text-slate-400">{text("Loading...")}</span>}
+        {loading && <span className="ui-caption-muted">{text("Loading...")}</span>}
       </div>
       {error && <UiInlineMessage tone="error">{error}</UiInlineMessage>}
       <div className={bodyClassName}>
         {versions.length === 0 && !loading && (
-          <span className="ui-caption text-slate-500 dark:text-slate-400">{emptyLabel}</span>
+          <span className="ui-caption-muted">{emptyLabel}</span>
         )}
         {versions.map((ver) => (
           <div
             key={`${ver.key}-${ver.version_id ?? "none"}-${ver.is_delete_marker ? "marker" : "version"}`}
             className="rounded-lg border border-slate-200 px-3 py-2 ui-caption text-slate-600 dark:border-slate-700 dark:text-slate-300"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {!readOnly && <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-wrap-between">
+              {!readOnly && <div className="ui-wrap-row">
                 {ver.is_delete_marker && (
                   <ListBadge tone="warning">{text("delete marker")}</ListBadge>
                 )}
@@ -71,7 +71,7 @@ export default function BrowserObjectVersionsList({
                   <ListBadge tone="success">{text("latest")}</ListBadge>
                 )}
               </div>}
-              {!isDemo && <div className="flex flex-wrap items-center gap-2">
+              {!isDemo && <div className="ui-wrap-row">
                 {!ver.is_delete_marker && (
                   <ListActionButton type="button" onClick={() => onDownloadVersion(ver)}>
                     {text("Download")}</ListActionButton>

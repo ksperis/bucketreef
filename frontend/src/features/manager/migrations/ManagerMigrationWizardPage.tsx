@@ -508,7 +508,7 @@ export default function ManagerMigrationWizardPage() {
               >
                 {text("Copy bucket settings")}
               </UiCheckboxField>
-              <p className="ui-caption text-[var(--ui-text-muted)]">
+              <p className="ui-caption-token-muted">
                 {text("Optional settings: encryption, lifecycle, CORS, policy, bucket\n                tags, public access block and access logging. ACL, website,\n                notifications and replication are not copied. Checks list\n                unsupported configurations. Object history is preserved even\n                when settings copy is off.")}
               </p>
               <UiCheckboxField

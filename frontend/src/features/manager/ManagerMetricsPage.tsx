@@ -436,14 +436,14 @@ export default function ManagerMetricsPage() {
               }
             >
               {costLoading && !costDetail ? (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="ui-metric-grid">
                   <MetricsSnapshotCard label={text("Estimated cost")} value="—" loading />
                   <MetricsSnapshotCard label={text("Average storage")} value="—" loading />
                   <MetricsSnapshotCard label={text("Requests")} value="—" loading />
                   <MetricsSnapshotCard label={text("Coverage")} value="—" loading />
                 </div>
               ) : costDetail ? (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="ui-metric-grid">
                   <MetricsSnapshotCard
                     label={text("Estimated cost")}
                     value={formatCostCurrency(costDetail.cost?.total_cost, costDetail.cost?.currency, intlLocale)}

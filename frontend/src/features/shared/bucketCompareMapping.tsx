@@ -87,14 +87,14 @@ export function BucketCompareManualMappingEditor({
             )}
             className="font-mono"
           />
-          <p className="ui-caption text-slate-500 dark:text-slate-400">
+          <p className="ui-caption-muted">
             {surfaceText("Parsed entries: {parsed}. Invalid lines: {invalid}.", {
               parsed: parsedRawMapping.mapping.size,
               invalid: parsedRawMapping.invalidLines.length,
             })}
           </p>
           {parsedRawMapping.invalidLines.length > 0 && (
-            <pre className="whitespace-pre-wrap break-words rounded-md border border-amber-200 bg-amber-50 px-2 py-1 font-mono text-[11px] text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
+            <pre className="ui-compare-warning-code">
               {parsedRawMapping.invalidLines.map((line) => `- ${line}`).join("\n")}
             </pre>
           )}
@@ -143,7 +143,7 @@ export function BucketCompareManualMappingEditor({
                       </p>
                     )}
                     {!rawTarget && !manualMapping[sourceBucket] && effectiveTarget && (
-                      <p className="ui-caption text-slate-500 dark:text-slate-400">
+                      <p className="ui-caption-muted">
                         {surfaceText("Fallback 1:1 applied: {target}", {
                           target: effectiveTarget,
                         })}

@@ -29,7 +29,7 @@ export default function BrandingPreview({ color }: { color: string }) {
       className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3"
     >
       <p className="mb-2 text-xs text-[var(--ui-text-muted)]">{adminText("Preview")}</p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ui-wrap-row">
         <SettingsButton tabIndex={-1} onClick={() => {}}>
           {adminText("Primary action")}</SettingsButton>
         <UiBadge tone="primary">{adminText("Selected")}</UiBadge>

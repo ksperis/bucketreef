@@ -73,7 +73,7 @@ export default function InlinePolicyDraftEditor({
     >
       <div className="settings-stack">
         {(hasDrafts || onToggleExpanded) && (
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="ui-wrap-end">
             {hasDrafts && <span className="settings-description">{drafts.length} {text("saved")}</span>}
             {onToggleExpanded && (
               <SettingsButton
@@ -97,7 +97,7 @@ export default function InlinePolicyDraftEditor({
         <div id={contentId} hidden={!expanded} className={expanded ? "settings-stack" : undefined}>
           {hasDrafts && (
             <div className="settings-stack">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="ui-wrap-between">
                 <h3 className="settings-label">{text("Saved inline policies")}</h3>
                 {showIdleState && <span className="settings-description">{text("Select one to edit or create a new one.")}</span>}
               </div>
@@ -163,7 +163,7 @@ export default function InlinePolicyDraftEditor({
                 rows={8}
                 hint={text("Provide valid JSON. Blank defaults to an empty document.")}
               />
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="ui-wrap-end">
                 <SettingsButton variant="secondary" onClick={onInsertTemplate}>{text("Insert template")}</SettingsButton>
                 {hasDrafts && (
                   <SettingsButton variant="secondary" onClick={() => onSelectDraft(null)}>{text("Cancel")}</SettingsButton>

@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { portalMessages } from "./portalI18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ActiveFiltersBar from "../../components/ActiveFiltersBar";
@@ -445,14 +446,14 @@ export default function PortalHistoryPage() {
     if (serverLogAdvancedApplied?.action) {
       items.push({
         id: "action",
-        label: `${t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" })}: ${serverLogActionLabel(serverLogAdvancedApplied.action)}`,
+        label: `${t(portalMessages.action)}: ${serverLogActionLabel(serverLogAdvancedApplied.action)}`,
         remove: { type: "advanced", field: "action" },
       });
     }
     if (serverLogAdvancedApplied?.result) {
       items.push({
         id: "result",
-        label: `${t({ en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" })}: ${serverLogResultLabel(serverLogAdvancedApplied.result)}`,
+        label: `${t(portalMessages.result)}: ${serverLogResultLabel(serverLogAdvancedApplied.result)}`,
         remove: { type: "advanced", field: "result" },
       });
     }
@@ -461,7 +462,7 @@ export default function PortalHistoryPage() {
       : null;
     if (pathLabel) items.push({ id: "path", label: pathLabel, remove: { type: "advanced", field: "path" } });
     const identityLabel = serverLogAdvancedApplied
-      ? formatTextFilterSummary(t({ en: "Person or key", fr: "Personne ou clé", de: "Person oder Schlüssel", zh: "人员或密钥" }), serverLogAdvancedApplied.identity, identityFilter.appliedMode, surfaceText)
+      ? formatTextFilterSummary(t(portalMessages.personOrKey), serverLogAdvancedApplied.identity, identityFilter.appliedMode, surfaceText)
       : null;
     if (identityLabel) items.push({ id: "identity", label: identityLabel, remove: { type: "advanced", field: "identity" } });
     return items;
@@ -472,18 +473,18 @@ export default function PortalHistoryPage() {
     if (serverLogAdvancedDraft.action) {
       items.push({
         id: "action",
-        label: `${t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" })}: ${serverLogActionLabel(serverLogAdvancedDraft.action)}`,
+        label: `${t(portalMessages.action)}: ${serverLogActionLabel(serverLogAdvancedDraft.action)}`,
       });
     }
     if (serverLogAdvancedDraft.result) {
       items.push({
         id: "result",
-        label: `${t({ en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" })}: ${serverLogResultLabel(serverLogAdvancedDraft.result)}`,
+        label: `${t(portalMessages.result)}: ${serverLogResultLabel(serverLogAdvancedDraft.result)}`,
       });
     }
     const pathLabel = formatTextFilterSummary(t({ en: "Path", fr: "Chemin", de: "Pfad", zh: "路径" }), serverLogAdvancedDraft.path, pathFilter.draftMode, surfaceText);
     if (pathLabel) items.push({ id: "path", label: pathLabel });
-    const identityLabel = formatTextFilterSummary(t({ en: "Person or key", fr: "Personne ou clé", de: "Person oder Schlüssel", zh: "人员或密钥" }), serverLogAdvancedDraft.identity, identityFilter.draftMode, surfaceText);
+    const identityLabel = formatTextFilterSummary(t(portalMessages.personOrKey), serverLogAdvancedDraft.identity, identityFilter.draftMode, surfaceText);
     if (identityLabel) items.push({ id: "identity", label: identityLabel });
     return items;
   }, [identityFilter.draftMode, pathFilter.draftMode, serverLogActionLabel, serverLogAdvancedDraft, serverLogResultLabel, surfaceText, t]);
@@ -561,7 +562,7 @@ export default function PortalHistoryPage() {
     () => [
       {
         id: "operation",
-        label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
+        label: t(portalMessages.action),
         primary: true,
         cellClassName: "min-w-[16rem] break-words",
         render: (entry) => (
@@ -585,11 +586,11 @@ export default function PortalHistoryPage() {
       },
       {
         id: "identity",
-        label: t({ en: "Person or key", fr: "Personne ou clé", de: "Person oder Schlüssel", zh: "人员或密钥" }),
+        label: t(portalMessages.personOrKey),
         cellClassName: "min-w-[14rem] break-words",
         render: (entry) => (
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-wrap-row">
               <span>{entry.identityLabel}</span>
               <UiBadge tone={entry.identityTone}>{entry.identityKindLabel}</UiBadge>
             </div>
@@ -600,7 +601,7 @@ export default function PortalHistoryPage() {
       },
       {
         id: "status",
-        label: t({ en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" }),
+        label: t(portalMessages.result),
         render: (entry) => (
           <div className="min-w-0">
             <UiBadge tone={entry.statusTone}>{entry.statusLabel}</UiBadge>
@@ -653,7 +654,7 @@ export default function PortalHistoryPage() {
           zh: "查看你可见空间的管理活动；项目管理员还可以查看存储服务提供方的 S3 访问日志。",
         })}
         breadcrumbs={portalBreadcrumbs({ label: t({ en: "History", fr: "Historique", de: "Verlauf", zh: "历史记录" }) })}
-        actions={[{ label: t({ en: "Open spaces", fr: "Ouvrir les espaces", de: "Bereiche öffnen", zh: "打开空间列表" }), to: "/portal/storage-spaces", variant: "secondary" }]}
+        actions={[{ label: t(portalMessages.openSpaces), to: "/portal/storage-spaces", variant: "secondary" }]}
     >
 
       {historyTabs.length > 1 ? (
@@ -770,7 +771,7 @@ export default function PortalHistoryPage() {
                     <section className={advancedFilterSectionClass}>
                       <div className="grid gap-3 md:grid-cols-4">
                         <AdvancedFilterSelectField
-                          label={t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" })}
+                          label={t(portalMessages.action)}
                           fieldState={actionFieldState}
                           value={serverLogAdvancedDraft.action}
                           onChange={(value) => updateServerLogAdvancedField("action", value as ServerLogActionFilter)}
@@ -782,7 +783,7 @@ export default function PortalHistoryPage() {
                           ))}
                         </AdvancedFilterSelectField>
                         <AdvancedFilterSelectField
-                          label={t({ en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" })}
+                          label={t(portalMessages.result)}
                           fieldState={resultFieldState}
                           value={serverLogAdvancedDraft.result}
                           onChange={(value) => updateServerLogAdvancedField("result", value as ServerLogResultFilter)}
@@ -810,7 +811,7 @@ export default function PortalHistoryPage() {
                         />
                         <AdvancedFilterTextMatchField
                           className="md:col-span-4"
-                          label={t({ en: "Person or key", fr: "Personne ou clé", de: "Person oder Schlüssel", zh: "人员或密钥" })}
+                          label={t(portalMessages.personOrKey)}
                           fieldState={identityFieldState}
                           forcesExact={identityFilter.draftForcesExact}
                           matchMode={identityFilter.draftMode}

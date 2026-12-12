@@ -70,7 +70,7 @@ export function BucketSummaryTooltip({
         placement="bottom-start"
         offset={4}
         minWidth={288}
-        className="pointer-events-none w-72 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+        className="ui-floating-tooltip-panel"
       >
         <div>
           <p className="ui-caption font-semibold text-slate-800 dark:text-slate-100">{label}</p>
@@ -86,7 +86,7 @@ export function BucketSummaryTooltip({
           {tooltip?.status === "ready" && (
             <div className="mt-1.5 space-y-1">
               {tooltip.lines.map((line, index) => (
-                <p key={`${cacheKey}:${index}`} className="ui-caption text-slate-600 dark:text-slate-300">
+                <p key={`${cacheKey}:${index}`} className="ui-caption-secondary">
                   {line}
                 </p>
               ))}

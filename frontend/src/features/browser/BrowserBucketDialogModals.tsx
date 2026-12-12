@@ -108,7 +108,7 @@ export function BrowserBucketConfigurationDrawer({
     <DetailsDrawerShell
       title={bucketName}
       subtitle={
-        <p className="ui-caption text-[var(--ui-text-muted)]">
+        <p className="ui-caption-token-muted">
           {text("Bucket details")}
         </p>
       }

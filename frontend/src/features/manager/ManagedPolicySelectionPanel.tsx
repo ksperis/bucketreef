@@ -57,7 +57,7 @@ export default function ManagedPolicySelectionPanel({
   return (
     <SettingsSection title={title} description={description} presentation="compact">
       <div className="settings-stack">
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="ui-wrap-end">
           {selectedPolicyArns.length > 0 && (
             <span className="settings-description">{selectedPolicyArns.length} {text("selected")}</span>
           )}

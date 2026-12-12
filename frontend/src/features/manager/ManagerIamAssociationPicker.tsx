@@ -75,7 +75,7 @@ export default function ManagerIamAssociationPicker({
   return (
     <div className="space-y-3 border-t border-slate-200 px-3 py-3 dark:border-slate-700" role="region" aria-label={title}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="ui-body font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+        <h3 className="ui-body-strong">{title}</h3>
         <span className={cx("ui-caption", uiMutedTextClass)}>
           {selectedIds.length} {text("selected")}
         </span>
@@ -145,7 +145,7 @@ export default function ManagerIamAssociationPicker({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="ui-wrap-end">
         <UiButton type="button" size="xs" variant="secondary" onClick={onCancel} disabled={submitting}>
           {text("Cancel")}
         </UiButton>

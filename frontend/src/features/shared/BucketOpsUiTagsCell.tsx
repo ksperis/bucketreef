@@ -44,7 +44,7 @@ export default function BucketOpsUiTagsCell({
   if (!target) {
     return (
       <span
-        className="ui-caption text-slate-500 dark:text-slate-400"
+        className="ui-caption-muted"
         title={surfaceText("UI tags require a configured storage endpoint.")}
       >
         {surfaceText("Endpoint required")}</span>
@@ -128,7 +128,7 @@ export default function BucketOpsUiTagsCell({
       </div>
       {showSuggestions && (
         <div
-          className="absolute left-0 top-full z-20 mt-1 max-h-40 w-56 overflow-auto rounded-md border border-slate-200 bg-white p-1 shadow-lg max-md:left-auto max-md:right-0 max-md:max-w-[calc(100vw-2rem)] dark:border-slate-700 dark:bg-slate-900"
+          className="ui-tags-popover"
           onMouseDown={(event) => event.preventDefault()}
         >
           {suggestions.map((tag) => (

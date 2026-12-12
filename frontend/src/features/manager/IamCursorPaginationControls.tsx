@@ -33,7 +33,7 @@ export default function IamCursorPaginationControls({
   const pageSizeId = useId();
   return (
     <div className={cx("ui-list-pagination flex flex-wrap items-center justify-between gap-2 border-t", uiMutedTextClass)}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ui-wrap-row">
         <ListActionButton type="button" onClick={onPrevious} disabled={disabled || !canPrevious}>
           {text("previous")}
         </ListActionButton>

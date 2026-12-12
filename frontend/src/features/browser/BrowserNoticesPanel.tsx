@@ -57,7 +57,7 @@ export default function BrowserNoticesPanel({
           <button
             ref={corsActionTriggerRef}
             type="button"
-            className="inline-flex h-4 w-4 items-center justify-center rounded-full text-sky-700 transition hover:text-sky-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-sky-200 dark:hover:text-sky-100 dark:focus-visible:outline-sky-200"
+            className="browser-notice-info-button"
             onClick={toggleCorsActionPopover}
             aria-label={text("CORS actions")}
             title={text("CORS actions")}
@@ -75,7 +75,7 @@ export default function BrowserNoticesPanel({
             className={`w-80 ${floatingMenuClasses}`}
           >
             <div ref={corsActionPopoverRef}>
-              <p className="ui-caption text-slate-600 dark:text-slate-300">
+              <p className="ui-caption-secondary">
                 {text(
                   "Allow direct access from {origin} by adding CORS rules to this bucket.",
                   { origin: uiOrigin ?? "" },

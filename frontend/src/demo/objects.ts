@@ -117,7 +117,10 @@ export async function objects(c: DemoRequest): Promise<Response | undefined> {
   if (action === "presign" && method === "POST" && body.operation === "put_object") {
     const destination = new URL(`/api/browser/buckets/${encodeURIComponent(bucket.name)}/local-upload`, location.origin);
     destination.searchParams.set("key", key); destination.searchParams.set("context_id", browserContextId(c));
-    return json({ url: destination.href, method: "PUT", expires_in: 900, headers: { "Content-Type": String(body.content_type || "application/octet-stream") } });
+    const headers: Record<string, string> = { "Content-Type": String(body.content_type || "application/octet-stream") };
+    const workspace = c.request.headers.get("X-S3-Workspace");
+    if (workspace) headers["X-S3-Workspace"] = workspace;
+    return json({ url: destination.href, method: "PUT", expires_in: 900, headers });
   }
   const object = required(bucket.objects.find(o => o.key === key), "Object not found");
   if (action === "portal-restore" && method === "POST") {

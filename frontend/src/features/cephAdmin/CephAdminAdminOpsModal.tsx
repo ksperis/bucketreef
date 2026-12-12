@@ -531,7 +531,7 @@ export default function CephAdminAdminOpsModal({
             aria-label={surfaceText("RGW Admin Ops result")}
             className="space-y-2"
           >
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-wrap-row">
               <ListBadge tone={result.success ? "success" : "danger"}>{result.success ? surfaceText("Completed") : surfaceText("Failed")}</ListBadge>
               <InlineSummary items={[
                 { label: "RGW HTTP", value: result.rgw_status_code ?? surfaceText("unavailable") },

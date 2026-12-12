@@ -163,7 +163,7 @@ export default function BrowserBucketSelector({
               </div>
             ) : totalCount === 0 ? (
               <div className="space-y-2 px-2 py-2">
-                <div className="ui-caption text-slate-500 dark:text-slate-400">
+                <div className="ui-caption-muted">
                   {hasError
                     ? text("Unable to load {workspace}.", { workspace: text(workspaceNounPlural) })
                     : text("No {workspace} available.", { workspace: text(workspaceNounPlural) })}

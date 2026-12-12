@@ -10,7 +10,7 @@ import type { PortalStorageSpaceShare } from "../../api/portalSharing";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 import { spaceMessage, useI18n } from "../../i18n";
 import type { PortalAccessMode } from "./PortalAccessControls";
-import { portalRoleLabel, portalShareScopeLabel } from "./portalI18n";
+import { portalMessages, portalRoleLabel, portalShareScopeLabel } from "./portalI18n";
 
 export type PendingAccessChange = {
   mode: PortalAccessMode;
@@ -103,7 +103,7 @@ export default function PortalStorageSpaceAccessDialogs({
           confirmLabel={t({ en: "Revoke access", fr: "Révoquer l'accès", de: "Zugriff widerrufen", zh: "撤销访问权限" })}
           loading={loading}
           details={[
-            { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: pendingAccessRevoke.email },
+            { label: t(portalMessages.person), value: pendingAccessRevoke.email },
             { label: t(spaceMessage), value: spaceName },
             { label: t({ en: "Access", fr: "Accès", de: "Zugriff", zh: "访问权限" }), value: portalRoleLabel(pendingAccessRevoke.role, t) },
           ]}
@@ -140,7 +140,7 @@ export default function PortalStorageSpaceAccessDialogs({
           loading={loading}
           details={[
             {
-              label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }),
+              label: t(portalMessages.person),
               value: pendingAccessRoleChange.share.email,
             },
             { label: t(spaceMessage), value: spaceName },

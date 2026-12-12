@@ -67,7 +67,7 @@ const {
 function QuotaBar({ usedBytes, quotaBytes }: { usedBytes?: number | null; quotaBytes?: number | null }) {
   const { text } = useManagerI18n();
   if (!quotaBytes || quotaBytes <= 0) {
-    return <span className="ui-body text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-body-muted">-</span>;
   }
   const used = usedBytes ?? 0;
   const ratio = roundedClampedPercentageOf(used, quotaBytes) ?? 0;
@@ -89,7 +89,7 @@ function QuotaBar({ usedBytes, quotaBytes }: { usedBytes?: number | null; quotaB
 function QuotaObjectsBar({ usedObjects, quotaObjects }: { usedObjects?: number | null; quotaObjects?: number | null }) {
   const { text } = useManagerI18n();
   if (!quotaObjects || quotaObjects <= 0) {
-    return <span className="ui-body text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-body-muted">-</span>;
   }
   const used = usedObjects ?? 0;
   const ratio = roundedClampedPercentageOf(used, quotaObjects) ?? 0;
@@ -327,7 +327,7 @@ export default function BucketsPage() {
 
   const renderTagList = (tags?: BucketTag[] | null, bucketName = "bucket") => {
     const safeTags = Array.isArray(tags) ? tags.filter((t) => (t.key ?? "").trim()) : [];
-    if (safeTags.length === 0) return <span className="ui-body text-slate-500 dark:text-slate-400">-</span>;
+    if (safeTags.length === 0) return <span className="ui-body-muted">-</span>;
     const maxShown = 3;
     const shown = safeTags.slice(0, maxShown);
     const remaining = safeTags.length - shown.length;
@@ -364,7 +364,7 @@ export default function BucketsPage() {
 
   const renderFeatureChip = (featureKey: ManagerFeatureKey, bucket: BucketListRow) => {
     const status = bucket.features?.[featureKey] ?? null;
-    if (!status) return <span className="ui-body text-slate-500 dark:text-slate-400">-</span>;
+    if (!status) return <span className="ui-body-muted">-</span>;
     const tooltipKey = featureTooltipCacheKey(bucket, featureKey);
     return (
       <BucketFeatureSummaryChip
@@ -776,7 +776,7 @@ export default function BucketsPage() {
 
       {error && (
         <PageBanner tone={buckets.length > 0 || !baseLoadFailed ? "warning" : "error"}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="ui-wrap-between-wide">
             <span>
               {buckets.length > 0 && dataStale ? `${text("Showing the last available bucket list.")} ` : ""}
               {text(error)}
@@ -833,7 +833,7 @@ export default function BucketsPage() {
             columns={
               <>
                 {enrichingColumns ? (
-                  <span className="ui-caption text-slate-500 dark:text-slate-400">{text("Updating selected columns...")}</span>
+                  <span className="ui-caption-muted">{text("Updating selected columns...")}</span>
                 ) : null}
                 <ColumnVisibilityMenu
                   selectedCount={visibleColumns.length}

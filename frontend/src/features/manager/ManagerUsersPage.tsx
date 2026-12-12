@@ -562,7 +562,7 @@ export default function ManagerUsersPage() {
           </SettingsSection>
           <SettingsSection title={text("Add to groups (optional)")} description={text("Launch permissions by linking groups before creation.")} presentation="compact">
             <div className="settings-stack">
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="ui-wrap-end">
                 {selectedGroups.length > 0 && <span className="settings-description">{selectedGroups.length} {text("selected")}</span>}
                 <SettingsButton variant="secondary" onClick={() => setShowGroupOptions((prev) => !prev)}
                   aria-expanded={showGroupOptions} aria-controls={groupOptionsId}>

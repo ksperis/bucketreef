@@ -43,7 +43,7 @@ function useSecurityResource<T>(fetcher: () => Promise<T[]>) {
 function ResourceStatus({ resource, errorKey, children }: { resource: Resource<unknown> & { reload: () => Promise<void> }; errorKey: ProfileMessageKey; children: ReactNode }) {
   const { text } = useProfileI18n();
   if (resource.loading) return <span role="status">{text("loading")}</span>;
-  if (resource.error) return <div className="flex flex-wrap items-center gap-2"><span role="alert">{profileError(resource.error, text, errorKey)}</span><ProfileButton variant="secondary" onClick={() => void resource.reload()}>{text("retry")}</ProfileButton></div>;
+  if (resource.error) return <div className="ui-wrap-row"><span role="alert">{profileError(resource.error, text, errorKey)}</span><ProfileButton variant="secondary" onClick={() => void resource.reload()}>{text("retry")}</ProfileButton></div>;
   return children;
 }
 
@@ -166,7 +166,7 @@ export default function SecurityPage({ onUnsavedChangesChange }: { onUnsavedChan
     </SettingsSection>
     {panel && <ProfileDialog initialFocusRef={panel === "add" || panel === "password" ? firstInput : undefined} title={text(panelTitle)} onClose={guard.requestClose} closeOnBackdropClick={!busy} closeOnEscape={!busy} maxWidthClass={panel === "keys" || panel === "identities" ? "max-w-2xl" : "max-w-lg"}>
       <div className="settings-form settings-stack">
-        {panel === "keys" && <><ul>{keys.data.map((key) => <li key={key.id} className="border-b border-[var(--ui-border-soft)] settings-list-item first:pt-0"><div className="flex flex-wrap items-center justify-between gap-3"><strong className="min-w-0 break-words settings-body">{key.name}</strong><ProfileButton variant="secondary" disabled={busy || Boolean(required && keys.data.length === 1)} onClick={() => confirm({ kind: "key", value: key })}>{text("removeKey")}</ProfileButton></div><p className="mt-1 settings-description text-[var(--ui-text-muted)]">{text("created")}: {date(key.created_at)} · {text("lastUsed")}: {key.last_used_at ? date(key.last_used_at) : text("neverUsed")}</p></li>)}</ul>{required && keys.data.length === 1 && <p className="settings-body">{text("lastKey")}</p>}<ProfileButton onClick={() => openPanel("add")}>{text("addKey")}</ProfileButton></>}
+        {panel === "keys" && <><ul>{keys.data.map((key) => <li key={key.id} className="border-b border-[var(--ui-border-soft)] settings-list-item first:pt-0"><div className="ui-wrap-between-wide"><strong className="min-w-0 break-words settings-body">{key.name}</strong><ProfileButton variant="secondary" disabled={busy || Boolean(required && keys.data.length === 1)} onClick={() => confirm({ kind: "key", value: key })}>{text("removeKey")}</ProfileButton></div><p className="mt-1 settings-description text-[var(--ui-text-muted)]">{text("created")}: {date(key.created_at)} · {text("lastUsed")}: {key.last_used_at ? date(key.last_used_at) : text("neverUsed")}</p></li>)}</ul>{required && keys.data.length === 1 && <p className="settings-body">{text("lastKey")}</p>}<ProfileButton onClick={() => openPanel("add")}>{text("addKey")}</ProfileButton></>}
         {panel === "add" && <form onSubmit={addKey} className="settings-stack" noValidate><p className="settings-body">{text("addKeyHelp")}</p><UiInput ref={firstInput} label={text("keyName")} value={keyName} maxLength={128} onChange={(event) => setKeyName(event.target.value)} hint={text("keyNameHelp")} error={invalid && !keyName.trim() ? text("keyNameRequired") : undefined} /><p className="settings-description text-[var(--ui-text-muted)]">{text("globalImpact")}</p><div className="flex justify-end gap-2"><ProfileButton variant="secondary" disabled={busy} onClick={guard.requestClose}>{text("cancel")}</ProfileButton><ProfileButton type="submit" disabled={busy}>{text(busy ? "processing" : "addKey")}</ProfileButton></div></form>}
         {panel === "password" && <form onSubmit={savePassword} className="settings-stack" noValidate>
           <UiInput ref={firstInput} label={text("currentPassword")} type={showPasswords ? "text" : "password"} autoComplete="current-password" value={password.current} onChange={(event) => setPassword((value) => ({ ...value, current: event.target.value }))} error={invalid && !password.current ? text("passwordRequired") : undefined} />
@@ -202,7 +202,7 @@ export default function SecurityPage({ onUnsavedChangesChange }: { onUnsavedChan
                 return <li key={identity.id} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="ui-wrap-row">
                         <strong className="min-w-0 break-words settings-body">{identity.email ?? providerName}</strong>
                         <UiBadge tone="neutral">{identity.provider_type.toUpperCase()} · {providerName}</UiBadge>
                       </div>

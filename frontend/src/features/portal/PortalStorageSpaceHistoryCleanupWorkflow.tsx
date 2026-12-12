@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { portalMessages } from "./portalI18n";
 import { portalStorageSpaceVersionCleanupConfirmationPhrase, streamPortalStorageSpaceVersionCleanup, type PortalStorageSpaceVersionCleanupProgress, type PortalStorageSpaceVersionCleanupResult } from "../../api/portal";
 import type { S3AccountId } from "../../api/accountParams";
 import InlineSummary from "../../components/InlineSummary";
@@ -91,7 +92,7 @@ export default function PortalStorageSpaceHistoryCleanupWorkflow({ accountId, sp
         zh: `已扫描 ${formatCompactNumber(counts?.scanned_versions ?? 0)} 个版本和 ${formatCompactNumber(counts?.scanned_delete_markers ?? 0)} 条删除记录。`,
       })} />}
     {progress && !result && <InlineSummary items={[{ label: t({ en: "Space gained so far", fr: "Espace gagné pour l'instant", de: "Bisher frei geworden", zh: "目前已释放的空间" }), value: formatBytes(progress.bytes_freed) }]} />}
-    {result && <WorkflowSection title={t({ en: "Result", fr: "Résultat", de: "Ergebnis", zh: "结果" })}>
+    {result && <WorkflowSection title={t(portalMessages.result)}>
       {result.status !== "completed" && <UiInlineMessage tone="warning" role="status">{result.status === "canceled"
         ? t({ en: "Cleanup stopped before completion.", fr: "Nettoyage arrêté avant la fin.", de: "Bereinigung vorzeitig gestoppt.", zh: "清理在完成前已停止。" })
         : t({ en: "Cleanup failed. Review the partial result below.", fr: "Le nettoyage a échoué. Consultez le résultat partiel ci-dessous.", de: "Bereinigung fehlgeschlagen. Prüfen Sie das Teilergebnis unten.", zh: "清理失败。请查看下方的部分结果。" })}</UiInlineMessage>}

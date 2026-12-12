@@ -184,7 +184,7 @@ export default function BucketOpsBulkTransferFields({
       {bulkOperation === "copy_configs" && (
         <div className="space-y-4">
           <div className="space-y-2">
-            <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <p className="ui-overline-muted">
               {surfaceText("Configurations to copy")}</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {(Object.keys(BULK_COPY_FEATURE_LABELS) as BulkCopyFeatureKey[])
@@ -209,11 +209,11 @@ export default function BucketOpsBulkTransferFields({
           </div>
           {clipboard && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/40">
-              <p className="ui-caption text-slate-600 dark:text-slate-300">
+              <p className="ui-caption-secondary">
                 {clipboardSummary}
               </p>
               {clipboardFeatureLabels.length > 0 && (
-                <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-caption-muted-top">
                   {surfaceText("Features: {features}.", {
                     features: clipboardFeatureLabels.join(", "),
                   })}
@@ -227,7 +227,7 @@ export default function BucketOpsBulkTransferFields({
       {bulkOperation === "paste_configs" && (
         <div className="space-y-4">
           {!clipboard ? (
-            <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+            <p className="ui-caption-danger">
               {surfaceText("No copied configuration available. Use \"Copy configs\" first.")}</p>
           ) : (
             <>
@@ -246,7 +246,7 @@ export default function BucketOpsBulkTransferFields({
                     ? surfaceText(" copied {date}", { date: clipboardCopiedAtLabel })
                     : surfaceText(" copied recently")}
                 </p>
-                <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-caption-muted-top">
                   {surfaceText(
                     selectedBucketNames.length === 1
                       ? "Destination selection: {count} bucket."
@@ -255,16 +255,16 @@ export default function BucketOpsBulkTransferFields({
                   )}
                 </p>
                 {clipboardFeatureLabels.length > 0 && (
-                  <p className="mt-1 ui-caption text-slate-500 dark:text-slate-400">
+                  <p className="ui-caption-muted-top">
                     {surfaceText("Pasted features:")}{clipboardFeatureLabels.join(", ")}.
                   </p>
                 )}
               </div>
               {pastePlan.mode === "one_to_many" && (
                 <div className="space-y-1 rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700">
-                  <p className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+                  <p className="ui-caption-strong">
                     {surfaceText("Proposed mapping: 1 source to all selected destinations.")}</p>
-                  <p className="ui-caption text-slate-500 dark:text-slate-400">
+                  <p className="ui-caption-muted">
                     {surfaceText("Source bucket:")}{" "}
                     <span className="font-semibold">
                       {clipboard.buckets[0]?.name ?? "-"}
@@ -274,7 +274,7 @@ export default function BucketOpsBulkTransferFields({
               )}
               {pastePlan.mode === "one_to_one" && (
                 <div className="space-y-2">
-                  <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <p className="ui-overline-muted">
                     {surfaceText("Proposed mapping (1:1)")}</p>
                   <div className="overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
                     <table className="ui-data-table min-w-full divide-y divide-slate-200 ui-body dark:divide-slate-800">
@@ -358,7 +358,7 @@ export default function BucketOpsBulkTransferFields({
                 </div>
               )}
               {!pastePlan.mode && (
-                <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+                <p className="ui-caption-danger">
                   {surfaceText("Mapping impossible with current source/destination selections.")}</p>
               )}
             </>

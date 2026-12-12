@@ -2,6 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { portalMessages } from "./portalI18n";
 import { useMemo, type ReactNode } from "react";
 import AccountControlIcon from "../../components/AccountControlIcon";
 import Layout from "../../components/Layout";
@@ -132,7 +133,7 @@ function PortalAccountTopbarSelector({
   const selectedLabel = selectedAccount
     ? formatAccountLabel(selectedAccount, false)
     : loading
-      ? t({ en: "Loading...", fr: "Chargement...", de: "Wird geladen...", zh: "正在加载…" })
+      ? t(portalMessages.loading)
       : t({
           en: "No project selected",
           fr: "Aucun projet sélectionné",
@@ -242,7 +243,7 @@ function PortalShell() {
   const selectedLabel = selectedAccount
     ? formatAccountLabel(selectedAccount, false)
     : loading
-      ? t({ en: "Loading...", fr: "Chargement...", de: "Wird geladen...", zh: "正在加载…" })
+      ? t(portalMessages.loading)
       : t({
           en: "No project selected",
           fr: "Aucun projet sélectionné",

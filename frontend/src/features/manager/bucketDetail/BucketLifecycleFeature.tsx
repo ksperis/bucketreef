@@ -107,7 +107,7 @@ function LifecycleRuleEditor({
   if (!editable) {
     return (
       <BucketFeatureEditorItem testId="lifecycle-advanced-rule">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="ui-wrap-between">
           <div className="min-w-0">
             <p className="settings-label break-all">{ruleLabel}</p>
             <p className="settings-description mt-1">
@@ -125,7 +125,7 @@ function LifecycleRuleEditor({
 
   return (
     <BucketFeatureEditorItem testId="lifecycle-visual-rule">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <div className="min-w-0">
           <p className="settings-label break-all">{ruleLabel}</p>
         </div>
@@ -398,7 +398,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
       </BucketFeatureEditorToolbar>
       {lastRemovedRule ? (
         <UiInlineMessage>
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="ui-wrap-row">
             <span>{text("Rule removed from this draft.")}</span>
             <SettingsButton
               type="button"

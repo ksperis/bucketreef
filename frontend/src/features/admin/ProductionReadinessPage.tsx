@@ -202,7 +202,7 @@ export default function ProductionReadinessPage() {
                     </div>
                     {level === "ok" ? (
                       <UiDetails className="border-t border-[color:var(--ui-border-soft)]">
-                        <summary className="ui-list-control mx-4 my-2 w-fit cursor-pointer rounded-md px-2 py-1 ui-caption font-medium text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ui-focus-ring)] dark:text-primary-200">
+                        <summary className="ui-list-control production-readiness-control">
                           {interpolateText(
                             t(findings.length === 1 ? messages.showSuccessfulCheck : messages.showSuccessfulChecks),
                             { count: findings.length },

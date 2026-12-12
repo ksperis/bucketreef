@@ -115,7 +115,7 @@ export default function BucketConfigurationDrawer({
     <DetailsDrawerShell
       title={bucketName}
       subtitle={
-        <p className="ui-caption text-[var(--ui-text-muted)]">
+        <p className="ui-caption-token-muted">
           {t({
             en: "Bucket settings",
             fr: "Paramètres du bucket",

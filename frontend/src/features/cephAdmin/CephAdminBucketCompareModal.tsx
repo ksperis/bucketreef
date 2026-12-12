@@ -439,12 +439,12 @@ export default function CephAdminBucketCompareModal({
                 size="compact"
               />
               {targetBucketCatalog.loading && (
-                <p className="ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-caption-muted">
                   {surfaceText("Loading target buckets...")}
                 </p>
               )}
               {targetBucketCatalog.error && (
-                <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+                <p className="ui-caption-danger">
                   {targetBucketCatalog.error}
                 </p>
               )}
@@ -472,10 +472,10 @@ export default function CephAdminBucketCompareModal({
             </div>
           )}
         </BucketCompareSetup>
-        {runError && <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">{runError}</p>}
+        {runError && <p className="ui-caption-danger">{runError}</p>}
         {(running || progress.total > 0) && <BucketCompareProgress running={running} progress={progress} percent={progressPercent} />}
         {items.length > 0 && !running && (
-          <p className="ui-caption text-slate-600 dark:text-slate-300">
+          <p className="ui-caption-secondary">
             {surfaceText("Done:")}{resultSummary.success} {surfaceText("/ Failed:")}{resultSummary.failed} {surfaceText("/ Cancelled:")}{resultSummary.cancelled} {surfaceText("/ With differences:")}{resultSummary.withDiff}
           </p>
         )}
@@ -532,7 +532,7 @@ export default function CephAdminBucketCompareModal({
               );
             })}
             {filteredItems.length === 0 && (
-              <div className="rounded-lg border border-dashed border-slate-300 px-3 py-4 ui-body text-slate-600 dark:border-slate-700 dark:text-slate-300">
+              <div className="ui-empty-compare-panel">
                 {surfaceText("No result matches the current filters.")}</div>
             )}
           </div>

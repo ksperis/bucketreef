@@ -42,7 +42,7 @@ import {
   portalStorageSpaceStatusTone,
   resolvePortalWorkspacePageState,
 } from "./portalUi";
-import {
+import { portalMessages,
   portalStatusLabel,
 } from "./portalI18n";
 import { usePortalStorageSpaceAccess } from "./usePortalStorageSpaceAccess";
@@ -391,7 +391,7 @@ function StorageSpaceDetail() {
       {message ? <PageBanner tone="info">{message}</PageBanner> : null}
       {showSpaceReadyBanner ? (
         <PageBanner tone="success">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="ui-wrap-between-wide">
             <div>
               <div className="font-bold">
                 {onboardingState?.portalSpaceImported
@@ -413,8 +413,8 @@ function StorageSpaceDetail() {
 
       <PortalPageTabs
         tabs={[
-          { id: "files", label: t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" }) },
-          { id: "collaborators", label: t({ en: "Collaborators", fr: "Collaborateurs", de: "Mitwirkende", zh: "协作者" }) },
+          { id: "files", label: t(portalMessages.files) },
+          { id: "collaborators", label: t(portalMessages.collaborators) },
           { id: "external-links", label: t({ en: "External links", fr: "Liens externes", de: "Externe Links", zh: "外部链接" }) },
           { id: "statistics", label: t({ en: "Statistics", fr: "Statistiques", de: "Statistiken", zh: "统计" }) },
           { id: "settings", label: t({ en: "Settings", fr: "Réglages", de: "Einstellungen", zh: "设置" }) },

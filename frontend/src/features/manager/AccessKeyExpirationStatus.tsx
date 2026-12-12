@@ -37,7 +37,7 @@ export default function AccessKeyExpirationStatus({ expiresAt, state, error }: P
       : "info";
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ui-wrap-row">
         <ListBadge tone={tone} title={error || undefined}>{text(label)}</ListBadge>
         <span>{formatLocalDateTime(expiresAt)}</span>
       </div>

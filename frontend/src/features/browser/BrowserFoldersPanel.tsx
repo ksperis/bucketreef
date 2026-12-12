@@ -180,19 +180,19 @@ export default function BrowserFoldersPanel({
 
             <div className="mt-2 min-w-0">
               {!currentBucket && (
-                <p className="ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-caption-muted">
                   {text("Select a {workspace} to browse folders.", { workspace: normalizedWorkspaceNoun })}
                 </p>
               )}
               {currentBucket && currentBucketUnavailable && (
-                <p className="ui-caption text-slate-500 dark:text-slate-400">
+                <p className="ui-caption-muted">
                   {text("Folder tree unavailable with current credentials.")}</p>
               )}
               {currentBucketLoading && !currentBucketUnavailable && (
-                <p className="ui-caption text-slate-500 dark:text-slate-400">{text("Loading folders...")}</p>
+                <p className="ui-caption-muted">{text("Loading folders...")}</p>
               )}
               {currentBucket && !currentBucketUnavailable && !currentBucketLoading && !currentBucketHasFolders && (
-                <p className="ui-caption text-slate-500 dark:text-slate-400">{text("No folders at this level.")}</p>
+                <p className="ui-caption-muted">{text("No folders at this level.")}</p>
               )}
               {!currentBucketUnavailable && currentBucketHasFolders &&
                 renderTreeNodes(currentBucketChildren, activePrefix, 0, onSelectPrefix, onToggleTreeNode, text)}

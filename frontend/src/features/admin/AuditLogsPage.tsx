@@ -110,7 +110,7 @@ function executionContextKindLabel(kind: string | null | undefined, text: AuditL
 
 function MetadataPreview({ metadata }: { metadata?: Record<string, unknown> | null }) {
   if (!metadata || Object.keys(metadata).length === 0) {
-    return <span className="ui-caption text-slate-500 dark:text-slate-400">-</span>;
+    return <span className="ui-caption-muted">-</span>;
   }
   return (
     <pre className="max-h-36 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 px-3 py-2 ui-caption leading-relaxed text-slate-700 dark:bg-slate-900/60 dark:text-slate-200">
@@ -354,7 +354,7 @@ export default function AuditLogsPage() {
         cellClassName: "min-w-[8rem]",
         render: (log) => (
           <>
-            <div className="ui-caption text-slate-600 dark:text-slate-300">{log.entity_type || "-"}</div>
+            <div className="ui-caption-secondary">{log.entity_type || "-"}</div>
             <div className="ui-body font-medium text-slate-900 dark:text-white">{log.entity_id || "-"}</div>
           </>
         ),
@@ -371,7 +371,7 @@ export default function AuditLogsPage() {
           return (
             <div className="min-w-0">
               <div className="font-medium text-slate-900 dark:text-white">{name || id}</div>
-              <div className="ui-caption text-slate-500 dark:text-slate-400">
+              <div className="ui-caption-muted">
                 {executionContextKindLabel(kind, text)}{name && id ? ` · ${id}` : ""}
               </div>
             </div>

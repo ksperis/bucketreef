@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { portalMessages } from "./portalI18n";
 import { useEffect, useMemo, useState } from "react";
 import type { S3AccountSelector } from "../../api/accountParams";
 import { listPortalStorageSpaces, type PortalStorageSpaceSummary } from "../../api/portal";
@@ -73,7 +74,7 @@ export default function PortalToolConnectionDialog({ accountId, activeKeys, endp
         permissionLabel: portalExternalToolPermissionLabel(selectedConnectionKey.permission),
       }
     : null;
-  const connectionEndpointLabel = selectedConnection?.endpoint?.original || endpoint || t({ en: "Configured storage service", fr: "Service de stockage configuré", de: "Konfigurierter Speicherdienst", zh: "已配置的存储服务" });
+  const connectionEndpointLabel = selectedConnection?.endpoint?.original || endpoint || t(portalMessages.configuredStorageService);
   const setupFileUnavailable = Boolean(selectedConnection && !selectedConnection.endpoint);
   const selectedConnectionNeedsSpace = Boolean(selectedConnectionKey && !selectedConnectionKeyBucket);
   const selectedConnectionHasNoSpace =
@@ -188,7 +189,7 @@ export default function PortalToolConnectionDialog({ accountId, activeKeys, endp
                           disabled={connectionSpacesLoading || connectionSpaces.length === 0}
                         >
                           {connectionSpacesLoading ? (
-                            <option value="">{t({ en: "Loading...", fr: "Chargement...", de: "Wird geladen...", zh: "正在加载…" })}</option>
+                            <option value="">{t(portalMessages.loading)}</option>
                           ) : connectionSpaces.length === 0 ? (
                             <option value="">{t({ en: "No Space", fr: "Aucun espace", de: "Kein Bereich", zh: "没有空间" })}</option>
                           ) : (
@@ -361,7 +362,7 @@ export default function PortalToolConnectionDialog({ accountId, activeKeys, endp
                                 value: selectedConnection.bucketName,
                               },
                               {
-                                label: t({ en: "Access ID", fr: "ID d'accès", de: "Zugriffs-ID", zh: "访问密钥 ID" }),
+                                label: t(portalMessages.accessId),
                                 value: selectedConnection.key.access_key_id,
                               },
                             ].map((item) => (

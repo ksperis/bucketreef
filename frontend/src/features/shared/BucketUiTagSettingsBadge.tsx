@@ -171,7 +171,7 @@ export default function BucketUiTagSettingsBadge({
                 { value: "shared", label: surfaceText("Shared"), disabled: busy },
               ]}
             />
-            <p className="ui-caption text-slate-500 dark:text-slate-400">
+            <p className="ui-caption-muted">
               {surfaceText("Private tags belong to one Ceph Admin. Shared tags are available to every Ceph Admin.")}</p>
           </div>
         )}

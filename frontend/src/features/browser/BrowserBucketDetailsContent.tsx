@@ -271,7 +271,7 @@ export default function BrowserBucketDetailsContent({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="ui-wrap-between-wide">
         <p className={cx("text-xs", uiMutedTextClass)}>
           {text("Read-only S3 information for the current Browser connection.")}</p>
         <UiButton size="xs" variant="secondary" loading={loading} onClick={() => void load()}>

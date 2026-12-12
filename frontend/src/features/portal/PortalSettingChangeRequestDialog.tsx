@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { portalMessages } from "./portalI18n";
 import { useMemo, useState, type FormEvent } from "react";
 
 import type { PortalProjectSettings } from "../../api/portalAccounts";
@@ -223,7 +224,7 @@ export default function PortalSettingChangeRequestDialog({
       busy={busy}
       disabled={Boolean(disabled) || invalidRetention || unchanged}
       error={error}
-      submitLabel={t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}
+      submitLabel={t(portalMessages.sendRequest)}
       onClose={onClose}
       onSubmit={submit}
       maxWidthClass="max-w-xl"

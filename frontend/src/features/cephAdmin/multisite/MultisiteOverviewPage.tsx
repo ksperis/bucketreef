@@ -173,9 +173,9 @@ function FlowDrawer({
         ]}
       />
       <section className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="ui-wrap-between">
           <h3 className="ui-body font-semibold">{text("Shard states")}</h3>
-          <span className="ui-caption text-[var(--ui-text-muted)]">
+          <span className="ui-caption-token-muted">
             {text("Showing {start}–{end} of {total}", {
               start: shards.length === 0 ? 0 : offset + 1,
               end: Math.min(offset + 1000, shards.length),
@@ -359,7 +359,7 @@ export default function MultisiteOverviewPage() {
       render: (zone) => (
         <div>
           <div className="font-semibold">{zone.name}</div>
-          <div className="ui-caption text-[var(--ui-text-muted)]">{zone.id}</div>
+          <div className="ui-caption-token-muted">{zone.id}</div>
         </div>
       ),
     },
@@ -369,7 +369,7 @@ export default function MultisiteOverviewPage() {
       render: (zone) => (
         <div>
           <div>{zone.zonegroup_name}</div>
-          <div className="ui-caption text-[var(--ui-text-muted)]">{zone.zonegroup_id}</div>
+          <div className="ui-caption-token-muted">{zone.zonegroup_id}</div>
         </div>
       ),
     },
@@ -608,8 +608,8 @@ export default function MultisiteOverviewPage() {
           />
         </ListPageSection>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="ui-caption text-[var(--ui-text-muted)]">
+        <div className="ui-wrap-between">
+          <span className="ui-caption-token-muted">
             {text("Overview page offset {offset}", { offset })}
           </span>
           <div className="flex gap-2">

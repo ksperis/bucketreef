@@ -135,7 +135,11 @@ test("files: import boundaries include retained versions and rejected writes are
   const statuses = await page.evaluate(async () => {
     const upload = async (bytes: number) => {
       const data = new FormData(); data.append("key", "limits.bin"); data.append("file", new Blob([new Uint8Array(bytes)]), "limits.bin");
-      return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=101", { method: "POST", body: data })).status;
+      return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=101", {
+        method: "POST",
+        headers: { "X-S3-Workspace": "manager-browser" },
+        body: data,
+      })).status;
     };
     const results = [await upload(20 * 1024 ** 2 + 1)];
     for (let i = 0; i < 5; i++) results.push(await upload(20 * 1024 ** 2));

@@ -310,10 +310,10 @@ export function useOpenStackProjectSelector({
       closeDisabled={busy}
     >
       <div className="space-y-4">
-        <div className="ui-caption text-[var(--ui-text-muted)]">
+        <div className="ui-caption-token-muted">
           {activation.selection.cloudName} · {activation.selection.identityName}
         </div>
-        <div className="ui-caption text-[var(--ui-text-muted)]">
+        <div className="ui-caption-token-muted">
           {text("projectContextHelp")}
         </div>
         {error ? <UiInlineMessage tone="error">{error}</UiInlineMessage> : null}

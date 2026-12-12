@@ -48,7 +48,7 @@ export default function ObjectTextPreview({ name, contentType, content, truncate
   };
   const structured = structure && structure.kind !== "fallback";
   return <div className="space-y-2">
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="ui-wrap-row">
       <UiInput type="search" size="compact" fieldClassName="min-w-0 flex-1" value={query} onChange={(event) => setQuery(event.target.value)}
         aria-label={t({ en: "Find in displayed text", fr: "Rechercher dans le texte affiché", de: "Im angezeigten Text suchen", zh: "在显示的文本中搜索" })}
         placeholder={t({ en: "Find in displayed text", fr: "Rechercher dans le texte affiché", de: "Im angezeigten Text suchen", zh: "在显示的文本中搜索" })} />

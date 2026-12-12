@@ -316,18 +316,18 @@ export default function BucketReplicationPage() {
           { label: text("Newest source generation"), value: visibleResult.bilog.data?.latest_gen ?? "—" },
         ]}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ui-wrap-between">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="inline-flex items-center gap-2">
-            <span className="ui-caption text-[var(--ui-text-muted)]">{text("Source identity")}</span>
+            <span className="ui-caption-token-muted">{text("Source identity")}</span>
             <ObservationBadge observation={visibleResult.source} text={text} />
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="ui-caption text-[var(--ui-text-muted)]">{text("Destination identity")}</span>
+            <span className="ui-caption-token-muted">{text("Destination identity")}</span>
             <ObservationBadge observation={visibleResult.destination} text={text} />
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="ui-caption text-[var(--ui-text-muted)]">{text("Source generations")}</span>
+            <span className="ui-caption-token-muted">{text("Source generations")}</span>
             <ObservationBadge observation={visibleResult.bilog} text={text} />
           </span>
         </div>

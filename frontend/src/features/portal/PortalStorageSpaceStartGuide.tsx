@@ -47,7 +47,7 @@ export default function PortalStorageSpaceStartGuide({
             })}
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="ui-wrap-end">
           {objectCount === 0 ? (
             <UiBadge tone="warning">{t({ en: "No files yet", fr: "Aucun fichier", de: "Noch keine Dateien", zh: "暂无文件" })}</UiBadge>
           ) : null}
@@ -57,7 +57,7 @@ export default function PortalStorageSpaceStartGuide({
         </div>
       </div>
       <ol className="mt-4 grid gap-3 md:grid-cols-2">
-        <li className="flex min-h-[112px] flex-col justify-between rounded-md border border-[color:var(--ui-border-soft)] bg-[var(--ui-surface)] p-3">
+        <li className="portal-start-guide-card">
           <div>
             <div className={cx("text-[11px] font-semibold uppercase", uiMutedTextClass)}>
               {t({ en: "Step 1", fr: "Étape 1", de: "Schritt 1", zh: "第 1 步" })}
@@ -80,7 +80,7 @@ export default function PortalStorageSpaceStartGuide({
             </UiButtonLink>
           </div>
         </li>
-        <li className="flex min-h-[112px] flex-col justify-between rounded-md border border-[color:var(--ui-border-soft)] bg-[var(--ui-surface)] p-3">
+        <li className="portal-start-guide-card">
           <div>
             <div className={cx("text-[11px] font-semibold uppercase", uiMutedTextClass)}>
               {t({ en: "Step 2", fr: "Étape 2", de: "Schritt 2", zh: "第 2 步" })}

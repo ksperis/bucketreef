@@ -80,7 +80,7 @@ export default function TopicPolicyEditor({ contextId, currentContextId, topic, 
       disabled={fieldsDisabled} />
     <SettingsSection title={text("Policy example")} presentation="compact">
       <div className="settings-stack">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ui-wrap-row">
           <SettingsButton variant="secondary" aria-expanded={showExample} aria-controls={exampleId}
             onClick={() => setShowExample(value => !value)}>{text(showExample ? "Hide example" : "Show example")}</SettingsButton>
           <SettingsButton variant="secondary" disabled={fieldsDisabled}

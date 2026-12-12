@@ -220,7 +220,7 @@ export default function BrowserContextMenu({
                 {!compactMode && (
                   <span
                     aria-hidden="true"
-                    className="ml-auto rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-700 dark:bg-primary-500/20 dark:text-primary-100"
+                    className="ui-primary-pill"
                   >
                     {text("Active")}</span>
                 )}
@@ -240,7 +240,7 @@ export default function BrowserContextMenu({
                 {compactMode && (
                   <span
                     aria-hidden="true"
-                    className="ml-auto rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-700 dark:bg-primary-500/20 dark:text-primary-100"
+                    className="ui-primary-pill"
                   >
                     {text("Active")}</span>
                 )}

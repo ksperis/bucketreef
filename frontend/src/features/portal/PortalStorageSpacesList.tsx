@@ -20,7 +20,7 @@ import UiSelect from "../../components/ui/UiSelect";
 import { cx, uiMutedTextClass } from "../../components/ui/styles";
 import { spaceMessage, useI18n } from "../../i18n";
 import { formatBytes, formatCompactNumber } from "../../utils/format";
-import {
+import { portalMessages,
   portalRoleLabel,
   portalShareScopeLabel,
   portalStatusLabel,
@@ -205,7 +205,7 @@ export default function PortalStorageSpacesList({
         id: "files",
         mobileHidden: true,
         field: "object_count",
-        label: t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" }),
+        label: t(portalMessages.files),
         render: (space) => formatCompactNumber(space.objectCount),
       },
       {
@@ -235,7 +235,7 @@ export default function PortalStorageSpacesList({
       },
       {
         id: "action",
-        label: t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" }),
+        label: t(portalMessages.action),
         align: "right",
         mobileRole: "actions",
         mobileActions: (space) => [

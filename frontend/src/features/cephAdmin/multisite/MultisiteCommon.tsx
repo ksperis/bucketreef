@@ -48,7 +48,7 @@ export function ObservationNotice({
         : "neutral";
   return (
     <UiInlineMessage tone={tone}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ui-wrap-row">
         <ObservationBadge observation={observation} text={text} />
         <span>
           {observation.reason_code

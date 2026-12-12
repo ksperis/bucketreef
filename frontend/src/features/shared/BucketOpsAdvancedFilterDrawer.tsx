@@ -84,7 +84,7 @@ function AdvancedFilterSection({
         onClick={() => onToggle(id)}
         aria-expanded={open}
         aria-controls={contentId}
-        className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary/30 dark:hover:bg-neutral-800/70"
+        className="bucket-ops-drawer-trigger"
       >
         <span className="inline-flex min-w-0 items-center gap-2">
           <ChevronDownIcon
@@ -100,7 +100,7 @@ function AdvancedFilterSection({
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {badge}
-          <span className="ui-caption text-slate-500 dark:text-slate-400">
+          <span className="ui-caption-muted">
             {activeCount} {surfaceText("active")}</span>
         </span>
       </button>
@@ -177,14 +177,14 @@ export default function BucketOpsAdvancedFilterDrawer({
         onClose={advancedFilterCloseGuard.requestClose}
         footer={
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="ui-caption text-slate-500 dark:text-slate-400">
+            <p className="ui-caption-muted">
               {hasPendingAdvancedChanges
                 ? surfaceText("Draft has unapplied changes.")
                 : advancedDraftActiveCount > 0
                   ? surfaceText("Draft matches applied filters.")
                   : surfaceText("No advanced filter configured.")}
             </p>
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="ui-wrap-end">
               <UiButton
                 type="button"
                 onClick={resetAdvancedFilter}

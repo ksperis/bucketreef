@@ -25,7 +25,7 @@ type BrowserObjectReadOnlyDetailsTabProps = {
 
 function PairList({ emptyLabel, items }: { emptyLabel: string; items: ObjectTag[] }) {
   if (items.length === 0) {
-    return <p className="ui-caption text-[var(--ui-text-muted)]">{emptyLabel}</p>;
+    return <p className="ui-caption-token-muted">{emptyLabel}</p>;
   }
   return (
     <dl className="grid gap-2 ui-caption">
@@ -96,7 +96,7 @@ export default function BrowserObjectReadOnlyDetailsTab({
 
   return (
     <div className="settings-compact">
-      {loading && !loaded ? <p className="ui-caption text-[var(--ui-text-muted)]">{text("Loading object details...")}</p> : null}
+      {loading && !loaded ? <p className="ui-caption-token-muted">{text("Loading object details...")}</p> : null}
       {error ? (
         <PageBanner
           tone="error"

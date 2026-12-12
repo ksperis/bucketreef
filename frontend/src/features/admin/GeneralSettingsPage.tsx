@@ -673,7 +673,7 @@ export default function GeneralSettingsPage() {
           compact
           title={adminText("Primary accent color")}
           action={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-wrap-row">
               {colors.map((value) => (
                 <button
                   key={value}

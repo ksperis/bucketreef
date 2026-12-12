@@ -109,7 +109,7 @@ export default function CephAdminBucketIndexCheckPage({ endpointId, endpointName
             </p>
             <p className={cx("ui-caption", uiMutedTextClass)}>{endpointName || `Endpoint ${endpointId}`} {surfaceText("· RGW Admin Ops")}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             <UiInput
               label={surfaceText("Parallelism")}
               type="number"

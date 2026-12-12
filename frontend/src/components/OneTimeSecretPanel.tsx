@@ -90,9 +90,9 @@ export default function OneTimeSecretPanel({
   const titleId = useId();
   return (
     <section aria-labelledby={titleId} className={cx("one-time-secret-panel min-w-0 rounded-md border p-3", uiToneBannerClasses.warning, className)}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="ui-wrap-start-between">
         <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-wrap-row">
             <h2 id={titleId} className="settings-section-title">{title}</h2>
             {badge && <UiBadge tone="warning">{badge}</UiBadge>}
           </div>

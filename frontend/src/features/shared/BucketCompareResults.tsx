@@ -109,8 +109,8 @@ export function BucketCompareContentDiff({
   return (
     <BucketCompareSection
       summary={
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+        <div className="ui-wrap-row">
+          <span className="ui-caption-strong">
             {surfaceText("Content diff (md5 or size)")}
           </span>
           <ListBadge tone={getChangedTone(contentHasDifferences)}>
@@ -134,9 +134,9 @@ export function BucketCompareContentDiff({
             <BucketCompareSection
               key={sectionFeedbackId}
               summary={
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+                <div className="ui-wrap-between">
+                  <div className="ui-wrap-row">
+                    <span className="ui-caption-strong">
                       {section.label}
                     </span>
                     <ListBadge tone={getChangedTone(section.changed)}>
@@ -148,7 +148,7 @@ export function BucketCompareContentDiff({
                       </ListBadge>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="ui-wrap-row">
                     {section.changed && section.copyKeys.length > 0 && (
                       <ListActionButton
                         variant="secondary"
@@ -180,7 +180,7 @@ export function BucketCompareContentDiff({
                 )}
                 <div className="grid gap-2 lg:grid-cols-2">
                   <div className="space-y-1">
-                    <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="ui-overline-muted">
                       {surfaceText("Source")}
                     </p>
                     <BucketCompareObjectDetails
@@ -189,7 +189,7 @@ export function BucketCompareContentDiff({
                     />
                   </div>
                   <div className="space-y-1">
-                    <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="ui-overline-muted">
                       {surfaceText("Target")}
                     </p>
                     <BucketCompareObjectDetails
@@ -213,8 +213,8 @@ export function BucketCompareConfigDiff({ configDiff }: { configDiff: BucketComp
   return (
     <BucketCompareSection
       summary={
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+        <div className="ui-wrap-row">
+          <span className="ui-caption-strong">
             {surfaceText("Config diff")}
           </span>
           <ListBadge tone={getChangedTone(configDiff.changed)}>
@@ -228,8 +228,8 @@ export function BucketCompareConfigDiff({ configDiff }: { configDiff: BucketComp
           <BucketCompareSection
             key={section.key}
             summary={
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+              <div className="ui-wrap-row">
+                <span className="ui-caption-strong">
                   {surfaceText(section.label)}
                 </span>
                 <ListBadge tone={getChangedTone(section.changed)}>
@@ -240,7 +240,7 @@ export function BucketCompareConfigDiff({ configDiff }: { configDiff: BucketComp
           >
             <div className="mt-1 grid gap-2 pb-2 lg:grid-cols-2">
               <div className="space-y-1">
-                <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <p className="ui-overline-muted">
                   {surfaceText("Source")}
                 </p>
                 {renderDiffLines([
@@ -251,7 +251,7 @@ export function BucketCompareConfigDiff({ configDiff }: { configDiff: BucketComp
                 ])}
               </div>
               <div className="space-y-1">
-                <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <p className="ui-overline-muted">
                   {surfaceText("Target")}
                 </p>
                 {renderDiffLines([

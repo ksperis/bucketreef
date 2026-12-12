@@ -248,24 +248,24 @@ export default function CephAdminAccountEditModal({
           <div className={cx(uiPanelMutedClass, "px-4 py-3")}>
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{surfaceText("Name")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">{detail.account_name ?? "-"}</dd>
+                <dt className="ui-overline-muted">{surfaceText("Name")}</dt>
+                <dd className="ui-body-strong">{detail.account_name ?? "-"}</dd>
               </div>
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{surfaceText("Email")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">{detail.email ?? "-"}</dd>
+                <dt className="ui-overline-muted">{surfaceText("Email")}</dt>
+                <dd className="ui-body-strong">{detail.email ?? "-"}</dd>
               </div>
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <dt className="ui-overline-muted">
                   {surfaceText("Quota (size)")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+                <dd className="ui-body-strong">
                   {overviewQuota?.max_size_bytes != null ? formatBytes(overviewQuota.max_size_bytes) : "-"}
                 </dd>
               </div>
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <dt className="ui-overline-muted">
                   {surfaceText("Quota (objects)")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+                <dd className="ui-body-strong">
                   {overviewQuota?.max_objects != null ? formatNumber(overviewQuota.max_objects) : "-"}
                 </dd>
               </div>
@@ -376,7 +376,7 @@ export default function CephAdminAccountEditModal({
     <DetailsDrawerShell
       title={accountId}
       subtitle={
-        <p className="ui-caption text-[var(--ui-text-muted)]">
+        <p className="ui-caption-token-muted">
           {surfaceText("RGW account settings")}
         </p>
       }

@@ -37,7 +37,7 @@ import PortalRequestsHistory from "./PortalRequestsHistory";
 import PortalSettingChangeRequestDialog from "./PortalSettingChangeRequestDialog";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
 import { usePortalAccountContext } from "./PortalAccountContext";
-import { portalAccountRoleLabel } from "./portalI18n";
+import { portalMessages, portalAccountRoleLabel } from "./portalI18n";
 import { usePortalRequestsData } from "./usePortalRequestsData";
 
 const isDemo = import.meta.env.MODE === "demo";
@@ -666,11 +666,11 @@ export default function PortalRequestsPage() {
           danger={collaboratorAction === "remove"}
           submitLabel={collaboratorAction === "remove"
             ? t({ en: "Send removal request", fr: "Envoyer la demande de retrait", de: "Entfernungsanfrage senden", zh: "发送移除请求" })
-            : t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}
+            : t(portalMessages.sendRequest)}
           onClose={closeRequestDialog}
           onSubmit={handleCollaboratorRequest}
         >
-          <UiSelect label={t({ en: "Action", fr: "Action", de: "Aktion", zh: "操作" })}
+          <UiSelect label={t(portalMessages.action)}
             value={collaboratorAction} onChange={(event) => handleCollaboratorActionChange(event.target.value as CollaboratorAction)}
             disabled={requestsDisabled || !canRequestManagedChanges || busy === "collaborator"}>
             <option value="add">{t({ en: "Add", fr: "Ajouter", de: "Hinzufügen", zh: "添加" })}</option>
@@ -750,7 +750,7 @@ export default function PortalRequestsPage() {
           busy={busy === "quota"}
           disabled={quotaSubmitDisabled}
           error={requestError}
-          submitLabel={t({ en: "Send request", fr: "Envoyer la demande", de: "Anfrage senden", zh: "发送请求" })}
+          submitLabel={t(portalMessages.sendRequest)}
           onSubmit={handleQuotaRequest}
         >
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_96px]">

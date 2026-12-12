@@ -35,7 +35,7 @@ import { extractApiError } from "../../utils/apiError";
 import { usePortalAccountContext } from "./PortalAccountContext";
 import { bucketNameForPortalExternalTool } from "./portalExternalToolAccess";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
-import { portalAccessKeyStatusLabel, portalDateTimeLabel } from "./portalI18n";
+import { portalMessages, portalAccessKeyStatusLabel, portalDateTimeLabel } from "./portalI18n";
 
 import PortalToolAccessCreateWorkflow, { type PortalToolAccessCreateOptions } from "./PortalToolAccessCreateWorkflow";
 import { keyTargetLabel, keyScopeLabel, keyConnectionLabel } from "./portalAccessKeyLabels";
@@ -230,7 +230,7 @@ function PortalAccessKeysContent() {
   const accessKeyColumns: DataTableColumn<PortalAccessKey>[] = [
     {
       id: "access-key",
-      label: t({ en: "Access ID", fr: "ID d'accès", de: "Zugriffs-ID", zh: "访问密钥 ID" }),
+      label: t(portalMessages.accessId),
       primary: true,
       cellClassName: "max-w-[18rem] break-all font-mono",
       render: (key) => key.access_key_id,
@@ -245,7 +245,7 @@ function PortalAccessKeysContent() {
     },
     {
       id: "target",
-      label: t({ en: "Recipient", fr: "Destinataire", de: "Empfänger", zh: "接收人" }),
+      label: t(portalMessages.recipient),
       cellClassName: "min-w-[10rem]",
       render: (key) => keyTargetLabel(key, t),
     },
@@ -373,7 +373,7 @@ function PortalAccessKeysContent() {
             }}
             values={[
               {
-                label: t({ en: "Access ID", fr: "ID d'accès", de: "Zugriffs-ID", zh: "访问密钥 ID" }),
+                label: t(portalMessages.accessId),
                 value: createdKey.access_key_id,
                 copyLabel: t({ en: "Copy Access ID", fr: "Copier l'ID d'accès", de: "Zugriffs-ID kopieren", zh: "复制访问密钥 ID" }),
               },
@@ -443,10 +443,10 @@ function PortalAccessKeysContent() {
           confirmLabel={t({ en: "Disable access", fr: "Désactiver l'accès", de: "Zugriff deaktivieren", zh: "禁用访问" })}
           loading={busy === `toggle:${pendingAction.key.access_key_id}`}
           details={[
-            { label: t({ en: "Access ID", fr: "ID d'accès", de: "Zugriffs-ID", zh: "访问密钥 ID" }), value: pendingAction.key.access_key_id, mono: true },
-            { label: t({ en: "Recipient", fr: "Destinataire", de: "Empfänger", zh: "接收人" }), value: keyTargetLabel(pendingAction.key, t) },
+            { label: t(portalMessages.accessId), value: pendingAction.key.access_key_id, mono: true },
+            { label: t(portalMessages.recipient), value: keyTargetLabel(pendingAction.key, t) },
             { label: t({ en: "Scope", fr: "Périmètre", de: "Umfang", zh: "范围" }), value: keyScopeLabel(pendingAction.key, t) },
-            { label: t({ en: "Service address", fr: "Adresse du service", de: "Serviceadresse", zh: "服务地址" }), value: state?.s3_endpoint ?? t({ en: "Configured storage service", fr: "Service de stockage configuré", de: "Konfigurierter Speicherdienst", zh: "已配置的存储服务" }) },
+            { label: t({ en: "Service address", fr: "Adresse du service", de: "Serviceadresse", zh: "服务地址" }), value: state?.s3_endpoint ?? t(portalMessages.configuredStorageService) },
           ]}
           impacts={[
             t({ en: "External tools using this access stop authenticating until it is re-enabled.", fr: "Les outils externes utilisant cet accès ne pourront plus s'authentifier jusqu'à sa réactivation.", de: "Externe Werkzeuge mit diesem Zugriff können sich nicht authentifizieren, bis er wieder aktiviert wird.", zh: "使用此凭据的外部工具将无法认证，直到重新启用。" }),
@@ -465,10 +465,10 @@ function PortalAccessKeysContent() {
           confirmLabel={t({ en: "Delete access", fr: "Supprimer l'accès", de: "Zugriff löschen", zh: "删除访问凭据" })}
           loading={busy === `delete:${pendingAction.key.access_key_id}`}
           details={[
-            { label: t({ en: "Access ID", fr: "ID d'accès", de: "Zugriffs-ID", zh: "访问密钥 ID" }), value: pendingAction.key.access_key_id, mono: true },
-            { label: t({ en: "Recipient", fr: "Destinataire", de: "Empfänger", zh: "接收人" }), value: keyTargetLabel(pendingAction.key, t) },
+            { label: t(portalMessages.accessId), value: pendingAction.key.access_key_id, mono: true },
+            { label: t(portalMessages.recipient), value: keyTargetLabel(pendingAction.key, t) },
             { label: t({ en: "Scope", fr: "Périmètre", de: "Umfang", zh: "范围" }), value: keyScopeLabel(pendingAction.key, t) },
-            { label: t({ en: "Service address", fr: "Adresse du service", de: "Serviceadresse", zh: "服务地址" }), value: state?.s3_endpoint ?? t({ en: "Configured storage service", fr: "Service de stockage configuré", de: "Konfigurierter Speicherdienst", zh: "已配置的存储服务" }) },
+            { label: t({ en: "Service address", fr: "Adresse du service", de: "Serviceadresse", zh: "服务地址" }), value: state?.s3_endpoint ?? t(portalMessages.configuredStorageService) },
           ]}
           impacts={[
             t({ en: "External tools using this access stop working immediately.", fr: "Les outils externes utilisant cet accès cessent immédiatement de fonctionner.", de: "Externe Werkzeuge mit diesem Zugriff funktionieren sofort nicht mehr.", zh: "使用此凭据的外部工具将立即停止工作。" }),

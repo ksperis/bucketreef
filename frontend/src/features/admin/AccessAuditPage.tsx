@@ -228,7 +228,7 @@ export default function AccessAuditPage() {
           </UiSelect>
         </>}
         actions={<ListActionButton onClick={() => void handleExport()} loading={exporting}>{text("exportCsv")}</ListActionButton>}
-        secondaryContent={hasContextFilter || error ? <div className="flex flex-wrap items-center gap-2">
+        secondaryContent={hasContextFilter || error ? <div className="ui-wrap-row">
           {hasContextFilter ? <>
             <span>{text("contextFilter", { context: contextLabel })}</span>
             <ListActionButton variant="ghost" onClick={() => {

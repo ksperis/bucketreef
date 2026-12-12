@@ -73,7 +73,7 @@ function StorageScopeFilterField({
           htmlFor={filterId}
           label={surfaceText(title)}
         />
-        <span className="ui-caption text-slate-500 dark:text-slate-400">
+        <span className="ui-caption-muted">
           {selectedCount}/{totalCount}
         </span>
       </div>
@@ -202,7 +202,7 @@ export default function BucketOpsStorageScopeFilterFields({
                       <span className="truncate ui-caption font-semibold text-slate-800 dark:text-slate-100">
                         {context.name}
                       </span>
-                      <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1 py-0 text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <span className="ui-neutral-chip">
                         {context.typeLabel}
                       </span>
                     </span>
@@ -257,7 +257,7 @@ export default function BucketOpsStorageScopeFilterFields({
                       <span className="truncate ui-caption font-semibold text-slate-800 dark:text-slate-100">
                         {endpoint.name}
                       </span>
-                      <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1 py-0 text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <span className="ui-neutral-chip">
                         {endpoint.contextNames.length}
                       </span>
                     </span>

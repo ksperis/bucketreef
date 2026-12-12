@@ -101,7 +101,7 @@ function BulkPreviewDetails({
             className="rounded-lg border border-slate-200 dark:border-slate-800"
           >
             <summary className="cursor-pointer list-none px-3 py-2">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="ui-wrap-row">
                 <span className="font-semibold text-slate-900 dark:text-slate-100">
                   {item.bucket}
                 </span>
@@ -110,7 +110,7 @@ function BulkPreviewDetails({
                 >
                   {item.error ? "Error" : item.changed ? "Change" : "No change"}
                 </span>
-                <span className="ui-caption text-slate-500 dark:text-slate-400">
+                <span className="ui-caption-muted">
                   {surfaceText("Changed sections: {changed}/{total}", {
                     changed: changedSections,
                     total: sections.length,
@@ -126,8 +126,8 @@ function BulkPreviewDetails({
                   className="rounded-md border border-slate-200 dark:border-slate-800"
                 >
                   <summary className="cursor-pointer list-none px-2.5 py-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="ui-caption font-semibold text-slate-700 dark:text-slate-200">
+                    <div className="ui-wrap-row">
+                      <span className="ui-caption-strong">
                         {section.label}
                       </span>
                       <span
@@ -139,18 +139,18 @@ function BulkPreviewDetails({
                   </summary>
                   <div className="space-y-2 border-t border-slate-200 px-2.5 py-2 dark:border-slate-800">
                     {section.error ? (
-                      <p className="ui-caption font-semibold text-rose-600 dark:text-rose-200">
+                      <p className="ui-caption-danger">
                         {section.error}
                       </p>
                     ) : (
                       <div className="grid gap-2 lg:grid-cols-2">
                         <div className="space-y-1">
-                          <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <p className="ui-overline-muted">
                             {surfaceText("Before")}</p>
                           {renderPreviewLines(section.before)}
                         </div>
                         <div className="space-y-1">
-                          <p className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <p className="ui-overline-muted">
                             {surfaceText("After")}</p>
                           {renderPreviewLines(section.after)}
                         </div>
@@ -266,7 +266,7 @@ export default function BucketOpsBulkExecutionPanel({
             >
               {surfaceText("Export changes")}</UiButton>
             {previewReady && (
-              <p className="ui-caption text-slate-500 dark:text-slate-400">
+              <p className="ui-caption-muted">
                 {surfaceText(
                   "Changes: {changed} / Unchanged: {unchanged} / Errors: {errors}",
                   previewStats,
@@ -279,7 +279,7 @@ export default function BucketOpsBulkExecutionPanel({
 
       <BulkPreviewDetails items={previewItems} operation={operation} />
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="ui-wrap-end">
         <UiButton
           variant="secondary"
           size="sm"

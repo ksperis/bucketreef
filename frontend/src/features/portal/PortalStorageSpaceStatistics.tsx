@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { portalMessages } from "./portalI18n";
 import { useEffect, useState } from "react";
 
 import type { S3AccountSelector } from "../../api/accountParams";
@@ -150,22 +151,22 @@ export default function PortalStorageSpaceStatistics({
           <MetricsTile
             label={t({ en: "Storage used", fr: "Stockage utilisé", de: "Genutzter Speicher", zh: "已用存储" })}
             value={space.usedBytes == null ? "–" : formatBytes(space.usedBytes)}
-            hint={quotaPercent == null ? t({ en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" }) : t({ en: `of ${formatBytes(space.quotaBytes)} (${Math.round(quotaPercent)}%)`, fr: `sur ${formatBytes(space.quotaBytes)} (${Math.round(quotaPercent)} %)`, de: `von ${formatBytes(space.quotaBytes)} (${Math.round(quotaPercent)} %)`, zh: `总计 ${formatBytes(space.quotaBytes)}（${Math.round(quotaPercent)}%）` })}
+            hint={quotaPercent == null ? t(portalMessages.quotaUnavailable) : t({ en: `of ${formatBytes(space.quotaBytes)} (${Math.round(quotaPercent)}%)`, fr: `sur ${formatBytes(space.quotaBytes)} (${Math.round(quotaPercent)} %)`, de: `von ${formatBytes(space.quotaBytes)} (${Math.round(quotaPercent)} %)`, zh: `总计 ${formatBytes(space.quotaBytes)}（${Math.round(quotaPercent)}%）` })}
           />
           <MetricsTile
             label={t({ en: "Room left", fr: "Espace restant", de: "Verbleibender Platz", zh: "剩余容量" })}
             value={remainingBytes == null ? "–" : formatBytes(remainingBytes)}
-            hint={space.quotaBytes == null ? t({ en: "Quota unavailable", fr: "Quota indisponible", de: "Quote nicht verfügbar", zh: "无法获取配额" }) : t({ en: `${formatBytes(space.quotaBytes)} total`, fr: `${formatBytes(space.quotaBytes)} au total`, de: `${formatBytes(space.quotaBytes)} insgesamt`, zh: `总计 ${formatBytes(space.quotaBytes)}` })}
+            hint={space.quotaBytes == null ? t(portalMessages.quotaUnavailable) : t({ en: `${formatBytes(space.quotaBytes)} total`, fr: `${formatBytes(space.quotaBytes)} au total`, de: `${formatBytes(space.quotaBytes)} insgesamt`, zh: `总计 ${formatBytes(space.quotaBytes)}` })}
           />
           <MetricsTile
-            label={t({ en: "Files", fr: "Fichiers", de: "Dateien", zh: "文件" })}
+            label={t(portalMessages.files)}
             value={space.objectCount == null ? "–" : formatCompactNumber(space.objectCount)}
-            hint={space.objectCount == null ? t({ en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" }) : t({ en: "Tracked", fr: "Suivis", de: "Erfasst", zh: "已统计" })}
+            hint={space.objectCount == null ? t(portalMessages.unavailable) : t({ en: "Tracked", fr: "Suivis", de: "Erfasst", zh: "已统计" })}
           />
           <MetricsTile
             label={t({ en: "Average size", fr: "Taille moyenne", de: "Durchschnittsgröße", zh: "平均大小" })}
             value={averageFileSize == null ? "–" : formatBytes(averageFileSize)}
-            hint={averageFileSize == null ? t({ en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" }) : t({ en: "per file", fr: "par fichier", de: "pro Datei", zh: "每个文件" })}
+            hint={averageFileSize == null ? t(portalMessages.unavailable) : t({ en: "per file", fr: "par fichier", de: "pro Datei", zh: "每个文件" })}
           />
         </section>
       </MetricsCard>

@@ -383,7 +383,7 @@ export default function CephAdminMetricsPage() {
                   description={surfaceText("Aggregated stats across the entire RGW cluster.")}
                   updatedAt={storage?.generated_at}
                 >
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="ui-metric-grid">
                     <MetricsSnapshotCard
                       label={surfaceText("Stored volume")}
                       value={storageTotals?.used_bytes != null ? formatBytes(storageTotals.used_bytes) : "—"}

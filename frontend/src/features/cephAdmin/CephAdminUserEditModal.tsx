@@ -398,24 +398,24 @@ export default function CephAdminUserEditModal({
           <div className={cx(uiPanelMutedClass, "px-4 py-3")}>
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{surfaceText("Account")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+                <dt className="ui-overline-muted">{surfaceText("Account")}</dt>
+                <dd className="ui-body-strong">
                   {detail.account_name ?? detail.account_id ?? "-"}
                 </dd>
               </div>
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{surfaceText("Email")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">{detail.email ?? "-"}</dd>
+                <dt className="ui-overline-muted">{surfaceText("Email")}</dt>
+                <dd className="ui-body-strong">{detail.email ?? "-"}</dd>
               </div>
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{surfaceText("Status")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+                <dt className="ui-overline-muted">{surfaceText("Status")}</dt>
+                <dd className="ui-body-strong">
                   {detail.suspended ? surfaceText("Suspended") : surfaceText("Active")}
                 </dd>
               </div>
               <div>
-                <dt className="ui-caption font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{surfaceText("Flags")}</dt>
-                <dd className="ui-body font-semibold text-slate-800 dark:text-slate-100">
+                <dt className="ui-overline-muted">{surfaceText("Flags")}</dt>
+                <dd className="ui-body-strong">
                   {[detail.admin ? "admin" : null, detail.system ? "system" : null, detail.account_root ? "root" : null]
                     .filter(Boolean)
                     .join(" · ") || "none"}
@@ -502,7 +502,7 @@ export default function CephAdminUserEditModal({
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="ui-wrap-end">
         <UiButton
           type="button"
           onClick={refreshKeys}
@@ -530,7 +530,7 @@ export default function CephAdminUserEditModal({
             primary: true,
             cellClassName: "font-mono",
             render: (key) => (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="ui-wrap-row">
                 <span>{key.access_key}</span>
                 {key.is_private_access_managed && (
                   <ListBadge tone="neutral" title={surfaceText("Managed private access key")}>
@@ -645,7 +645,7 @@ export default function CephAdminUserEditModal({
     <DetailsDrawerShell
       title={identityLabel}
       subtitle={
-        <p className="ui-caption text-[var(--ui-text-muted)]">
+        <p className="ui-caption-token-muted">
           {surfaceText("RGW user settings")}
         </p>
       }

@@ -226,7 +226,7 @@ export function UiTagScopeSettings({
           );
         })}
       </div>
-      {help && <p className="ui-caption text-slate-500 dark:text-slate-400">{help}</p>}
+      {help && <p className="ui-caption-muted">{help}</p>}
     </div>
   );
 }
