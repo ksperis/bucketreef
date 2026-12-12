@@ -55,12 +55,6 @@ _PORTAL_BROWSER_BUCKET_OPERATIONS = frozenset(
 _PORTAL_BROWSER_MULTIPART_UPLOAD_OPERATIONS = frozenset({"presign", "complete"})
 
 
-def _portal_membership_capabilities(
-    link: Optional[UserS3Account | EffectiveAccountLink],
-) -> tuple[Optional[str], AccountCapabilities]:
-    return portal_membership_capabilities(link)
-
-
 def _validate_portal_account_surface(account: S3Account) -> None:
     endpoint = account.storage_endpoint
     if endpoint is None:
@@ -153,7 +147,7 @@ def _resolve_portal_account_access(
     link: UserS3Account | EffectiveAccountLink,
 ) -> AccountAccess:
     _validate_portal_account_surface(account)
-    portal_role, portal_capabilities = _portal_membership_capabilities(link)
+    portal_role, portal_capabilities = portal_membership_capabilities(link)
     if portal_role is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this account")
     return AccountAccess(
@@ -227,7 +221,7 @@ def resolve_portal_browser_context(
     if standalone:
         _require_portal_browser_operation(request)
         _validate_portal_account_surface(account)
-        role, _ = _portal_membership_capabilities(link)
+        role, _ = portal_membership_capabilities(link)
         portal_access = AccountAccess(account, user, link, AccountCapabilities(), role, browser_portal=True)
     else:
         portal_access = _resolve_portal_account_access(user, account, link)

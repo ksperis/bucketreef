@@ -13,7 +13,7 @@ from app.models.portal_versions import PortalStorageSpaceSettings
 from app.routers import dependencies
 from app.services.access_context_contracts import AccountAccess, AccountCapabilities
 
-from app.routers.dependencies_internal.portal_access import _portal_membership_capabilities
+from app.services.portal_access_service import portal_membership_capabilities
 from app.services.portal_service import PortalService
 from tests.s3_account_factory import make_s3_account
 
@@ -84,7 +84,7 @@ def test_delegated_manager_cannot_lift_platform_prohibition(client, db_session, 
 
 
 def test_account_administrator_has_no_implicit_portal_settings_access():
-    role, capabilities = _portal_membership_capabilities(
+    role, capabilities = portal_membership_capabilities(
         UserS3Account(
             manager_role=ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
             portal_role=None,
