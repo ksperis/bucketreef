@@ -48,6 +48,53 @@ test("demo migrates implicit RGW User Manager access and preserves Browser-only 
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 
+test("demo migrates explicit shared connection rights without changing saved grants", async ({ page }) => {
+  await openDemo(page, "/admin?demoPersona=admin");
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readwrite");
+      const store = tx.objectStore("demo");
+      const read = store.get("state");
+      read.onsuccess = () => {
+        const envelope = read.result;
+        const connection = envelope.state.connections.find((item: { id: number }) => item.id === 301);
+        const user = envelope.state.users.find((item: { id: number }) => item.id === 2);
+        const group = envelope.state.groups.find((item: { id: number }) => item.id === 202);
+        delete connection.user_details[0].manager_access;
+        delete connection.user_details[0].browser_access;
+        connection.group_details = [{
+          id: group.id, name: group.name, avatar: group.avatar,
+          manager_access: false, browser_access: true,
+        }];
+        user.s3_connection_details = [{ id: connection.id, name: connection.name }];
+        group.s3_connection_details = [{
+          id: connection.id, name: connection.name, manager_access: false, browser_access: true,
+        }];
+        store.put({ ...envelope, demoDataVersion: 9 }, "state");
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+
+  for (let reload = 0; reload < 2; reload++) {
+    await page.reload();
+    await expect(page.locator("main")).toBeVisible();
+    const user = (await demoApi(page, "/admin/users/2")).data;
+    const group = (await demoApi(page, "/admin/groups/202")).data;
+    expect(user.s3_connection_details).toMatchObject([
+      { id: 301, manager_access: true, browser_access: false },
+      { id: 302, manager_access: true, browser_access: false },
+    ]);
+    expect(user.effective_access.s3_connection_details).toContainEqual({ id: 301, name: user.s3_connection_details[0].name });
+    expect(group.s3_connection_details).toMatchObject([{ id: 301, manager_access: false, browser_access: true }]);
+  }
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
 test("demo profiles expose only their intended workspaces", async ({ page }) => {
   await openDemo(page, "/manager");
   for (const [profile, path] of [

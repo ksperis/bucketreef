@@ -22,7 +22,7 @@ from app.models.openstack import LinkedOpenStackCloud
 from app.models.user import (
     AccountMembership,
     LinkedS3Account,
-    LinkedS3Connection,
+    LinkedS3ConnectionGrant,
     LinkedS3User,
     LinkedUiGroup,
     S3UserMembership,
@@ -43,7 +43,7 @@ class UserOutputPreload:
     group_names: dict[int, str]
     s3_user_links_by_user: dict[int, list[S3UserMembership]]
     s3_user_names: dict[int, str]
-    connections_by_user: dict[int, list[LinkedS3Connection]]
+    connections_by_user: dict[int, list[LinkedS3ConnectionGrant]]
     openstack_cloud_ids_by_user: dict[int, list[int]]
     openstack_cloud_names: dict[int, str]
 
@@ -143,8 +143,8 @@ class UserOutputService:
     def _load_connection_links(
         self,
         user_ids: list[int],
-    ) -> dict[int, list[LinkedS3Connection]]:
-        links_by_user: dict[int, list[LinkedS3Connection]] = {user_id: [] for user_id in user_ids}
+    ) -> dict[int, list[LinkedS3ConnectionGrant]]:
+        links_by_user: dict[int, list[LinkedS3ConnectionGrant]] = {user_id: [] for user_id in user_ids}
         connection_rows = self.db.execute(
             select(UserS3Connection, S3Connection.name)
             .join(
@@ -158,7 +158,7 @@ class UserOutputService:
             .order_by(UserS3Connection.id.asc())
         ).all()
         for link, connection_name in connection_rows:
-            links_by_user[int(link.user_id)].append(LinkedS3Connection(
+            links_by_user[int(link.user_id)].append(LinkedS3ConnectionGrant(
                 id=int(link.s3_connection_id), name=connection_name,
                 manager_access=link.manager_access, browser_access=link.browser_access,
             ))

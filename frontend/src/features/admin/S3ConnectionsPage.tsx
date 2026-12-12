@@ -477,8 +477,8 @@ export default function S3ConnectionsPage() {
       verify_tls: conn.verify_tls,
       allow_activity_history: conn.allow_activity_history ?? null,
     };
-    const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.manager_access !== false).map((user) => user.id));
-    const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.manager_access !== false).map((group) => group.id));
+    const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.manager_access).map((user) => user.id));
+    const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.manager_access).map((group) => group.id));
     const nextBrowserUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.browser_access).map((user) => user.id));
     const nextBrowserGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.browser_access).map((group) => group.id));
     setEditing(conn);

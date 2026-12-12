@@ -11,8 +11,8 @@ export type S3UserAccessGrant = {
 };
 
 export type ConnectionAccessGrant = {
-  manager_access?: boolean;
-  browser_access?: boolean;
+  manager_access: boolean;
+  browser_access: boolean;
 };
 
 export type AccountAccessGrant = {

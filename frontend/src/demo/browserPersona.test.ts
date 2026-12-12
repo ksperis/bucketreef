@@ -212,6 +212,38 @@ describe("demo browser-only persona", () => {
     });
   });
 
+  it("preserves independent direct and inherited shared connection grants", async () => {
+    const state = createSeed();
+    const user = state.users[1];
+    const group = state.groups.find(group => group.user_details.some(member => member.id === user.id))!;
+    const connection = state.connections[0];
+
+    const update = request(state, "admin", `/admin/s3-connections/${connection.id}`);
+    update.method = "PATCH";
+    update.body = { user_ids: [], browser_user_ids: [user.id], group_ids: [], browser_group_ids: [group.id] };
+    const browserOnly = await governance(update)!.json();
+    expect(browserOnly.user_details).toMatchObject([{ id: user.id, manager_access: false, browser_access: true }]);
+    expect(browserOnly.group_details).toMatchObject([{ id: group.id, manager_access: false, browser_access: true }]);
+
+    const readUser = request(state, "admin", `/admin/users/${user.id}`);
+    let projected = await governance(readUser)!.json();
+    expect(projected.s3_connection_details).toContainEqual({
+      id: connection.id, name: connection.name, manager_access: false, browser_access: true,
+    });
+    expect(projected.effective_access.s3_connection_details).not.toContainEqual({
+      id: connection.id, name: connection.name,
+    });
+
+    update.body = { group_ids: [group.id] };
+    const inherited = await governance(update)!.json();
+    expect(inherited.group_details).toMatchObject([{ id: group.id, manager_access: true, browser_access: true }]);
+    expect(inherited.user_details).toMatchObject([{ id: user.id, manager_access: false, browser_access: true }]);
+    projected = await governance(readUser)!.json();
+    expect(projected.effective_access.s3_connection_details).toContainEqual({
+      id: connection.id, name: connection.name,
+    });
+  });
+
   it("keeps the private Browser connection out of the Admin inventory", async () => {
     const state = createSeed();
     const adminResponse = governance(request(state, "admin", "/admin/s3-connections"));

@@ -16,7 +16,7 @@ from app.models.ui_principal_access import (
 )
 from app.models.user import (
     AccountMembership,
-    LinkedS3Connection,
+    LinkedS3ConnectionGrant,
     LinkedS3User,
     S3UserMembership,
     UserSummary,
@@ -109,7 +109,7 @@ class UiGroupOut(UiPrincipalAccessFields, ApiModel):
     account_links: list[AccountMembership]
     s3_user_links: list[S3UserMembership]
     s3_user_details: list[LinkedS3User]
-    s3_connection_details: list[LinkedS3Connection]
+    s3_connection_details: list[LinkedS3ConnectionGrant]
     openstack_cloud_details: list[LinkedOpenStackCloud]
     created_at: Optional[datetime]
     updated_at: Optional[datetime]

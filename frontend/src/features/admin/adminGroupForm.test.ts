@@ -57,7 +57,7 @@ function makeGroup(overrides: Partial<UiGroup> = {}): UiGroup {
       },
     ],
     s3_user_details: [],
-    s3_connection_details: [{ id: 41, name: "shared" }],
+    s3_connection_details: [{ id: 41, name: "shared", manager_access: true, browser_access: false }],
     openstack_cloud_details: [{ id: 51, name: "cloud" }],
     created_at: null,
     updated_at: null,

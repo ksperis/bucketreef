@@ -87,10 +87,7 @@ export type EffectiveUserAccess = PlatformAccessFields & {
   group_manager_tool_access: ManagerToolAccess;
   account_links: EffectiveAccountMembership[];
   s3_user_details: { id: number; name: string }[];
-  s3_connection_details: (ConnectionAccessGrant & {
-    id: number;
-    name: string;
-  })[];
+  s3_connection_details: { id: number; name: string }[];
 };
 
 export type User = PlatformAccessFields & {

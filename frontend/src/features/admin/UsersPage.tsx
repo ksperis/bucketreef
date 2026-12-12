@@ -287,7 +287,7 @@ export default function UsersPage() {
   );
   const s3SharedConnectionOptions = s3ConnectionOptions;
   const s3ConnectionLabelById = useMemo(
-    () => buildAdminAssociationLookup(
+    () => buildAdminAssociationLookup<{ id: number; name: string }, string>(
       [editingUser?.s3_connection_details ?? [], s3Connections],
       (connection) => connection.id,
       (connection) => connection.name,

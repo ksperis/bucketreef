@@ -1,5 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Explicit shared S3 connection grants
+
+Direct shared connection association responses expose both required boolean
+flags, `manager_access` and `browser_access`. The effective user access
+projection lists Manager connections by ID and name, consistent with the
+Manager-only authorization catalogue. Upgrade the backend and bundled frontend
+together. No database migration is required because both flags are already
+stored on association rows.
+
 ## Explicit RGW User Manager access
 
 RGW User association payloads require an explicit boolean `manager_access`.

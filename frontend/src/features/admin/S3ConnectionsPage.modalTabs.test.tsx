@@ -95,6 +95,8 @@ const makeConnection = (
   user_details: [{
     id: 11,
     email: "u11@example.com",
+    manager_access: true,
+    browser_access: false,
     full_name: null,
     avatar: null,
   }],
@@ -211,10 +213,12 @@ describe("S3ConnectionsPage modal tabs", () => {
           user_details: [{
             id: 11,
             email: "u11@example.com",
+            manager_access: true,
+            browser_access: false,
             full_name: null,
             avatar: null,
           }],
-          group_details: [{ id: 31, name: "Storage Operators", avatar: null }],
+          group_details: [{ id: 31, name: "Storage Operators", avatar: null, manager_access: true, browser_access: false }],
         }),
       ],
       total: 1,

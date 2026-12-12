@@ -5,7 +5,7 @@ from typing import Literal, Optional, Self
 
 from pydantic import EmailStr, Field, field_validator, model_validator
 
-from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
+from app.models.account_access import AccountAccessGrant, ConnectionAccessGrant, S3UserAccessGrant
 from app.models.admin_listing import AdminPaginatedListingRequest, AdminSortDir
 from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.pagination import PaginatedResponse
@@ -42,8 +42,10 @@ class LinkedS3User(ApiModel):
 class LinkedS3Connection(ApiModel):
     id: int
     name: str
-    manager_access: bool = True
-    browser_access: bool = False
+
+
+class LinkedS3ConnectionGrant(LinkedS3Connection, ConnectionAccessGrant):
+    pass
 
 
 class LinkedS3Account(ApiModel):
@@ -259,7 +261,7 @@ class UserOut(UiPrincipalAccessFields, ApiModel):
     group_details: list[LinkedUiGroup]
     s3_user_links: list[S3UserMembership]
     s3_user_details: list[LinkedS3User]
-    s3_connection_details: list[LinkedS3Connection]
+    s3_connection_details: list[LinkedS3ConnectionGrant]
     openstack_cloud_details: list[LinkedOpenStackCloud]
     effective_access: EffectiveUserAccess
     last_login_at: Optional[datetime]

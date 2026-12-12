@@ -358,7 +358,7 @@ describe("GroupsPage", () => {
           account_details: [{ id: 99, name: "production-account", rgw_account_id: "RGW-PROD" }],
           s3_user_links: [{ s3_user_id: 88, manager_access: true, allow_manager_browser_data_access: false }],
           s3_user_details: [{ id: 88, name: "archive-rgw-user" }],
-          s3_connection_details: [{ id: 77, name: "archive-shared-connection" }],
+          s3_connection_details: [{ id: 77, name: "archive-shared-connection", manager_access: true, browser_access: false }],
         },
       ],
       total: 1,

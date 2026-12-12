@@ -1,8 +1,9 @@
+import type { ConnectionAccessGrant } from "../api/accountAccess";
 import type { UiGroup } from "../api/groups";
 import type { S3Account } from "../api/accounts";
 import type { StorageEndpoint } from "../api/storageEndpoints";
 import type { NativeS3Access } from "../api/nativeS3Access";
-import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, settings, tools, type DemoConnection, type DemoState, type DemoUser } from "./state";
+import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, refreshConnectionDetails, settings, tools, type DemoConnection, type DemoState, type DemoUser } from "./state";
 import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, requireRgwUserManagerAccess, safeFields, textField, type DemoRequest } from "./http";
 import { demoUserSummary, demoUserView } from "./userProjection";
 
@@ -41,22 +42,6 @@ function userConnections(c: DemoRequest) {
 function connectionView(connection: DemoConnection) {
   const { demo_backing_account_id: _demoBackingAccountId, ...view } = connection;
   return view;
-}
-
-function refreshConnectionDetails(state: DemoState) {
-  const shared = state.connections.filter((connection) => connection.is_shared);
-  for (const user of state.users) {
-    user.s3_connection_details = shared.flatMap((connection) => {
-      const link = connection.user_details.find((item) => item.id === user.id);
-      return link ? [{ id: connection.id, name: connection.name, manager_access: link.manager_access, browser_access: link.browser_access }] : [];
-    });
-  }
-  for (const group of state.groups) {
-    group.s3_connection_details = shared.flatMap((connection) => {
-      const link = connection.group_details.find((item) => item.id === group.id);
-      return link ? [{ id: connection.id, name: connection.name, manager_access: link.manager_access, browser_access: link.browser_access }] : [];
-    });
-  }
 }
 
 function updatePrincipalConnections(state: DemoState, principal: DemoUser | UiGroup, body: Record<string, unknown>) {
@@ -302,14 +287,14 @@ export function governance(c: DemoRequest): Response | undefined {
   return undefined;
 }
 
-function delegatedConnectionLinks<T extends { id: number; manager_access?: boolean; browser_access?: boolean }>(
-  previous: T[], options: T[], managerIds: unknown, browserIds: unknown,
-): T[] {
+function delegatedConnectionLinks<T extends { id: number }>(
+  previous: (T & ConnectionAccessGrant)[], options: T[], managerIds: unknown, browserIds: unknown,
+): (T & ConnectionAccessGrant)[] {
   if (!Array.isArray(managerIds) && !Array.isArray(browserIds)) return previous;
   const saved = new Map(previous.map((link) => [link.id, link]));
   return options.flatMap((item) => {
     const link = saved.get(item.id);
-    const manager_access = Array.isArray(managerIds) ? managerIds.includes(item.id) : !!link && link.manager_access !== false;
+    const manager_access = Array.isArray(managerIds) ? managerIds.includes(item.id) : Boolean(link?.manager_access);
     const browser_access = Array.isArray(browserIds) ? browserIds.includes(item.id) : Boolean(link?.browser_access);
     return manager_access || browser_access ? [{ ...item, manager_access, browser_access }] : [];
   });

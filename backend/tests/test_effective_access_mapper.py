@@ -111,6 +111,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
         {"id": 8, "name": "S3 User #8"},
     ]
     assert [item.model_dump() for item in mapped.s3_connection_details] == [
-        {"id": 11, "name": "shared", "manager_access": True, "browser_access": False},
-        {"id": 12, "name": "Connection #12", "manager_access": True, "browser_access": False},
+        {"id": 11, "name": "shared"},
+        {"id": 12, "name": "Connection #12"},
     ]

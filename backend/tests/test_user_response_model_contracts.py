@@ -10,6 +10,8 @@ from app.models.user import (
     EffectiveAccountGroupSource,
     EffectiveAccountRoleProvenance,
     EffectiveUserAccess,
+    LinkedS3Connection,
+    LinkedS3ConnectionGrant,
     UserAssociationDetail,
     UserAvatar,
     UserOut,
@@ -27,6 +29,20 @@ def test_s3_user_grant_requires_explicit_manager_access() -> None:
         "allow_manager_browser_data_access": False,
     })
     assert grant.manager_access is False
+
+
+def test_shared_connection_grants_require_both_flags() -> None:
+    assert set(LinkedS3Connection.model_json_schema()["required"]) == {"id", "name"}
+    assert set(LinkedS3ConnectionGrant.model_json_schema()["required"]) == {
+        "id", "name", "manager_access", "browser_access",
+    }
+    with pytest.raises(ValidationError):
+        LinkedS3ConnectionGrant(id=1, name="shared")
+    grant = LinkedS3ConnectionGrant(
+        id=1, name="shared", manager_access=False, browser_access=True,
+    )
+    assert grant.manager_access is False
+    assert grant.browser_access is True
 
 
 def test_user_avatar_requires_complete_canonical_payload() -> None:

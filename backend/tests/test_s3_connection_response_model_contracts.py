@@ -13,6 +13,7 @@ from app.models.s3_connection_admin import (
     S3ConnectionAdminUpdate,
     S3ConnectionAdminItem,
     S3ConnectionGroupDetail,
+    S3ConnectionUserDetail,
     S3ConnectionSummary,
 )
 
@@ -49,6 +50,11 @@ def test_s3_connection_responses_require_complete_canonical_payloads() -> None:
         "name",
         "description",
         "avatar",
+        "manager_access",
+        "browser_access",
+    }
+    assert set(S3ConnectionUserDetail.model_json_schema()["required"]) == {
+        "id", "email", "full_name", "avatar", "manager_access", "browser_access",
     }
     assert set(S3ConnectionAdminItem.model_json_schema()["required"]) == {
         "id",

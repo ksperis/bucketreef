@@ -28,6 +28,11 @@ class AccountAccessGrant(ApiModel):
         return self
 
 
+class ConnectionAccessGrant(ApiModel):
+    manager_access: bool
+    browser_access: bool
+
+
 class S3UserAccessGrant(ApiModel):
     allow_manager_browser_data_access: bool
     manager_access: bool

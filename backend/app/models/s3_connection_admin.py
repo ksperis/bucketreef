@@ -9,6 +9,7 @@ from typing import Literal, Optional, Self
 
 from pydantic import model_validator
 
+from app.models.account_access import ConnectionAccessGrant
 from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.pagination import PaginatedResponse
@@ -37,18 +38,15 @@ class S3ConnectionAdminListingRequest(AdminSortableListingRequest):
     search_exact: bool = False
 
 
-class S3ConnectionGroupDetail(ApiModel):
+class S3ConnectionGroupDetail(ConnectionAccessGrant):
     id: int
     name: str
     description: Optional[str]
     avatar: Optional[UiGroupAvatar]
-    manager_access: bool = True
-    browser_access: bool = False
 
 
-class S3ConnectionUserDetail(UserAssociationDetail):
-    manager_access: bool = True
-    browser_access: bool = False
+class S3ConnectionUserDetail(UserAssociationDetail, ConnectionAccessGrant):
+    pass
 
 
 class S3ConnectionAdminItem(S3ConnectionViewFields):

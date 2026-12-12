@@ -261,7 +261,7 @@ export default function GroupsPage() {
   }, [editingGroup, s3Users]);
 
   const connectionLabelById = useMemo(() => {
-    return buildAdminAssociationLookup(
+    return buildAdminAssociationLookup<{ id: number; name: string }, string>(
       [editingGroup?.s3_connection_details ?? [], connections],
       (connection) => connection.id,
       (connection) => connection.name,

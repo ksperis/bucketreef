@@ -54,7 +54,7 @@ export function adminGroupForm(group: UiGroup): UiGroupPayload {
       manager_access: link.manager_access,
       browser_mode: link.browser_mode,
     })),
-    s3_connection_ids: group.s3_connection_details.filter((item) => item.manager_access !== false).map((connection) =>
+    s3_connection_ids: group.s3_connection_details.filter((item) => item.manager_access).map((connection) =>
       Number(connection.id),
     ),
     browser_s3_connection_ids: group.s3_connection_details.filter((item) => item.browser_access).map((item) => Number(item.id)),

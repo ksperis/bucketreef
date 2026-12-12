@@ -34,7 +34,7 @@ export function adminUserAssociationSelection(
       manager_access: link.manager_access,
       browser_mode: link.browser_mode,
     })),
-    connections: user.s3_connection_details.filter((item) => item.manager_access !== false).map((item) => Number(item.id)),
+    connections: user.s3_connection_details.filter((item) => item.manager_access).map((item) => Number(item.id)),
     browserConnections: user.s3_connection_details.filter((item) => item.browser_access).map((item) => Number(item.id)),
     groups: user.group_details.map((group) => Number(group.id)),
     openStack: user.openstack_cloud_details.map((cloud) => Number(cloud.id)),

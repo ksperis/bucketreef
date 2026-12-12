@@ -32,7 +32,7 @@ from app.models.ui_group import (
 )
 from app.models.user import (
     AccountMembership,
-    LinkedS3Connection,
+    LinkedS3ConnectionGrant,
     LinkedS3User,
     S3UserMembership,
     UserSummary,
@@ -53,7 +53,7 @@ class _UiGroupOutputPreload:
     users: list[User]
     account_links: list[UiGroupS3Account]
     s3_user_links: list[UiGroupS3User]
-    s3_connections: list[LinkedS3Connection]
+    s3_connections: list[LinkedS3ConnectionGrant]
     openstack_cloud_ids: list[int]
     account_names: dict[int, tuple[str, str]]
     s3_user_names: dict[int, str]
@@ -229,7 +229,7 @@ class UiGroupQueryService:
             account_links=account_rows,
             s3_user_links=s3_user_rows,
             s3_connections=[
-                LinkedS3Connection(id=link.s3_connection_id, name=name,
+                LinkedS3ConnectionGrant(id=link.s3_connection_id, name=name,
                                    manager_access=link.manager_access, browser_access=link.browser_access)
                 for link, name in connection_links
             ],

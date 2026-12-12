@@ -226,8 +226,8 @@ function addConnectionRows(rows: Map<string, AccessAuditRow>, state: DemoState, 
       .map(link => ({ group, link })));
     const target = { id: connection.id, name: connection.name, identifier: null };
     addRight(rows, user, "s3_connection", target, "shared_connection_access", [
-      ...(direct && direct.manager_access !== false ? [directSource()] : []),
-      ...inherited.filter(({ link }) => link.manager_access !== false).map(({ group }) => groupSource(group)),
+      ...(direct && direct.manager_access ? [directSource()] : []),
+      ...inherited.filter(({ link }) => link.manager_access).map(({ group }) => groupSource(group)),
     ]);
     addRight(rows, user, "s3_connection", target, "browser_connection", [
       ...(direct?.browser_access ? [directSource()] : []),

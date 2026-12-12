@@ -130,8 +130,8 @@ function demoWorkspaceConnections(
     }
     if (!connection.access_manager) return false;
     if (!connection.is_shared) return connection.created_by_user_id === user.id;
-    return connection.user_details.some(member => member.id === user.id && member.manager_access !== false)
-      || connection.group_details.some(group => groupIds.has(group.id) && group.manager_access !== false);
+    return connection.user_details.some(member => member.id === user.id && member.manager_access)
+      || connection.group_details.some(group => groupIds.has(group.id) && group.manager_access);
   });
 }
 

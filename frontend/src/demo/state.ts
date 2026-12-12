@@ -72,6 +72,22 @@ export type DemoIam = {
 };
 export type DemoUser = Omit<User, "effective_access">;
 export type DemoConnection = S3Connection & S3ConnectionAdminItem & { demo_backing_account_id: number | null };
+
+export function refreshConnectionDetails(state: Pick<DemoState, "connections" | "users" | "groups">): void {
+  const shared = state.connections.filter((connection) => connection.is_shared);
+  for (const user of state.users) {
+    user.s3_connection_details = shared.flatMap((connection) => {
+      const link = connection.user_details.find((item) => item.id === user.id);
+      return link ? [{ id: connection.id, name: connection.name, manager_access: link.manager_access, browser_access: link.browser_access }] : [];
+    });
+  }
+  for (const group of state.groups) {
+    group.s3_connection_details = shared.flatMap((connection) => {
+      const link = connection.group_details.find((item) => item.id === group.id);
+      return link ? [{ id: connection.id, name: connection.name, manager_access: link.manager_access, browser_access: link.browser_access }] : [];
+    });
+  }
+}
 export type DemoS3User = Omit<
   S3User,
   | "user_links"
@@ -163,7 +179,7 @@ export function demoGroupUser(user: DemoUser): UiGroupUserDetail {
   };
 }
 
-export function demoConnectionUser(user: DemoUser): S3ConnectionUserDetail {
+export function demoConnectionUser(user: DemoUser): Omit<S3ConnectionUserDetail, "manager_access" | "browser_access"> {
   return {
     id: user.id,
     email: user.email,
@@ -495,7 +511,7 @@ export function createSeed(): DemoState {
   groups[2].s3_user_links = [{ s3_user_id: 10300, manager_access: true, allow_manager_browser_data_access: true }];
   groups[3].s3_user_links = [{ s3_user_id: 10400, manager_access: true, allow_manager_browser_data_access: false }];
   for (const u of users) u.group_details = groups.filter(g => g.user_details?.some(m => m.id === u.id)).map(g => ({ id: g.id, name: g.name }));
-  return { initializedAt: now.toISOString(), nextId: 1000, endpoints, accounts, users, groups, buckets, spaces, s3Users, requests, iam,
+  const state: DemoState = { initializedAt: now.toISOString(), nextId: 1000, endpoints, accounts, users, groups, buckets, spaces, s3Users, requests, iam,
     connections: [...endpoints.map((e, i): DemoConnection => ({
       id: 301 + i,
       name: `${e.name} · service connection`,
@@ -518,7 +534,7 @@ export function createSeed(): DemoState {
       created_by_full_name: users[1].full_name,
       created_by_avatar: users[1].avatar,
       user_count: 1,
-      user_details: [demoConnectionUser(users[1])],
+      user_details: [{ ...demoConnectionUser(users[1]), manager_access: true, browser_access: false }],
       group_details: [],
       tags: [],
       last_used_at: null,
@@ -600,4 +616,6 @@ export function createSeed(): DemoState {
     snapshotInventory: buckets.map(b => ({ accountId: b.accountId, endpointId: b.endpointId, bucketName: b.name, bytes: bucketView(b).used_bytes ?? 0, objects: bucketView(b).object_count ?? 0 })),
     history: Array.from({ length: 90 }, (_, i) => ({ timestamp: at(89 - i), bytes_in: (2 + i / 18 + Math.sin(i) * .4) * GiB, bytes_out: (3 + i / 12) * GiB, ops: 24000 + i * 850, success_ops: 23980 + i * 849 })),
   };
+  refreshConnectionDetails(state);
+  return state;
 }

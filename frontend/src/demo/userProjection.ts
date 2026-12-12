@@ -124,10 +124,7 @@ function effectiveConnectionDetails(state: DemoState, user: DemoUser) {
     .flatMap(connection => {
       const links = [...connection.user_details.filter(member => member.id === user.id),
         ...connection.group_details.filter(group => groupIds.has(group.id))];
-      return links.length ? [{ id: connection.id, name: connection.name,
-        manager_access: links.some(link => link.manager_access !== false),
-        browser_access: links.some(link => link.browser_access),
-      }] : [];
+      return links.some(link => link.manager_access) ? [{ id: connection.id, name: connection.name }] : [];
     })
     .sort((left, right) => left.id - right.id);
 }

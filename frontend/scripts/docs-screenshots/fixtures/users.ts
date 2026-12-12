@@ -114,6 +114,9 @@ const superAdminAccountLinks: AccountMembership[] = [
 ];
 const superAdminS3Users = [{ id: 901, name: "helios-admin" }];
 const sharedConnections = [{ id: 701, name: "BlueHarbor Shared Connection" }];
+const sharedConnectionGrants = sharedConnections.map(connection => ({
+  ...connection, manager_access: true, browser_access: false,
+}));
 
 export const superAdminUser = fixtureUser({
   id: 1,
@@ -125,7 +128,7 @@ export const superAdminUser = fixtureUser({
   manager_tool_access: managerTools,
   account_links: superAdminAccountLinks,
   s3_user_details: superAdminS3Users,
-  s3_connection_details: sharedConnections,
+  s3_connection_details: sharedConnectionGrants,
   effective_access: effectiveAccess({
     canAccessCephAdmin: true,
     accountLinks: superAdminAccountLinks,
@@ -179,7 +182,7 @@ export const storageUser = fixtureUser({
   browser_advanced_features_enabled: true,
   manager_tool_access: managerTools,
   s3_user_details: storageS3Users,
-  s3_connection_details: sharedConnections,
+  s3_connection_details: sharedConnectionGrants,
   effective_access: effectiveAccess({
     browserAdvancedFeaturesEnabled: true,
     accountLinks: portalAccountLinks,

@@ -1,4 +1,4 @@
-import { createSeed, personaIds, type DemoBucket, type DemoObject, type DemoObjectVersion, type DemoState } from "./state";
+import { createSeed, personaIds, refreshConnectionDetails, type DemoBucket, type DemoObject, type DemoObjectVersion, type DemoState } from "./state";
 import { enableDemoBrowserCors } from "./cors";
 
 import { demoDataVersion } from "../../demo-data-version.json";
@@ -157,6 +157,17 @@ export async function loadState(): Promise<DemoState | null> {
           }
         }
         envelope.demoDataVersion = 9;
+      }
+      if (envelope?.demoDataVersion === 9) {
+        const { connections } = envelope.state;
+        for (const connection of connections) {
+          for (const link of [...connection.user_details, ...connection.group_details]) {
+            link.manager_access ??= true;
+            link.browser_access ??= false;
+          }
+        }
+        refreshConnectionDetails(envelope.state);
+        envelope.demoDataVersion = 10;
         store.put(envelope, "state");
       }
     };
