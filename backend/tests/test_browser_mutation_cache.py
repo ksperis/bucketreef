@@ -416,7 +416,7 @@ def test_bucket_creation_expires_bucket_list_after_partial_configuration(monkeyp
     monkeypatch.setattr(browser_buckets, "s3_set_bucket_versioning", versioning)
     monkeypatch.setattr(service, "_resolve_s3_credentials", lambda _account: ("TEST-AK", "TEST-SK", None))
     if outcome == "config_failed":
-        monkeypatch.setattr(service, "_s3_client_kwargs", Mock(side_effect=failure))
+        monkeypatch.setattr(browser_buckets, "resolve_s3_client_kwargs", Mock(side_effect=failure))
 
     if outcome == "success":
         service.create_bucket("target", account, versioning=True)

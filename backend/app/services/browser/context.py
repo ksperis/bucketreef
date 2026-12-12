@@ -155,9 +155,6 @@ class BrowserContextMixin:
             return credentials.access_key_id, credentials.secret_access_key, credentials.session_token
         return access_key, secret_key, session_token
 
-    def _s3_client_kwargs(self, context: S3ExecutionContext) -> dict:
-        return resolve_s3_client_kwargs(context)
-
     def _client(
         self,
         context: S3ExecutionContext,
@@ -166,7 +163,7 @@ class BrowserContextMixin:
         bucket_name: str | None = None,
     ):
         access_key, secret_key, session_token = self._resolve_s3_credentials(context)
-        client_options = self._s3_client_kwargs(context)
+        client_options = resolve_s3_client_kwargs(context)
         client_options["session_token"] = session_token
         if (
             bucket_name

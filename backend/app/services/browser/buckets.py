@@ -16,6 +16,7 @@ from app.services.s3_client import S3OperationError
 from app.services.s3_client import create_bucket as s3_create_bucket
 from app.services.s3_client import set_bucket_versioning as s3_set_bucket_versioning
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.s3_client_options import resolve_s3_client_kwargs
 from app.services.sequence_pagination import paginate_sequence
 from .cache import BUCKET_LIST_CACHE
 
@@ -141,7 +142,7 @@ class BrowserBucketsMixin:
     ) -> None:
         access_key, secret_key, session_token = self._resolve_s3_credentials(context)
         client_options = {
-            **self._s3_client_kwargs(context),
+            **resolve_s3_client_kwargs(context),
             "access_key": access_key,
             "secret_key": secret_key,
             "session_token": session_token,
