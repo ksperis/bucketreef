@@ -244,10 +244,7 @@ describe("Sidebar", () => {
     const expandButton = screen.getByRole("button", { name: "Expand sidebar" });
     expect(expandButton).toHaveAttribute("title", "Expand sidebar");
     expect(expandButton.querySelector("img")).toHaveAttribute("src", "/brand/bucketreef-mark-256.png");
-    expect(expandButton.querySelector('svg[aria-hidden="true"]')).toHaveClass(
-      "group-hover:opacity-100",
-      "group-focus-visible:opacity-100",
-    );
+    expect(expandButton.querySelector('svg[aria-hidden="true"]')).toHaveClass("shell-sidebar-hover-icon");
     expect(expandButton).not.toHaveClass("bg-primary");
     expect(screen.getByRole("navigation", { name: "BucketReef navigation" })).toHaveClass(
       "shell-sidebar-scroll-compact",

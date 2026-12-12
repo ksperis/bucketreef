@@ -153,7 +153,7 @@ describe("TopbarDropdownSelect", () => {
     const addonSlot = trigger.querySelector('[data-slot="topbar-trigger-addon"]');
     expect(valueSlot).toHaveTextContent("Manager");
     expect(addonSlot).toHaveTextContent("selected-tag");
-    expect(addonSlot).toHaveClass("items-center");
+    expect(addonSlot).toHaveClass("shell-topbar-trigger-addon");
     expect(trigger).toHaveTextContent("selected-tag");
 
     fireEvent.click(trigger);
