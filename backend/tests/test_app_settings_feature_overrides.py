@@ -606,7 +606,7 @@ def test_endpoint_status_and_usage_history_default_enabled():
 def test_portal_browser_flag_default_enabled():
     settings = AppSettings()
     assert settings.general.browser_portal_enabled is True
-    assert settings.portal.feature_policies.browser_access == "default_on"
+    assert settings.general.allow_shared_identity_access is False
 
 
 def test_empty_documentation_base_url_persists(monkeypatch, tmp_path, db_session):

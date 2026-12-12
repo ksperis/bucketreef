@@ -8,6 +8,11 @@ import { currentUser, type DemoRequest } from "./http";
 function fixture() {
   const state = createSeed();
   const account = state.accounts[0];
+  account.user_links.push({
+    user_id: currentUser(state, "admin").id, user_email: "admin@example.test",
+    user_full_name: null, user_avatar: null,
+    manager_role: null, portal_role: null, allow_manager_browser_data_access: false, browser_mode: "personal_iam",
+  });
   const bucket = newBucket("browser-fixture", account);
   state.buckets = [bucket];
   const request = (body: Record<string, unknown>, action = "copy"): DemoRequest => ({ state, body, method: "POST", path: `/browser/buckets/${bucket.name}/${action}`, url: new URL(`https://demo.test/?context_id=${account.id}`), request: new Request("https://demo.test"), persona: "admin", user: currentUser(state, "admin") });

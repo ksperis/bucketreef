@@ -22,8 +22,8 @@ from app.models.s3_connection_admin import (
     S3ConnectionAdminItem,
     S3ConnectionAdminListingRequest,
     S3ConnectionGroupDetail,
+    S3ConnectionUserDetail,
 )
-from app.models.user import UserAssociationDetail
 from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.sqlalchemy_pagination import paginate_rows
 from app.services.tags_service import TagsService
@@ -47,11 +47,11 @@ class AdminS3ConnectionsReadService:
     def _linked_user_details_by_connection(
         self,
         connection_ids: list[int],
-    ) -> dict[int, list[UserAssociationDetail]]:
+    ) -> dict[int, list[S3ConnectionUserDetail]]:
         if not connection_ids:
             return {}
         rows = self.db.execute(
-            select(UserS3Connection.s3_connection_id, User)
+            select(UserS3Connection, User)
             .join(User, User.id == UserS3Connection.user_id)
             .where(UserS3Connection.s3_connection_id.in_(connection_ids))
             .order_by(
@@ -60,14 +60,16 @@ class AdminS3ConnectionsReadService:
                 User.id.asc(),
             )
         ).all()
-        details: dict[int, list[UserAssociationDetail]] = {}
-        for connection_id, user in rows:
-            details.setdefault(int(connection_id), []).append(
-                UserAssociationDetail(
+        details: dict[int, list[S3ConnectionUserDetail]] = {}
+        for link, user in rows:
+            details.setdefault(int(link.s3_connection_id), []).append(
+                S3ConnectionUserDetail(
                     id=int(user.id),
                     email=user.email,
                     full_name=user.full_name,
                     avatar=self.user_avatars.descriptor(user),
+                    manager_access=link.manager_access,
+                    browser_access=link.browser_access,
                 )
             )
         return details
@@ -79,7 +81,7 @@ class AdminS3ConnectionsReadService:
         if not connection_ids:
             return {}
         rows = self.db.execute(
-            select(UiGroupS3Connection.s3_connection_id, UiGroup)
+            select(UiGroupS3Connection, UiGroup)
             .join(UiGroup, UiGroup.id == UiGroupS3Connection.group_id)
             .where(UiGroupS3Connection.s3_connection_id.in_(connection_ids))
             .order_by(
@@ -89,13 +91,15 @@ class AdminS3ConnectionsReadService:
             )
         ).all()
         details: dict[int, list[S3ConnectionGroupDetail]] = {}
-        for connection_id, group in rows:
-            details.setdefault(int(connection_id), []).append(
+        for link, group in rows:
+            details.setdefault(int(link.s3_connection_id), []).append(
                 S3ConnectionGroupDetail(
                     id=int(group.id),
                     name=group.name,
                     description=group.description,
                     avatar=self.group_avatars.descriptor(group),
+                    manager_access=link.manager_access,
+                    browser_access=link.browser_access,
                 )
             )
         return details
@@ -107,7 +111,7 @@ class AdminS3ConnectionsReadService:
         created_by_email: Optional[str],
         created_by_user: Optional[User],
         user_count: int,
-        user_details: list[UserAssociationDetail],
+        user_details: list[S3ConnectionUserDetail],
         group_details: list[S3ConnectionGroupDetail],
     ) -> S3ConnectionAdminItem:
         details = resolve_connection_details(conn)

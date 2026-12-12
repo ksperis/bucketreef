@@ -87,6 +87,8 @@ def _store_sts_credentials(cache_key: StsCacheKey, credentials: CachedStsCredent
 
 
 def browser_sts_enabled(context: S3ExecutionContext) -> bool:
+    if context.browser_mode is not None:
+        return False
     if context.context_kind in {"s3_user", "connection", "openstack_project"}:
         return False
     endpoint = context.storage_endpoint

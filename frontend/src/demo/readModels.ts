@@ -13,7 +13,7 @@ import type {
 } from "../api/usageHistory";
 import { bucketView, demoGroupsForUser, GiB, personaIds, settings, type DemoState, type DemoUser } from "./state";
 import { accountView } from "./governance";
-import { accountGrant, DemoError, json, page, required, scopedAccount, scopedBrowserAccount, type DemoRequest } from "./http";
+import { accountGrant, demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, json, page, required, scopedAccount, scopedBrowserAccount, type DemoRequest } from "./http";
 import { demoUserView } from "./userProjection";
 import { demoGeneralSettings, demoRuntimeSurfaces } from "./profile";
 import { buildDemoAccessAuditRows, demoAccessAuditRightLabel } from "./accessAudit";
@@ -123,14 +123,15 @@ function demoWorkspaceConnections(
     if (!connection.is_active) return false;
     if (connection.is_shared ? !settings.general.shared_s3_connections_enabled : !settings.general.private_s3_connections_enabled) return false;
     if (workspace === "browser") {
-      return !connection.is_shared
-        && connection.created_by_user_id === user.id
-        && connection.access_browser;
+      return connection.is_shared
+        ? connection.user_details.some(member => member.id === user.id && member.browser_access)
+          || connection.group_details.some(group => groupIds.has(group.id) && group.browser_access)
+        : connection.created_by_user_id === user.id && connection.access_browser;
     }
     if (!connection.access_manager) return false;
     if (!connection.is_shared) return connection.created_by_user_id === user.id;
-    return connection.user_details.some(member => member.id === user.id)
-      || connection.group_details.some(group => groupIds.has(group.id));
+    return connection.user_details.some(member => member.id === user.id && member.manager_access !== false)
+      || connection.group_details.some(group => groupIds.has(group.id) && group.manager_access !== false);
   });
 }
 
@@ -144,7 +145,9 @@ export function demoWorkspaceAccess({ state, user }: Pick<DemoRequest, "state" |
     + (general.managed_rgw_users_enabled ? projected.s3_user_details.length : 0)
     + demoWorkspaceConnections(state, user, "manager").length;
   const portalCount = projected.account_links.filter(link => link.portal_role !== null).length;
-  const browserCount = (general.browser_portal_enabled ? portalCount : 0) + demoWorkspaceConnections(state, user, "browser").length;
+  const browserCount = state.accounts.filter((account) => demoBrowserAccountMode(state, user, account)).length
+    + demoS3UserResources(state).filter((entry) => demoBrowserS3UserMode(state, user, entry.id)).length
+    + demoWorkspaceConnections(state, user, "browser").length;
   const adminAvailable = surfaces.admin && (user.role === "ui_admin" || user.role === "ui_superadmin");
   const cephAdminAvailable = surfaces.ceph_admin && general.ceph_admin_enabled && projected.can_access_ceph_admin;
   const managerAvailable = surfaces.manager && general.manager_enabled && managerCount > 0;
@@ -265,18 +268,20 @@ export function readModels(c: DemoRequest): Response | undefined {
   if (path === "/me/workspace-access") return json(demoWorkspaceAccess(c));
   if (path === "/me/execution-contexts") {
     const browser = c.url.searchParams.get("workspace") === "browser";
-    const selected = state.accounts.filter(a => (browser ? accountGrant(c, a).portal_role : accountGrant(c, a).manager_role));
-    const contexts: ExecutionContext[] = selected.map(a => ({ kind: browser ? "portal_account" : "account", id: String(a.id), display_name: a.name,
+    if (browser && (!settings.general.browser_enabled || !settings.general.browser_root_enabled)) return json([]);
+    const selected = state.accounts.filter(a => (browser ? demoBrowserAccountMode(state, user, a) : accountGrant(c, a).manager_role));
+    const contexts: ExecutionContext[] = selected.map(a => ({ kind: browser && demoBrowserAccountMode(state, user, a) === "portal" ? "portal_account" : "account", id: String(a.id), display_name: a.name,
       connection_scope: null, tags: a.tags, endpoint_tags: [], manager_role: browser ? null : "account_administrator", portal_role: browser ? accountGrant(c, a).portal_role : null,
       rgw_account_id: a.rgw_account_id, endpoint_id: a.storage_endpoint_id, endpoint_name: a.storage_endpoint_name, endpoint_url: a.storage_endpoint_url,
       endpoint_provider: "ceph", endpoint_is_default: a.storage_endpoint_is_default, storage_endpoint_capabilities: a.storage_endpoint_capabilities,
       destination_switching_allowed: false, execution_destinations: [],
       capabilities: { can_manage_iam: !browser, sts_capable: false, admin_api_capable: !browser },
+      browser_mode: browser ? demoBrowserAccountMode(state, user, a) : null,
     }));
-    if (!browser && settings.general.managed_rgw_users_enabled) {
+    if (settings.general.managed_rgw_users_enabled) {
       const allowedS3UserIds = new Set(currentUser.effective_access.s3_user_details.map(item => item.id));
       contexts.push(...demoS3UserResources(state)
-        .filter(rgwUser => allowedS3UserIds.has(rgwUser.id))
+        .filter(rgwUser => browser ? demoBrowserS3UserMode(state, user, rgwUser.id) : allowedS3UserIds.has(rgwUser.id))
         .map(rgwUser => ({
           kind: "s3_user" as const,
           id: `s3u-${rgwUser.id}`,
@@ -295,11 +300,13 @@ export function readModels(c: DemoRequest): Response | undefined {
           storage_endpoint_capabilities: state.endpoints.find(endpoint => endpoint.id === rgwUser.storage_endpoint_id)?.capabilities ?? {},
           destination_switching_allowed: false,
           execution_destinations: [],
-          capabilities: { can_manage_iam: true, sts_capable: false, admin_api_capable: true },
+          capabilities: { can_manage_iam: !browser, sts_capable: false, admin_api_capable: !browser },
+          browser_mode: browser ? demoBrowserS3UserMode(state, user, rgwUser.id) : null,
         })));
     }
     contexts.push(...demoWorkspaceConnections(state, user, browser ? "browser" : "manager")
-      .map(connection => demoConnectionContext(state, connection)));
+      .map((connection): ExecutionContext => ({ ...demoConnectionContext(state, connection),
+        browser_mode: browser && connection.is_shared ? "connection" : null })));
     return json(contexts);
   }
   if (path === "/manager/context") {

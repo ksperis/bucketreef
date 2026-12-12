@@ -1,7 +1,9 @@
 import type { DemoState, DemoBucket, DemoUser } from "./state";
-import { personaIds, type Persona } from "./state";
+import { personaIds, settings, type Persona } from "./state";
 import type { S3Account } from "../api/accounts";
+import type { AccountBrowserMode, S3UserBrowserMode } from "../api/accountAccess";
 import type { DemoSpace } from "./state";
+import { demoS3UserBuckets } from "./s3Users";
 
 export type DemoRequest = { state: DemoState; url: URL; path: string; method: string; body: Record<string, unknown>; request: Request; formData?: FormData; persona: Persona; user: DemoUser };
 export class DemoError extends Error {
@@ -41,6 +43,27 @@ export function accountGrant(c: DemoRequest, account: S3Account, userId = c.user
   const { manager_role, portal_role } = resolveDemoAccountGrant(c.state, account, userId);
   return { manager_role, portal_role };
 }
+export function demoBrowserAccountMode(state: DemoState, user: DemoUser, account: S3Account): AccountBrowserMode | null {
+  const { general } = settings;
+  if (!general.browser_enabled || !general.browser_root_enabled) return null;
+  const { sources } = resolveDemoAccountGrant(state, account, user.id);
+  const modes = new Set(sources.map(({ link }) => link.browser_mode));
+  if (general.managed_rgw_accounts_enabled) {
+    if (general.allow_shared_identity_access && modes.has("account_root")) return "account_root";
+    if (modes.has("personal_iam")) return "personal_iam";
+  }
+  return general.portal_enabled && general.browser_portal_enabled && modes.has("portal") ? "portal" : null;
+}
+
+export function demoBrowserS3UserMode(state: DemoState, user: DemoUser, id: number): S3UserBrowserMode | null {
+  const { general } = settings;
+  if (!general.browser_enabled || !general.browser_root_enabled || !general.managed_rgw_users_enabled) return null;
+  const links = [...user.s3_user_links, ...state.groups.filter((group) =>
+    group.user_details.some((member) => member.id === user.id)).flatMap((group) => group.s3_user_links)];
+  const modes = new Set(links.filter((link) => link.s3_user_id === id).map((link) => link.browser_mode));
+  if (general.allow_shared_identity_access && modes.has("shared_key")) return "shared_key";
+  return modes.has("personal_key") ? "personal_key" : null;
+}
 export function spaceRole(c: DemoRequest, space: DemoSpace) {
   const account = required(c.state.accounts.find(a => a.id === space.accountId));
   if (accountGrant(c, account).portal_role === "portal_manager") return "Manager";
@@ -59,20 +82,58 @@ export function scopedAccount(c: DemoRequest) {
   return account;
 }
 export function scopedBrowserAccount(c: DemoRequest) {
-  const raw = c.url.searchParams.get("context_id");
-  if (!raw) throw new DemoError(422, "An explicit Browser context is required in the demo");
+  const raw = browserContextId(c);
+  const surface = c.request.headers.get("X-S3-Workspace");
+  if (!settings.general.browser_enabled || (!surface && !settings.general.browser_root_enabled)) {
+    throw new DemoError(403, "Browser is disabled");
+  }
   if (raw.startsWith("conn-")) {
     const connectionId = Number(raw.slice("conn-".length));
     const connection = required(c.state.connections.find(candidate => candidate.id === connectionId));
-    if (connection.is_shared || connection.created_by_user_id !== c.user.id || !connection.is_active || !connection.access_browser) {
+    const groupIds = new Set(c.user.group_details.map((group) => group.id));
+    const allowed = connection.is_shared
+      ? settings.general.shared_s3_connections_enabled && (
+        connection.user_details.some((member) => member.id === c.user.id && member.browser_access)
+        || connection.group_details.some((group) => groupIds.has(group.id) && group.browser_access)
+      )
+      : settings.general.private_s3_connections_enabled && connection.created_by_user_id === c.user.id && connection.access_browser;
+    if (!allowed || !connection.is_active) {
       throw new DemoError(403, "This Browser connection is not available to the selected demo identity");
     }
     const backingAccountId = required(connection.demo_backing_account_id, "This demo connection has no simulated storage backing");
     return required(c.state.accounts.find(account => account.id === backingAccountId));
   }
-  if (c.persona === "browser-user") throw new DemoError(403, "This demo identity only uses its private S3 connection");
-  return scopedAccount(c);
+  if (raw.startsWith("s3u-") && !surface) {
+    const rgwUser = required(c.state.s3Users.find((item) => item.id === Number(raw.slice(4))));
+    if (!demoBrowserS3UserMode(c.state, c.user, rgwUser.id)) throw new DemoError(403, "This RGW user is unavailable in Browser");
+    return required(c.state.accounts.find((account) => account.id === rgwUser.accountId));
+  }
+  const account = required(c.state.accounts.find((item) => item.id === Number(raw)));
+  const grant = accountGrant(c, account);
+  const allowed = surface === "manager-browser" ? grant.manager_role
+    : surface === "portal" ? settings.general.portal_enabled && settings.general.browser_portal_enabled && grant.portal_role
+    : demoBrowserAccountMode(c.state, c.user, account);
+  if (!allowed) throw new DemoError(403, "This account is unavailable in this Browser workspace");
+  return account;
 }
+export function usesDemoPortalBrowser(c: DemoRequest, account: S3Account): boolean {
+  const surface = c.request.headers.get("X-S3-Workspace");
+  return surface === "portal" || (!surface && browserContextId(c) === String(account.id)
+    && demoBrowserAccountMode(c.state, c.user, account) === "portal");
+}
+
+export function scopedBrowserBuckets(c: DemoRequest, account = scopedBrowserAccount(c)): DemoBucket[] {
+  const raw = browserContextId(c);
+  if (raw.startsWith("s3u-")) {
+    const rgwUser = required(c.state.s3Users.find((item) => item.id === Number(raw.slice(4))));
+    return demoS3UserBuckets(c.state, rgwUser);
+  }
+  const buckets = c.state.buckets.filter((bucket) => bucket.accountId === account.id);
+  return usesDemoPortalBrowser(c, account)
+    ? buckets.filter((bucket) => c.state.spaces.some((space) => space.bucketName === bucket.name && !space.archived_at && spaceRole(c, space)))
+    : buckets;
+}
+
 export function browserContextId(c: DemoRequest): string {
   const raw = c.url.searchParams.get("context_id");
   if (!raw) throw new DemoError(422, "An explicit Browser context is required in the demo");
@@ -86,9 +147,7 @@ export function scopedBucket(c: DemoRequest, name: string, endpointId?: number):
   return bucket;
 }
 export function scopedBrowserBucket(c: DemoRequest, name: string): DemoBucket {
-  const bucket = required(c.state.buckets.find(candidate => candidate.name === decodeURIComponent(name)));
-  if (bucket.accountId !== scopedBrowserAccount(c).id) throw new DemoError(404, "Bucket not found in this Browser context");
-  return bucket;
+  return required(scopedBrowserBuckets(c).find(candidate => candidate.name === decodeURIComponent(name)), "Bucket not found in this Browser context");
 }
 export function page<T>(items: T[], url: URL) {
   const search = (url.searchParams.get("search") ?? url.searchParams.get("query") ?? "").toLowerCase();

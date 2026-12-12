@@ -106,7 +106,6 @@ function expectPortalFeature(name: string, value: PortalFeatureSelection) {
 
 const makePortalAccountSettings = (overrides?: Record<string, unknown>) => ({
   effective: {
-    browser_access_enabled: false,
     allow_private_storage_space_create: true,
     allow_portal_named_bucket_create: false,
     allow_portal_user_access_key_create: true,
@@ -1154,7 +1153,7 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
     await screen.findByText("Private Storage Space creation");
 
-    await selectPortalFeature("Browser workspace access", "enabled");
+    await selectPortalFeature("Cost estimation", "enabled");
     fireEvent.click(screen.getByLabelText("Delegate Portal overrides to Portal managers"));
     fireEvent.click(screen.getByLabelText("Delegate collaborator addition to Portal managers"));
     fireEvent.click(screen.getByLabelText("Delegate collaborator role management to Portal managers"));
@@ -1173,7 +1172,7 @@ describe("AccountsPage modal tabs", () => {
         portal_collaborator_role_management_delegated: true,
         portal_collaborator_addition_delegated: true,
         override: {
-          browser_access_enabled: true,
+          cost_estimation_enabled: true,
           allow_private_storage_space_create: false,
           allow_portal_named_bucket_create: true,
           storage_space_version_cleanup_enabled: false,
@@ -1213,13 +1212,13 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
     await screen.findByText("Private Storage Space creation");
 
-    await selectPortalFeature("Browser workspace access", "disabled");
+    await selectPortalFeature("Cost estimation", "disabled");
     fireEvent.click(screen.getByRole("button", { name: "Restore platform values" }));
     expect(updateAccountPortalSettingsMock).not.toHaveBeenCalled();
     const resetDialog = screen.getByRole("dialog", { name: "Restore platform values?" });
     fireEvent.click(within(resetDialog).getByRole("button", { name: "Apply" }));
     expect(updateAccountPortalSettingsMock).not.toHaveBeenCalled();
-    expectPortalFeature("Browser workspace access", "inherit");
+    expectPortalFeature("Cost estimation", "inherit");
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
 
@@ -1449,12 +1448,12 @@ describe("AccountsPage modal tabs", () => {
   });
   it("restores inherited values only on Save and preserves delegation", async () => {
     portalEnabled = true;
-    fetchAccountPortalSettingsMock.mockResolvedValue(makePortalAccountSettings({ admin_override: { browser_access_enabled: true }, delegated_to_portal_managers: true }));
+    fetchAccountPortalSettingsMock.mockResolvedValue(makePortalAccountSettings({ admin_override: { cost_estimation_enabled: true }, delegated_to_portal_managers: true }));
     renderPage();
     await screen.findByText("acc-1");
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
-    await screen.findByRole("radiogroup", { name: "Browser workspace access" });
+    await screen.findByRole("radiogroup", { name: "Cost estimation" });
     fireEvent.click(screen.getByRole("button", { name: "Restore platform values" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Apply" }));
     expect(updateAccountPortalSettingsMock).not.toHaveBeenCalled();
@@ -1475,10 +1474,10 @@ describe("AccountsPage modal tabs", () => {
     await screen.findByText("acc-1");
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
-    await selectPortalFeature("Browser workspace access", "enabled");
+    await selectPortalFeature("Cost estimation", "enabled");
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     fireEvent.click(screen.getByRole("tab", { name: "Portal settings" }));
-    expectPortalFeature("Browser workspace access", "enabled");
+    expectPortalFeature("Cost estimation", "enabled");
     fetchAccountPortalSettingsMock.mockResolvedValue(makePortalAccountSettings({ admin_override: { allow_private_storage_space_create: false }, delegated_to_portal_managers: true }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateAccountPortalSettingsMock).toHaveBeenCalledWith(1, {
@@ -1486,7 +1485,7 @@ describe("AccountsPage modal tabs", () => {
       portal_collaborator_role_management_delegated: false,
       portal_collaborator_addition_delegated: false,
       override: {
-        browser_access_enabled: true,
+        cost_estimation_enabled: true,
         allow_private_storage_space_create: false,
       },
     }));
@@ -1499,20 +1498,20 @@ describe("AccountsPage modal tabs", () => {
     await screen.findByText("acc-1");
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
-    await selectPortalFeature("Browser workspace access", "enabled");
-    fetchAccountPortalSettingsMock.mockResolvedValue(makePortalAccountSettings({ admin_override: { browser_access_enabled: false } }));
+    await selectPortalFeature("Cost estimation", "enabled");
+    fetchAccountPortalSettingsMock.mockResolvedValue(makePortalAccountSettings({ admin_override: { cost_estimation_enabled: false } }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/A setting you edited has changed on the server/)).toBeInTheDocument();
     expect(updateAccountPortalSettingsMock).not.toHaveBeenCalled();
-    expectPortalFeature("Browser workspace access", "enabled");
+    expectPortalFeature("Cost estimation", "enabled");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
-    expectPortalFeature("Browser workspace access", "disabled");
-    await selectPortalFeature("Browser workspace access", "inherit");
+    expectPortalFeature("Cost estimation", "disabled");
+    await selectPortalFeature("Cost estimation", "inherit");
     updateAccountPortalSettingsMock.mockRejectedValueOnce(new Error("Unavailable"));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/Unable to save project settings/)).toBeInTheDocument();
-    expectPortalFeature("Browser workspace access", "inherit");
+    expectPortalFeature("Cost estimation", "inherit");
   });
 
   it("keeps CORS edits inside the dialog until Apply and protects editor closure", async () => {
@@ -1543,7 +1542,7 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Manager features" }));
     selectFeatureOverride("Bucket quota management", "Enabled");
     fireEvent.click(screen.getByRole("tab", { name: "Portal settings" }));
-    await selectPortalFeature("Browser workspace access", "enabled");
+    await selectPortalFeature("Cost estimation", "enabled");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Project settings saved.");
     fireEvent.click(screen.getByRole("tab", { name: "Manager features" }));
@@ -1561,7 +1560,7 @@ describe("AccountsPage modal tabs", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
-    await selectPortalFeature("Browser workspace access", "enabled");
+    await selectPortalFeature("Cost estimation", "enabled");
     fireEvent.click(screen.getByRole("tab", { name: "Manager features" }));
     selectFeatureOverride("Bucket quota management", "Enabled");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -1571,7 +1570,7 @@ describe("AccountsPage modal tabs", () => {
     expect(screen.getByRole("tab", { name: "Manager features" })).toHaveAttribute("aria-selected", "true");
     await act(async () => finishSave());
     fireEvent.click(screen.getByRole("tab", { name: "Portal settings" }));
-    expectPortalFeature("Browser workspace access", "enabled");
+    expectPortalFeature("Cost estimation", "enabled");
     expect(updateAccountPortalSettingsMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Project settings saved.");
@@ -1594,9 +1593,9 @@ describe("AccountsPage modal tabs", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Portal settings" }));
-    await selectPortalFeature("Browser workspace access", "enabled");
+    await selectPortalFeature("Cost estimation", "enabled");
     await act(async () => finishSave());
-    expectPortalFeature("Browser workspace access", "enabled");
+    expectPortalFeature("Cost estimation", "enabled");
     expect(screen.queryByText("S3Account updated")).not.toBeInTheDocument();
   });
 
@@ -1895,7 +1894,7 @@ describe("AccountsPage modal tabs", () => {
     await waitFor(() => expect(quota).toBeEnabled());
     fireEvent.change(quota, { target: { value: "24" } });
     fireEvent.click(screen.getByRole("tab", { name: "Portal settings" }));
-    const browserAccess = await screen.findByRole("radiogroup", { name: "Browser workspace access" });
+    const browserAccess = await screen.findByRole("radiogroup", { name: "Cost estimation" });
     fireEvent.click(within(browserAccess).getByRole("radio", { name: /^Enabled$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateAccountPortalSettingsMock).toHaveBeenCalledOnce());

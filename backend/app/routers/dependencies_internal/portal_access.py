@@ -135,6 +135,10 @@ def _portal_browser_target_bucket(request: Request) -> Optional[str]:
 def require_portal_browser_basic_route(request: Request) -> None:
     if not is_portal_browser_request(request, resolve_workspace_surface(request)):
         return
+    _require_portal_browser_operation(request)
+
+
+def _require_portal_browser_operation(request: Request) -> None:
     if _is_portal_browser_basic_route_allowed(request):
         return
     raise HTTPException(
@@ -170,7 +174,7 @@ def _portal_browser_credentials(
         access_key, secret_key = portal_service.get_portal_credentials(
             user,
             access.account,
-            access.portal_role,
+            access.data_role,
         )
     except PORTAL_EXPECTED_ERRORS as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
@@ -208,10 +212,11 @@ def resolve_portal_browser_context(
     db: Session,
     user: User,
     account: S3Account,
-    link: UserS3Account | EffectiveAccountLink,
+    link: UserS3Account | EffectiveAccountLink | None,
     *,
     request: Request,
     metadata_only: bool = False,
+    standalone: bool = False,
 ) -> S3ExecutionContext:
     app_settings = app_settings_service.load_app_settings_for_db(db)
     if not app_settings.general.portal_enabled:
@@ -219,12 +224,19 @@ def resolve_portal_browser_context(
     if not app_settings.general.browser_portal_enabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Browser is disabled for Portal workspace")
 
-    portal_access = _resolve_portal_account_access(user, account, link)
+    if standalone:
+        _require_portal_browser_operation(request)
+        _validate_portal_account_surface(account)
+        role, _ = _portal_membership_capabilities(link)
+        portal_access = AccountAccess(account, user, link, AccountCapabilities(), role, browser_portal=True)
+    else:
+        portal_access = _resolve_portal_account_access(user, account, link)
     portal_service = PortalService(db)
     if metadata_only:
         context = S3ExecutionContext.from_account(account, context_kind="portal_account")
         context.portal_browser_role = portal_access.portal_role
         context.portal_browser_access = portal_access
+        context.browser_mode = "portal" if standalone else None
         return context
     access_key, secret_key = _portal_browser_credentials(portal_service, user, portal_access)
     allowed_buckets, browse_spaces = _portal_browser_storage_spaces(
@@ -251,6 +263,7 @@ def resolve_portal_browser_context(
     context.portal_browser_access = portal_access
     context.portal_allowed_buckets = allowed_buckets
     context.portal_storage_spaces = browse_spaces
+    context.browser_mode = "portal" if standalone else None
     return context
 
 

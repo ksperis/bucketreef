@@ -124,11 +124,15 @@ export function useExecutionContextCatalog({
     const availableIds = contexts.map((context) => context.id);
     const urlContext = searchParams.get(EXECUTION_CONTEXT_URL_PARAM);
     const storedContext = readClientStorage(storageKey);
+    const canonicalContext = (id: string | null) =>
+      id && !availableIds.includes(id)
+        ? contexts.find((context) => context.previous_context_ids?.includes(id))?.id ?? id
+        : id;
     const nextId = resolveUrlScopedSelection({
       availableIds,
-      urlValue: urlContext,
+      urlValue: canonicalContext(urlContext),
       currentValue: selectedContextId,
-      fallbackValues: [storedContext],
+      fallbackValues: [canonicalContext(storedContext)],
     });
 
     if (!nextId) {

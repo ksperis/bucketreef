@@ -8,6 +8,7 @@ import type {
 import type { QuotaSizeUnit } from "../../utils/quotaUnits";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
 import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
 
 export function emptyAdminS3UserForm() {
   return {
@@ -82,10 +83,14 @@ export function adminS3UserForm(user: S3User): AdminS3UserForm {
     user_links: user.user_links.map<S3UserUserLinkInput>((link) => ({
       user_id: link.user_id,
       allow_manager_browser_data_access: link.allow_manager_browser_data_access,
+      manager_access: link.manager_access,
+      browser_mode: link.browser_mode,
     })),
     group_links: user.group_links.map<S3UserGroupLinkInput>((link) => ({
       group_id: link.group_id,
       allow_manager_browser_data_access: link.allow_manager_browser_data_access,
+      manager_access: link.manager_access,
+      browser_mode: link.browser_mode,
     })),
     quota_max_size_gb: quota.value,
     quota_max_size_unit: quota.unit,
@@ -112,14 +117,15 @@ export function adminS3UserPayload(
   allowQuotaUpdates: boolean,
   allowLimitUpdates: boolean,
   canManageManagerFeatures: boolean,
+  browserVisible = true,
 ): UpdateS3UserPayload {
   return {
     name: form.name || undefined,
     description: form.description.trim() || null,
     email: form.email.trim() || null,
     tags: normalizeUiTags(form.tags),
-    user_links: form.user_links.map((link) => ({ ...link })),
-    group_links: form.group_links.map((link) => ({ ...link })),
+    user_links: editableRgwUserLinks(form.user_links, browserVisible).map((link) => ({ ...link })),
+    group_links: editableRgwUserLinks(form.group_links, browserVisible).map((link) => ({ ...link })),
     allow_bucket_usage_stats: form.allow_bucket_usage_stats,
     allow_bucket_usage_stats_collection: form.allow_bucket_usage_stats_collection,
     ...(canManageManagerFeatures ? {

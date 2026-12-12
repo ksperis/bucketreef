@@ -33,7 +33,7 @@ from app.models.portal_sharing import (
 )
 from app.services.portal.exceptions import PortalForbiddenError, PortalNotFoundError
 from app.services.user_avatar_service import UserAvatarService
-from app.utils.account_roles import PortalAccountRoleValue
+from app.utils.account_roles import PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES
 from app.utils.time import utcnow
 
 if TYPE_CHECKING:
@@ -52,7 +52,7 @@ class PortalCollaboratorsMixin:
     def _storage_space_preview_users(
         self,
         metadata_rows: list[PortalStorageSpaceMetadata],
-        member_map: dict[int, tuple[User, PortalAccountRoleValue, set[str]]],
+        member_map: dict[int, tuple[User, str, set[str]]],
     ) -> dict[int, User]:
         users_by_id = {user_id: member[0] for user_id, member in member_map.items()}
         owner_user_ids = {
@@ -100,7 +100,7 @@ class PortalCollaboratorsMixin:
     def _storage_space_preview_roles(
         self,
         metadata: PortalStorageSpaceMetadata,
-        member_map: dict[int, tuple[User, PortalAccountRoleValue, set[str]]],
+        member_map: dict[int, tuple[User, str, set[str]]],
         users_by_id: dict[int, User],
         grants_by_metadata_id: dict[int, list[tuple[User, PortalStorageSpaceGrantRole]]],
     ) -> dict[int, PortalStorageSpaceRole]:
@@ -114,7 +114,7 @@ class PortalCollaboratorsMixin:
         if self._metadata_share_scope(metadata) == "account":
             default_role = self._metadata_account_member_role(metadata) or "Editor"
             for user_id, (_target, portal_role, _sources) in member_map.items():
-                if portal_role != PortalAccountRole.PORTAL_USER.value:
+                if portal_role not in PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES:
                     continue
                 roles_by_user_id[user_id] = self._best_storage_space_role(
                     roles_by_user_id.get(user_id),
@@ -282,7 +282,7 @@ class PortalCollaboratorsMixin:
             user_id=target.id,
             email=target.email,
             display_name=target.full_name,
-            portal_role=portal_role,
+            portal_role=portal_role if portal_role in {PortalAccountRole.PORTAL_USER.value, PortalAccountRole.PORTAL_MANAGER.value} else None,
             access_source=self._portal_access_source(sources),
             member_since=self._portal_collaborator_member_since(
                 target,

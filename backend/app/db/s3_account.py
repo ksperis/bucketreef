@@ -190,8 +190,12 @@ class UserS3Account(Base):
             name="ck_user_s3_accounts_portal_role",
         ),
         CheckConstraint(
-            "manager_role IS NOT NULL OR portal_role IS NOT NULL",
+            "manager_role IS NOT NULL OR portal_role IS NOT NULL OR browser_mode IS NOT NULL",
             name="ck_user_s3_accounts_has_role",
+        ),
+        CheckConstraint(
+            "browser_mode IN ('portal', 'personal_iam', 'account_root')",
+            name="ck_user_s3_accounts_browser_mode",
         ),
         CheckConstraint(
             "allow_manager_browser_data_access IS FALSE "
@@ -209,6 +213,7 @@ class UserS3Account(Base):
     )
     manager_role = Column(String, nullable=True)
     portal_role = Column(String, nullable=True)
+    browser_mode = Column(String, nullable=True)
     allow_manager_browser_data_access = Column(
         Boolean,
         nullable=False,

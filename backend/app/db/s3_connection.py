@@ -137,6 +137,7 @@ class UserS3Connection(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "s3_connection_id", name="uq_user_s3_connection"),
         Index("ix_user_s3_connections_connection_user", "s3_connection_id", "user_id"),
+        CheckConstraint("manager_access OR browser_access", name="ck_user_s3_connections_has_access"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -148,6 +149,9 @@ class UserS3Connection(Base):
     )
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, nullable=False)
+
+    manager_access = Column(Boolean, nullable=False, default=True, server_default="1")
+    browser_access = Column(Boolean, nullable=False, default=False, server_default="0")
 
     user = relationship(
         "User",
@@ -209,6 +213,7 @@ class ManagedPrivateAccess(Base):
     iam_inline_policy_names = Column(JSON, nullable=False, default=list, server_default="[]")
     created_remote_principal = Column(Boolean, nullable=False, default=False, server_default="0")
     created_access_key = Column(Boolean, nullable=False, default=False, server_default="0")
+    browser_self_service = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
 

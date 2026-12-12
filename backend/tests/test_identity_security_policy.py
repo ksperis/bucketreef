@@ -55,6 +55,7 @@ def test_s3_user_browser_access_change_requires_step_up_for_users_and_groups():
         UserS3User(
             s3_user_id=41,
             allow_manager_browser_data_access=False,
+            manager_access=True,
         )
     ]
     group = UiGroup(name="Policy group")
@@ -62,6 +63,7 @@ def test_s3_user_browser_access_change_requires_step_up_for_users_and_groups():
         UiGroupS3User(
             s3_user_id=41,
             allow_manager_browser_data_access=False,
+            manager_access=True,
         )
     ]
 

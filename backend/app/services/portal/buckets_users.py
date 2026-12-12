@@ -382,10 +382,9 @@ class PortalBucketsUsersMixin:
 
     def provision_portal_user(self, target: User, account: S3Account, portal_role: str) -> None:
         """Create/sync IAM user and group membership immediately when roles change."""
-        if portal_role not in {
-            PortalAccountRole.PORTAL_MANAGER.value,
-            PortalAccountRole.PORTAL_USER.value,
-        }:
+        from app.utils.account_roles import PORTAL_DATA_ROLE_VALUES
+
+        if portal_role not in PORTAL_DATA_ROLE_VALUES:
             raise ValueError("Portal role is required for IAM provisioning")
         iam_service = self._get_iam_service(account)
         link, _, _ = self._ensure_portal_user(target, account, iam_service)
@@ -409,7 +408,7 @@ class PortalBucketsUsersMixin:
         self,
         target: User,
         account: S3Account,
-        portal_role: PortalAccountRoleValue,
+        portal_role: str,
     ) -> None:
         """Synchronize an existing IAM identity without creating credentials.
 
@@ -427,10 +426,9 @@ class PortalBucketsUsersMixin:
         if not link:
             return
 
-        if portal_role not in {
-            PortalAccountRole.PORTAL_MANAGER.value,
-            PortalAccountRole.PORTAL_USER.value,
-        }:
+        from app.utils.account_roles import PORTAL_DATA_ROLE_VALUES
+
+        if portal_role not in PORTAL_DATA_ROLE_VALUES:
             raise ValueError("Portal role is required for IAM reconciliation")
 
         iam_service = self._get_iam_service(account)

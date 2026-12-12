@@ -134,6 +134,7 @@ def test_update_user_replaces_account_links_atomically(client: TestClient, db_se
             "manager_role": "account_administrator",
             "portal_role": None,
             "allow_manager_browser_data_access": True,
+            "browser_mode": None,
         }
     ]
     assert first_account.id not in [link["account_id"] for link in payload["account_links"]]
@@ -284,6 +285,7 @@ def test_create_user_applies_initial_account_links_in_same_request(
             "manager_role": "account_administrator",
             "portal_role": None,
             "allow_manager_browser_data_access": True,
+            "browser_mode": None,
         }
     ]
 

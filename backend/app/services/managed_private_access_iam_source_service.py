@@ -98,6 +98,10 @@ class ManagedPrivateAccessIAMSourceService:
         source_account = self.db.scalar(
             select(S3Account).where(S3Account.id == account_id)
         )
+        return self.account_source(user_id, source_account)
+
+    @staticmethod
+    def account_source(user_id: int, source_account: S3Account | None) -> ManagedPrivateAccessSource:
         if source_account is None or source_account.storage_endpoint is None:
             raise ManagedPrivateAccessError(
                 "The account has no usable storage endpoint"
@@ -106,10 +110,10 @@ class ManagedPrivateAccessIAMSourceService:
             raise ManagedPrivateAccessForbidden(
                 "IAM is disabled for this endpoint"
             )
-        username = managed_private_iam_username(user_id, "account", account_id)
+        username = managed_private_iam_username(user_id, "account", source_account.id)
         return ManagedPrivateAccessSource(
             "account",
-            account_id,
+            source_account.id,
             "iam_user",
             username,
             username,

@@ -167,6 +167,9 @@ class S3ConnectionsService:
             payload,
             update_credentials="credentials" in fields_set,
         )
+        browser_group_ids, browser_user_ids = self.associations.validate_updates(
+            group_ids=payload.browser_group_ids, user_ids=payload.browser_user_ids,
+        )
         name_conflict_key = self._update_name_conflict_key(
             row,
             payload.name if "name" in fields_set else None,
@@ -196,6 +199,8 @@ class S3ConnectionsService:
                 row.id,
                 group_ids=group_ids,
                 user_ids=user_ids,
+                browser_group_ids=browser_group_ids,
+                browser_user_ids=browser_user_ids,
             )
             if _CAPABILITY_PROBE_FIELDS & fields_set or "credentials" in fields_set:
                 self._refresh_detected_capabilities(row)
@@ -508,6 +513,9 @@ class S3ConnectionsService:
         row: DBS3Connection,
         payload_data: dict[str, Any],
     ) -> None:
+        managed = row.managed_private_access
+        if managed is not None and managed.source_context_type in {"account", "s3_user"}:
+            raise S3ConnectionConflictError("Manage native S3 access through its workspace grant")
         if row.server_managed and _PRIVATE_SERVER_MANAGED_IMMUTABLE_FIELDS.intersection(payload_data):
             raise S3ConnectionConflictError(
                 "Server-managed connection provenance, endpoint, and credentials are immutable"

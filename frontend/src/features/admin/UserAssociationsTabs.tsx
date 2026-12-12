@@ -15,6 +15,7 @@ import {
 } from "./AdminAssociationPicker";
 import {
   AccountAccessRoleValidationMessage,
+  BrowserAccountRoleSelect,
   ManagerAccountRoleSelect,
   PortalAccountRoleSelect,
 } from "./AccountAccessRoleSelectors";
@@ -26,6 +27,9 @@ import AdminUnifiedAssociations, {
 } from "./AdminUnifiedAssociations";
 import { useUserI18n } from "./userMessage";
 import type { StorageAssociationKind } from "./useAdminStorageAssociationEditorState";
+import { RgwUserBrowserAccess, RgwUserManagerAccess } from "./RgwUserWorkspaceAccess";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
 
 type UserAssociationsTabsProps = {
   maxVisibleOptions: number;
@@ -54,6 +58,7 @@ export default function UserAssociationsTabs({
 }: UserAssociationsTabsProps) {
   const { text } = useUserI18n();
   const { generalSettings } = useGeneralSettings();
+  const showBrowser = useShowBrowserRights();
   const defaultAccess = defaultAccountAccessGrant();
   const showManagerRole = generalSettings.managed_rgw_accounts_enabled;
   const showPortalRole =
@@ -103,6 +108,12 @@ export default function UserAssociationsTabs({
               fieldClassName="w-full md:w-44"
             />
           ) : null,
+          browser: <BrowserAccountRoleSelect
+            label={label}
+            value={entry}
+            onChange={(value) => accounts.setSelected((current) =>
+              current.map((item) => item.id === entry.id ? { ...item, ...value } : item))}
+          />,
           actions: (
             <ListActions>
               {showManagerRole && entry.manager_role ? (
@@ -138,16 +149,20 @@ export default function UserAssociationsTabs({
     ? s3Users.selected.map((entry) => {
         const id = s3Users.adapter.getId(entry);
         const label = s3Users.labelById.get(id) ?? text("userById", { id });
+        const update = (grant: Partial<S3UserMembership>) => s3Users.setSelected((current) =>
+          current.map((item) => s3Users.adapter.getId(item) === id ? { ...item, ...grant } : item));
         return {
           key: `rgw-user-${id}`,
           resource: label,
           type: text("rgwUser"),
-          manager: text(entry.allow_manager_browser_data_access ? "browserDataEnabled" : "browserDataDisabled"),
+          manager: <RgwUserManagerAccess label={label} grant={entry} update={update} />,
+          browser: <RgwUserBrowserAccess label={label} grant={entry} update={update} />,
           actions: (
             <ListActions>
               <AdminAssociationAdvancedSettings
                 targetLabel={label}
                 associationKind="rgw_user"
+                disabled={entry.manager_access === false}
                 allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
                 onApply={(allowed) =>
                   s3Users.setSelected((current) =>
@@ -175,18 +190,17 @@ export default function UserAssociationsTabs({
     : [];
 
   const connectionRows: AdminUnifiedAssociationRow[] = connectionsEnabled
-    ? connections.selected.map((id) => ({
+    ? connectionAssociationIds(connections).filter((id) => showBrowser || connections.selected.includes(id)).map((id) => ({
         key: `connection-${id}`,
         resource: connections.labelById.get(id) ?? text("connectionById", { id }),
         type: text("s3Connection"),
-        manager: text("enabled"),
+        manager: <ConnectionManagerAccess state={connections} id={id} label={connections.labelById.get(id) ?? String(id)} />,
+        browser: <ConnectionBrowserAccess state={connections} id={id} label={connections.labelById.get(id) ?? String(id)} />,
         actions: (
           <ListActionButton
             type="button"
             variant="danger"
-            onClick={() =>
-              connections.setSelected((current) => current.filter((selectedId) => selectedId !== id))
-            }
+            onClick={() => removeConnectionAssociation(connections, id, showBrowser)}
           >
             {text("remove")}
           </ListActionButton>

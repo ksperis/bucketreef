@@ -307,7 +307,7 @@ class PortalStorageSpaceCatalogMixin:
         role_by_bucket = self._storage_space_roles_by_bucket(
             user,
             access.account,
-            access.portal_role,
+            access.data_role,
             include_archived=include_archived,
         )
         metadata_by_bucket = self._storage_space_metadata_map(access.account)

@@ -50,6 +50,30 @@ function makeAccount(overrides: Partial<S3Account> = {}): S3Account {
 }
 
 describe("adminAccountForm", () => {
+  it("writes visible Browser grants and leaves hidden grants out of Manager edits", () => {
+    const form = adminAccountForm(makeAccount({
+      user_links: [{
+        user_id: 7, user_full_name: null, user_email: "qa@example.test", user_avatar: null,
+        manager_role: "account_administrator", portal_role: null,
+        allow_manager_browser_data_access: false, browser_mode: "personal_iam",
+      }],
+      group_links: [{
+        group_id: 11, group_name: "Browser group", group_description: null, group_avatar: null,
+        manager_role: null, portal_role: null, allow_manager_browser_data_access: false,
+        browser_mode: "portal",
+      }],
+    }));
+
+    const visible = adminAccountPayload(form, form, false, false, true);
+    expect(visible.user_links?.[0].browser_mode).toBe("personal_iam");
+    expect(visible.group_links?.[0].browser_mode).toBe("portal");
+    const hidden = adminAccountPayload(form, form, false, false, true, false);
+    expect(JSON.parse(JSON.stringify(hidden.user_links))).toEqual([{
+      user_id: 7, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: false,
+    }]);
+    expect(hidden.group_links).toEqual([]);
+  });
+
   it("normalizes create and import drafts before unsaved-change comparisons", () => {
     const form = {
       name: "Account",

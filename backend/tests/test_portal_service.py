@@ -3860,12 +3860,12 @@ def test_create_restricted_storage_space_persists_initial_shares_atomically(monk
 @pytest.mark.parametrize(
     ("shares", "message"),
     [
-        (lambda owner, viewer, outsider: [PortalStorageSpaceInitialShare(user_id=owner.id, role="Viewer")], "Only Portal users"),
+        (lambda owner, viewer, outsider: [PortalStorageSpaceInitialShare(user_id=owner.id, role="Viewer")], "Only eligible account members"),
         (lambda owner, viewer, outsider: [
             PortalStorageSpaceInitialShare(user_id=viewer.id, role="Viewer"),
             PortalStorageSpaceInitialShare(user_id=viewer.id, role="Editor"),
         ], "Duplicate"),
-        (lambda owner, viewer, outsider: [PortalStorageSpaceInitialShare(user_id=outsider.id, role="Viewer")], "Only Portal users"),
+        (lambda owner, viewer, outsider: [PortalStorageSpaceInitialShare(user_id=outsider.id, role="Viewer")], "Only eligible account members"),
     ],
 )
 def test_create_restricted_storage_space_rejects_invalid_initial_shares_before_bucket(monkeypatch, db_session, shares, message):
@@ -6605,7 +6605,10 @@ def test_account_scope_storage_space_grants_dynamic_member_access(db_session):
     ) == {"team-data": "Editor"}
 
 
-def test_storage_space_share_candidates_use_effective_portal_members(monkeypatch, db_session):
+@pytest.mark.parametrize("browser_only", [False, True])
+def test_storage_space_share_candidates_use_effective_portal_members(monkeypatch, db_session, browser_only):
+    from app.utils.account_roles import PORTAL_BROWSER_DATA_ROLE
+
     account = make_s3_account(db_session, name="portal-share-candidates", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
     owner = User(email="owner-candidates@example.com", hashed_password="x", role="ui_user")
     direct = User(email="direct-candidates@example.com", hashed_password="x", role="ui_user")
@@ -6617,7 +6620,11 @@ def test_storage_space_share_candidates_use_effective_portal_members(monkeypatch
     db_session.add_all(
         [
             UserS3Account(user_id=owner.id, account_id=account.id, manager_role=None, portal_role=PortalAccountRole.PORTAL_MANAGER.value),
-            UserS3Account(user_id=direct.id, account_id=account.id, manager_role=None, portal_role=PortalAccountRole.PORTAL_USER.value),
+            UserS3Account(
+                user_id=direct.id, account_id=account.id, manager_role=None,
+                portal_role=None if browser_only else PortalAccountRole.PORTAL_USER.value,
+                browser_mode="portal" if browser_only else None,
+            ),
             UiGroupS3Account(group_id=group.id, account_id=account.id, manager_role=None, portal_role=PortalAccountRole.PORTAL_MANAGER.value),
             UserUiGroup(user_id=grouped.id, group_id=group.id),
         ]
@@ -6676,6 +6683,12 @@ def test_storage_space_share_candidates_use_effective_portal_members(monkeypatch
     )
     assert available.total == 0
     assert available.items == []
+    data_role = PORTAL_BROWSER_DATA_ROLE if browser_only else PortalAccountRole.PORTAL_USER.value
+    assert service.list_existing_user_storage_space_access(direct, account, data_role) == {"research-data": "Viewer"}
+    metadata.share_scope = "account"
+    metadata.account_member_role = "Editor"
+    db_session.commit()
+    assert service.list_existing_user_storage_space_access(direct, account, data_role) == {"research-data": "Editor"}
 
 
 def test_portal_collaborators_summarize_effective_members_and_visible_external_access(monkeypatch, db_session):
@@ -7130,7 +7143,7 @@ def test_set_storage_space_share_requires_existing_portal_member(monkeypatch, db
     )
     owner_access = _portal_access(account, owner, portal_role=PortalAccountRole.PORTAL_MANAGER.value, can_manage_buckets=True)
 
-    with pytest.raises(RuntimeError, match="Only Portal users"):
+    with pytest.raises(RuntimeError, match="Only eligible account members"):
         service.set_storage_space_share(owner, owner_access, target, "research-data", "Viewer")
 
     assert db_session.scalars(

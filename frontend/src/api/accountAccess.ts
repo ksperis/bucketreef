@@ -1,10 +1,25 @@
 export type ManagerAccountRole = "account_administrator";
 export type PortalAccountRole = "portal_user" | "portal_manager";
+export type AccountBrowserMode = "portal" | "personal_iam" | "account_root";
+export type S3UserBrowserMode = "personal_key" | "shared_key";
+export type BrowserAccessMode = AccountBrowserMode | S3UserBrowserMode | "connection";
+
+export type S3UserAccessGrant = {
+  allow_manager_browser_data_access: boolean;
+  manager_access?: boolean;
+  browser_mode?: S3UserBrowserMode | null;
+};
+
+export type ConnectionAccessGrant = {
+  manager_access?: boolean;
+  browser_access?: boolean;
+};
 
 export type AccountAccessGrant = {
   manager_role: ManagerAccountRole | null;
   portal_role: PortalAccountRole | null;
   allow_manager_browser_data_access: boolean;
+  browser_mode?: AccountBrowserMode | null;
 };
 
 const ACCOUNT_ACCESS_REQUIRED_MESSAGE =
@@ -44,7 +59,7 @@ export function parsePortalAccountRole(value: string): PortalAccountRole | null 
 }
 
 export function hasAccountAccessRole(grant: AccountAccessGrant): boolean {
-  return grant.manager_role !== null || grant.portal_role !== null;
+  return grant.manager_role !== null || grant.portal_role !== null || Boolean(grant.browser_mode);
 }
 
 export function defaultAccountAccessGrant(): AccountAccessGrant {

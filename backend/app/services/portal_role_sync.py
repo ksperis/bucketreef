@@ -17,12 +17,12 @@ from app.services.effective_access_service import EffectiveAccessService
 from app.services.portal.iam_revocation import PortalIAMRevocationPreparation
 from app.services.portal_ownership import require_no_private_storage_space_ownership
 from app.utils.account_roles import (
-    PortalAccountRoleValue,
-    portal_account_role_rank,
+    PORTAL_ROLE_VALUES,
+    portal_data_role_rank,
 )
 
 
-PortalRoleMap = dict[tuple[int, int], PortalAccountRoleValue | None]
+PortalRoleMap = dict[tuple[int, int], str | None]
 logger = logging.getLogger(__name__)
 
 
@@ -36,21 +36,19 @@ def acquire_portal_role_write_transaction(db: Session) -> None:
 
 
 def effective_portal_account_ids(db: Session, user: User) -> list[int]:
-    """Return accounts where persisted direct/group grants provide a Portal role."""
+    """Return accounts where persisted grants justify a Portal identity."""
     resolved = EffectiveAccessService(db).resolve_user(user)
-    return sorted(
-        int(link.account_id)
-        for link in resolved.account_links
-        if link.portal_role is not None
-    )
+    account_ids = {link.account_id for link in resolved.account_links}
+    account_ids.update(resource_id for kind, resource_id in resolved.browser_access if kind == "account")
+    return sorted(account_id for account_id in account_ids if resolved.portal_data_role(account_id))
 
 
 @dataclass(frozen=True)
 class _PortalRoleDowngradeEffect:
     user_id: int
     account_id: int
-    previous_role: PortalAccountRoleValue
-    next_role: PortalAccountRoleValue | None
+    previous_role: str
+    next_role: str | None
     revocation: Optional[PortalIAMRevocationPreparation] = None
 
 
@@ -63,13 +61,13 @@ def capture_effective_portal_roles(
     normalized_account_ids = sorted(set(account_ids))
     users = db.scalars(select(User).where(User.id.in_(sorted(set(user_ids))))).all()
     access_service = EffectiveAccessService(db)
+    resolved_by_user = access_service.resolve_users([user for user in users if user.is_active])
     roles: PortalRoleMap = {}
     for user in users:
         user_id = int(user.id)
-        resolved = access_service.resolve_user(user) if user.is_active else None
+        resolved = resolved_by_user.get(user_id)
         for account_id in normalized_account_ids:
-            link = resolved.account_link_for(account_id) if resolved is not None else None
-            roles[(user_id, account_id)] = link.portal_role if link else None
+            roles[(user_id, account_id)] = resolved.portal_data_role(account_id) if resolved else None
     return roles
 
 
@@ -85,7 +83,7 @@ def _apply_portal_role_downgrades(
     service = PortalService(db)
     for (user_id, account_id), previous_role in before.items():
         next_role = after.get((user_id, account_id))
-        if portal_account_role_rank(next_role) >= portal_account_role_rank(
+        if portal_data_role_rank(next_role) >= portal_data_role_rank(
             previous_role
         ):
             continue
@@ -186,7 +184,7 @@ def _reject_pending_portal_iam_promotions(
         if next_role is None:
             continue
         previous_role = before.get((user_id, account_id))
-        if portal_account_role_rank(next_role) <= portal_account_role_rank(previous_role):
+        if portal_data_role_rank(next_role) <= portal_data_role_rank(previous_role):
             continue
         pending = db.scalar(
             select(PortalIAMRevocation.id).where(
@@ -211,7 +209,7 @@ def sync_portal_role_promotions(
     service = PortalService(db)
     for (user_id, account_id), next_role in after.items():
         previous_role = before.get((user_id, account_id))
-        if portal_account_role_rank(next_role) <= portal_account_role_rank(
+        if portal_data_role_rank(next_role) <= portal_data_role_rank(
             previous_role
         ):
             continue
@@ -259,7 +257,7 @@ def commit_portal_role_changes(
     effects: list[_PortalRoleDowngradeEffect] = []
     try:
         if not restore_existing_access and any(
-            portal_account_role_rank(role) > portal_account_role_rank(before.get(key))
+            role in PORTAL_ROLE_VALUES and portal_data_role_rank(role) > portal_data_role_rank(before.get(key))
             for key, role in after.items()
         ):
             require_portal_for_promotion(db, allow_portal_setup=allow_portal_setup)

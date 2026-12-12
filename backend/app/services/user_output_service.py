@@ -43,8 +43,7 @@ class UserOutputPreload:
     group_names: dict[int, str]
     s3_user_links_by_user: dict[int, list[S3UserMembership]]
     s3_user_names: dict[int, str]
-    connection_ids_by_user: dict[int, list[int]]
-    connection_names: dict[int, str]
+    connections_by_user: dict[int, list[LinkedS3Connection]]
     openstack_cloud_ids_by_user: dict[int, list[int]]
     openstack_cloud_names: dict[int, str]
 
@@ -64,8 +63,7 @@ class UserOutputService:
             group_names={},
             s3_user_links_by_user={user_id: [] for user_id in user_ids},
             s3_user_names={},
-            connection_ids_by_user={user_id: [] for user_id in user_ids},
-            connection_names={},
+            connections_by_user={user_id: [] for user_id in user_ids},
             openstack_cloud_ids_by_user={user_id: [] for user_id in user_ids},
             openstack_cloud_names={},
         )
@@ -91,6 +89,7 @@ class UserOutputService:
                     account_id=account_id,
                     manager_role=link.manager_role,
                     portal_role=link.portal_role,
+                    browser_mode=link.browser_mode,
                     allow_manager_browser_data_access=link.allow_manager_browser_data_access,
                 )
             )
@@ -134,6 +133,8 @@ class UserOutputService:
             links_by_user[int(link.user_id)].append(
                 S3UserMembership(
                     s3_user_id=s3_user_id,
+                    manager_access=link.manager_access,
+                    browser_mode=link.browser_mode,
                     allow_manager_browser_data_access=link.allow_manager_browser_data_access,
                 )
             )
@@ -142,8 +143,8 @@ class UserOutputService:
     def _load_connection_links(
         self,
         user_ids: list[int],
-    ) -> tuple[dict[int, list[int]], dict[int, str]]:
-        ids_by_user = {user_id: [] for user_id in user_ids}
+    ) -> dict[int, list[LinkedS3Connection]]:
+        links_by_user: dict[int, list[LinkedS3Connection]] = {user_id: [] for user_id in user_ids}
         connection_rows = self.db.execute(
             select(UserS3Connection, S3Connection.name)
             .join(
@@ -156,12 +157,12 @@ class UserOutputService:
             )
             .order_by(UserS3Connection.id.asc())
         ).all()
-        connection_names: dict[int, str] = {}
         for link, connection_name in connection_rows:
-            connection_id = int(link.s3_connection_id)
-            ids_by_user[int(link.user_id)].append(connection_id)
-            connection_names[connection_id] = connection_name
-        return ids_by_user, connection_names
+            links_by_user[int(link.user_id)].append(LinkedS3Connection(
+                id=int(link.s3_connection_id), name=connection_name,
+                manager_access=link.manager_access, browser_access=link.browser_access,
+            ))
+        return links_by_user
 
     def _load_openstack_cloud_links(
         self,
@@ -194,7 +195,7 @@ class UserOutputService:
         account_links_by_user, account_names = self._load_account_links(user_ids)
         group_ids_by_user, group_names = self._load_group_links(user_ids)
         s3_user_links_by_user, s3_user_ids = self._load_s3_user_links(user_ids)
-        connection_ids_by_user, connection_names = self._load_connection_links(user_ids)
+        connections_by_user = self._load_connection_links(user_ids)
         openstack_cloud_ids_by_user, openstack_cloud_names = self._load_openstack_cloud_links(user_ids)
 
         return UserOutputPreload(
@@ -204,8 +205,7 @@ class UserOutputService:
             group_names=group_names,
             s3_user_links_by_user=s3_user_links_by_user,
             s3_user_names=load_s3_user_names(self.db, sorted(s3_user_ids)),
-            connection_ids_by_user=connection_ids_by_user,
-            connection_names=connection_names,
+            connections_by_user=connections_by_user,
             openstack_cloud_ids_by_user=openstack_cloud_ids_by_user,
             openstack_cloud_names=openstack_cloud_names,
         )
@@ -236,17 +236,6 @@ class UserOutputService:
             )
             for link in links
             if link.account_id in names
-        ]
-
-    @staticmethod
-    def _connection_details(
-        connection_ids: list[int],
-        names: dict[int, str],
-    ) -> list[LinkedS3Connection]:
-        return [
-            LinkedS3Connection(id=connection_id, name=names[connection_id])
-            for connection_id in connection_ids
-            if connection_id in names
         ]
 
     @staticmethod
@@ -284,7 +273,6 @@ class UserOutputService:
         account_links = projection.account_links_by_user.get(user_id, [])
         group_ids = projection.group_ids_by_user.get(user_id, [])
         s3_user_links = projection.s3_user_links_by_user.get(user_id, [])
-        s3_connection_ids = projection.connection_ids_by_user.get(user_id, [])
         openstack_cloud_ids = projection.openstack_cloud_ids_by_user.get(user_id, [])
 
         return UserOut(
@@ -313,10 +301,7 @@ class UserOutputService:
             group_details=self._group_details(group_ids, projection.group_names),
             s3_user_links=s3_user_links,
             s3_user_details=self._s3_user_details(s3_user_links, projection.s3_user_names),
-            s3_connection_details=self._connection_details(
-                s3_connection_ids,
-                projection.connection_names,
-            ),
+            s3_connection_details=projection.connections_by_user.get(user_id, []),
             openstack_cloud_details=self._openstack_cloud_details(
                 openstack_cloud_ids,
                 projection.openstack_cloud_names,

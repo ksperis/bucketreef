@@ -70,3 +70,14 @@ class ManagedPrivateAccessResult(ApiModel):
     provisioning_id: int
     status: Literal["active", "cleanup_pending"]
     connection: S3Connection
+
+
+class NativeS3Access(ApiModel):
+    id: int | None
+    resource_kind: Literal["account", "s3_user"]
+    resource_id: int
+    resource_name: str
+    mode: Literal["personal_iam", "personal_key"]
+    state: str
+    self_service: bool
+    browser_available: bool

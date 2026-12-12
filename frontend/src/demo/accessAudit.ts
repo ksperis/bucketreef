@@ -5,7 +5,7 @@ import {
   type AccessAuditScope,
 } from "../api/accessAudit";
 import type { UiGroup } from "../api/groups";
-import { resolveDemoAccountGrant } from "./http";
+import { demoBrowserAccountMode, demoBrowserS3UserMode, resolveDemoAccountGrant } from "./http";
 import {
   demoS3UserResources,
   resolveDemoAccountManagerBrowserAccess,
@@ -13,7 +13,7 @@ import {
   type DemoManagerBrowserAccessSource,
 } from "./managerBrowserAccess";
 import { listDemoS3Users } from "./s3Users";
-import { demoGroupsForUser, type DemoState, type DemoUser } from "./state";
+import { demoGroupsForUser, settings, type DemoState, type DemoUser } from "./state";
 
 type AuditSource = AccessAuditRight["sources"][number];
 type AuditTarget = AccessAuditRow["target"];
@@ -35,6 +35,12 @@ const demoRightLabels = {
   manager_browser_data_access: "Manager Browser data access",
   rgw_user_access: "RGW user access",
   shared_connection_access: "Shared S3 connection access",
+  browser_portal: "Browser · Portal access",
+  browser_personal_iam: "Browser · Personal IAM access",
+  browser_account_root: "Browser · Account Root access",
+  browser_personal_key: "Browser · Personal key access",
+  browser_shared_key: "Browser · Shared key access",
+  browser_connection: "Browser · Shared S3 connection",
 } satisfies Record<AccessAuditRightCode, string>;
 
 export function demoAccessAuditRightLabel(code: AccessAuditRightCode): string {
@@ -81,6 +87,7 @@ function addRight(
   target: AuditTarget,
   code: AccessAuditRightCode,
   sources: AuditSource[],
+  selection?: Pick<AccessAuditRight, "selected" | "blocked_reason">,
 ): void {
   if (sources.length === 0) return;
   const key = scope === "platform" ? `${user.id}:platform` : `${user.id}:${scope}:${target.id}`;
@@ -110,7 +117,7 @@ function addRight(
     }
     return;
   }
-  row.rights.push({ code, sources: [...sources] });
+  row.rights.push({ code, sources: [...sources], ...selection });
 }
 
 function addPlatformRows(rows: Map<string, AccessAuditRow>, user: DemoUser, groups: UiGroup[]): void {
@@ -175,6 +182,12 @@ function addAccountRows(rows: Map<string, AccessAuditRow>, state: DemoState, use
     addRight(rows, user, "rgw_account", target, "account_administrator", managerSources);
     if (resolved.portal_role) addRight(rows, user, "rgw_account", target, resolved.portal_role, portalSources);
     addRight(rows, user, "rgw_account", target, "manager_browser_data_access", browserSources);
+    for (const mode of ["portal", "personal_iam", "account_root"] as const) {
+      addRight(rows, user, "rgw_account", target, `browser_${mode}`, sourcesFor(link => link.browser_mode === mode), {
+        selected: demoBrowserAccountMode(state, user, account) === mode,
+        blocked_reason: mode === "account_root" && !settings.general.allow_shared_identity_access ? "shared_identity_disabled" : null,
+      });
+    }
   }
 }
 
@@ -185,33 +198,41 @@ function addS3UserRows(rows: Map<string, AccessAuditRow>, state: DemoState, user
       .filter(link => link.s3_user_id === rgwUser.id)
       .map(link => ({ group, link })));
     const accessSources = [
-      ...(direct ? [directSource()] : []),
-      ...inherited.map(({ group }) => groupSource(group)),
+      ...(direct && direct.manager_access !== false ? [directSource()] : []),
+      ...inherited.filter(({ link }) => link.manager_access !== false).map(({ group }) => groupSource(group)),
     ];
     const browserSources = resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user)
       .sources.map(managerBrowserAuditSource);
     const target = { id: rgwUser.id, name: rgwUser.name, identifier: rgwUser.rgw_user_uid };
     addRight(rows, user, "rgw_user", target, "rgw_user_access", accessSources);
     addRight(rows, user, "rgw_user", target, "manager_browser_data_access", browserSources);
+    for (const mode of ["personal_key", "shared_key"] as const) {
+      addRight(rows, user, "rgw_user", target, `browser_${mode}`, [
+        ...(direct?.browser_mode === mode ? [directSource()] : []),
+        ...inherited.filter(({ link }) => link.browser_mode === mode).map(({ group }) => groupSource(group)),
+      ], {
+        selected: demoBrowserS3UserMode(state, user, rgwUser.id) === mode,
+        blocked_reason: mode === "shared_key" && !settings.general.allow_shared_identity_access ? "shared_identity_disabled" : null,
+      });
+    }
   }
 }
 
 function addConnectionRows(rows: Map<string, AccessAuditRow>, state: DemoState, user: DemoUser, groups: UiGroup[]): void {
   for (const connection of state.connections.filter(candidate => candidate.is_shared)) {
-    const sources = [
-      ...(connection.user_details.some(member => member.id === user.id) ? [directSource()] : []),
-      ...groups
-        .filter(group => connection.group_details.some(candidate => candidate.id === group.id))
-        .map(groupSource),
-    ];
-    addRight(
-      rows,
-      user,
-      "s3_connection",
-      { id: connection.id, name: connection.name, identifier: null },
-      "shared_connection_access",
-      sources,
-    );
+    const direct = connection.user_details.find(member => member.id === user.id);
+    const inherited = groups.flatMap(group => connection.group_details
+      .filter(candidate => candidate.id === group.id)
+      .map(link => ({ group, link })));
+    const target = { id: connection.id, name: connection.name, identifier: null };
+    addRight(rows, user, "s3_connection", target, "shared_connection_access", [
+      ...(direct && direct.manager_access !== false ? [directSource()] : []),
+      ...inherited.filter(({ link }) => link.manager_access !== false).map(({ group }) => groupSource(group)),
+    ]);
+    addRight(rows, user, "s3_connection", target, "browser_connection", [
+      ...(direct?.browser_access ? [directSource()] : []),
+      ...inherited.filter(({ link }) => link.browser_access).map(({ group }) => groupSource(group)),
+    ], { selected: connection.is_active && settings.general.shared_s3_connections_enabled });
   }
 }
 

@@ -17,7 +17,6 @@ export type PortalConfiguration = {
 
 export type PortalSettings = PortalConfiguration & {
   cost_estimation_enabled: boolean;
-  browser_access_enabled: boolean;
   allow_private_storage_space_create: boolean;
   allow_portal_named_bucket_create: boolean;
   allow_portal_user_access_key_create: boolean;
@@ -47,7 +46,6 @@ export type PortalBucketDefaultsOverride = {
 
 export type PortalSettingsOverride = {
   cost_estimation_enabled?: boolean | null;
-  browser_access_enabled?: boolean | null;
   allow_private_storage_space_create?: boolean | null;
   allow_portal_named_bucket_create?: boolean | null;
   allow_portal_user_access_key_create?: boolean | null;
@@ -80,6 +78,7 @@ export type GeneralConfiguration = {
   storage_ops_enabled: boolean;
   browser_enabled: boolean;
   browser_root_enabled: boolean;
+  allow_shared_identity_access?: boolean;
   browser_manager_enabled: boolean;
   browser_portal_enabled: boolean;
   browser_ceph_admin_enabled: boolean;

@@ -25,7 +25,6 @@ import { useAdminI18n } from "./adminI18n";
 
 const paths = [
   "portal.feature_policies.cost_estimation",
-  "portal.feature_policies.browser_access",
   "portal.feature_policies.private_storage_space_create",
   "portal.feature_policies.named_bucket_create",
   "portal.feature_policies.user_access_key_create",
@@ -126,13 +125,6 @@ export default function PortalSettingsPage() {
         title={text("Access and creation")}
         description={text(FEATURE_POLICY_SECTION_DESCRIPTION)}
       >
-        <AppSettingsPolicy
-          form={form}
-          field="portal.feature_policies.browser_access"
-          title={text("Browser workspace access")}
-          ariaLabel={text("Portal Browser workspace access")}
-          description={text("Show Portal projects in standalone Browser. File browsing inside Portal remains independent.")}
-        />
         <AppSettingsPolicy
           form={form}
           field="portal.feature_policies.private_storage_space_create"

@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings as get_runtime_settings
 from app.core.runtime_surfaces import runtime_surface_enabled
-from app.db import S3Account, S3User, User
+from app.db import ManagedPrivateAccess, S3Account, S3User, User
 from app.core.domain_enums import is_admin_ui_role
 from app.models.execution_context import (
     ExecutionContext,
+    ExecutionContextCapabilities,
     ExecutionContextOption,
     ExecutionContextOptionListingRequest,
     PaginatedExecutionContextOptionsResponse,
@@ -18,7 +19,7 @@ from app.models.execution_context import (
     WorkspaceAvailability,
 )
 from app.services import app_settings_service
-from app.services.effective_access_service import EffectiveAccessService
+from app.services.effective_access_service import EffectiveAccessService, standalone_browser_enabled
 from app.services.feature_policy_service import multisite_endpoint_switching_allowed
 from app.services.mappers.execution_context import (
     account_execution_context_from_db,
@@ -78,22 +79,59 @@ class ExecutionContextCatalogService:
         ]
         return destinations, len(destinations) > 1
 
-    def _browser_account_contexts(self, user: User, effective) -> list[ExecutionContext]:
+    def _browser_native_contexts(self, user: User, effective) -> list[ExecutionContext]:
         results: list[ExecutionContext] = []
-        for account, link in self.access_service.list_browser_portal_accounts(
-            user,
-            resolved=effective,
+        previous: dict[tuple[str, int], list[str]] = {}
+        permitted = {
+            resource: decision.mode for resource, decision in effective.browser_access.items()
+            if resource[0] != "connection" and decision.mode is not None
+        }
+        if not permitted:
+            return results
+        for kind, resource_id, connection_id in self.db.execute(select(
+            ManagedPrivateAccess.source_context_type, ManagedPrivateAccess.source_context_id,
+            ManagedPrivateAccess.s3_connection_id,
+        ).where(
+            ManagedPrivateAccess.owner_user_id == user.id,
+            ManagedPrivateAccess.state == "active",
+            ManagedPrivateAccess.s3_connection_id.is_not(None),
+        )):
+            if (kind, resource_id) in permitted:
+                previous.setdefault((kind, resource_id), []).append(f"conn-{connection_id}")
+
+        for kind, model, projector in (
+            ("account", S3Account, account_execution_context_from_db),
+            ("s3_user", S3User, s3_user_execution_context_from_db),
         ):
-            portal_role = link.portal_role
-            assert portal_role is not None
-            results.append(
-                portal_account_execution_context_from_db(
-                    account,
-                    tags_service=self.tags_service,
-                    portal_role=portal_role,
-                    manager_role=link.manager_role,
-                )
-            )
+            ids = [resource_id for resource_kind, resource_id in permitted if resource_kind == kind]
+            if not ids:
+                continue
+            for resource in self.db.scalars(select(model).where(model.id.in_(ids)).order_by(model.id)).all():
+                mode = permitted[(kind, resource.id)]
+                if mode == "portal":
+                    link = effective.account_link_for(resource.id)
+                    context = portal_account_execution_context_from_db(
+                        resource,
+                        tags_service=self.tags_service,
+                        portal_role=link.portal_role if link else None,
+                        manager_role=None,
+                    )
+                else:
+                    destinations, allowed = self._execution_destinations(
+                        resource.storage_endpoint, effective, workspace="browser", resource=resource,
+                    )
+                    context = projector(
+                        resource,
+                        tags_service=self.tags_service,
+                        execution_destinations=destinations,
+                        destination_switching_allowed=allowed,
+                    )
+                    context.capabilities = ExecutionContextCapabilities(
+                        can_manage_iam=False, sts_capable=False, admin_api_capable=False,
+                    )
+                context.browser_mode = mode
+                context.previous_context_ids = previous.get((kind, resource.id), [])
+                results.append(context)
         return results
 
     def _account_contexts(self, effective, *, workspace: str | None) -> list[ExecutionContext]:
@@ -192,14 +230,15 @@ class ExecutionContextCatalogService:
                 )
             else:
                 destinations, allowed = [], False
-            results.append(
-                connection_execution_context_from_db(
+            context = connection_execution_context_from_db(
                     connection,
                     tags_service=self.tags_service,
                     execution_destinations=destinations,
                     destination_switching_allowed=allowed,
-                )
             )
+            if workspace == "browser" and connection.is_shared:
+                context.browser_mode = "connection"
+            results.append(context)
         return results
 
     def list_contexts(
@@ -210,7 +249,9 @@ class ExecutionContextCatalogService:
     ) -> list[ExecutionContext]:
         effective = self.access_service.resolve_user(user)
         if workspace == "browser":
-            results = self._browser_account_contexts(user, effective)
+            if not standalone_browser_enabled(app_settings_service.load_app_settings_for_db(self.db).general):
+                return []
+            results = self._browser_native_contexts(user, effective)
         else:
             results = self._account_contexts(effective, workspace=workspace)
             results.extend(self._s3_user_contexts(effective, workspace=workspace))
@@ -297,11 +338,9 @@ class ExecutionContextCatalogService:
                 workspace="browser",
                 resolved=effective,
             )
-        ) + len(
-            self.access_service.list_browser_portal_accounts(
-                user,
-                resolved=effective,
-            )
+        ) + sum(
+            1 for (kind, _), decision in effective.browser_access.items()
+            if kind != "connection" and decision.mode is not None
         )
         portal_count = len(
             self.access_service.list_portal_accounts(

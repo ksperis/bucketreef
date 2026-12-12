@@ -25,7 +25,7 @@ export function demoS3UserResources(state: DemoState): DemoS3UserResource[] {
   });
 }
 
-function demoS3UserBuckets(state: DemoState, user: Pick<DemoS3User, "id" | "accountId">): DemoBucket[] {
+export function demoS3UserBuckets(state: DemoState, user: Pick<DemoS3User, "id" | "accountId">): DemoBucket[] {
   const accountUsers = state.s3Users
     .filter(candidate => candidate.accountId === user.accountId)
     .sort((left, right) => left.id - right.id);
@@ -59,6 +59,8 @@ export function demoS3UserView(state: DemoState, user: DemoS3User): S3User {
         user_full_name: candidate.full_name,
         user_avatar: candidate.avatar,
         allow_manager_browser_data_access: link.allow_manager_browser_data_access,
+        manager_access: link.manager_access,
+        browser_mode: link.browser_mode,
       }))),
     group_links: state.groups.flatMap(group => group.s3_user_links
       .filter(link => link.s3_user_id === user.id)
@@ -68,6 +70,8 @@ export function demoS3UserView(state: DemoState, user: DemoS3User): S3User {
         group_description: group.description,
         group_avatar: group.avatar,
         allow_manager_browser_data_access: link.allow_manager_browser_data_access,
+        manager_access: link.manager_access,
+        browser_mode: link.browser_mode,
       }))),
   };
 }

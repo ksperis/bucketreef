@@ -9,6 +9,7 @@ from app.models.base import ApiModel
 from app.models.feature_policy import FeatureState
 from app.models.pagination import OptionListingRequest, PaginatedResponse
 from app.models.tagging import TagDefinitionSummary
+from app.core.domain_enums import BrowserAccessMode
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 ManagerAccessMode = Literal["admin", "session", "s3_user", "connection", "openstack_project"]
@@ -66,6 +67,8 @@ class ExecutionContext(ExecutionContextOption):
     endpoint_tags: list[TagDefinitionSummary]
     capabilities: ExecutionContextCapabilities
     openstack: Optional[OpenStackExecutionContextMetadata] = None
+    browser_mode: BrowserAccessMode | None = None
+    previous_context_ids: list[str] = Field(default_factory=list)
 
 
 class ExecutionContextOptionListingRequest(OptionListingRequest):

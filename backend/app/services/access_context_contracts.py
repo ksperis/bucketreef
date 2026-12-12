@@ -10,7 +10,7 @@ from typing import Literal
 from app.db import S3Account, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, UserRole
 from app.models.session import SessionCapabilities
-from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
+from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue, PORTAL_BROWSER_DATA_ROLE
 
 
 @dataclass
@@ -91,7 +91,12 @@ class AccountAccess:
     actor: User
     membership: UserS3Account | EffectiveAccountLink | None
     capabilities: AccountCapabilities
-    portal_role: PortalAccountRoleValue
+    portal_role: PortalAccountRoleValue | None
+    browser_portal: bool = False
+
+    @property
+    def data_role(self) -> str | None:
+        return self.portal_role or (PORTAL_BROWSER_DATA_ROLE if self.browser_portal else None)
 
 
 @dataclass

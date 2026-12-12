@@ -32,7 +32,6 @@ PortalAdminRequestStatus = Literal["pending", "processing", "approved", "rejecte
 PortalQuotaDirection = Literal["increase", "decrease"]
 PortalSettingChangeMode = Literal["inherit", "override"]
 PortalSettingKey = Literal[
-    "browser_access_enabled",
     "allow_private_storage_space_create",
     "allow_portal_named_bucket_create",
     "allow_portal_user_access_key_create",
@@ -55,7 +54,6 @@ class PortalAdminRequestListingRequest(AdminPaginatedListingRequest):
 
 
 _PORTAL_BOOLEAN_SETTING_KEYS = {
-    "browser_access_enabled",
     "allow_private_storage_space_create",
     "allow_portal_named_bucket_create",
     "allow_portal_user_access_key_create",

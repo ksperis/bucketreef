@@ -84,6 +84,11 @@ const ROTATION_TYPE_OPTIONS: RotationTypeOption[] = [
     label: "S3 user keys",
     description: "Rotate interface keys for managed standalone S3 users.",
   },
+  {
+    value: "managed_private_access",
+    label: "Managed personal S3 keys",
+    description: "Rotate keys for managed native accounts and RGW users while preserving their identities and policies.",
+  },
 ];
 
 const KEY_TYPE_LABEL: Record<KeyRotationType, string> = {
@@ -92,6 +97,7 @@ const KEY_TYPE_LABEL: Record<KeyRotationType, string> = {
   endpoint_supervision: "Endpoint supervision",
   account: "Account",
   s3_user: "S3 user",
+  managed_private_access: "Managed personal S3 access",
   ceph_admin: "Ceph-admin",
 };
 

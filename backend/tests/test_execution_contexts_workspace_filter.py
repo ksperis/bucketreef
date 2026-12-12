@@ -6,8 +6,10 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException, Request
 
 from app.db import (
+    ManagedPrivateAccess,
     S3Account,
     S3Connection,
     S3User,
@@ -22,11 +24,16 @@ from app.db import (
 )
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, UserRole
 from app.routers import execution_contexts
+from app.routers.dependencies_internal.execution_context import resolve_s3_execution_context
 from app.models.app_settings import AppSettings, GeneralSettings
+from app.models.user import AccountMembership
 from app.models.execution_context import ExecutionContext, WorkspaceAccess, WorkspaceAvailability
 from app.services import app_settings_service, execution_context_catalog_service
 from app.services.portal import settings as portal_settings_module
 from app.services.portal_service import PortalService
+from app.services.effective_access_service import EffectiveAccessService
+from app.services.user_associations_service import UserAssociationsService
+from app.services.native_s3_access_service import NativeS3AccessService
 from app.utils.time import utcnow
 from tests.s3_account_factory import make_s3_account
 from tests.s3_connection_factory import custom_endpoint_fields
@@ -358,15 +365,10 @@ def _configure_portal_browser_catalog(monkeypatch, *, enabled: bool) -> AppSetti
             browser_enabled=True,
             browser_root_enabled=True,
             portal_enabled=True,
-            browser_portal_enabled=True,
+            browser_portal_enabled=enabled,
         )
     )
     monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
-    monkeypatch.setattr(
-        PortalService,
-        "get_effective_portal_settings",
-        lambda self, account, **kwargs: SimpleNamespace(browser_access_enabled=enabled),
-    )
     return settings
 
 
@@ -431,6 +433,7 @@ def test_browser_workspace_returns_enabled_portal_account_roles(
             account_id=account.id,
             manager_role=manager_role,
             portal_role=portal_role,
+            browser_mode="portal",
         )
     )
     db_session.commit()
@@ -443,7 +446,7 @@ def test_browser_workspace_returns_enabled_portal_account_roles(
     assert context.id == str(account.id)
     assert context.kind == "portal_account"
     assert context.portal_role == expected_portal_role
-    assert context.manager_role == expected_manager_role
+    assert context.manager_role is None
     assert context.capabilities.can_manage_iam is False
     assert context.capabilities.admin_api_capable is False
 
@@ -468,6 +471,7 @@ def test_browser_workspace_returns_enabled_group_portal_account(db_session, monk
                 account_id=account.id,
                 manager_role=None,
                 portal_role=PortalAccountRole.PORTAL_USER.value,
+                browser_mode="portal",
             ),
         ]
     )
@@ -482,55 +486,20 @@ def test_browser_workspace_returns_enabled_group_portal_account(db_session, monk
 
 
 @pytest.mark.parametrize(
-    ("global_enabled", "account_override", "expected"),
-    [
-        (False, True, True),
-        (True, False, False),
-        (False, None, False),
-        (True, None, True),
-    ],
+    ("portal_enabled", "browser_mode", "expected"),
+    [(False, "portal", False), (True, None, False), (True, "portal", True)],
 )
-def test_browser_workspace_applies_effective_project_override(
-    db_session,
-    monkeypatch,
-    global_enabled,
-    account_override,
-    expected,
-):
+def test_browser_workspace_requires_an_explicit_portal_grant(db_session, monkeypatch, portal_enabled, browser_mode, expected):
     user = _create_user(db_session)
-    endpoint = _create_endpoint(db_session, name=f"portal-override-{global_enabled}-{account_override}")
-    account = _create_account(
-        db_session,
-        name="portal-override-account",
-        rgw_account_id="RGW-PORTAL-OVERRIDE",
-        storage_endpoint=endpoint,
-    )
-    if account_override is not None:
-        account.portal_settings_override = {"browser_access_enabled": account_override}
-    db_session.add(
-        UserS3Account(
-            user_id=user.id,
-            account_id=account.id,
-            manager_role=None,
-            portal_role=PortalAccountRole.PORTAL_USER.value,
-        )
-    )
+    endpoint = _create_endpoint(db_session, name="portal-grant")
+    account = _create_account(db_session, name="portal-grant", rgw_account_id="RGW-GRANT", storage_endpoint=endpoint)
+    db_session.add(UserS3Account(
+        user_id=user.id, account_id=account.id, manager_role=None,
+        portal_role=PortalAccountRole.PORTAL_USER.value, browser_mode=browser_mode,
+    ))
     db_session.commit()
-
-    settings = AppSettings(
-        general=GeneralSettings(
-            browser_enabled=True,
-            browser_root_enabled=True,
-            portal_enabled=True,
-            browser_portal_enabled=True,
-        )
-    )
-    settings.portal.feature_policies.browser_access = "default_on" if global_enabled else "targeted"
-    monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
-    monkeypatch.setattr(portal_settings_module, "load_app_settings_for_db", lambda _db: settings)
-
+    _configure_portal_browser_catalog(monkeypatch, enabled=portal_enabled)
     contexts = execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session)
-
     assert (str(account.id) in {context.id for context in contexts}) is expected
 
 
@@ -593,6 +562,153 @@ def test_browser_workspace_never_reuses_manager_account_context(db_session, monk
 
     assert contexts == []
 
+
+def test_standalone_browser_selects_only_granted_modes_and_preserves_group_fallback(db_session, monkeypatch):
+    settings = _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    user = _create_user(db_session)
+    endpoint = _create_endpoint(db_session, name="browser-modes")
+    account = _create_account(db_session, name="browser-modes", rgw_account_id="RGW-MODES", storage_endpoint=endpoint)
+    group = UiGroup(name="Root Browser access")
+    db_session.add(group)
+    db_session.flush()
+    db_session.add_all([
+        UserS3Account(user_id=user.id, account_id=account.id, browser_mode="personal_iam"),
+        UiGroupS3Account(group_id=group.id, account_id=account.id, browser_mode="account_root"),
+        UserUiGroup(user_id=user.id, group_id=group.id),
+    ])
+    db_session.commit()
+    service = EffectiveAccessService(db_session)
+    decision = service.resolve_user(user).browser_access[("account", account.id)]
+    assert decision.mode == "personal_iam"
+    assert decision.blocked_modes == {"account_root": "shared_identity_disabled"}
+    assert {(grant.mode, grant.source.kind) for grant in decision.grants} == {
+        ("personal_iam", "direct"), ("account_root", "group"),
+    }
+
+    settings.general.allow_shared_identity_access = True
+    contexts = execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session)
+    assert [(context.id, context.browser_mode) for context in contexts] == [(str(account.id), "account_root")]
+    assert execution_contexts.list_execution_contexts(workspace="manager", user=user, db=db_session) == []
+    assert service.list_portal_accounts(user) == []
+
+
+def test_hidden_browser_only_association_survives_manager_replacement(db_session, monkeypatch):
+    settings = _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    user = _create_user(db_session)
+    account = _create_account(db_session, name="hidden-browser", rgw_account_id="RGW-HIDDEN")
+    grant = UserS3Account(
+        user_id=user.id,
+        account_id=account.id,
+        manager_role="account_administrator",
+        browser_mode="personal_iam",
+    )
+    db_session.add(grant)
+    db_session.commit()
+    settings.general.browser_root_enabled = False
+    UserAssociationsService(db_session).set_account_links(user, [])
+    db_session.commit()
+    assert grant.manager_role is None
+    assert grant.browser_mode == "personal_iam"
+    assert execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session) == []
+    settings.general.browser_root_enabled = True
+    assert EffectiveAccessService(db_session).resolve_user(user).browser_mode("account", account.id) == "personal_iam"
+
+
+def test_disabled_shared_identity_refuses_new_api_assignment(db_session, monkeypatch):
+    _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    user = _create_user(db_session)
+    account = _create_account(db_session, name="disabled-root", rgw_account_id="RGW-NOROOT")
+    with pytest.raises(ValueError, match="Shared identity access is disabled"):
+        UserAssociationsService(db_session).set_account_links(user, [
+            AccountMembership(account_id=account.id, manager_role=None, portal_role=None,
+                              allow_manager_browser_data_access=False, browser_mode="account_root"),
+        ])
+
+
+def test_standalone_s3_user_and_shared_connection_do_not_grant_manager(db_session, monkeypatch):
+    settings = _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    settings.general.managed_rgw_users_enabled = True
+    settings.general.shared_s3_connections_enabled = True
+    user = _create_user(db_session)
+    s3_user = _create_s3_user(db_session, name="browser-native-user", uid="native-uid")
+    connection = _create_connection(
+        db_session, name="shared-browser", created_by_user_id=user.id,
+        is_shared=True, access_manager=True, access_browser=False, can_manage_iam=False,
+    )
+    db_session.add_all([
+        UserS3User(user_id=user.id, s3_user_id=s3_user.id, manager_access=False, browser_mode="personal_key"),
+        UserS3Connection(user_id=user.id, s3_connection_id=connection.id, manager_access=False, browser_access=True),
+    ])
+    db_session.commit()
+    contexts = execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session)
+    assert {context.browser_mode for context in contexts} == {"personal_key", "connection"}
+    assert execution_contexts.list_execution_contexts(workspace="manager", user=user, db=db_session) == []
+
+
+def _browser_request(path: str, surface: str | None = None):
+    headers = [] if surface is None else [(b"x-s3-workspace", surface.encode())]
+    return Request({"type": "http", "method": "GET", "path": f"/api/browser/{path}", "headers": headers})
+
+
+def test_browser_portal_only_uses_storage_profile_and_cannot_open_embedded_portal(db_session, monkeypatch):
+    _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    user = _create_user(db_session)
+    endpoint = _create_endpoint(db_session, name="browser-portal-only")
+    account = _create_account(db_session, name="browser-portal-only", rgw_account_id="RGW-PO", storage_endpoint=endpoint)
+    db_session.add(UserS3Account(user_id=user.id, account_id=account.id, browser_mode="portal"))
+    db_session.commit()
+    credential_roles = []
+
+    def credentials(_self, _user, _account, role):
+        credential_roles.append(role)
+        return "TEST-PORTAL-KEY", "TEST-PORTAL-SECRET"
+
+    monkeypatch.setattr(PortalService, "get_portal_credentials", credentials)
+    monkeypatch.setattr(PortalService, "list_storage_spaces", lambda *_args: [])
+    context = resolve_s3_execution_context(_browser_request("buckets/search"), str(account.id), user, db_session)
+    assert context.browser_mode == "portal"
+    assert context.portal_browser_access.portal_role is None
+    assert context.portal_allowed_buckets == set()
+    assert credential_roles == ["browser_portal"]
+    with pytest.raises(HTTPException) as unavailable:
+        resolve_s3_execution_context(_browser_request("buckets/search", "portal"), str(account.id), user, db_session)
+    assert unavailable.value.status_code == 403
+    with pytest.raises(HTTPException) as restricted:
+        resolve_s3_execution_context(_browser_request("sts/credentials"), str(account.id), user, db_session)
+    assert restricted.value.status_code == 403
+    assert credential_roles == ["browser_portal"]
+
+
+def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, monkeypatch):
+    settings = _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    settings.general.private_s3_connections_enabled = True
+    user = _create_user(db_session)
+    endpoint = _create_endpoint(db_session, name="retained-key")
+    account = _create_account(db_session, name="retained-key", rgw_account_id="RGW-RETAIN", storage_endpoint=endpoint)
+    connection = _create_connection(
+        db_session, name="retained-managed", created_by_user_id=user.id,
+        access_manager=True, access_browser=True, can_manage_iam=False, storage_endpoint=endpoint,
+    )
+    connection.server_managed = True
+    access = ManagedPrivateAccess(
+        owner_user_id=user.id, source_context_type="account", source_context_id=account.id,
+        s3_connection_id=connection.id, state="active", browser_self_service=True,
+        remote_principal_type="iam_user", remote_principal_identifier=f"bkr-private-u{user.id}-acc{account.id}",
+        access_key_id=connection.access_key_id, iam_inline_policy_names=["CustomizedPolicy"],
+    )
+    db_session.add(access)
+    db_session.commit()
+    service = EffectiveAccessService(db_session)
+    assert service.resolve_user(user).browser_mode("account", account.id) == "personal_iam"
+    assert NativeS3AccessService(db_session).remove_self_service(user, user.id, provisioning_id=access.id)
+    assert service.resolve_user(user).browser_mode("account", account.id) is None
+    db_session.refresh(access)
+    db_session.refresh(connection)
+    assert access.state == "active"
+    assert access.iam_inline_policy_names == ["CustomizedPolicy"]
+    assert connection.is_active and not (connection.access_manager or connection.access_browser)
+    assert connection.access_key_id == access.access_key_id
+    assert NativeS3AccessService(db_session).list(user)[0].state == "retained"
 
 def test_connection_context_includes_endpoint_capabilities_when_bound_to_endpoint(db_session):
     user = _create_user(db_session)
@@ -883,6 +999,7 @@ def test_workspace_access_counts_enabled_portal_project_and_keeps_portal_default
             account_id=account.id,
             manager_role=None,
             portal_role=PortalAccountRole.PORTAL_USER.value,
+            browser_mode="portal",
         )
     )
     db_session.commit()

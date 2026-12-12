@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.db import S3User, UiGroup, UiGroupS3User, User, UserS3User
 from app.core.domain_enums import UserRole, is_admin_ui_role
-from app.models.s3_user import S3UserGroupLink, S3UserUserLink
-from app.services.association_sync import sync_metadata_association_links
+from app.models.s3_user import S3UserGroupLink, S3UserGroupLinkInput, S3UserUserLink, S3UserUserLinkInput
+from app.services.association_sync import sync_metadata_association_links, update_s3_user_access_link
 from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
@@ -33,7 +33,7 @@ class S3UserAssociationsService:
             None
             if user_links is None
             else {
-                int(link.user_id): link.allow_manager_browser_data_access
+                int(link.user_id): link
                 for link in user_links
             }
         )
@@ -41,7 +41,7 @@ class S3UserAssociationsService:
             None
             if group_links is None
             else {
-                int(link.group_id): link.allow_manager_browser_data_access
+                int(link.group_id): link
                 for link in group_links
             }
         )
@@ -62,17 +62,17 @@ class S3UserAssociationsService:
 
     def _load_desired_users(
         self,
-        desired: dict[int, bool] | None,
+        desired: dict[int, S3UserUserLinkInput] | None,
     ) -> dict[int, User]:
         return load_association_users(self.db, desired or ())
 
     def _replace_user_links(
         self,
         s3_user: S3User,
-        desired: dict[int, bool],
+        desired: dict[int, S3UserUserLinkInput],
         users_by_id: dict[int, User],
     ) -> None:
-        def promote_user_for_new_link(user_id: int, _allow_browser: bool) -> None:
+        def promote_user_for_new_link(user_id: int, _grant: S3UserUserLinkInput) -> None:
             user = users_by_id[user_id]
             if (
                 user.role != UserRole.UI_USER.value
@@ -92,18 +92,14 @@ class S3UserAssociationsService:
                 user_id=user_id,
                 s3_user_id=s3_user.id,
             ),
-            update_link=lambda row, allow_browser: setattr(
-                row,
-                "allow_manager_browser_data_access",
-                allow_browser,
-            ),
+            update_link=update_s3_user_access_link,
             on_create=promote_user_for_new_link,
         )
 
     def _replace_group_links(
         self,
         s3_user: S3User,
-        desired: dict[int, bool],
+        desired: dict[int, S3UserGroupLinkInput],
     ) -> None:
         sync_metadata_association_links(
             self.db,
@@ -116,11 +112,7 @@ class S3UserAssociationsService:
                 group_id=group_id,
                 s3_user_id=s3_user.id,
             ),
-            update_link=lambda row, allow_browser: setattr(
-                row,
-                "allow_manager_browser_data_access",
-                allow_browser,
-            ),
+            update_link=update_s3_user_access_link,
         )
 
     def load_links(
@@ -145,7 +137,7 @@ class S3UserAssociationsService:
             select(
                 UserS3User.s3_user_id,
                 User,
-                UserS3User.allow_manager_browser_data_access,
+                UserS3User.allow_manager_browser_data_access, UserS3User.manager_access, UserS3User.browser_mode,
             )
             .join(User, User.id == UserS3User.user_id)
             .where(UserS3User.s3_user_id.in_(s3_user_ids))
@@ -153,7 +145,7 @@ class S3UserAssociationsService:
         ).all()
         links_by_s3_user: dict[int, list[S3UserUserLink]] = {}
         avatar_service = UserAvatarService(self.db)
-        for s3_user_id, user, allow_browser in rows:
+        for s3_user_id, user, allow_browser, manager_access, browser_mode in rows:
             normalized_s3_user_id = int(s3_user_id)
             links_by_s3_user.setdefault(normalized_s3_user_id, []).append(
                 S3UserUserLink(
@@ -162,6 +154,8 @@ class S3UserAssociationsService:
                     user_full_name=user.full_name,
                     user_avatar=avatar_service.descriptor(user),
                     allow_manager_browser_data_access=allow_browser,
+                    manager_access=manager_access,
+                    browser_mode=browser_mode,
                 )
             )
         return links_by_s3_user
@@ -176,7 +170,7 @@ class S3UserAssociationsService:
             select(
                 UiGroupS3User.s3_user_id,
                 UiGroup,
-                UiGroupS3User.allow_manager_browser_data_access,
+                UiGroupS3User.allow_manager_browser_data_access, UiGroupS3User.manager_access, UiGroupS3User.browser_mode,
             )
             .join(UiGroup, UiGroup.id == UiGroupS3User.group_id)
             .where(UiGroupS3User.s3_user_id.in_(s3_user_ids))
@@ -188,7 +182,7 @@ class S3UserAssociationsService:
         ).all()
         links_by_s3_user: dict[int, list[S3UserGroupLink]] = {}
         avatar_service = UiGroupAvatarService(self.db)
-        for s3_user_id, group, allow_browser in rows:
+        for s3_user_id, group, allow_browser, manager_access, browser_mode in rows:
             normalized_s3_user_id = int(s3_user_id)
             links_by_s3_user.setdefault(normalized_s3_user_id, []).append(
                 S3UserGroupLink(
@@ -197,6 +191,8 @@ class S3UserAssociationsService:
                     group_description=group.description,
                     group_avatar=avatar_service.descriptor(group),
                     allow_manager_browser_data_access=allow_browser,
+                    manager_access=manager_access,
+                    browser_mode=browser_mode,
                 )
             )
         return links_by_s3_user

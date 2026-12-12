@@ -35,7 +35,6 @@ function effectiveValue(
   setting: PortalSettingKey,
 ): PortalSettingValue {
   const effective = settings.effective;
-  if (setting === "browser_access_enabled") return effective.browser_access_enabled;
   if (setting === "allow_private_storage_space_create") return effective.allow_private_storage_space_create;
   if (setting === "allow_portal_named_bucket_create") return effective.allow_portal_named_bucket_create;
   if (setting === "allow_portal_user_access_key_create") return effective.allow_portal_user_access_key_create;
@@ -57,7 +56,6 @@ function overrideValue(
 ): PortalSettingValue | undefined {
   const override = settings.project_override;
   const direct = (() => {
-    if (setting === "browser_access_enabled") return override.browser_access_enabled;
     if (setting === "allow_private_storage_space_create") return override.allow_private_storage_space_create;
     if (setting === "allow_portal_named_bucket_create") return override.allow_portal_named_bucket_create;
     if (setting === "allow_portal_user_access_key_create") return override.allow_portal_user_access_key_create;
@@ -102,7 +100,6 @@ export default function PortalSettingChangeRequestDialog({
   const { t, locale } = useI18n();
   const options = useMemo<SettingOption[]>(
     () => [
-      { key: "browser_access_enabled", kind: "boolean", label: t({ en: "Browser workspace access", fr: "Accès à l’espace Browser", de: "Browser-Arbeitsbereich", zh: "对象浏览工作区访问" }) },
       { key: "allow_private_storage_space_create", kind: "boolean", label: t({ en: "Private Storage Space creation", fr: "Création d’espaces privés", de: "Private Speicherbereiche erstellen", zh: "创建私有存储空间" }) },
       { key: "allow_portal_named_bucket_create", kind: "boolean", label: t({ en: "Named bucket creation", fr: "Création de buckets nommés", de: "Benannte Buckets erstellen", zh: "创建指定名称的存储桶" }) },
       { key: "allow_portal_user_access_key_create", kind: "boolean", label: t({ en: "Personal access keys", fr: "Clés d’accès personnelles", de: "Persönliche Zugriffsschlüssel", zh: "个人访问密钥" }) },

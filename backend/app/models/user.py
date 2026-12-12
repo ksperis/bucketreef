@@ -5,7 +5,7 @@ from typing import Literal, Optional, Self
 
 from pydantic import EmailStr, Field, field_validator, model_validator
 
-from app.models.account_access import AccountAccessGrant
+from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.admin_listing import AdminPaginatedListingRequest, AdminSortDir
 from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.pagination import PaginatedResponse
@@ -42,6 +42,8 @@ class LinkedS3User(ApiModel):
 class LinkedS3Connection(ApiModel):
     id: int
     name: str
+    manager_access: bool = True
+    browser_access: bool = False
 
 
 class LinkedS3Account(ApiModel):
@@ -59,15 +61,15 @@ class AccountMembership(AccountAccessGrant):
     account_id: int
 
 
-class S3UserMembership(ApiModel):
+class S3UserMembership(S3UserAccessGrant):
     s3_user_id: int
-    allow_manager_browser_data_access: bool
 
 
 class UserAssociationsPayload(ApiModel):
     account_links: Optional[list[AccountMembership]] = None
     s3_user_links: Optional[list[S3UserMembership]] = None
     s3_connection_ids: Optional[list[int]] = None
+    browser_s3_connection_ids: Optional[list[int]] = None
     group_ids: Optional[list[int]] = None
     openstack_cloud_ids: Optional[list[int]] = None
 
@@ -76,6 +78,7 @@ class UserCreateAssociationsPayload(UserAssociationsPayload):
     account_links: list[AccountMembership] = Field(default_factory=list)
     s3_user_links: list[S3UserMembership] = Field(default_factory=list)
     s3_connection_ids: list[int] = Field(default_factory=list)
+    browser_s3_connection_ids: list[int] = Field(default_factory=list)
     group_ids: list[int] = Field(default_factory=list)
     openstack_cloud_ids: list[int] = Field(default_factory=list)
 
@@ -196,6 +199,7 @@ class UserUpdate(
                 "account_links",
                 "s3_user_links",
                 "s3_connection_ids",
+                "browser_s3_connection_ids",
                 "group_ids",
                 "openstack_cloud_ids",
             ),

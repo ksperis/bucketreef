@@ -14,12 +14,14 @@ from app.db import (
     PortalStorageSpaceGrant,
     PortalStorageSpaceMetadata,
     S3Account,
+    UiGroup,
     UiGroupS3Account,
     User,
     UserS3Account,
     UserUiGroup,
 )
 from app.core.domain_enums import PortalAccountRole
+from app.db.ui_group import ALL_USERS_SYSTEM_KEY
 from app.models.portal_storage_spaces import (
     PortalStorageSpaceGrantRole,
     PortalStorageSpaceInitialShare,
@@ -42,6 +44,7 @@ from app.services.portal.exceptions import (
     PortalOperationError,
 )
 from app.services.sqlalchemy_pagination import paginate_scalars
+from app.utils.account_roles import PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES
 from app.utils.time import utcnow
 
 if TYPE_CHECKING:
@@ -113,8 +116,8 @@ class PortalSharingMixin:
             if share.user_id in seen_user_ids:
                 raise PortalBadRequestError("Duplicate initial share user.")
             member = member_map.get(share.user_id)
-            if member is None or member[1] != PortalAccountRole.PORTAL_USER.value:
-                raise PortalBadRequestError("Only Portal users can receive an explicit team Storage Space role.")
+            if member is None or member[1] not in PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES:
+                raise PortalBadRequestError("Only eligible account members can receive a team Storage Space role.")
             seen_user_ids.add(share.user_id)
             validated.append(share)
         return validated
@@ -180,7 +183,7 @@ class PortalSharingMixin:
                 user_ids.update(
                     user_id
                     for user_id, (_target, role, _sources) in member_map.items()
-                    if role == PortalAccountRole.PORTAL_USER.value
+                    if role in PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES
                 )
             return user_ids
         grant_user_ids = self.db.scalars(
@@ -440,6 +443,18 @@ class PortalSharingMixin:
         )
         return excluded_user_ids, shared_user_ids
 
+    @staticmethod
+    def _storage_space_collaborator_link(model):
+        return or_(model.portal_role == PortalAccountRole.PORTAL_USER.value, model.browser_mode == "portal")
+
+    @staticmethod
+    def _all_users_portal_access(account_id: int, predicate):
+        return exists(
+            select(UiGroupS3Account.id)
+            .join(UiGroup, UiGroup.id == UiGroupS3Account.group_id)
+            .where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroupS3Account.account_id == account_id, predicate)
+        )
+
     def _storage_space_share_candidate_statement(
         self,
         *,
@@ -453,7 +468,7 @@ class PortalSharingMixin:
             select(UserS3Account.id).where(
                 UserS3Account.user_id == User.id,
                 UserS3Account.account_id == account_id,
-                UserS3Account.portal_role == PortalAccountRole.PORTAL_USER.value,
+                self._storage_space_collaborator_link(UserS3Account),
             )
         )
         group_user = exists(
@@ -462,7 +477,7 @@ class PortalSharingMixin:
             .where(
                 UserUiGroup.user_id == User.id,
                 UiGroupS3Account.account_id == account_id,
-                UiGroupS3Account.portal_role == PortalAccountRole.PORTAL_USER.value,
+                self._storage_space_collaborator_link(UiGroupS3Account),
             )
         )
         direct_manager = exists(
@@ -483,8 +498,8 @@ class PortalSharingMixin:
         )
         statement = select(User).where(
             User.is_active.is_(True),
-            or_(direct_user, group_user),
-            ~or_(direct_manager, group_manager),
+            or_(direct_user, group_user, self._all_users_portal_access(account_id, self._storage_space_collaborator_link(UiGroupS3Account))),
+            ~or_(direct_manager, group_manager, self._all_users_portal_access(account_id, UiGroupS3Account.portal_role == PortalAccountRole.PORTAL_MANAGER.value)),
             ~User.id.in_(excluded_user_ids),
         )
         if shared_user_ids and not include_already_shared:
@@ -507,7 +522,7 @@ class PortalSharingMixin:
             self.db.scalars(
                 select(UserS3Account.user_id).where(
                     UserS3Account.account_id == account_id,
-                    UserS3Account.portal_role == PortalAccountRole.PORTAL_USER.value,
+                    self._storage_space_collaborator_link(UserS3Account),
                     UserS3Account.user_id.in_(target_ids),
                 )
             ).all()
@@ -518,11 +533,15 @@ class PortalSharingMixin:
                 .join(UiGroupS3Account, UiGroupS3Account.group_id == UserUiGroup.group_id)
                 .where(
                     UiGroupS3Account.account_id == account_id,
-                    UiGroupS3Account.portal_role == PortalAccountRole.PORTAL_USER.value,
+                    self._storage_space_collaborator_link(UiGroupS3Account),
                     UserUiGroup.user_id.in_(target_ids),
                 )
             ).all()
         )
+        if targets and self.db.scalar(
+            select(self._all_users_portal_access(account_id, self._storage_space_collaborator_link(UiGroupS3Account)))
+        ):
+            group_ids.update(target_ids)
         return direct_ids, group_ids
 
     @staticmethod
@@ -600,8 +619,8 @@ class PortalSharingMixin:
             target.id,
             access.account.id,
         )
-        if portal_role != PortalAccountRole.PORTAL_USER.value:
-            raise PortalBadRequestError("Only Portal users can receive an explicit team Storage Space role.")
+        if portal_role not in PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES:
+            raise PortalBadRequestError("Only eligible account members can receive a team Storage Space role.")
         grant = self._storage_space_grant(metadata.id, target.id)
         account_id = access.account.id
         metadata_id = metadata.id

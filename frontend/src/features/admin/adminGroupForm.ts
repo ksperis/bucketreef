@@ -45,15 +45,19 @@ export function adminGroupForm(group: UiGroup): UiGroupPayload {
       account_id: Number(link.account_id),
       manager_role: link.manager_role,
       portal_role: link.portal_role,
+      browser_mode: link.browser_mode,
       allow_manager_browser_data_access: link.allow_manager_browser_data_access,
     })),
     s3_user_links: group.s3_user_links.map((link) => ({
       s3_user_id: Number(link.s3_user_id),
       allow_manager_browser_data_access: link.allow_manager_browser_data_access,
+      manager_access: link.manager_access,
+      browser_mode: link.browser_mode,
     })),
-    s3_connection_ids: group.s3_connection_details.map((connection) =>
+    s3_connection_ids: group.s3_connection_details.filter((item) => item.manager_access !== false).map((connection) =>
       Number(connection.id),
     ),
+    browser_s3_connection_ids: group.s3_connection_details.filter((item) => item.browser_access).map((item) => Number(item.id)),
     openstack_cloud_ids: group.openstack_cloud_details.map((cloud) =>
       Number(cloud.id),
     ),
@@ -94,10 +98,12 @@ export function adminGroupPayload(
         account_id: Number(link.account_id),
         manager_role: link.manager_role,
         portal_role: link.portal_role,
+        browser_mode: link.browser_mode,
         allow_manager_browser_data_access: link.allow_manager_browser_data_access,
       })) ?? [],
     s3_user_links: form.s3_user_links ?? [],
     s3_connection_ids: form.s3_connection_ids ?? [],
+    browser_s3_connection_ids: form.browser_s3_connection_ids,
     ...(options.openStackEnabled
       ? { openstack_cloud_ids: form.openstack_cloud_ids ?? [] }
       : {}),

@@ -320,13 +320,15 @@ class PortalIamMixin:
         self,
         iam_service: RGWIAMService,
         iam_username: Optional[str],
-        portal_role: Optional[PortalAccountRoleValue],
+        portal_role: str | None,
         *,
         account: Optional[S3Account] = None,
     ) -> None:
         if not iam_username:
             raise PortalOperationError("IAM username missing for this portal user")
-        if portal_role not in {PortalAccountRole.PORTAL_MANAGER.value, PortalAccountRole.PORTAL_USER.value}:
+        from app.utils.account_roles import PORTAL_DATA_ROLE_VALUES
+
+        if portal_role not in PORTAL_DATA_ROLE_VALUES:
             self._remove_portal_group_memberships(iam_service, iam_username)
             return
 
@@ -347,7 +349,7 @@ class PortalIamMixin:
             other_group=other_group,
             remove_other_first=remove_other_first,
         )
-        if account is not None and portal_role == PortalAccountRole.PORTAL_USER.value:
+        if account is not None and target_group == self._user_group_name:
             self._sync_portal_server_access_log_bucket_policy_if_present(account)
 
     def _remove_portal_group_memberships(
@@ -396,7 +398,7 @@ class PortalIamMixin:
             raise PortalOperationError("Active access key is missing for this portal user")
         return active.access_key_id, active.secret_access_key
 
-    def get_portal_credentials(self, user: User, account: S3Account, portal_role: str) -> tuple[str, str]:
+    def get_portal_credentials(self, user: User, account: S3Account, portal_role: str | None) -> tuple[str, str]:
         """Expose portal IAM credentials for manager access."""
         iam_service = self._get_iam_service(account)
         link, _, _ = self._ensure_portal_user(user, account, iam_service)

@@ -66,7 +66,7 @@ class PortalCollaborator(ApiModel):
     user_id: int
     email: str
     display_name: Optional[str]
-    portal_role: PortalAccountRole
+    portal_role: PortalAccountRole | None
     access_source: PortalShareAccessSource
     member_since: Optional[datetime]
     avatar: Optional[UserAvatar]

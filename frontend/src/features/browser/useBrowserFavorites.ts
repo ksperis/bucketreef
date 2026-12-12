@@ -35,7 +35,7 @@ export function browserFavoriteDefaultName({
 type UseBrowserFavoritesOptions = {
   accountUser: boolean;
   availableContexts: string[];
-  contextWorkspaceSurfaces: Readonly<Record<string, BrowserWorkspaceSurface>>;
+  contextWorkspaceSurfaces?: Readonly<Record<string, BrowserWorkspaceSurface>>;
   current: BrowserFavoriteInput;
   enabled: boolean;
   lockedBucket?: string;
@@ -187,7 +187,7 @@ export function useBrowserFavorites({
       }
       setApplyingId(favorite.id);
       try {
-        const workspaceSurface = contextWorkspaceSurfaces[favorite.context] ?? "browser";
+        const workspaceSurface = contextWorkspaceSurfaces?.[favorite.context] ?? "browser";
         const result = await searchBrowserBuckets(favorite.context, {
           workspaceSurface,
           exact: true,

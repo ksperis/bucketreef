@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 from app.db import S3Account, S3Connection, S3User, StorageEndpoint
 from app.services.access_context_contracts import AccountCapabilities
 from app.models.portal_storage_spaces import PortalStorageSpaceSummary
+from app.core.domain_enums import BrowserAccessMode
 from app.services.rgw_bucket_target import RgwBucketTarget
 from app.utils.s3_connection_endpoint import resolve_connection_endpoint
 
@@ -63,6 +64,7 @@ class S3ExecutionContext:
     portal_browser_access: Any = None
     portal_allowed_buckets: Optional[set[str]] = None
     portal_storage_spaces: Optional[list[PortalStorageSpaceSummary]] = None
+    browser_mode: BrowserAccessMode | None = None
 
     @classmethod
     def from_account(

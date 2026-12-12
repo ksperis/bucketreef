@@ -16,9 +16,12 @@ from app.core.database import SessionLocal
 from app.core.logging_security import configure_secure_logging
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import AccountIAMUser, PortalIAMRevocation, S3Account, User
+from app.models.app_settings import GeneralSettings
+from app.services.app_settings_service import load_app_settings_for_db
 from app.services.effective_access_contracts import ResolvedUserAccess
-from app.services.effective_access_service import EffectiveAccessService
+from app.services.effective_access_service import EffectiveAccessService, standalone_browser_enabled
 from app.services.portal_service import PortalService
+from app.utils.account_roles import PORTAL_BROWSER_DATA_ROLE
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +61,9 @@ def _desired_portal_roles(
     desired: dict[int, str] = {}
     for user in users:
         user_id = int(user.id)
-        link = resolved_by_user[user_id].account_link_for(account_id)
-        if link is not None and link.portal_role is not None:
-            desired[user_id] = link.portal_role
+        role = resolved_by_user[user_id].portal_data_role(account_id)
+        if role is not None:
+            desired[user_id] = role
     return desired
 
 
@@ -109,17 +112,20 @@ def _reconcile_account(
     users: list[User],
     users_by_id: dict[int, User],
     resolved_by_user: dict[int, ResolvedUserAccess],
+    general: GeneralSettings,
     dry_run: bool,
 ) -> ReconcileSummary:
     summary = _new_summary(account)
-    if not summary["compatible"]:
+    if not summary["compatible"] or not general.portal_enabled:
         return summary
 
     account_id = int(account.id)
     desired = _desired_portal_roles(users, resolved_by_user, account_id)
-    target_ids = sorted(desired.keys() | _existing_portal_user_ids(db, account_id))
+    target_ids = desired.keys() | _existing_portal_user_ids(db, account_id)
+    if not (standalone_browser_enabled(general) and general.browser_portal_enabled):
+        target_ids.difference_update(user_id for user_id, role in desired.items() if role == PORTAL_BROWSER_DATA_ROLE)
     summary["planned"] = len(target_ids)
-    for user_id in target_ids:
+    for user_id in sorted(target_ids):
         target = users_by_id.get(user_id)
         if target is None:
             pending = db.scalar(
@@ -182,6 +188,7 @@ def reconcile_portal_iam(
         service = EffectiveAccessService(db)
         resolved_by_user = service.resolve_users(users)
         portal = PortalService(db)
+        general = load_app_settings_for_db(db).general
         return [
             _reconcile_account(
                 db,
@@ -190,6 +197,7 @@ def reconcile_portal_iam(
                 users=users,
                 users_by_id=users_by_id,
                 resolved_by_user=resolved_by_user,
+                general=general,
                 dry_run=dry_run,
             )
             for account in accounts

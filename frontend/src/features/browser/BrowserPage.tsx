@@ -874,7 +874,7 @@ export default function BrowserPage({
     functionalProfile: resolvedFunctionalProfile,
     capabilityFacts: resolvedCapabilityFacts,
     bucketConfigurationAvailable: bucketConfigurationEnabled,
-    bucketConfigurationReadOnly: workspaceSurface === "portal",
+    bucketConfigurationReadOnly: isPortalBrowserSurface,
     selectionItems: selectedItems,
     copyUrlDisabled: sseActive,
     copyUrlDisabledReason,

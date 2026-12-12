@@ -1,8 +1,7 @@
 # Browser Profile and Connections
 
-Open **Profile** from standalone Browser to manage personal preferences,
-sign-in security, and private S3 connections that can appear in the Browser
-context selector.
+Open **Profile** from standalone Browser to manage personal preferences and
+sign-in security, view managed S3 access, and manage private connections.
 
 ## Browser preferences
 
@@ -20,9 +19,15 @@ When enabled for your account, the **Private S3 connections** tab lets you
 create, edit, tag, activate, and remove your own connections. Enable **Browser**
 on a connection when you want it to appear as a standalone Browser context.
 
-Server-managed connections created from a Manager provisioning workflow keep
-their secret and remote identity under BucketReef control. Their managed secret
-cannot be revealed or edited from the profile.
+## Managed S3 access
+
+This section shows personal managed access to RGW Accounts and RGW Users, with
+one row per resource. BucketReef stores and maintains the credentials. Use
+**Open Browser** to access the resource or retry provisioning after an error.
+
+**Remove my access link** withdraws the link you created in Manager. The
+managed identity, key, and policies are retained even after the last link is
+withdrawn. An Admin or group grant can continue to provide Browser access.
 
 ## Security
 

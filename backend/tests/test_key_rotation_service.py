@@ -11,7 +11,7 @@ def fake_replacement_client(monkeypatch):
 
 _active_registry = [None]
 
-from app.db import S3Account, S3User, StorageEndpoint
+from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3User, StorageEndpoint, User
 from app.core.domain_enums import StorageProvider
 from app.models.key_rotation import KeyRotationRequest, KeyRotationType
 from app.services.key_rotation_service import KeyRotationService
@@ -370,6 +370,53 @@ def test_rotate_keys_can_deactivate_old_keys_instead_of_deleting(db_session, mon
     old_entry = next((entry for entry in identity["keys"] if entry["access_key"] == "USR2-OLD"), None)
     assert old_entry is not None
     assert old_entry.get("status") == "suspended"
+
+
+def test_rotates_managed_personal_key_and_preserves_managed_access(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session, name="ceph-managed-personal")
+    owner = User(email="managed-rotation@example.test", hashed_password="x", role="ui_user")
+    account = S3Account(
+        name="Account for managed rotation", rgw_account_id="RGW00000000000000002",
+        rgw_user_uid="account-root", rgw_access_key="ROOT-KEY", rgw_secret_key="ROOT-SECRET",
+        storage_endpoint_id=endpoint.id,
+    )
+    db_session.add_all([owner, account])
+    db_session.flush()
+    principal = f"bkr-private-u{owner.id}-acc{account.id}"
+    connection = S3Connection(
+        created_by_user_id=owner.id, storage_endpoint_id=endpoint.id, name="Existing managed IAM",
+        access_key_id="MANAGED-OLD", secret_access_key="MANAGED-OLD-SECRET", server_managed=True,
+    )
+    db_session.add(connection)
+    db_session.flush()
+    access = ManagedPrivateAccess(
+        owner_user_id=owner.id, source_context_type="account", source_context_id=account.id,
+        s3_connection_id=connection.id, remote_principal_identifier=principal, remote_principal_type="iam_user",
+        iam_username=principal, iam_inline_policy_names=["customized"], state="active", browser_self_service=True,
+        created_remote_principal=True, created_access_key=True, access_key_id="MANAGED-OLD",
+    )
+    db_session.add(access)
+    db_session.commit()
+    registry = FakeRgwRegistry()
+    registry.add_identity(uid="svc-admin", tenant=None, keys=[("ADM-OLD", "ADM-OLD-SEC")], admin=True)
+    registry.add_identity(uid=principal, tenant=None, keys=[("MANAGED-OLD", "MANAGED-OLD-SECRET")], account_id=account.rgw_account_id)
+    monkeypatch.setattr(
+        "app.services.endpoint_service_identities.get_endpoint_bootstrap_rgw_client",
+        lambda _endpoint, **_kwargs: FakeRGWAdmin(registry),
+    )
+
+    outcome = KeyRotationService(db_session).rotate_keys(KeyRotationRequest(
+        endpoint_ids=[endpoint.id], key_types=[KeyRotationType.MANAGED_PRIVATE_ACCESS], deactivate_only=False,
+    ))
+
+    assert outcome.summary.rotated == 1, outcome.results
+    assert account.rgw_access_key == "ROOT-KEY"
+    assert access.access_key_id == connection.access_key_id != "MANAGED-OLD"
+    assert access.iam_username == principal and access.iam_inline_policy_names == ["customized"]
+    assert access.browser_self_service
+    keys, = registry.resolve_identity(principal, None)["keys"]
+    assert (keys["access_key"], keys["secret_key"]) == (connection.access_key_id, connection.secret_access_key)
+    assert connection.secret_access_key not in outcome.model_dump_json()
 
 
 def test_rotate_keys_reports_error_for_non_ceph_endpoint(db_session):

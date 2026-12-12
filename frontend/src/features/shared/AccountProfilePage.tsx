@@ -9,6 +9,8 @@ import PageShell from "../../components/PageShell";
 import PageTabs, { PageTabPanel } from "../../components/PageTabs";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
+import { listNativeS3Access, type NativeS3Access } from "../../api/nativeS3Access";
+import { useI18n } from "../../i18n";
 import { ProfileConfirmation } from "./ProfileControls";
 import { useProfileI18n } from "./profileMessages";
 import {
@@ -21,6 +23,7 @@ import ApiTokensPage from "../admin/ApiTokensPage";
 import ProfilePage from "./ProfilePage";
 import SecurityPage from "./SecurityPage";
 import OpenStackConnectionsPage from "./OpenStackConnectionsPage";
+import NativeS3AccessSection from "./NativeS3AccessSection";
 import {
   buildWorkspaceBreadcrumbs,
   resolveWorkspaceIdFromPath,
@@ -31,12 +34,23 @@ type AccountTab = "profile" | "security" | "connections" | "api-tokens" | "opens
 
 export default function AccountProfilePage() {
   const { text } = useProfileI18n();
+  const { t } = useI18n();
   const { generalSettings, runtimeSurfaces } = useGeneralSettings();
   const hasDataRouter = Boolean(useContext(UNSAFE_DataRouterContext));
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const storedUser = useMemo(() => readStoredUser(), []);
   const isS3Session = storedUser?.authType === "s3_session";
+  const [nativeAccess, setNativeAccess] = useState<NativeS3Access[]>([]);
+  const [accessRevision, setAccessRevision] = useState(0);
+  useEffect(() => {
+    if (isS3Session || !storedUser) return;
+    const request = new AbortController();
+    void listNativeS3Access(request.signal).then((items) => {
+      if (!request.signal.aborted && Array.isArray(items)) setNativeAccess(items);
+    }).catch(() => undefined);
+    return () => request.abort();
+  }, [accessRevision, isS3Session, storedUser]);
   const canAccessOpenStack = canAccessOpenStackProfileSection(
     storedUser,
     runtimeSurfaces,
@@ -47,15 +61,16 @@ export default function AccountProfilePage() {
     !isS3Session &&
     generalSettings.private_s3_connections_enabled &&
     canAccessPrivateConnectionsSection(storedUser);
+  const canAccessS3 = canAccessPrivateConnections || nativeAccess.length > 0;
   const availableTabs = useMemo<AccountTab[]>(
     () => [
       "profile",
       ...(!isS3Session ? (["security"] as const) : []),
-      ...(canAccessPrivateConnections ? (["connections"] as const) : []),
+      ...(canAccessS3 ? (["connections"] as const) : []),
       ...(canAccessOpenStack ? (["openstack"] as const) : []),
       ...(canAccessApiTokens ? (["api-tokens"] as const) : []),
     ],
-    [canAccessApiTokens, canAccessPrivateConnections, isS3Session, canAccessOpenStack]
+    [canAccessApiTokens, canAccessS3, isS3Session, canAccessOpenStack]
   );
   const requestedTab = searchParams.get("tab") as AccountTab | null;
   const activeTab: AccountTab = requestedTab && availableTabs.includes(requestedTab) ? requestedTab : "profile";
@@ -65,11 +80,11 @@ export default function AccountProfilePage() {
   const profilePath = location.pathname === "/profile" ? "/profile" : workspaceProfilePath(workspace);
 
   useEffect(() => {
-    if (!requestedTab || requestedTab === activeTab) return;
+    if (!requestedTab || requestedTab === activeTab || (requestedTab === "connections" && !isS3Session)) return;
     const next = new URLSearchParams(searchParams);
     next.set("tab", "profile");
     setSearchParams(next, { replace: true });
-  }, [activeTab, requestedTab, searchParams, setSearchParams]);
+  }, [activeTab, isS3Session, requestedTab, searchParams, setSearchParams]);
 
   const applyTabChange = (tab: AccountTab) => {
     if (!hasDataRouter) setHasUnsavedChanges(false);
@@ -90,7 +105,8 @@ export default function AccountProfilePage() {
   const tabs = [
     { id: "profile", label: text("preferencesTab") },
     ...(!isS3Session ? [{ id: "security", label: text("security") }] : []),
-    ...(canAccessPrivateConnections ? [{ id: "connections", label: text("connections") }] : []),
+    ...(canAccessS3 ? [{ id: "connections", label: nativeAccess.length
+      ? t({ en: "S3 access", fr: "Accès S3", de: "S3-Zugriff", zh: "S3 访问" }) : text("connections") }] : []),
     ...(canAccessOpenStack ? [{ id: "openstack", label: "OpenStack" }] : []),
     ...(canAccessApiTokens ? [{ id: "api-tokens", label: text("apiTokens") }] : []),
   ];
@@ -117,8 +133,11 @@ export default function AccountProfilePage() {
           <ProfilePage profilePath={profilePath} showSettingsCards showConnectionsSection={false} onUnsavedChangesChange={setHasUnsavedChanges} />
         ) : null}
         {activeTab === "connections" ? (
-          <ProfilePage profilePath={profilePath} showSettingsCards={false} showConnectionsSection
-            onUnsavedChangesChange={setHasUnsavedChanges} />
+          <>
+            {nativeAccess.length > 0 && <NativeS3AccessSection items={nativeAccess} reload={() => setAccessRevision((value) => value + 1)} />}
+            {canAccessPrivateConnections && <ProfilePage profilePath={profilePath} showSettingsCards={false} showConnectionsSection
+              onUnsavedChangesChange={setHasUnsavedChanges} />}
+          </>
         ) : null}
         {activeTab === "security" ? <SecurityPage onUnsavedChangesChange={setHasUnsavedChanges} /> : null}
         {activeTab === "api-tokens" ? (

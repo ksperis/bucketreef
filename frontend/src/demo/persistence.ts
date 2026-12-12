@@ -125,16 +125,30 @@ export async function loadState(): Promise<DemoState | null> {
     const request = store.get("state") as IDBRequest<Envelope | undefined>;
     request.onsuccess = () => {
       const envelope = request.result;
-      if (envelope?.demoDataVersion === 5 && demoDataVersion === 7) {
+      if (envelope?.demoDataVersion === 5) {
         updateAdministratorGrants(envelope.state);
         updateMemberGrants(envelope.state);
         envelope.demoDataVersion = 6;
       }
-      if (envelope?.demoDataVersion === 6 && demoDataVersion === 7) {
+      if (envelope?.demoDataVersion === 6) {
         for (const bucket of envelope.state.buckets) {
           bucket.config.cors = enableDemoBrowserCors(bucket.config.cors);
         }
-        envelope.demoDataVersion = demoDataVersion;
+        envelope.demoDataVersion = 7;
+      }
+      if (envelope?.demoDataVersion === 7) {
+        const { accounts, groups, users } = envelope.state;
+        for (const account of accounts) {
+          for (const link of [...account.user_links, ...account.group_links]) {
+            if (link.portal_role) link.browser_mode = "portal";
+          }
+        }
+        for (const principal of [...users, ...groups]) {
+          for (const link of principal.account_links) {
+            if (link.portal_role) link.browser_mode = "portal";
+          }
+        }
+        envelope.demoDataVersion = 8;
         store.put(envelope, "state");
       }
     };

@@ -43,6 +43,7 @@ import { resolvePortalWorkspacePageState } from "./portalUi";
 import {
   portalAccessSourceLabel,
   portalAccountRoleLabel,
+  portalCollaboratorRoleLabel,
   portalDateLabel,
 } from "./portalI18n";
 import { usePortalExternalLinksOverview } from "./usePortalExternalLinksOverview";
@@ -137,7 +138,7 @@ function CollaboratorsInventory({
                 : "neutral"
             }
           >
-            {portalAccountRoleLabel(collaborator.portal_role, t)}
+            {portalCollaboratorRoleLabel(collaborator.portal_role, t)}
           </UiBadge>
         ),
       },

@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import client, { timeoutForRequestProfile } from "./client";
-import type { ManagerAccountRole, PortalAccountRole } from "./accountAccess";
+import type { BrowserAccessMode, ManagerAccountRole, PortalAccountRole } from "./accountAccess";
 import type { TagDefinitionSummary } from "./tags";
 import type { PaginatedResponse } from "./types";
 
@@ -29,6 +29,8 @@ export type ExecutionDestination = {
 };
 
 export type ExecutionContext = {
+  browser_mode?: BrowserAccessMode | null;
+  previous_context_ids?: string[];
   kind: ExecutionContextKind;
   id: string;
   display_name: string;

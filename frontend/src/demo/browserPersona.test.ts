@@ -66,7 +66,7 @@ describe("demo profile workspaces", () => {
     }
     const update = request(state, "admin", "/admin/users/1");
     update.method = "PATCH";
-    update.body = { can_access_ceph_admin: true, account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }] };
+    update.body = { can_access_ceph_admin: true, account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" }] };
     governance(update);
     const access = await readModels(request(state, "admin", "/me/workspace-access"))!.json();
     expect(access).toMatchObject({
@@ -100,8 +100,8 @@ describe("demo profile workspaces", () => {
     update.method = "PATCH";
     update.body = {
       account_links: [
-        { account_id: 101, manager_role: "account_administrator", portal_role: "portal_user", allow_manager_browser_data_access: true },
-        { account_id: 102, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false },
+        { account_id: 101, manager_role: "account_administrator", portal_role: "portal_user", allow_manager_browser_data_access: true, browser_mode: "portal" },
+        { account_id: 102, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" },
         { account_id: 103, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true },
       ],
       s3_user_links: [{ s3_user_id: 10200, allow_manager_browser_data_access: false }],
@@ -117,7 +117,7 @@ describe("demo profile workspaces", () => {
     updateMemberGrants(state);
 
     const user = await governance(request(state, "admin", `/admin/users/${member.id}`))!.json();
-    expect(user.account_links).toEqual([101, 102].map(account_id => ({ account_id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false })));
+    expect(user.account_links).toEqual([101, 102].map(account_id => ({ account_id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" })));
     expect(user.s3_user_links).toEqual([]);
     expect(user.effective_access.s3_user_details).toEqual([]);
     expect(user.group_details).toEqual([{ id: 206, name: "Contractors" }]);

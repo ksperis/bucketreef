@@ -17,6 +17,18 @@ PORTAL_ROLE_RANK: dict[str, int] = {
 }
 MANAGER_ROLE_VALUES = frozenset({ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value})
 PORTAL_ROLE_VALUES = frozenset(PORTAL_ROLE_RANK)
+PORTAL_BROWSER_DATA_ROLE = "browser_portal"
+PORTAL_DATA_ROLE_VALUES = PORTAL_ROLE_VALUES | {PORTAL_BROWSER_DATA_ROLE}
+PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES = {
+    PortalAccountRole.PORTAL_USER.value,
+    PORTAL_BROWSER_DATA_ROLE,
+}
+
+
+def portal_data_role_rank(role: str | None) -> int:
+    if role == PORTAL_BROWSER_DATA_ROLE:
+        return 1
+    return portal_account_role_rank(role) + 1 if role is not None else 0
 
 
 def require_manager_account_role(value: str) -> str:

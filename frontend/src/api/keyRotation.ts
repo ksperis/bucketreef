@@ -10,8 +10,9 @@ export type KeyRotationType =
   | "endpoint_supervision"
   | "account"
   | "s3_user"
+  | "managed_private_access"
   | "ceph_admin";
-export type KeyRotationTargetType = "endpoint" | "account" | "s3_user";
+export type KeyRotationTargetType = "endpoint" | "account" | "s3_user" | "managed_private_access";
 
 type KeyRotationRequestPayload = {
   endpoint_ids: number[];

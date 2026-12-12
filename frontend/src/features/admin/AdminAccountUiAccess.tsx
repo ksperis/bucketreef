@@ -18,6 +18,7 @@ import {
 } from "./AdminAssociationPicker";
 import {
   AccountAccessRoleValidationMessage,
+  BrowserAccountRoleSelect,
   ManagerAccountRoleSelect,
   PortalAccountRoleSelect,
 } from "./AccountAccessRoleSelectors";
@@ -170,6 +171,7 @@ export default function AdminAccountUiAccess({
           type: text("UI User"),
           manager: buildManagerAccess(label, link, errorId, (grant) => changeUserAccess(link, grant)),
           portal: buildPortalAccess(label, link, errorId, (grant) => changeUserAccess(link, grant)),
+          browser: <BrowserAccountRoleSelect label={label} value={link} onChange={(grant) => changeUserAccess(link, grant)} />,
           actions: (
             <ListActions>
               {link.manager_role ? (
@@ -214,6 +216,7 @@ export default function AdminAccountUiAccess({
           type: text("UI Group"),
           manager: buildManagerAccess(label, link, errorId, (grant) => changeGroupAccess(link, grant)),
           portal: buildPortalAccess(label, link, errorId, (grant) => changeGroupAccess(link, grant)),
+          browser: <BrowserAccountRoleSelect label={label} value={link} onChange={(grant) => changeGroupAccess(link, grant)} />,
           actions: (
             <ListActions>
               {link.manager_role ? (

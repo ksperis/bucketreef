@@ -86,6 +86,7 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
         "portal_role": "portal_user",
         "allow_manager_browser_data_access": True,
         "account_id": 42,
+        "browser_mode": None,
         "provenance": {
             "direct_manager_role": None,
             "direct_portal_role": "portal_user",
@@ -110,6 +111,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
         {"id": 8, "name": "S3 User #8"},
     ]
     assert [item.model_dump() for item in mapped.s3_connection_details] == [
-        {"id": 11, "name": "shared"},
-        {"id": 12, "name": "Connection #12"},
+        {"id": 11, "name": "shared", "manager_access": True, "browser_access": False},
+        {"id": 12, "name": "Connection #12", "manager_access": True, "browser_access": False},
     ]

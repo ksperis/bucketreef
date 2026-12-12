@@ -70,7 +70,7 @@ def test_tenant_migration_backfills_default_scope_and_enforces_uniqueness(tmp_pa
             )
             conn.execute(sa.text("INSERT INTO s3_users (name, rgw_user_uid, rgw_access_key, rgw_secret_key, storage_endpoint_id, created_at, updated_at) VALUES ('Legacy', 'analyst', 'KEY', 'SECRET', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
             conn.execute(sa.text("INSERT INTO s3_accounts (name, rgw_account_id, rgw_user_uid, storage_endpoint_id, created_at, updated_at) VALUES ('Legacy account', 'RGW12345678901234567', 'account-root', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
-        command.upgrade(config, "head")
+        command.upgrade(config, "0275_rgw_resource_descriptions")
         with engine.begin() as conn:
             assert conn.execute(sa.text("SELECT rgw_tenant FROM s3_users")).scalar() == ""
             assert conn.execute(sa.text("SELECT rgw_tenant FROM s3_accounts")).scalar() == ""

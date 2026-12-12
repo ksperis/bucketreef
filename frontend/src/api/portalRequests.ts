@@ -19,7 +19,6 @@ export type PortalRequestedRole = "portal_user" | "portal_manager";
 export type PortalQuotaDirection = "increase" | "decrease";
 export type PortalSettingChangeMode = "inherit" | "override";
 export type PortalSettingKey =
-  | "browser_access_enabled"
   | "allow_private_storage_space_create"
   | "allow_portal_named_bucket_create"
   | "allow_portal_user_access_key_create"

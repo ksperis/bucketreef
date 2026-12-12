@@ -23,6 +23,7 @@ from app.services.association_sync import (
     sync_simple_association_links,
     sync_table_association_links,
     update_account_access_link,
+    update_s3_user_access_link,
 )
 from app.services.association_validation import ensure_association_ids_exist, ensure_shared_s3_connections
 from app.services.portal_role_sync import (
@@ -33,6 +34,7 @@ from app.services.portal_role_sync import (
 )
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.user_query_service import UserQueryService
+from app.services.s3_connection_associations_service import sync_connection_access
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 from app.utils.time import utcnow
@@ -52,8 +54,8 @@ class UserAssociationsService:
             self.set_account_links(user, payload.account_links)
         if "s3_user_links" in fields:
             self.set_s3_user_links(user, payload.s3_user_links)
-        if "s3_connection_ids" in fields:
-            self.set_s3_connection_links(user, payload.s3_connection_ids)
+        if {"s3_connection_ids", "browser_s3_connection_ids"} & fields:
+            self.set_s3_connection_links(user, payload.s3_connection_ids, payload.browser_s3_connection_ids)
         if "group_ids" in fields:
             self.set_group_links(user, payload.group_ids)
         if "openstack_cloud_ids" in fields:
@@ -191,8 +193,13 @@ class UserAssociationsService:
         if user.role == UserRole.UI_NONE.value:
             user.role = UserRole.UI_USER.value
         if manager_role is None and portal_role is None:
-            if link is not None:
+            if link is not None and link.browser_mode is None:
                 self.db.delete(link)
+            elif link is not None:
+                link.manager_role = None
+                link.portal_role = None
+                link.allow_manager_browser_data_access = False
+                link.updated_at = utcnow()
             self.db.flush()
             return
         membership = AccountMembership(
@@ -231,11 +238,7 @@ class UserAssociationsService:
                 user_id=user.id,
                 s3_user_id=s3_user_id,
             ),
-            update_link=lambda row, link: setattr(
-                row,
-                "allow_manager_browser_data_access",
-                link.allow_manager_browser_data_access,
-            ),
+            update_link=update_s3_user_access_link,
             before_create=lambda new_ids: ensure_association_ids_exist(
                 self.db,
                 S3User.id,
@@ -247,25 +250,17 @@ class UserAssociationsService:
     def set_s3_connection_links(
         self,
         user: User,
-        target_ids: list[int],
+        target_ids: list[int] | None,
+        browser_ids: list[int] | None = None,
     ) -> None:
-        cleaned_ids = {
-            int(connection_id)
-            for connection_id in target_ids
-            if connection_id is not None
-        }
-        ensure_shared_s3_connections(self.db, cleaned_ids)
-        sync_simple_association_links(
+        ensure_shared_s3_connections(self.db, set(target_ids or ()) | set(browser_ids or ()))
+        sync_connection_access(
             self.db,
-            link_model=UserS3Connection,
             owner_column=UserS3Connection.user_id,
             owner_id=user.id,
             target_column=UserS3Connection.s3_connection_id,
-            desired_ids=cleaned_ids,
-            link_factory=lambda connection_id: UserS3Connection(
-                user_id=user.id,
-                s3_connection_id=connection_id,
-            ),
+            manager_ids=target_ids,
+            browser_ids=browser_ids,
         )
 
     def set_openstack_cloud_links(

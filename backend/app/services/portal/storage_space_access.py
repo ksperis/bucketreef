@@ -27,7 +27,7 @@ from app.models.portal_storage_spaces import (
 )
 from app.services.portal.exceptions import PortalOperationError
 from app.services.rgw_iam import RGWIAMService
-from app.utils.account_roles import PortalAccountRoleValue, max_portal_account_role
+from app.utils.account_roles import PORTAL_BROWSER_DATA_ROLE, PORTAL_DATA_ROLE_VALUES, portal_data_role_rank
 
 if TYPE_CHECKING:
     from app.services.access_context_contracts import AccountAccess
@@ -79,48 +79,52 @@ class PortalStorageSpaceAccessMixin:
     def _portal_account_member_map(
         self,
         account: S3Account,
-    ) -> dict[int, tuple[User, PortalAccountRoleValue, set[str]]]:
-        rows_by_user: dict[int, tuple[User, PortalAccountRoleValue, set[str]]] = {}
+    ) -> dict[int, tuple[User, str, set[str]]]:
+        from app.db import UiGroup
+        from app.db.ui_group import ALL_USERS_SYSTEM_KEY
+
+        rows_by_user: dict[int, tuple[User, str, set[str]]] = {}
 
         def merge(
             user: User,
-            portal_role: Optional[PortalAccountRoleValue],
+            portal_role: str | None,
+            browser_mode: str | None,
             source: str,
         ) -> None:
-            if portal_role not in {
-                PortalAccountRole.PORTAL_USER.value,
-                PortalAccountRole.PORTAL_MANAGER.value,
-            }:
-                return
-            if not user.is_active:
+            data_role = portal_role or (PORTAL_BROWSER_DATA_ROLE if browser_mode == "portal" else None)
+            if not user.is_active or data_role not in PORTAL_DATA_ROLE_VALUES:
                 return
             current = rows_by_user.get(user.id)
-            effective_portal_role = max_portal_account_role(
-                current[1] if current else None,
-                portal_role,
-            )
-            if effective_portal_role is None:
-                return
+            effective_portal_role = max(data_role, current[1], key=portal_data_role_rank) if current else data_role
             sources = set(current[2]) if current else set()
             sources.add(source)
             rows_by_user[user.id] = (user, effective_portal_role, sources)
 
         direct_rows = self.db.execute(
-            select(User, UserS3Account.portal_role)
+            select(User, UserS3Account.portal_role, UserS3Account.browser_mode)
             .join(UserS3Account, UserS3Account.user_id == User.id)
             .where(UserS3Account.account_id == account.id)
         ).all()
-        for user, portal_role in direct_rows:
-            merge(user, portal_role, "direct")
+        for user, portal_role, browser_mode in direct_rows:
+            merge(user, portal_role, browser_mode, "direct")
 
         group_rows = self.db.execute(
-            select(User, UiGroupS3Account.portal_role)
+            select(User, UiGroupS3Account.portal_role, UiGroupS3Account.browser_mode)
             .join(UserUiGroup, UserUiGroup.user_id == User.id)
             .join(UiGroupS3Account, UiGroupS3Account.group_id == UserUiGroup.group_id)
             .where(UiGroupS3Account.account_id == account.id)
         ).all()
-        for user, portal_role in group_rows:
-            merge(user, portal_role, "group")
+        for user, portal_role, browser_mode in group_rows:
+            merge(user, portal_role, browser_mode, "group")
+
+        all_users_link = self.db.scalar(select(UiGroupS3Account)
+            .join(UiGroup, UiGroupS3Account.group_id == UiGroup.id)
+            .where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroupS3Account.account_id == account.id))
+        if all_users_link is not None and (all_users_link.portal_role or all_users_link.browser_mode == "portal"):
+            for user in self.db.scalars(select(User).where(
+                User.is_active.is_(True), User.role.in_(("ui_user", "ui_admin", "ui_superadmin")),
+            )):
+                merge(user, all_users_link.portal_role, all_users_link.browser_mode, "group")
 
         return rows_by_user
 
@@ -151,11 +155,11 @@ class PortalStorageSpaceAccessMixin:
         self,
         target: User,
         account: S3Account,
-        portal_role: str,
+        portal_role: str | None,
         *,
         include_archived: bool = False,
     ) -> dict[str, PortalStorageSpaceRole]:
-        if portal_role not in {PortalAccountRole.PORTAL_MANAGER.value, PortalAccountRole.PORTAL_USER.value}:
+        if portal_role not in PORTAL_DATA_ROLE_VALUES:
             return {}
         rows = self.db.execute(
             select(PortalStorageSpaceMetadata, PortalStorageSpaceGrant.role)
@@ -356,7 +360,7 @@ class PortalStorageSpaceAccessMixin:
             return
         iam_service = self._get_iam_service(account)
         for target, portal_role, iam_username in rows:
-            if portal_role not in {PortalAccountRole.PORTAL_MANAGER.value, PortalAccountRole.PORTAL_USER.value}:
+            if portal_role not in PORTAL_DATA_ROLE_VALUES:
                 continue
             self._sync_user_group_membership(
                 iam_service,

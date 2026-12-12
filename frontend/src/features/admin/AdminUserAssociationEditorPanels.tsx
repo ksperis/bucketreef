@@ -187,6 +187,8 @@ export default function AdminUserAssociationEditorPanels({
       connections={{
         selected: editor.connections.selected,
         setSelected: editor.connections.setSelected,
+        browserSelected: editor.connections.browserSelected,
+        setBrowserSelected: editor.connections.setBrowserSelected,
         labelById: resources.s3ConnectionLabelById,
         available: options.connections.available,
         visible: options.connections.visible,

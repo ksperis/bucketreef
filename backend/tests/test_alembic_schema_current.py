@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0276_standalone_browser_access",
     "0275_rgw_resource_descriptions",
     "0274_manager_browser_resource_access",
     "0273_manager_browser_data_access_policy",
@@ -588,7 +589,7 @@ def test_billing_0216_restore_preserves_history_and_resets_v2_configuration(
                 },
             )
 
-        command.upgrade(config, "head")
+        command.upgrade(config, "0275_rgw_resource_descriptions")
 
         with engine.connect() as connection:
             inspector = sa.inspect(connection)
@@ -634,6 +635,8 @@ def test_billing_0216_restore_preserves_history_and_resets_v2_configuration(
                 )
             )
             expected_settings = _static_app_settings_payload()
+            del expected_settings["general"]["allow_shared_identity_access"]
+            expected_settings["portal"]["feature_policies"]["browser_access"] = "default_on"
             expected_settings["general"]["cost_enabled"] = True
             expected_settings["general"]["managed_rgw_accounts_enabled"] = True
             expected_settings["general"]["managed_rgw_users_enabled"] = True

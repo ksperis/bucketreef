@@ -10,6 +10,7 @@ import type {
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
 import type { ListTableStatus } from "../../components/list/listTableStatus";
 import UiBadge from "../../components/ui/UiBadge";
+import { ListActionButton } from "../../components/list/ListControls";
 import type { UiTone } from "../../components/ui/styles";
 import { AssociationRoleTooltip } from "./AssociationSummary";
 import { useAccessAuditI18n, type AccessAuditText } from "./accessAuditMessage";
@@ -31,6 +32,19 @@ const rightTones: Record<AccessAuditRow["rights"][number]["code"], UiTone> = {
   manager_browser_data_access: "success",
   rgw_user_access: "neutral",
   shared_connection_access: "success",
+  browser_portal: "info",
+  browser_personal_iam: "info",
+  browser_account_root: "warning",
+  browser_personal_key: "info",
+  browser_shared_key: "warning",
+  browser_connection: "info",
+};
+const blockedLabels: Record<string, Parameters<AccessAuditText>[0]> = {
+  shared_identity_disabled: "sharedIdentityDisabled",
+  browser_disabled: "standaloneBrowserDisabled",
+  portal_disabled: "portalDisabled",
+  private_connections_disabled: "privateConnectionsDisabled",
+  shared_connections_disabled: "sharedConnectionsDisabled",
 };
 
 function PrincipalCell({ row }: { row: AccessAuditRow }) {
@@ -61,11 +75,15 @@ function TargetCell({ row }: { row: AccessAuditRow }) {
 
 function RightsCell({ row }: { row: AccessAuditRow }) {
   const { text, rightLabel } = useAccessAuditI18n();
-  const visible = row.rights.slice(0, 3);
+  const visible = [...row.rights].sort((a, b) => Number(Boolean(b.selected)) - Number(Boolean(a.selected))).slice(0, 3);
   const entries = row.rights.map((right) => ({
     key: right.code,
     identity: rightLabel(right.code),
-    roles: right.sources.map((source) => sourceLabel(source, text)),
+    roles: [
+      ...right.sources.map((source) => sourceLabel(source, text)),
+      ...(right.selected ? [text("selectedMode")] : []),
+      ...(right.blocked_reason ? [text(blockedLabels[right.blocked_reason] ?? "disabledMode")] : []),
+    ],
   }));
   return (
     <AssociationRoleTooltip
@@ -78,7 +96,9 @@ function RightsCell({ row }: { row: AccessAuditRow }) {
     >
       <span className="inline-flex max-w-full flex-wrap gap-1">
         {visible.map((right) => (
-          <UiBadge key={right.code} tone={rightTones[right.code]}>{rightLabel(right.code)}</UiBadge>
+          <UiBadge key={right.code} tone={right.blocked_reason ? "neutral" : rightTones[right.code]}>
+            {rightLabel(right.code)}{right.selected ? ` · ${text("selectedMode")}` : ""}
+          </UiBadge>
         ))}
         {row.rights.length > visible.length ? <UiBadge>+{row.rights.length - visible.length}</UiBadge> : null}
       </span>
@@ -90,6 +110,7 @@ function sourceLabel(source: AccessAuditRow["rights"][number]["sources"][number]
   if (source.kind === "platform") return text("platform");
   if (source.kind === "resource") return text("resource");
   if (source.kind === "direct") return text("direct");
+  if (source.kind === "self_service") return text("selfService");
   return source.group_name
     ? text("uiGroupContext", { name: source.group_name })
     : text("uiGroupNumber", { id: String(source.group_id) });
@@ -103,6 +124,8 @@ type Props = {
   sortBy?: AccessAuditSortBy;
   sortDir?: AccessAuditSortDir;
   onSort?: (field: AccessAuditSortBy) => void;
+  onRevokeSelfService?: (row: AccessAuditRow) => void;
+  revoking?: boolean;
   pagination?: {
     page: number;
     pageSize: number;
@@ -113,6 +136,10 @@ type Props = {
   };
 };
 
+function hasSelfService(row: AccessAuditRow) {
+  return row.rights.some((right) => right.sources.some((source) => source.kind === "self_service"));
+}
+
 export default function AccessAuditTable({
   rows,
   status,
@@ -122,6 +149,8 @@ export default function AccessAuditTable({
   sortDir,
   onSort,
   pagination,
+  onRevokeSelfService,
+  revoking,
 }: Props) {
   const { text, scopeLabel } = useAccessAuditI18n();
   const columns: Array<DataTableColumn<AccessAuditRow, AccessAuditSortBy>> = [
@@ -154,6 +183,15 @@ export default function AccessAuditTable({
       cellClassName: "w-full",
       render: (row) => <RightsCell row={row} />,
     },
+    ...(onRevokeSelfService && rows.some(hasSelfService) ? [{
+      id: "self-service-actions",
+      label: "Actions",
+      render: (row: AccessAuditRow) => hasSelfService(row) && (
+        <ListActionButton disabled={revoking} onClick={() => onRevokeSelfService(row)}>
+          {text("revokeSelfService")}
+        </ListActionButton>
+      ),
+    }] : []),
   ];
 
   return (

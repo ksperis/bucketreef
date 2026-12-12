@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import type { S3UserAccessKey } from "../api/s3Users";
+import type { S3UserAccessGrant } from "../api/accountAccess";
 import type { TagColorKey, TagDefinitionSummary, TagScope } from "../api/tags";
 import type { DemoS3User } from "./state";
 import { DemoError, done, json, required, type DemoRequest } from "./http";
@@ -29,23 +30,28 @@ const editableFields = [
 ] as const satisfies ReadonlyArray<keyof DemoS3User>;
 
 function updateAssociations(c: DemoRequest, user: DemoS3User): void {
+  const grant = (link: Record<string, unknown>): S3UserAccessGrant => ({
+    allow_manager_browser_data_access: link.allow_manager_browser_data_access === true,
+    manager_access: link.manager_access !== false,
+    browser_mode: link.browser_mode === "personal_key" || link.browser_mode === "shared_key" ? link.browser_mode : null,
+  });
   if (Array.isArray(c.body.user_links)) {
     for (const candidate of c.state.users) {
       candidate.s3_user_links = (candidate.s3_user_links ?? []).filter(link => link.s3_user_id !== user.id);
     }
-    const links = new Map<number, boolean>();
+    const links = new Map<number, S3UserAccessGrant>();
     for (const raw of c.body.user_links) {
       if (!raw || typeof raw !== "object") throw new DemoError(422, "Invalid RGW user association");
       const link = raw as Record<string, unknown>;
       const userId = Number(link.user_id);
       required(c.state.users.find(candidate => candidate.id === userId), "Linked UI user not found");
-      links.set(userId, link.allow_manager_browser_data_access === true);
+      links.set(userId, grant(link));
     }
-    for (const [userId, allowManagerBrowserDataAccess] of links) {
+    for (const [userId, access] of links) {
       const candidate = required(c.state.users.find(item => item.id === userId));
       candidate.s3_user_links = [
         ...(candidate.s3_user_links ?? []),
-        { s3_user_id: user.id, allow_manager_browser_data_access: allowManagerBrowserDataAccess },
+        { s3_user_id: user.id, ...access },
       ];
     }
   }
@@ -54,19 +60,19 @@ function updateAssociations(c: DemoRequest, user: DemoS3User): void {
     for (const group of c.state.groups) {
       group.s3_user_links = group.s3_user_links.filter(link => link.s3_user_id !== user.id);
     }
-    const links = new Map<number, boolean>();
+    const links = new Map<number, S3UserAccessGrant>();
     for (const raw of c.body.group_links) {
       if (!raw || typeof raw !== "object") throw new DemoError(422, "Invalid RGW group association");
       const link = raw as Record<string, unknown>;
       const groupId = Number(link.group_id);
       required(c.state.groups.find(candidate => candidate.id === groupId), "Linked UI group not found");
-      links.set(groupId, link.allow_manager_browser_data_access === true);
+      links.set(groupId, grant(link));
     }
-    for (const [groupId, allowManagerBrowserDataAccess] of links) {
+    for (const [groupId, access] of links) {
       const group = required(c.state.groups.find(candidate => candidate.id === groupId));
       group.s3_user_links.push({
         s3_user_id: user.id,
-        allow_manager_browser_data_access: allowManagerBrowserDataAccess,
+        ...access,
       });
     }
   }

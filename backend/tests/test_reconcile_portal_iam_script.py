@@ -1,15 +1,25 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 import sqlalchemy as sa
+import pytest
 
 from app.db import PortalIAMRevocation, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, UserRole
+from app.models.app_settings import AppSettings
 from app.scripts import reconcile_portal_iam as script
 from tests.portal_iam_test_support import (
     FakePortalRevocationIAM,
     install_portal_revocation_fakes,
 )
 from tests.s3_account_factory import make_s3_account
+
+
+@pytest.fixture(autouse=True)
+def enabled_portal(monkeypatch):
+    settings = AppSettings()
+    settings.general.portal_enabled = True
+    monkeypatch.setattr(script, "load_app_settings_for_db", lambda _db: settings)
+    return settings.general
 
 
 class _FakePortalService:
@@ -97,6 +107,33 @@ def test_reconcile_portal_iam_dry_run_then_apply_keeps_db_roles(monkeypatch, db_
         administrator.id: (ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value, None),
         viewer.id: (None, PortalAccountRole.PORTAL_USER.value),
     }
+
+
+def test_reconcile_leaves_browser_portal_identity_while_suspended(monkeypatch, db_session, enabled_portal):
+    from app.db import AccountIAMUser
+    from app.utils.account_roles import PORTAL_BROWSER_DATA_ROLE
+
+    account, _administrator, viewer = _seed_access(db_session)
+    link = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.user_id == viewer.id))
+    link.portal_role = None
+    link.browser_mode = "portal"
+    db_session.add(AccountIAMUser(user_id=viewer.id, account_id=account.id, iam_username="qa-portal", iam_user_id="qa-portal-id"))
+    db_session.commit()
+    portal = _FakePortalService()
+    monkeypatch.setattr(script, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(script, "PortalService", lambda _db: portal)
+    monkeypatch.setattr(script.EffectiveAccessService, "portal_account_is_compatible", lambda _account: True)
+
+    enabled_portal.portal_enabled = False
+    script.reconcile_portal_iam(dry_run=False)
+    enabled_portal.portal_enabled = True
+    enabled_portal.browser_root_enabled = False
+    script.reconcile_portal_iam(dry_run=False)
+    assert portal.calls == []
+
+    enabled_portal.browser_root_enabled = True
+    script.reconcile_portal_iam(dry_run=False)
+    assert portal.calls == [(viewer.id, account.id, PORTAL_BROWSER_DATA_ROLE)]
 
 
 def test_reconcile_portal_iam_reports_partial_errors_and_continues(monkeypatch, db_session):

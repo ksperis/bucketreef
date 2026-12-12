@@ -55,6 +55,7 @@ class UiGroupCreate(UiPrincipalAccessFields, ApiModel):
     account_links: list[AccountMembership] = Field(default_factory=list)
     s3_user_links: list[S3UserMembership] = Field(default_factory=list)
     s3_connection_ids: list[int] = Field(default_factory=list)
+    browser_s3_connection_ids: list[int] = Field(default_factory=list)
     openstack_cloud_ids: list[int] = Field(default_factory=list)
 
 
@@ -67,6 +68,7 @@ class UiGroupUpdate(UiPrincipalAccessPatchFields, ApiModel):
     account_links: Optional[list[AccountMembership]] = None
     s3_user_links: Optional[list[S3UserMembership]] = None
     s3_connection_ids: Optional[list[int]] = None
+    browser_s3_connection_ids: Optional[list[int]] = None
     openstack_cloud_ids: Optional[list[int]] = None
 
     @model_validator(mode="after")
@@ -81,6 +83,7 @@ class UiGroupUpdate(UiPrincipalAccessPatchFields, ApiModel):
                 "account_links",
                 "s3_user_links",
                 "s3_connection_ids",
+                "browser_s3_connection_ids",
                 "openstack_cloud_ids",
             ),
         )

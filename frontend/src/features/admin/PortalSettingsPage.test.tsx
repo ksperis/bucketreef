@@ -20,7 +20,7 @@ vi.mock("../../api/appSettings", async (importOriginal) => ({
 
 function buildSettings(): AppSettings {
   const settings = createAppSettings();
-  settings.portal.feature_policies.browser_access = "default_on";
+  settings.portal.feature_policies.private_storage_space_create = "default_on";
   settings.portal.bucket_defaults.versioning = true;
   settings.portal.bucket_defaults.enable_lifecycle = true;
   return settings;
@@ -64,13 +64,13 @@ describe("PortalSettingsPage", () => {
   it("saves standalone Browser workspace access enabled by default", async () => {
     render(<PortalSettingsPage />);
 
-    const toggle = await policyGroup("Portal Browser workspace access");
+    const toggle = await policyGroup("Private Storage Space creation");
     expectPolicy(toggle, "Enabled by default");
     fireEvent.click(within(toggle).getByRole("radio", { name: "Disabled" }));
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => expect(updateAppSettingsMock).toHaveBeenCalledTimes(1));
-    expect(updateAppSettingsMock.mock.calls[0][0].portal.feature_policies.browser_access).toBe("disabled");
+    expect(updateAppSettingsMock.mock.calls[0][0].portal.feature_policies.private_storage_space_create).toBe("disabled");
   });
 
   it("renders Cost estimation as targeted by default", async () => {

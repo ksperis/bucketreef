@@ -34,6 +34,12 @@ AccessAuditRightCode = Literal[
     "manager_browser_data_access",
     "rgw_user_access",
     "shared_connection_access",
+    "browser_portal",
+    "browser_personal_iam",
+    "browser_account_root",
+    "browser_personal_key",
+    "browser_shared_key",
+    "browser_connection",
 ]
 
 
@@ -63,6 +69,8 @@ class AccessAuditGrantSource(ApiModel):
 class AccessAuditRight(ApiModel):
     code: AccessAuditRightCode
     sources: list[AccessAuditGrantSource]
+    selected: bool | None = None
+    blocked_reason: str | None = None
 
 
 class AccessAuditPrincipal(UserRoleIdentity):

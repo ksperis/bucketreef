@@ -53,11 +53,10 @@ class _UiGroupOutputPreload:
     users: list[User]
     account_links: list[UiGroupS3Account]
     s3_user_links: list[UiGroupS3User]
-    s3_connection_ids: list[int]
+    s3_connections: list[LinkedS3Connection]
     openstack_cloud_ids: list[int]
     account_names: dict[int, tuple[str, str]]
     s3_user_names: dict[int, str]
-    s3_connection_names: dict[int, str]
     openstack_cloud_names: dict[int, str]
 
 
@@ -201,8 +200,8 @@ class UiGroupQueryService:
         s3_user_rows = self.db.scalars(
             select(UiGroupS3User).where(UiGroupS3User.group_id == group_id)
         ).all()
-        s3_connection_ids = self.db.scalars(
-            select(UiGroupS3Connection.s3_connection_id)
+        connection_links = self.db.execute(
+            select(UiGroupS3Connection, S3Connection.name)
             .join(
                 S3Connection,
                 S3Connection.id == UiGroupS3Connection.s3_connection_id,
@@ -211,6 +210,7 @@ class UiGroupQueryService:
                 UiGroupS3Connection.group_id == group_id,
                 S3Connection.is_shared.is_(True),
             )
+            .order_by(UiGroupS3Connection.s3_connection_id)
         ).all()
         openstack_rows = self.db.execute(
             select(OpenStackCloud.id, OpenStackCloud.name)
@@ -219,7 +219,6 @@ class UiGroupQueryService:
             .order_by(OpenStackCloud.name.asc(), OpenStackCloud.id.asc())
         ).all()
         s3_user_ids = sorted(row.s3_user_id for row in s3_user_rows)
-        s3_connection_ids = sorted(s3_connection_ids)
         openstack_cloud_ids = [
             int(cloud_id)
             for cloud_id, _ in openstack_rows
@@ -229,14 +228,14 @@ class UiGroupQueryService:
             users=user_rows,
             account_links=account_rows,
             s3_user_links=s3_user_rows,
-            s3_connection_ids=s3_connection_ids,
+            s3_connections=[
+                LinkedS3Connection(id=link.s3_connection_id, name=name,
+                                   manager_access=link.manager_access, browser_access=link.browser_access)
+                for link, name in connection_links
+            ],
             openstack_cloud_ids=openstack_cloud_ids,
             account_names=self._load_account_names(account_ids),
             s3_user_names=load_s3_user_names(self.db, s3_user_ids),
-            s3_connection_names=load_shared_s3_connection_names(
-                self.db,
-                s3_connection_ids,
-            ),
             openstack_cloud_names={
                 int(cloud_id): str(cloud_name)
                 for cloud_id, cloud_name in openstack_rows
@@ -279,6 +278,7 @@ class UiGroupQueryService:
                 account_id=link.account_id,
                 manager_role=link.manager_role,
                 portal_role=link.portal_role,
+                browser_mode=link.browser_mode,
                 allow_manager_browser_data_access=link.allow_manager_browser_data_access,
             )
             for link in links
@@ -291,6 +291,8 @@ class UiGroupQueryService:
         return [
             S3UserMembership(
                 s3_user_id=link.s3_user_id,
+                manager_access=link.manager_access,
+                browser_mode=link.browser_mode,
                 allow_manager_browser_data_access=link.allow_manager_browser_data_access,
             )
             for link in links
@@ -308,19 +310,6 @@ class UiGroupQueryService:
                 name=names.get(s3_id) or f"S3 User #{s3_id}",
             )
             for s3_id in ids
-        ]
-
-    @staticmethod
-    def _group_s3_connection_details(
-        connection_ids: list[int],
-        names: dict[int, str],
-    ) -> list[LinkedS3Connection]:
-        return [
-            LinkedS3Connection(
-                id=connection_id,
-                name=names.get(connection_id) or f"Connection #{connection_id}",
-            )
-            for connection_id in connection_ids
         ]
 
     def group_to_out(self, group: UiGroup) -> UiGroupOut:
@@ -349,10 +338,7 @@ class UiGroupQueryService:
                 preload.s3_user_links,
                 preload.s3_user_names,
             ),
-            s3_connection_details=self._group_s3_connection_details(
-                preload.s3_connection_ids,
-                preload.s3_connection_names,
-            ),
+            s3_connection_details=preload.s3_connections,
             openstack_cloud_details=[
                 LinkedOpenStackCloud(
                     id=cloud_id,

@@ -108,8 +108,8 @@ function effectiveAccountLinks(state: DemoState, user: DemoUser): EffectiveAccou
 function effectiveS3UserDetails(state: DemoState, user: DemoUser) {
   const groups = demoGroupsForUser(state, user.id);
   const ids = new Set([
-    ...(user.s3_user_links ?? []).map(link => link.s3_user_id),
-    ...groups.flatMap(group => group.s3_user_links.map(link => link.s3_user_id)),
+    ...(user.s3_user_links ?? []).filter(link => link.manager_access !== false).map(link => link.s3_user_id),
+    ...groups.flatMap(group => group.s3_user_links.filter(link => link.manager_access !== false).map(link => link.s3_user_id)),
   ]);
   const names = new Map(demoS3UserResources(state).map(rgwUser => [rgwUser.id, rgwUser.name]));
   return [...ids]
@@ -121,10 +121,14 @@ function effectiveConnectionDetails(state: DemoState, user: DemoUser) {
   const groupIds = new Set(demoGroupsForUser(state, user.id).map(group => group.id));
   return state.connections
     .filter(connection => connection.is_shared)
-    .filter(connection =>
-      connection.user_details.some(member => member.id === user.id)
-      || connection.group_details.some(group => groupIds.has(group.id)))
-    .map(connection => ({ id: connection.id, name: connection.name }))
+    .flatMap(connection => {
+      const links = [...connection.user_details.filter(member => member.id === user.id),
+        ...connection.group_details.filter(group => groupIds.has(group.id))];
+      return links.length ? [{ id: connection.id, name: connection.name,
+        manager_access: links.some(link => link.manager_access !== false),
+        browser_access: links.some(link => link.browser_access),
+      }] : [];
+    })
     .sort((left, right) => left.id - right.id);
 }
 

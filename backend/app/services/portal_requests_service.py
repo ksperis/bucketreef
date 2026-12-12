@@ -47,7 +47,6 @@ from app.utils.time import utcnow
 REQUEST_FINAL_STATUSES = {"approved", "rejected", "failed"}
 
 PORTAL_DIRECT_SETTING_KEYS = {
-    "browser_access_enabled",
     "allow_private_storage_space_create",
     "allow_portal_named_bucket_create",
     "allow_portal_user_access_key_create",

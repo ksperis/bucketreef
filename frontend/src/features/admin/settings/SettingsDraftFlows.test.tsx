@@ -48,7 +48,7 @@ const pages = [
   ["General", GeneralSettingsPage, "Browser feature"],
   ["Browser", BrowserSettingsPage, "Enable Browser in Portal Storage Spaces"],
   ["Manager", ManagerSettingsPage, "Bucket quota management"],
-  ["Portal", PortalSettingsPage, "Portal Browser workspace access"],
+  ["Portal", PortalSettingsPage, "Private Storage Space creation"],
   ["Authentication", AuthenticationSettingsPage, "Access-key login"],
 ] as const;
 function mount(Page: typeof GeneralSettingsPage) {

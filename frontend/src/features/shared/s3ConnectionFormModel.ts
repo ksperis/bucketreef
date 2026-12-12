@@ -125,6 +125,8 @@ type AdminS3ConnectionEditOptions = {
   form: EditAdminS3ConnectionForm;
   linkedGroupIds: readonly number[];
   linkedUserIds: readonly number[];
+  browserGroupIds?: readonly number[];
+  browserUserIds?: readonly number[];
 };
 
 type PrivateConnectionsProjection = {
@@ -221,6 +223,8 @@ export function buildEditAdminS3ConnectionBaseline({
   form,
   linkedGroupIds,
   linkedUserIds,
+  browserGroupIds,
+  browserUserIds,
 }: AdminS3ConnectionEditOptions) {
   return {
     endpointMode,
@@ -232,6 +236,8 @@ export function buildEditAdminS3ConnectionBaseline({
     credentialDraft,
     linkedGroupIds: normalizeS3ConnectionLinkedIds(linkedGroupIds),
     linkedUserIds: normalizeS3ConnectionLinkedIds(linkedUserIds),
+    browserGroupIds: normalizeS3ConnectionLinkedIds(browserGroupIds ?? []),
+    browserUserIds: normalizeS3ConnectionLinkedIds(browserUserIds ?? []),
   };
 }
 
@@ -423,6 +429,8 @@ export function prepareUpdateAdminS3ConnectionPayload({
   form,
   linkedGroupIds,
   linkedUserIds,
+  browserGroupIds,
+  browserUserIds,
 }: AdminS3ConnectionEditOptions): PreparedConnectionPayload<UpdateAdminS3ConnectionPayload> {
   const target = prepareConnectionTarget(form, endpointMode, endpointId);
   if (target.error !== null) {
@@ -449,6 +457,8 @@ export function prepareUpdateAdminS3ConnectionPayload({
       name: target.payload.name,
       group_ids: normalizeS3ConnectionLinkedIds(linkedGroupIds),
       user_ids: normalizeS3ConnectionLinkedIds(linkedUserIds),
+      ...(browserGroupIds ? { browser_group_ids: normalizeS3ConnectionLinkedIds(browserGroupIds) } : {}),
+      ...(browserUserIds ? { browser_user_ids: normalizeS3ConnectionLinkedIds(browserUserIds) } : {}),
       tags: normalizeUiTags(form.tags),
       rgw_user_uid: form.rgw_user_uid.trim() || null,
       rgw_tenant: form.rgw_user_uid.trim() ? form.rgw_tenant.trim() : null,

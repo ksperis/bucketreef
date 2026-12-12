@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import literal, select, union_all
 from sqlalchemy.orm import Session
 
 from app.db import (
+    ManagedPrivateAccess,
     S3Connection,
     UiGroup,
     UiGroupS3Account,
@@ -24,7 +25,7 @@ from app.db import (
 from app.core.domain_enums import ManagerAccountRole
 from app.db.ui_group import ALL_USERS_SYSTEM_KEY
 from app.services.access_context_contracts import EffectiveAccountGroupRole, EffectiveAccountLink
-from app.services.effective_access_contracts import EffectiveAccessSource
+from app.services.effective_access_contracts import BrowserGrant, BrowserResource, EffectiveAccessSource
 from app.utils.account_roles import (
     ManagerAccountRoleValue,
     PortalAccountRoleValue,
@@ -140,6 +141,7 @@ class LoadedEffectiveAccess:
     s3_user_grants: _S3UserGrantIndex
     connection_grants: _ConnectionGrantIndex
     owned_private_user_ids: set[int]
+    browser_grants: dict[int, dict[BrowserResource, list[BrowserGrant]]]
 
 
 class EffectiveAccessLoader:
@@ -157,7 +159,53 @@ class EffectiveAccessLoader:
             s3_user_grants=self._load_s3_user_grants(user_ids, groups),
             connection_grants=self._load_shared_connection_grants(user_ids, groups),
             owned_private_user_ids=self._load_owned_private_user_ids(user_ids),
+            browser_grants=self._load_browser_grants(user_ids, groups),
         )
+
+    def _load_browser_grants(
+        self, user_ids: list[int], groups: _GroupMembershipIndex,
+    ) -> dict[int, dict[BrowserResource, list[BrowserGrant]]]:
+        grants: dict[int, dict[BrowserResource, list[BrowserGrant]]] = {
+            user_id: {} for user_id in user_ids
+        }
+        direct = EffectiveAccessSource(kind="direct")
+        for user_id, kind, resource_id, mode in self.db.execute(union_all(
+            select(UserS3Account.user_id, literal("account"), UserS3Account.account_id, UserS3Account.browser_mode)
+            .where(UserS3Account.user_id.in_(user_ids), UserS3Account.browser_mode.is_not(None)),
+            select(UserS3User.user_id, literal("s3_user"), UserS3User.s3_user_id, UserS3User.browser_mode)
+            .where(UserS3User.user_id.in_(user_ids), UserS3User.browser_mode.is_not(None)),
+            select(UserS3Connection.user_id, literal("connection"), UserS3Connection.s3_connection_id, literal("connection"))
+            .join(S3Connection, UserS3Connection.s3_connection_id == S3Connection.id)
+            .where(UserS3Connection.user_id.in_(user_ids), UserS3Connection.browser_access.is_(True), S3Connection.is_shared.is_(True)),
+        )):
+            grants[user_id].setdefault((kind, resource_id), []).append(BrowserGrant(mode, direct))
+        if groups.group_ids:
+            for group_id, kind, resource_id, mode in self.db.execute(union_all(
+                select(UiGroupS3Account.group_id, literal("account"), UiGroupS3Account.account_id, UiGroupS3Account.browser_mode)
+                .where(UiGroupS3Account.group_id.in_(groups.group_ids), UiGroupS3Account.browser_mode.is_not(None)),
+                select(UiGroupS3User.group_id, literal("s3_user"), UiGroupS3User.s3_user_id, UiGroupS3User.browser_mode)
+                .where(UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.browser_mode.is_not(None)),
+                select(UiGroupS3Connection.group_id, literal("connection"), UiGroupS3Connection.s3_connection_id, literal("connection"))
+                .join(S3Connection, UiGroupS3Connection.s3_connection_id == S3Connection.id)
+                .where(UiGroupS3Connection.group_id.in_(groups.group_ids), UiGroupS3Connection.browser_access.is_(True), S3Connection.is_shared.is_(True)),
+            )):
+                source = EffectiveAccessSource(kind="group", group_id=group_id, group_name=groups.group_names[group_id])
+                for user_id in groups.user_ids_by_group[group_id]:
+                    grants[user_id].setdefault((kind, resource_id), []).append(BrowserGrant(mode, source))
+        for user_id, kind, resource_id in self.db.execute(select(
+            ManagedPrivateAccess.owner_user_id, ManagedPrivateAccess.source_context_type,
+            ManagedPrivateAccess.source_context_id,
+        ).where(
+            ManagedPrivateAccess.owner_user_id.in_(user_ids),
+            ManagedPrivateAccess.source_context_type.in_(("account", "s3_user")),
+            ManagedPrivateAccess.browser_self_service.is_(True),
+        )):
+            grant = BrowserGrant(
+                "personal_iam" if kind == "account" else "personal_key",
+                EffectiveAccessSource(kind="self_service"),
+            )
+            grants[user_id].setdefault((kind, resource_id), []).append(grant)
+        return grants
 
     def _load_group_memberships(self, users: list[User]) -> _GroupMembershipIndex:
         user_ids = [int(user.id) for user in users]
@@ -209,7 +257,10 @@ class EffectiveAccessLoader:
             user_id: {} for user_id in user_ids
         }
         direct_rows = self.db.scalars(
-            select(UserS3Account).where(UserS3Account.user_id.in_(user_ids))
+            select(UserS3Account).where(
+                UserS3Account.user_id.in_(user_ids),
+                UserS3Account.manager_role.is_not(None) | UserS3Account.portal_role.is_not(None),
+            )
         ).all()
         for link in direct_rows:
             user_id = int(link.user_id)
@@ -229,7 +280,8 @@ class EffectiveAccessLoader:
 
         group_rows = self.db.scalars(
             select(UiGroupS3Account).where(
-                UiGroupS3Account.group_id.in_(groups.group_ids)
+                UiGroupS3Account.group_id.in_(groups.group_ids),
+                UiGroupS3Account.manager_role.is_not(None) | UiGroupS3Account.portal_role.is_not(None),
             )
         ).all()
         for link in group_rows:
@@ -267,7 +319,7 @@ class EffectiveAccessLoader:
                 UserS3User.user_id,
                 UserS3User.s3_user_id,
                 UserS3User.allow_manager_browser_data_access,
-            ).where(UserS3User.user_id.in_(user_ids))
+            ).where(UserS3User.user_id.in_(user_ids), UserS3User.manager_access.is_(True))
         ).all()
         for user_id_raw, s3_user_id_raw, browser_allowed in direct_rows:
             user_id = int(user_id_raw)
@@ -289,7 +341,7 @@ class EffectiveAccessLoader:
                 UiGroupS3User.group_id,
                 UiGroupS3User.s3_user_id,
                 UiGroupS3User.allow_manager_browser_data_access,
-            ).where(UiGroupS3User.group_id.in_(groups.group_ids))
+            ).where(UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.manager_access.is_(True))
         ).all()
         for group_id_raw, s3_user_id_raw, browser_allowed in group_rows:
             group_id = int(group_id_raw)
@@ -328,6 +380,7 @@ class EffectiveAccessLoader:
             )
             .where(
                 UserS3Connection.user_id.in_(user_ids),
+                UserS3Connection.manager_access.is_(True),
                 S3Connection.is_shared.is_(True),
             )
         ).all()
@@ -353,6 +406,7 @@ class EffectiveAccessLoader:
             )
             .where(
                 UiGroupS3Connection.group_id.in_(groups.group_ids),
+                UiGroupS3Connection.manager_access.is_(True),
                 S3Connection.is_shared.is_(True),
             )
         ).all()

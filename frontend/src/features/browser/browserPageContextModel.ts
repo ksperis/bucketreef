@@ -21,6 +21,7 @@ export const resolveBrowserWorkspaceAccountDestination = ({
   isPortalBrowserSurface: boolean;
 }): BrowserWorkspaceAccountDestination | null => {
   if (selectedContext?.kind === "portal_account" || isPortalBrowserSurface) {
+    if (selectedContext?.browser_mode === "portal" && !selectedContext.portal_role) return null;
     if (contextIdForApi == null) return null;
     return {
       workspace: "portal",
@@ -31,7 +32,7 @@ export const resolveBrowserWorkspaceAccountDestination = ({
 
   if (
     selectedContext?.manager_role === "account_administrator" ||
-    selectedContext?.kind === "s3_user"
+    (selectedContext?.kind === "s3_user" && !selectedContext.browser_mode)
   ) {
     return {
       workspace: "manager",

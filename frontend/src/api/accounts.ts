@@ -28,12 +28,12 @@ export type AccountGroupLink = AccountAccessGrant & {
 
 type AccountUserLinkInput = Pick<
   AccountUserLink,
-  "user_id" | "manager_role" | "portal_role" | "allow_manager_browser_data_access"
+  "user_id" | "manager_role" | "portal_role" | "allow_manager_browser_data_access" | "browser_mode"
 >;
 
 type AccountGroupLinkInput = Pick<
   AccountGroupLink,
-  "group_id" | "manager_role" | "portal_role" | "allow_manager_browser_data_access"
+  "group_id" | "manager_role" | "portal_role" | "allow_manager_browser_data_access" | "browser_mode"
 >;
 
 export type S3Account = {

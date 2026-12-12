@@ -13,7 +13,7 @@ export type PortalCollaborator = {
   user_id: number;
   email: string;
   display_name: string | null;
-  portal_role: PortalAccountRole;
+  portal_role: PortalAccountRole | null;
   access_source: "direct" | "group" | "direct_and_group";
   member_since: string | null;
   avatar: UserAvatarDescriptor | null;

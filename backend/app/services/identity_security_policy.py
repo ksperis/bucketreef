@@ -52,13 +52,14 @@ _S3UserLink = UserS3User | UiGroupS3User | S3UserMembership
 
 def _account_link_values(
     links: Iterable[_AccountLink],
-) -> set[tuple[int, str | None, str | None, bool]]:
+) -> set[tuple[int, str | None, str | None, bool, str | None]]:
     return {
         (
             int(link.account_id),
             link.manager_role,
             link.portal_role,
             link.allow_manager_browser_data_access,
+            link.browser_mode,
         )
         for link in links
     }
@@ -66,9 +67,9 @@ def _account_link_values(
 
 def _s3_user_link_values(
     links: Iterable[_S3UserLink],
-) -> set[tuple[int, bool]]:
+) -> set[tuple[int, bool, bool, str | None]]:
     return {
-        (int(link.s3_user_id), link.allow_manager_browser_data_access)
+        (int(link.s3_user_id), link.allow_manager_browser_data_access, link.manager_access, link.browser_mode)
         for link in links
     }
 
@@ -113,7 +114,10 @@ def _admin_user_scalar_security_changed(user: User, payload: UserUpdate) -> bool
 def _admin_user_memberships_changed(user: User, payload: UserUpdate) -> bool:
     return _requested_ids_changed(
         payload.s3_connection_ids,
-        (link.s3_connection_id for link in user.s3_connection_links),
+        (link.s3_connection_id for link in user.s3_connection_links if link.manager_access),
+    ) or _requested_ids_changed(
+        payload.browser_s3_connection_ids,
+        (link.s3_connection_id for link in user.s3_connection_links if link.browser_access),
     ) or _requested_ids_changed(
         payload.group_ids,
         (link.group_id for link in user.ui_group_links),
@@ -157,7 +161,7 @@ def admin_user_update_requires_step_up(user: User, payload: UserUpdate) -> bool:
 
 def admin_group_create_requires_step_up(payload: UiGroupCreate) -> bool:
     """Return whether group creation introduces access-bearing state."""
-    if payload.user_ids or payload.account_links or payload.s3_user_links or payload.s3_connection_ids or payload.openstack_cloud_ids:
+    if payload.user_ids or payload.account_links or payload.s3_user_links or payload.s3_connection_ids or payload.browser_s3_connection_ids or payload.openstack_cloud_ids:
         return True
     if any(getattr(payload, field) for field in _GROUP_DIRECT_ACCESS_FIELDS):
         return True
@@ -197,7 +201,10 @@ def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) 
         return True
     return _requested_ids_changed(
         payload.s3_connection_ids,
-        (link.s3_connection_id for link in group.s3_connection_links),
+        (link.s3_connection_id for link in group.s3_connection_links if link.manager_access),
+    ) or _requested_ids_changed(
+        payload.browser_s3_connection_ids,
+        (link.s3_connection_id for link in group.s3_connection_links if link.browser_access),
     )
 
 
@@ -208,17 +215,24 @@ def _s3_connection_assignments_changed(
 ) -> bool:
     if _requested_ids_changed(
         payload.user_ids,
-        (link.user_id for link in connection.user_links),
+        (link.user_id for link in connection.user_links if link.manager_access),
+    ) or _requested_ids_changed(
+        payload.browser_user_ids,
+        (link.user_id for link in connection.user_links if link.browser_access),
     ):
         return True
-    if payload.group_ids is None:
+    if payload.group_ids is None and payload.browser_group_ids is None:
         return False
     persisted_group_ids = db.scalars(
-        select(UiGroupS3Connection.group_id).where(
+        select(UiGroupS3Connection).where(
             UiGroupS3Connection.s3_connection_id == connection.id
         )
     ).all()
-    return _requested_ids_changed(payload.group_ids, persisted_group_ids)
+    return _requested_ids_changed(
+        payload.group_ids, (link.group_id for link in persisted_group_ids if link.manager_access),
+    ) or _requested_ids_changed(
+        payload.browser_group_ids, (link.group_id for link in persisted_group_ids if link.browser_access),
+    )
 
 
 def _s3_connection_target_changed(

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import S3Account, UiGroup, UiGroupS3Account, User, UserS3Account, UserUiGroup
 from app.core.domain_enums import UserRole, is_admin_ui_role
+from app.db.ui_group import ALL_USERS_SYSTEM_KEY
 from app.models.s3_account import (
     AccountGroupLink,
     AccountGroupLinkInput,
@@ -44,6 +45,7 @@ class S3AccountAssociationsService:
                 UserS3Account.manager_role,
                 UserS3Account.portal_role,
                 UserS3Account.allow_manager_browser_data_access,
+                UserS3Account.browser_mode,
             )
             .join(User, User.id == UserS3Account.user_id)
             .where(UserS3Account.account_id.in_(account_ids))
@@ -55,12 +57,13 @@ class S3AccountAssociationsService:
         ).all()
         links_by_account: dict[int, list[AccountUserLink]] = {}
         avatars = UserAvatarService(self.db)
-        for account_id, user, manager_role, portal_role, browser_access in rows:
+        for account_id, user, manager_role, portal_role, browser_access, browser_mode in rows:
             links_by_account.setdefault(int(account_id), []).append(
                 AccountUserLink(
                     user_id=int(user.id),
                     manager_role=manager_role,
                     portal_role=portal_role,
+                    browser_mode=browser_mode,
                     allow_manager_browser_data_access=browser_access,
                     user_email=user.email,
                     user_full_name=user.full_name,
@@ -82,6 +85,7 @@ class S3AccountAssociationsService:
                 UiGroupS3Account.manager_role,
                 UiGroupS3Account.portal_role,
                 UiGroupS3Account.allow_manager_browser_data_access,
+                UiGroupS3Account.browser_mode,
             )
             .join(UiGroup, UiGroup.id == UiGroupS3Account.group_id)
             .where(UiGroupS3Account.account_id.in_(account_ids))
@@ -93,7 +97,7 @@ class S3AccountAssociationsService:
         ).all()
         links_by_account: dict[int, list[AccountGroupLink]] = {}
         avatars = UiGroupAvatarService(self.db)
-        for account_id, group, manager_role, portal_role, browser_access in rows:
+        for account_id, group, manager_role, portal_role, browser_access, browser_mode in rows:
             links_by_account.setdefault(int(account_id), []).append(
                 AccountGroupLink(
                     group_id=int(group.id),
@@ -102,6 +106,7 @@ class S3AccountAssociationsService:
                     group_avatar=avatars.descriptor(group),
                     manager_role=manager_role,
                     portal_role=portal_role,
+                    browser_mode=browser_mode,
                     allow_manager_browser_data_access=browser_access,
                 )
             )
@@ -134,6 +139,9 @@ class S3AccountAssociationsService:
             }
             group_ids.update(int(link.group_id) for link in payload.group_links)
             if group_ids:
+                all_users_group_id = self.db.scalar(select(UiGroup.id).where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY))
+                if all_users_group_id in group_ids:
+                    return set(self.db.scalars(select(User.id).where(User.is_active.is_(True))))
                 user_ids.update(
                     int(user_id)
                     for user_id in self.db.scalars(

@@ -11,18 +11,37 @@ from dataclasses import dataclass, replace
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.db import S3Account, S3Connection, S3User, UiGroup, User
-from app.core.domain_enums import ManagerAccountRole, StorageProvider, is_admin_ui_role
+from app.core.config import get_settings
+from app.core.domain_enums import BrowserAccessMode, ManagerAccountRole, StorageProvider, is_admin_ui_role
+from app.core.runtime_surfaces import runtime_surface_enabled
+from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3User, UiGroup, User
+from app.models.app_settings import GeneralSettings
 from app.models.user import EffectiveUserAccess, LinkedUiGroup, ManagerToolAccess
 from app.services.access_context_contracts import BucketMigrationAccessScope, EffectiveAccountLink
 from app.services.association_names import load_s3_user_names, load_shared_s3_connection_names
-from app.services.effective_access_contracts import EffectiveAccessSource, ResolvedUserAccess
+from app.services.effective_access_contracts import (
+    BrowserAccessDecision, BrowserGrant, BrowserResource, EffectiveAccessSource, ResolvedUserAccess,
+)
 from app.services.effective_access_loader import EffectiveAccessLoader
 from app.services.feature_policy_service import manager_browser_automatic_access_state
 from app.services.manager_tool_access import MANAGER_TOOL_COLUMNS, MANAGER_TOOL_ROLES
 from app.services.mappers.effective_access import effective_user_access_from_resolved
 from app.utils.storage_endpoint_features import resolve_feature_flags
 from app.utils.time import utcnow
+
+
+BROWSER_MODE_PRIORITY = {
+    "portal": 1,
+    "personal_iam": 2,
+    "account_root": 3,
+    "personal_key": 1,
+    "shared_key": 2,
+    "connection": 1,
+}
+
+
+def standalone_browser_enabled(general: GeneralSettings) -> bool:
+    return general.browser_enabled and general.browser_root_enabled and runtime_surface_enabled(get_settings(), "browser")
 
 
 @dataclass(frozen=True)
@@ -162,11 +181,17 @@ class EffectiveAccessService:
             for accumulators in account_accumulators.values()
             for account_id in accumulators
         }
+        account_ids.update(
+            resource_id
+            for grants in loaded.browser_grants.values()
+            for kind, resource_id in grants
+            if kind == "account"
+        )
         accounts_by_id = (
             {
                 int(account.id): account
                 for account in self.db.scalars(
-                    select(S3Account).where(S3Account.id.in_(account_ids))
+                    select(S3Account).options(joinedload(S3Account.storage_endpoint)).where(S3Account.id.in_(account_ids))
                 ).all()
             }
             if account_ids
@@ -177,6 +202,12 @@ class EffectiveAccessService:
             for user_s3_user_ids in s3_user_grants.ids_by_user.values()
             for s3_user_id in user_s3_user_ids
         }
+        s3_user_ids.update(
+            resource_id
+            for grants in loaded.browser_grants.values()
+            for kind, resource_id in grants
+            if kind == "s3_user"
+        )
         s3_users_by_id = (
             {
                 int(s3_user.id): s3_user
@@ -188,7 +219,8 @@ class EffectiveAccessService:
             else {}
         )
 
-        policies = app_settings_service.load_app_settings_for_db(self.db).manager.feature_policies
+        settings = app_settings_service.load_app_settings_for_db(self.db)
+        policies = settings.manager.feature_policies
         resolved_by_user: dict[int, ResolvedUserAccess] = {}
         for user_id, user in user_by_id.items():
             user_groups = groups.groups_by_user[user_id]
@@ -292,8 +324,57 @@ class EffectiveAccessService:
                     connection_id: self._ordered_sources(sources)
                     for connection_id, sources in connection_grants.sources_by_user[user_id].items()
                 },
+                browser_access={
+                    resource: self._browser_decision(
+                        user, settings.general, resource, grants, accounts_by_id, s3_users_by_id,
+                    )
+                    for resource, grants in loaded.browser_grants[user_id].items()
+                },
             )
         return resolved_by_user
+
+    def _browser_decision(
+        self,
+        user: User,
+        general: GeneralSettings,
+        resource: BrowserResource,
+        grants: list[BrowserGrant],
+        accounts: dict[int, S3Account],
+        s3_users: dict[int, S3User],
+    ) -> BrowserAccessDecision:
+        kind, resource_id = resource
+        available: set[BrowserAccessMode] = set()
+        blocked: dict[BrowserAccessMode, str] = {}
+        for grant in grants:
+            mode = grant.mode
+            if not user.is_active or not standalone_browser_enabled(general):
+                reason = "browser_disabled"
+            elif grant.source.kind == "self_service" and not general.private_s3_connections_enabled:
+                reason = "private_connections_disabled"
+            elif mode in {"account_root", "shared_key"} and not general.allow_shared_identity_access:
+                reason = "shared_identity_disabled"
+            elif mode == "portal" and not (general.portal_enabled and general.browser_portal_enabled):
+                reason = "portal_disabled"
+            elif mode == "portal" and (
+                resource_id not in accounts or not self.portal_account_is_compatible(accounts[resource_id])
+            ):
+                reason = "portal_ineligible"
+            elif kind == "account" and mode != "portal" and (
+                not general.managed_rgw_accounts_enabled or resource_id not in accounts
+            ):
+                reason = "resource_unavailable"
+            elif kind == "s3_user" and (not general.managed_rgw_users_enabled or resource_id not in s3_users):
+                reason = "resource_unavailable"
+            elif kind == "connection" and not general.shared_s3_connections_enabled:
+                reason = "shared_connections_disabled"
+            else:
+                available.add(mode)
+                continue
+            blocked[mode] = reason
+        return BrowserAccessDecision(
+            tuple(grants), max(available, key=BROWSER_MODE_PRIORITY.__getitem__, default=None),
+            {mode: reason for mode, reason in blocked.items() if mode not in available},
+        )
 
     def _resolve_feature_access(
         self,
@@ -373,7 +454,7 @@ class EffectiveAccessService:
         if workspace not in {"manager", "browser"}:
             raise ValueError("Unsupported workspace")
         general = app_settings_service.load_app_settings_for_db(self.db).general
-        if workspace == "browser" and not general.private_s3_connections_enabled:
+        if workspace == "browser" and not standalone_browser_enabled(general):
             return []
         if (
             workspace == "manager"
@@ -388,13 +469,23 @@ class EffectiveAccessService:
             (S3Connection.expires_at.is_(None)) | (S3Connection.expires_at > now),
         )
         if workspace == "browser":
-            return self.db.scalars(
-                statement.where(
+            allowed = []
+            if general.private_s3_connections_enabled:
+                allowed.append(and_(
                     S3Connection.is_shared.is_(False),
                     S3Connection.created_by_user_id == user.id,
                     S3Connection.access_browser.is_(True),
-                )
-            ).all()
+                    ~S3Connection.managed_private_access.has(ManagedPrivateAccess.source_context_type.in_(("account", "s3_user"))),
+                ))
+            shared_ids = [
+                resource_id for (kind, resource_id), decision in effective.browser_access.items()
+                if kind == "connection" and decision.mode == "connection"
+            ]
+            if shared_ids:
+                allowed.append(and_(S3Connection.is_shared.is_(True), S3Connection.id.in_(shared_ids)))
+            if not allowed:
+                return []
+            return self.db.scalars(statement.where(S3Connection.remediation_required.is_(False), or_(*allowed))).all()
         allowed_connections = []
         if general.private_s3_connections_enabled:
             allowed_connections.append(
@@ -488,7 +579,7 @@ class EffectiveAccessService:
     def portal_account_is_compatible(account: S3Account) -> bool:
         endpoint = account.storage_endpoint
         return bool(
-            endpoint.provider == StorageProvider.CEPH.value
+            endpoint is not None and endpoint.provider == StorageProvider.CEPH.value
             and resolve_feature_flags(endpoint).iam_enabled
         )
 
@@ -512,44 +603,6 @@ class EffectiveAccessService:
             .where(S3Account.id.in_(account_ids))
         ).all()
         return [account for account in accounts if self.portal_account_is_compatible(account)]
-
-    def list_browser_portal_accounts(
-        self,
-        user: User,
-        *,
-        resolved: ResolvedUserAccess | None = None,
-    ) -> list[tuple[S3Account, EffectiveAccountLink]]:
-        """Return Portal identities explicitly exposed in standalone Browser."""
-        from app.services.portal_service import PortalService
-
-        settings = app_settings_service.load_app_settings_for_db(self.db)
-        if not (
-            settings.general.browser_enabled
-            and settings.general.browser_root_enabled
-            and settings.general.portal_enabled
-            and settings.general.browser_portal_enabled
-        ):
-            return []
-
-        effective = resolved or self.resolve_user(user)
-        links_by_account_id = {
-            link.account_id: link
-            for link in effective.account_links
-            if link.portal_role is not None
-        }
-        if not links_by_account_id:
-            return []
-
-        portal_service = PortalService(self.db)
-        return [
-            (account, links_by_account_id[account.id])
-            for account in self.list_portal_accounts(user, resolved=effective)
-            if account.id in links_by_account_id
-            and portal_service.get_effective_portal_settings(
-                account,
-                base_settings=settings.portal,
-            ).browser_access_enabled
-        ]
 
     @staticmethod
     def manager_account_allowed(link: EffectiveAccountLink) -> bool:

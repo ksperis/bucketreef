@@ -39,7 +39,7 @@ export function createAppSettings(
       ...overrides,
     },
     portal: {
-      feature_policies: { ...DEFAULT_PORTAL_FEATURE_POLICIES, browser_access: "targeted", private_storage_space_create: "default_on", named_bucket_create: "targeted", user_access_key_create: "default_on", user_external_sharing: "targeted", server_access_logging: "default_on", storage_space_version_cleanup: "default_on" },
+      feature_policies: { ...DEFAULT_PORTAL_FEATURE_POLICIES, private_storage_space_create: "default_on", named_bucket_create: "targeted", user_access_key_create: "default_on", user_external_sharing: "targeted", server_access_logging: "default_on", storage_space_version_cleanup: "default_on" },
       server_access_log_retention_days: 30,
       max_portal_user_access_keys: 2,
       bucket_defaults: {

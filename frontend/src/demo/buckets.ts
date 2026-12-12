@@ -1,7 +1,7 @@
 import type { BucketTag, BucketWebsiteConfiguration } from "../api/bucketContracts";
 import type { CephAdminBucket } from "../api/cephAdminBuckets";
 import { bucketView, demoStorageSpaceStatus, GiB, newBucket } from "./state";
-import { spaceRole, DemoError, done, json, listing, scopedAccount, scopedBrowserAccount, scopedBrowserBucket, scopedBucket, textField, type DemoRequest } from "./http";
+import { spaceRole, DemoError, done, json, listing, scopedAccount, scopedBrowserAccount, scopedBrowserBucket, scopedBrowserBuckets, scopedBucket, textField, usesDemoPortalBrowser, type DemoRequest } from "./http";
 import { objectListing } from "./objects";
 import { demoBrowserCorsStatus } from "./cors";
 
@@ -18,7 +18,9 @@ export function buckets(c: DemoRequest): Response | undefined {
   const browser = match?.[1] === "browser";
   const account = ceph ? undefined : browser ? scopedBrowserAccount(c) : scopedAccount(c);
   if (!name || name === "stream" || (match?.[1] === "browser" && name === "search")) {
-    const selected = state.buckets.filter(b => endpointId ? b.endpointId === endpointId : b.accountId === account!.id);
+    const selected = browser && account
+      ? scopedBrowserBuckets(c, account)
+      : state.buckets.filter(b => endpointId ? b.endpointId === endpointId : b.accountId === account!.id);
     if (method === "GET") {
       let views = selected.map(bucketView);
       if (ceph) {
@@ -43,7 +45,12 @@ export function buckets(c: DemoRequest): Response | undefined {
         }));
         return listing(cephViews, c, { stats_available: true, stats_warning: null });
       }
-      if (match?.[1] === "browser" && ["member", "project-manager"].includes(c.persona)) views = views.filter(b => state.spaces.some(s => s.bucketName === b.name && spaceRole(c, s) && !s.archived_at)).map(b => { const space = state.spaces.find(s => s.bucketName === b.name)!; return { ...b, display_name: space.name, internal_bucket_name: b.name, workspace_label: "Storage Space", role: spaceRole(c, space), status: demoStorageSpaceStatus(space, b) }; });
+      if (browser && account && usesDemoPortalBrowser(c, account)) {
+        views = views.map(b => {
+          const space = state.spaces.find(s => s.bucketName === b.name)!;
+          return { ...b, display_name: space.name, internal_bucket_name: b.name, workspace_label: "Storage Space", role: spaceRole(c, space), status: demoStorageSpaceStatus(space, b) };
+        });
+      }
       return match?.[1] === "browser" ? listing(views, c) : json(views);
     }
     if (method === "POST" && match?.[1] === "manager") {

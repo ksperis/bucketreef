@@ -1,7 +1,7 @@
 import type { BrowserObject, ListBrowserObjectsResponse, ObjectTag } from "../api/browserContracts";
 import { createRuntimeId } from "../utils/runtimeId";
 import { FILE_LIMIT, TOTAL_LIMIT, putObject, type DemoBucket, type DemoObject, type DemoObjectVersion } from "./state";
-import { browserContextId, spaceRole, DemoError, done, json, required, scopedBrowserBucket, scopedBucket, textField, type DemoRequest } from "./http";
+import { browserContextId, spaceRole, DemoError, done, json, required, scopedBrowserAccount, scopedBrowserBucket, scopedBucket, textField, usesDemoPortalBrowser, type DemoRequest } from "./http";
 
 function objectView(version: DemoObjectVersion): BrowserObject {
   return { key: version.key, size: version.size, last_modified: version.last_modified, etag: version.etag, storage_class: version.storage_class, version_id: version.version_id, is_delete_marker: Boolean(version.deleted) };
@@ -63,7 +63,7 @@ export async function objects(c: DemoRequest): Promise<Response | undefined> {
   if (!match && !portal) return undefined;
   const space = portal ? required(c.state.spaces.find(s => s.id === decodeURIComponent(portal[1]))) : c.state.spaces.find(s => s.bucketName === decodeURIComponent(match![1]));
   const bucket = match ? scopedBrowserBucket(c, space?.bucketName ?? match[1]) : scopedBucket(c, space!.bucketName);
-  const endUser = c.persona === "member" || c.persona === "project-manager";
+  const endUser = Boolean(portal || usesDemoPortalBrowser(c, scopedBrowserAccount(c)));
   const role = space && spaceRole(c, space);
   if (endUser && (!space || !role)) throw new DemoError(403, "This space is not shared with the selected identity");
   const writes = c.method !== "GET" && !(match?.[2] === "objects/columns" || (match?.[2] === "presign" && c.body.operation === "get_object"));

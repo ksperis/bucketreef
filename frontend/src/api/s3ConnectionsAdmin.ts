@@ -12,14 +12,14 @@ import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { UserAvatarDescriptor } from "./users";
 
-export type S3ConnectionUserDetail = {
+export type S3ConnectionUserDetail = ConnectionAccessGrant & {
   id: number;
   email: string;
   full_name: string | null;
   avatar: UserAvatarDescriptor | null;
 };
 
-export type S3ConnectionGroupDetail = {
+export type S3ConnectionGroupDetail = ConnectionAccessGrant & {
   id: number;
   name: string;
   description?: string | null;
@@ -95,6 +95,8 @@ export type UpdateAdminS3ConnectionPayload = {
   name?: string;
   group_ids?: number[];
   user_ids?: number[];
+  browser_group_ids?: number[];
+  browser_user_ids?: number[];
   remediation_action?: "activate_manager";
   provider_hint?: string | null;
   storage_endpoint_id?: number | null;
@@ -142,3 +144,4 @@ export async function validateAdminS3ConnectionCredentials(
   );
   return data;
 }
+import type { ConnectionAccessGrant } from "./accountAccess";

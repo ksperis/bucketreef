@@ -42,6 +42,13 @@ class S3ConnectionGroupDetail(ApiModel):
     name: str
     description: Optional[str]
     avatar: Optional[UiGroupAvatar]
+    manager_access: bool = True
+    browser_access: bool = False
+
+
+class S3ConnectionUserDetail(UserAssociationDetail):
+    manager_access: bool = True
+    browser_access: bool = False
 
 
 class S3ConnectionAdminItem(S3ConnectionViewFields):
@@ -52,7 +59,7 @@ class S3ConnectionAdminItem(S3ConnectionViewFields):
     created_by_full_name: Optional[str]
     created_by_avatar: Optional[UserAvatar]
     user_count: int
-    user_details: list[UserAssociationDetail]
+    user_details: list[S3ConnectionUserDetail]
     group_details: list[S3ConnectionGroupDetail]
 
 
@@ -71,6 +78,8 @@ class S3ConnectionAdminCreate(S3ConnectionCreationPayload):
 class S3ConnectionAdminUpdate(S3ConnectionUpdateFields):
     group_ids: Optional[list[int]] = None
     user_ids: Optional[list[int]] = None
+    browser_group_ids: Optional[list[int]] = None
+    browser_user_ids: Optional[list[int]] = None
     remediation_action: Optional[Literal["activate_manager"]] = None
     allow_activity_history: Optional[bool] = None
     credentials: Optional[S3ConnectionCredentialsUpdate] = None
@@ -82,6 +91,8 @@ class S3ConnectionAdminUpdate(S3ConnectionUpdateFields):
             (
                 "group_ids",
                 "user_ids",
+                "browser_group_ids",
+                "browser_user_ids",
                 "remediation_action",
                 "credentials",
             ),

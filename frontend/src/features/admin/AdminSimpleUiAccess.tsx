@@ -9,6 +9,8 @@ import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociations
 import AdminPrincipalIdentity from "./AdminPrincipalIdentity";
 import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
 import { useAdminI18n } from "./adminI18n";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
 
 type Props = {
   users: AdminSimpleIdAssociationsState;
@@ -28,6 +30,7 @@ export default function AdminSimpleUiAccess({
   normalizeSelection = (ids) => ids,
 }: Props) {
   const { text } = useAdminI18n();
+  const showBrowser = useShowBrowserRights();
   const openUsers = () => {
     resetAdminAssociationPicker(groups);
     users.setSelections([]);
@@ -43,7 +46,9 @@ export default function AdminSimpleUiAccess({
   const makeRows = (
     state: AdminSimpleIdAssociationsState,
     kind: "users" | "groups",
-  ): AdminUnifiedAssociationRow[] => state.selected.map((id) => {
+  ): AdminUnifiedAssociationRow[] => connectionAssociationIds(state)
+    .filter((id) => showBrowser || state.selected.includes(id))
+    .map((id) => {
     const label = state.labelById.get(id) ?? text(kind === "users" ? "User #{id}" : "Group #{id}", { id });
     const fallbackPrincipal = kind === "users"
       ? { kind: "user" as const, email: label, fallback: label }
@@ -52,12 +57,13 @@ export default function AdminSimpleUiAccess({
       key: `${kind}-${id}`,
       resource: <AdminPrincipalIdentity principal={state.principalById?.get(id) ?? fallbackPrincipal} />,
       type: text(kind === "users" ? "UI User" : "UI Group"),
-      manager: text("Enabled"),
+      manager: state.setBrowserSelected ? <ConnectionManagerAccess state={state} id={id} label={label} /> : text("Enabled"),
+      browser: state.setBrowserSelected ? <ConnectionBrowserAccess state={state} id={id} label={label} /> : undefined,
       actions: (
         <ListActionButton
           type="button"
           variant="danger"
-          onClick={() => state.setSelected((current) => current.filter((selectedId) => selectedId !== id))}
+          onClick={() => removeConnectionAssociation(state, id, showBrowser)}
         >
           {text("Remove")}
         </ListActionButton>
@@ -102,6 +108,7 @@ export default function AdminSimpleUiAccess({
       typeLabel={text("Type")}
       managerLabel={text("Manager")}
       portalLabel={text("Portal")}
+      showPortal={false}
       actionsLabel={text("Actions")}
       emptyMessage={text("No user access is linked yet.")}
       countLabel={text("{count} linked", { count: rows.length })}

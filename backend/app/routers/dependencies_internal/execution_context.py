@@ -99,10 +99,11 @@ def _resolve_s3_user_context(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Managed RGW Users feature is disabled",
         )
-    if surface not in {"manager", "manager-browser"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="S3 users are not available in Browser")
     effective = effective_access_service.EffectiveAccessService(db).resolve_user(user)
-    if not effective.has_s3_user(s3_user_id):
+    browser_mode = effective.browser_mode("s3_user", s3_user_id) if surface == "browser" else None
+    if surface == "browser" and browser_mode is None:
+        raise HTTPException(status_code=403, detail="Browser access is not authorized for this RGW User")
+    if surface != "browser" and not effective.has_s3_user(s3_user_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this S3 user")
     if surface == "manager-browser" and not effective.can_browse_s3_user(s3_user_id):
         raise HTTPException(
@@ -116,9 +117,12 @@ def _resolve_s3_user_context(
         raise_http_error_from_value_error(exc)
 
     if metadata_only:
-        return S3ExecutionContext.from_s3_user(s3_user, metadata_only=True)
-    return S3ExecutionContext.from_s3_user(
+        context = S3ExecutionContext.from_s3_user(s3_user, metadata_only=True)
+        context.browser_mode = browser_mode
+        return context
+    context = S3ExecutionContext.from_s3_user(
         s3_user,
+        metadata_only=browser_mode == "personal_key",
         manager_capabilities=AccountCapabilities(
             can_manage_buckets=True,
             can_manage_iam=False,
@@ -126,6 +130,32 @@ def _resolve_s3_user_context(
             using_root_key=False,
         ),
     )
+    if browser_mode == "personal_key":
+        context.access_key, context.secret_key = _browser_managed_credentials(db, user, s3_user)
+        context.source_s3_user = s3_user
+        context.s3_user_id = s3_user.id
+        context.rgw_user_uid = s3_user.rgw_user_uid
+        context.rgw_tenant = s3_user.rgw_tenant
+    context.browser_mode = browser_mode
+    if browser_mode and not (context.access_key and context.secret_key):
+        raise HTTPException(status_code=503, detail="Browser credentials are unavailable")
+    return context
+
+
+def _browser_managed_credentials(db: Session, user: User, resource) -> tuple[str, str]:
+    from app.services.managed_private_access_errors import (
+        ManagedPrivateAccessError, ManagedPrivateAccessForbidden,
+    )
+    from app.services.managed_private_access_service import ManagedPrivateAccessService
+
+    try:
+        return ManagedPrivateAccessService(db).browser_credentials(user, resource)
+    except ManagedPrivateAccessForbidden as exc:
+        raise HTTPException(status_code=403, detail="Managed Browser access is not allowed") from exc
+    except ManagedPrivateAccessError as exc:
+        raise HTTPException(
+            status_code=503, detail="Managed Browser access is unavailable. Retry or check the access in your profile.",
+        ) from exc
 
 def _resolve_connection_context(
     db: Session,
@@ -179,19 +209,23 @@ def _resolve_connection_context(
 
     # Keep a minimal usage signal for UX (recently used sorting / hints).
     if metadata_only:
-        return S3ExecutionContext.from_connection(conn, metadata_only=True)
+        context = S3ExecutionContext.from_connection(conn, metadata_only=True)
+        context.browser_mode = "connection" if surface == "browser" and conn.is_shared else None
+        return context
     if touch_usage:
         S3ConnectionsService(db).touch_usage_best_effort(conn)
     can_manage_iam = _connection_iam_capable(conn)
-    return S3ExecutionContext.from_connection(
+    context = S3ExecutionContext.from_connection(
         conn,
         manager_capabilities=AccountCapabilities(
             can_manage_buckets=True,
-            can_manage_iam=can_manage_iam,
+            can_manage_iam=can_manage_iam if surface != "browser" else False,
             can_view_root_key=False,
             using_root_key=False,
         ),
     )
+    context.browser_mode = "connection" if surface == "browser" and conn.is_shared else None
+    return context
 
 def manager_membership_capabilities(
     link: UserS3Account | EffectiveAccountLink,
@@ -262,10 +296,7 @@ def _resolve_account_execution_context(
     metadata_only: bool,
 ) -> S3ExecutionContext:
     if surface == "browser" and not portal_browser:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accounts are not available in standard Browser",
-        )
+        return _resolve_standalone_browser_account(db, user, request, account_id, metadata_only=metadata_only)
 
     if (
         not portal_browser
@@ -317,6 +348,33 @@ def _resolve_account_execution_context(
     )
 
 
+def _resolve_standalone_browser_account(
+    db: Session, user: User, request: Request, account_id: int | None, *, metadata_only: bool,
+) -> S3ExecutionContext:
+    effective = effective_access_service.EffectiveAccessService(db).resolve_user(user)
+    mode = effective.browser_mode("account", account_id) if account_id is not None else None
+    if mode is None:
+        raise HTTPException(status_code=403, detail="Browser access is not authorized for this account")
+    account = resolve_account_by_id(db, account_id)
+    if mode == "portal":
+        return resolve_portal_browser_context(
+            db, user, account, effective.account_link_for(account_id),
+            request=request, metadata_only=metadata_only, standalone=True,
+        )
+    context = S3ExecutionContext.from_account(
+        account, manager_capabilities=AccountCapabilities(can_manage_buckets=True),
+    )
+    context.browser_mode = mode
+    if not metadata_only:
+        if mode == "personal_iam":
+            context.access_key, context.secret_key = _browser_managed_credentials(db, user, account)
+        else:
+            context.access_key, context.secret_key = account.effective_rgw_credentials()
+        if not (context.access_key and context.secret_key):
+            raise HTTPException(status_code=503, detail="Browser credentials are unavailable")
+    return context
+
+
 def _resolve_user_execution_context(
     db: Session,
     user: User,
@@ -331,6 +389,8 @@ def _resolve_user_execution_context(
     metadata_only: bool,
     is_storage_ops_surface: bool,
 ) -> S3ExecutionContext:
+    if portal_browser and account_id is None:
+        raise HTTPException(status_code=403, detail="Portal Browser requires a Portal account")
     selected = _resolve_selected_execution_context(
         db,
         user,
@@ -510,6 +570,15 @@ def resolve_s3_execution_context(
 ) -> S3ExecutionContext:
     """Share exact-context authorization with read-only transfer-policy resolution."""
     requested_execution_endpoint_id = execution_endpoint_id
+    surface, portal_browser, is_storage_ops_surface = _execution_surface_context(request, workspace)
+    if portal_browser and not isinstance(actor, User):
+        raise HTTPException(status_code=403, detail="Portal Browser requires a Portal user session")
+    if (
+        surface == "browser" and not portal_browser
+        and not str(context_ref or "").startswith("ceph-admin-")
+        and not effective_access_service.standalone_browser_enabled(app_settings_service.load_app_settings_for_db(db).general)
+    ):
+        raise HTTPException(status_code=403, detail="Standalone Browser is disabled")
     if isinstance(context_ref, str) and context_ref.startswith("os-"):
         return _resolve_openstack_execution_context(
             request,
@@ -521,10 +590,6 @@ def resolve_s3_execution_context(
             requested_execution_endpoint_id=requested_execution_endpoint_id,
         )
     account_id, s3_user_id, connection_id, ceph_admin_endpoint_id = _parse_execution_context_selector(context_ref)
-    surface, portal_browser, is_storage_ops_surface = _execution_surface_context(
-        request,
-        workspace,
-    )
     requested_endpoint = _resolve_actor_requested_endpoint(
         request,
         actor,

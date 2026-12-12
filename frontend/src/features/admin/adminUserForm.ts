@@ -140,6 +140,7 @@ export function adminUserCreatePayload(
     account_links: accountSelectionsToMemberships(associations.accounts),
     s3_user_links: associations.s3Users,
     s3_connection_ids: associations.connections,
+    browser_s3_connection_ids: associations.browserConnections,
     group_ids: associations.groups,
     ...(openStackEnabled ? { openstack_cloud_ids: associations.openStack } : {}),
   };
@@ -198,6 +199,7 @@ export function adminUserUpdatePayload(
     group_ids: associations.groups,
     s3_user_links: associations.s3Users,
     s3_connection_ids: associations.connections,
+    browser_s3_connection_ids: associations.browserConnections,
     ...(openStackEnabled ? { openstack_cloud_ids: associations.openStack } : {}),
   };
 }

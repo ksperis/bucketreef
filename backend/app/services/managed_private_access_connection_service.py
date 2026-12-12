@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -62,6 +63,8 @@ class ManagedPrivateAccessConnectionService:
     ) -> ManagedPrivateAccessResult:
         connection = provisioning.connection
         if provisioning.state == "active" and connection is not None:
+            if provisioning.source_context_type in {"account", "s3_user"}:
+                return self._reuse_native(provisioning, payload)
             same_request = (
                 connection.name == payload.connection_name
                 and connection.access_browser == payload.access_browser
@@ -88,6 +91,35 @@ class ManagedPrivateAccessConnectionService:
             "A managed private access already exists or requires cleanup for this execution context"
         )
 
+    def _reuse_native(self, provisioning: ManagedPrivateAccess, payload: ManagedPrivateAccessRequest) -> ManagedPrivateAccessResult:
+        provisioning_id = int(provisioning.id)
+
+        def persist_once(db: Session) -> tuple[int, bool]:
+            current = db.scalar(select(ManagedPrivateAccess).where(
+                ManagedPrivateAccess.id == provisioning_id,
+            ).with_for_update().execution_options(populate_existing=True))
+            if current is None or current.state != "active" or current.connection is None:
+                raise ManagedPrivateAccessConflict("The managed private access is unavailable")
+            connection = current.connection
+            if not connection.is_active or connection.remediation_required:
+                raise ManagedPrivateAccessConflict("The managed private access requires remediation")
+            changed = (
+                (payload.access_manager and not connection.access_manager)
+                or (payload.access_browser and not current.browser_self_service)
+            )
+            connection.access_manager = connection.access_manager or payload.access_manager
+            connection.access_browser = connection.access_browser or payload.access_browser
+            current.browser_self_service = current.browser_self_service or payload.access_browser
+            return int(connection.id), changed
+
+        connection_id, changed = run_replayable_db_unit(self.db, persist_once)
+        if changed:
+            self.audit.record(provisioning.owner, provisioning, "managed_private_access.self_service.grant")
+        return ManagedPrivateAccessResult(
+            provisioning_id=provisioning_id, status="active",
+            connection=self.connection_queries.serialize(self.db.get(S3Connection, connection_id)),
+        )
+
     def activate(
         self,
         *,
@@ -97,6 +129,7 @@ class ManagedPrivateAccessConnectionService:
         payload: ManagedPrivateAccessRequest,
         access_key_id: str,
         secret_access_key: str,
+        self_service: bool = True,
     ) -> ManagedPrivateAccessResult:
         rgw_user_uid, rgw_tenant, rgw_account_id = self._rgw_identity(provisioning)
         provisioning_id = int(provisioning.id)
@@ -109,8 +142,8 @@ class ManagedPrivateAccessConnectionService:
             name=payload.connection_name,
             is_shared=False,
             is_active=True,
-            access_manager=payload.access_manager,
-            access_browser=payload.access_browser,
+            access_manager=self_service and payload.access_manager,
+            access_browser=self_service and payload.access_browser,
             server_managed=True,
             rgw_user_uid=rgw_user_uid,
             rgw_tenant=rgw_tenant,
@@ -145,6 +178,9 @@ class ManagedPrivateAccessConnectionService:
             write_db.flush()
             current_provisioning.s3_connection_id = connection.id
             current_provisioning.state = "active"
+            current_provisioning.browser_self_service = (
+                self_service and payload.access_browser and current_provisioning.source_context_type in {"account", "s3_user"}
+            )
             current_provisioning.cleanup_error = None
             current_provisioning.updated_at = provisioning_updated_at
             return int(connection.id)

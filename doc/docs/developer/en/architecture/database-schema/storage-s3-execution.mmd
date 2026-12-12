@@ -138,6 +138,7 @@ erDiagram
         integer account_id FK "NN"
         varchar manager_role
         varchar portal_role
+        varchar browser_mode
         boolean allow_manager_browser_data_access "NN; default=0"
         datetime created_at "NN"
         datetime updated_at "NN"
@@ -206,6 +207,8 @@ erDiagram
         integer user_id FK "NN"
         integer s3_user_id FK "NN"
         boolean allow_manager_browser_data_access "NN; default=0"
+        boolean manager_access "NN; default=1"
+        varchar browser_mode
     }
     s3_connections {
         integer id PK "NN"
@@ -243,6 +246,8 @@ erDiagram
         integer s3_connection_id FK "NN"
         datetime created_at "NN"
         datetime updated_at "NN"
+        boolean manager_access "NN; default=1"
+        boolean browser_access "NN; default=0"
     }
     managed_private_accesses {
         integer id PK "NN"
@@ -261,6 +266,7 @@ erDiagram
         json iam_inline_policy_names "NN; default=[]"
         boolean created_remote_principal "NN; default=0"
         boolean created_access_key "NN; default=0"
+        boolean browser_self_service "NN; default=0"
         datetime created_at "NN"
         datetime updated_at "NN"
     }
@@ -328,6 +334,7 @@ erDiagram
         integer account_id FK "NN"
         varchar manager_role
         varchar portal_role
+        varchar browser_mode
         boolean allow_manager_browser_data_access "NN; default=0"
         datetime created_at "NN"
         datetime updated_at "NN"
@@ -337,6 +344,8 @@ erDiagram
         integer group_id FK "NN"
         integer s3_user_id FK "NN"
         boolean allow_manager_browser_data_access "NN; default=0"
+        boolean manager_access "NN; default=1"
+        varchar browser_mode
     }
     ui_group_s3_connections {
         integer id PK "NN"
@@ -344,6 +353,8 @@ erDiagram
         integer s3_connection_id FK "NN"
         datetime created_at "NN"
         datetime updated_at "NN"
+        boolean manager_access "NN; default=1"
+        boolean browser_access "NN; default=0"
     }
     auth_sessions {
         varchar id PK "external reference"

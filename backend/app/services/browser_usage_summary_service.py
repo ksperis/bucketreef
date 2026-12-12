@@ -18,7 +18,7 @@ class BrowserUsageSummaryService:
     def _source(context: S3ExecutionContext) -> tuple[BrowserUsageSource, str]:
         if context.context_kind == "openstack_project":
             return "openstack_project", "OpenStack"
-        if context.portal_browser_role:
+        if context.context_kind == "portal_account" or context.portal_browser_role:
             return "portal", "Storage Spaces"
         if context.s3_connection_id is not None:
             return "connection", "Connection"
@@ -115,6 +115,8 @@ class BrowserUsageSummaryService:
         if context.context_kind == "openstack_project":
             return self._unavailable(source="openstack_project", label="OpenStack")
         source, label = self._source(context)
+        if context.browser_mode is not None and context.portal_browser_role is None:
+            return self._unavailable(source=source, label=label)
         if source == "connection":
             return self._unavailable(source=source, label=label)
         if source == "s3_user":

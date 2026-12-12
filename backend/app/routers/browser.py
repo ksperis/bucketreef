@@ -17,7 +17,7 @@ logic implemented in :func:`app.routers.dependencies.get_s3_execution_context`.
 
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -47,10 +47,12 @@ from app.routers.dependencies import (
     require_portal_browser_basic_route,
     require_browser_workspace_surface,
 )
+from app.routers.dependencies_internal.workspace_context import browser_workspace_header
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.audit_service import AuditService
 from app.services.browser_service import BrowserService, get_browser_service
 from app.services.browser_usage_summary_service import BrowserUsageSummaryService
+from app.services.effective_access_service import standalone_browser_enabled
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.http_errors import raise_bad_gateway_from_runtime, raise_http_exception_from_exception
@@ -71,10 +73,21 @@ router.include_router(browser_transfer_policy.router)
 
 @router.get("/settings", response_model=BrowserSettings)
 def get_browser_settings(
+    request: Request,
+    context_id: Optional[str] = Query(default=None),
     _: ManagerActor = Depends(get_current_account_admin),
     db: Session = Depends(get_db),
 ) -> BrowserSettings:
-    return load_app_settings_for_db(db).browser
+    settings = load_app_settings_for_db(db)
+    surface = browser_workspace_header(request)
+    if surface == "portal" and not (settings.general.portal_enabled and settings.general.browser_portal_enabled):
+        raise HTTPException(status_code=403, detail="Portal Browser is disabled")
+    if (
+        not surface and not (context_id or "").startswith("ceph-admin-")
+        and not standalone_browser_enabled(settings.general)
+    ):
+        raise HTTPException(status_code=403, detail="Standalone Browser is disabled")
+    return settings.browser
 
 
 def get_browser_usage_service() -> BrowserUsageSummaryService:

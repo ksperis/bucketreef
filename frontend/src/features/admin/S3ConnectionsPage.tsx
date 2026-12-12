@@ -32,6 +32,7 @@ import { normalizeUiTags } from "../../utils/uiTags";
 import { adminAssociationPanelClass } from "./AdminAssociationPicker";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
 import AdminSimpleUiAccess from "./AdminSimpleUiAccess";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import type { AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
 import SettingsForm from "../../components/settings/SettingsForm";
 import { SettingsPersistentEditActions } from "../../components/settings/SettingsControls";
@@ -72,6 +73,7 @@ import {
 type EditTab = "general" | "ui_access";
 
 export default function S3ConnectionsPage() {
+  const showBrowserRights = useShowBrowserRights();
   const { text: adminText } = useAdminI18n();
   const adminBreadcrumbs = useAdminPageBreadcrumbs();
   const { generalSettings } = useGeneralSettings();
@@ -168,6 +170,8 @@ export default function S3ConnectionsPage() {
   const [editTab, setEditTab] = useState<EditTab>("general");
   const [editLinkedUserIds, setEditLinkedUserIds] = useState<number[]>([]);
   const [editLinkedGroupIds, setEditLinkedGroupIds] = useState<number[]>([]);
+  const [editBrowserUserIds, setEditBrowserUserIds] = useState<number[]>([]);
+  const [editBrowserGroupIds, setEditBrowserGroupIds] = useState<number[]>([]);
   const editUserPicker = useAdminAssociationPickerState();
   const editGroupPicker = useAdminAssociationPickerState();
 
@@ -189,6 +193,8 @@ export default function S3ConnectionsPage() {
     setEditTab("general");
     setEditLinkedUserIds([]);
     setEditLinkedGroupIds([]);
+    setEditBrowserUserIds([]);
+    setEditBrowserGroupIds([]);
     editUserPicker.reset();
     editGroupPicker.reset();
   };
@@ -330,27 +336,29 @@ export default function S3ConnectionsPage() {
     () =>
       deriveAdminAssociationOptions({
         items: portalUserOptions,
-        selectedIds: new Set(editLinkedUserIds),
+        selectedIds: new Set([...editLinkedUserIds, ...editBrowserUserIds]),
         search: editUserPicker.search,
         getId: (option) => option.id,
         getLabel: (option) => option.label,
       }, usersPagination.pageSize),
-    [editLinkedUserIds, editUserPicker.search, portalUserOptions, usersPagination.pageSize],
+    [editLinkedUserIds, editBrowserUserIds, editUserPicker.search, portalUserOptions, usersPagination.pageSize],
   );
   const { available: availableEditGroups, visible: visibleAvailableEditGroups } = useMemo(
     () =>
       deriveAdminAssociationOptions({
         items: groupOptions,
-        selectedIds: new Set(editLinkedGroupIds),
+        selectedIds: new Set([...editLinkedGroupIds, ...editBrowserGroupIds]),
         search: editGroupPicker.search,
         getId: (option) => option.id,
         getLabel: (option) => option.label,
       }, groupsPagination.pageSize),
-    [editGroupPicker.search, editLinkedGroupIds, groupOptions, groupsPagination.pageSize],
+    [editGroupPicker.search, editLinkedGroupIds, editBrowserGroupIds, groupOptions, groupsPagination.pageSize],
   );
   const editUserAssociationState: AdminSimpleIdAssociationsState = {
     selected: editLinkedUserIds,
     setSelected: setEditLinkedUserIds,
+    browserSelected: editBrowserUserIds,
+    setBrowserSelected: setEditBrowserUserIds,
     labelById: portalUserLabelById,
     principalById: portalUserPrincipalById,
     available: availableEditUsers,
@@ -374,6 +382,8 @@ export default function S3ConnectionsPage() {
   const editGroupAssociationState: AdminSimpleIdAssociationsState = {
     selected: editLinkedGroupIds,
     setSelected: setEditLinkedGroupIds,
+    browserSelected: editBrowserGroupIds,
+    setBrowserSelected: setEditBrowserGroupIds,
     labelById: groupLabelById,
     principalById: groupPrincipalById,
     available: availableEditGroups,
@@ -421,8 +431,10 @@ export default function S3ConnectionsPage() {
         form: editForm,
         linkedGroupIds: editLinkedGroupIds,
         linkedUserIds: editLinkedUserIds,
+        browserGroupIds: editBrowserGroupIds,
+        browserUserIds: editBrowserUserIds,
       }),
-    [editCredentials, editEndpointMode, editEndpointPresetId, editForm, editLinkedGroupIds, editLinkedUserIds]
+    [editCredentials, editEndpointMode, editEndpointPresetId, editForm, editLinkedGroupIds, editLinkedUserIds, editBrowserGroupIds, editBrowserUserIds]
   );
   const { accept: acceptEditDraft, dirty: editDraftDirty } = useSettingsBaseline(
     editDraft,
@@ -438,6 +450,8 @@ export default function S3ConnectionsPage() {
   const editPrepared = prepareUpdateAdminS3ConnectionPayload({
     credentialDraft: editCredentials, endpointId: editEndpointPresetId, endpointMode: editEndpointMode,
     form: editForm, linkedGroupIds: editLinkedGroupIds, linkedUserIds: editLinkedUserIds,
+    browserGroupIds: showBrowserRights ? editBrowserGroupIds : undefined,
+    browserUserIds: showBrowserRights ? editBrowserUserIds : undefined,
   });
   const editFormValidation = useS3ConnectionFormValidation(editPrepared, editEndpointMode === "custom" ? editForm.endpoint_url : undefined);
   const openEdit = (conn: S3ConnectionAdminItem, initialTab: EditTab = "general") => {
@@ -463,8 +477,10 @@ export default function S3ConnectionsPage() {
       verify_tls: conn.verify_tls,
       allow_activity_history: conn.allow_activity_history ?? null,
     };
-    const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.map((user) => user.id));
-    const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.map((group) => group.id));
+    const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.manager_access !== false).map((user) => user.id));
+    const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.manager_access !== false).map((group) => group.id));
+    const nextBrowserUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.browser_access).map((user) => user.id));
+    const nextBrowserGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.browser_access).map((group) => group.id));
     setEditing(conn);
     setEditEndpointMode(nextEndpointMode);
     setEditEndpointPresetId(nextEndpointPresetId);
@@ -472,6 +488,8 @@ export default function S3ConnectionsPage() {
     setEditTab(initialTab);
     setEditLinkedUserIds(nextLinkedUserIds);
     setEditLinkedGroupIds(nextLinkedGroupIds);
+    setEditBrowserUserIds(nextBrowserUserIds);
+    setEditBrowserGroupIds(nextBrowserGroupIds);
     editUserPicker.reset();
     editGroupPicker.reset();
     const nextCredentialDraft = { access_key_id: "", secret_access_key: "" };
@@ -484,6 +502,8 @@ export default function S3ConnectionsPage() {
         form: nextForm,
         linkedGroupIds: nextLinkedGroupIds,
         linkedUserIds: nextLinkedUserIds,
+        browserUserIds: nextBrowserUserIds,
+        browserGroupIds: nextBrowserGroupIds,
       }),
     );
     setEditError(null);

@@ -235,7 +235,7 @@ def test_portal_setting_change_request_rejects_when_settings_are_delegated(clien
         "/api/portal/requests",
         json={
             "request_type": "portal_setting_change",
-            "setting": "browser_access_enabled",
+            "setting": "allow_portal_user_access_key_create",
             "mode": "override",
             "value": True,
         },

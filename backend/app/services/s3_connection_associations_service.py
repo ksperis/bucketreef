@@ -4,13 +4,47 @@ from __future__ import annotations
 
 from typing import Optional
 
+from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.db.s3_connection import UserS3Connection
 from app.db.ui_group import UiGroup, UiGroupS3Connection
 from app.db.user import User
-from app.services.association_sync import sync_simple_association_links
 from app.services.association_validation import ensure_association_ids_exist
+
+
+def sync_connection_access(
+    db: Session,
+    *,
+    owner_column: InstrumentedAttribute[int],
+    owner_id: int,
+    target_column: InstrumentedAttribute[int],
+    manager_ids: list[int] | None,
+    browser_ids: list[int] | None,
+) -> None:
+    """Replace only the supplied workspace axes of a shared-connection association."""
+    if manager_ids is None and browser_ids is None:
+        return
+    model = owner_column.class_
+    rows = {
+        int(getattr(row, target_column.key)): row
+        for row in db.scalars(select(model).where(owner_column == owner_id).with_for_update()).all()
+    }
+    manager = set(manager_ids) if manager_ids is not None else {
+        target_id for target_id, row in rows.items() if row.manager_access
+    }
+    browser = set(browser_ids) if browser_ids is not None else {
+        target_id for target_id, row in rows.items() if row.browser_access
+    }
+    for target_id in set(rows) - manager - browser:
+        db.delete(rows[target_id])
+    for target_id in sorted(manager | browser):
+        row = rows.get(target_id)
+        if row is None:
+            row = model(**{owner_column.key: owner_id, target_column.key: target_id})
+            db.add(row)
+        row.manager_access = target_id in manager
+        row.browser_access = target_id in browser
 
 
 class S3ConnectionAssociationsService:
@@ -36,33 +70,25 @@ class S3ConnectionAssociationsService:
         *,
         group_ids: Optional[list[int]],
         user_ids: Optional[list[int]],
+        browser_group_ids: Optional[list[int]] = None,
+        browser_user_ids: Optional[list[int]] = None,
     ) -> None:
-        if group_ids is not None:
-            sync_simple_association_links(
-                self.db,
-                link_model=UiGroupS3Connection,
-                owner_column=UiGroupS3Connection.s3_connection_id,
-                owner_id=connection_id,
-                target_column=UiGroupS3Connection.group_id,
-                desired_ids=group_ids,
-                link_factory=lambda group_id: UiGroupS3Connection(
-                    group_id=group_id,
-                    s3_connection_id=connection_id,
-                ),
-            )
-        if user_ids is not None:
-            sync_simple_association_links(
-                self.db,
-                link_model=UserS3Connection,
-                owner_column=UserS3Connection.s3_connection_id,
-                owner_id=connection_id,
-                target_column=UserS3Connection.user_id,
-                desired_ids=user_ids,
-                link_factory=lambda user_id: UserS3Connection(
-                    user_id=user_id,
-                    s3_connection_id=connection_id,
-                ),
-            )
+        sync_connection_access(
+            self.db,
+            owner_column=UiGroupS3Connection.s3_connection_id,
+            owner_id=connection_id,
+            target_column=UiGroupS3Connection.group_id,
+            manager_ids=group_ids,
+            browser_ids=browser_group_ids,
+        )
+        sync_connection_access(
+            self.db,
+            owner_column=UserS3Connection.s3_connection_id,
+            owner_id=connection_id,
+            target_column=UserS3Connection.user_id,
+            manager_ids=user_ids,
+            browser_ids=browser_user_ids,
+        )
 
     def _validated_ids(
         self,

@@ -36,7 +36,7 @@ on its job.
 
 | Browser surface or profile | Execution identity | Current gate | Already disabled or restricted today | Decision notes |
 | --- | --- | --- | --- | --- |
-| `/browser` standalone | An active, unexpired private S3 connection owned by the current user with `access_browser = true`, or the user's personal Portal IAM identity for an explicitly enabled project. | Private contexts use ownership, activity, expiry, and the Browser flag. Portal contexts additionally require `portal_enabled`, `browser_portal_enabled`, a compatible Portal role, and effective project setting `portal.browser_access_enabled = true`. All root contexts require `browser_enabled` and `browser_root_enabled`. | RGW users, shared connections, generic account contexts, and forged catalogue IDs are rejected. Portal projects use the restricted Portal profile and only visible Storage Spaces. An invalid remembered context is cleared without fallback. | Private connections use Standard or Advanced according to user/group capability. Portal projects always use the Portal functional profile and personal IAM credentials. |
+| `/browser` standalone | One effective mode per RGW Account or RGW User, plus eligible private and shared S3 connections. | `browser_enabled`, `browser_root_enabled`, and the grant, ownership, or mode-specific gates. Portal mode also requires `portal_enabled`, `browser_portal_enabled`, and a compatible RGW Account. Shared native identities require `allow_shared_identity_access`. | The server resolves the selected context on each request. Failed provisioning and S3 requests keep the selected mode. | The Portal profile limits Portal mode to visible Storage Spaces. Native and shared-connection grants grant data access only. |
 | `/manager/browser` embedded Browser | The active Manager `ctx`: Account root credentials, the selected RGW user's Manager administration credentials, or an owned private connection's credentials. | `browser_enabled`, `browser_manager_enabled`, `manager_enabled`, plus context-specific authorization. Explicit `allow_manager_browser_data_access` association grants are additive and remain usable under every global policy. Account explicit grants require `account_administrator` on the same direct or group association, while RGW User explicit grants aggregate across direct and group associations. `manager.feature_policies.manager_browser_data_access` controls only automatic access together with the resource `allow_manager_browser_data_access_for_all_admins` override. `disabled` disables automatic access, `targeted` requires resource opt-in, and `default_on` enables automatic access unless the resource opts out. Private connections require `access_manager = true` and `access_browser = true`. | Automatic Account/RGW User data-plane access is disabled on new and upgraded installations until an administrator explicitly changes the policy. Existing explicit association grants remain effective. Shared connections are always rejected, and every request must carry `X-S3-Workspace: manager-browser`. | The Manager topbar and `ctx` remain authoritative. Account operations execute as the Account root identity. RGW User operations reuse the Manager administration access key. BucketReef does not persist these data-plane actions in application audit logs, so deployments that require object-level attribution must configure RGW-side auditing. |
 | `/portal/storage-spaces/:spaceId` locked Browser | Portal execution identity resolved for the selected account and DB-backed Storage Space. | `browser_enabled`, `browser_portal_enabled`, `portal_enabled`, Portal account role, `X-S3-Workspace: portal`, active Storage Space visibility, DB grant role, and the explicit Portal profile. | Enabled by default but locked to one active Storage Space. Bucket switching and technical S3 tools are hidden. The Portal passes already-resolved capability facts for upload, folder creation, deletion, restore, and sharing; Browser never reconstructs authorization from raw roles. Viewer capabilities remain read-only. Object details and deleted-object history open in the shared drawer without leaving the Storage Space page. | This is the end-user file profile. Archived Storage Spaces remain blocked even if older credentials still have storage-side access. Backend Portal checks use DB metadata and grants; IAM policies are projection/enforcement for S3 keys, not the source for listings or roles. |
 | `/ceph-admin/browser` embedded Browser | Endpoint-wide Ceph Admin credentials for the selected Ceph endpoint. | `browser_enabled`, `browser_ceph_admin_enabled`, `ceph_admin_enabled`, admin UI role, endpoint admin access, Ceph provider check, and an explicit risk acknowledgement dialog. | Disabled by default. It uses embedded compact chrome and requires endpoint admin access. The UI warns that operations may execute with an owner identity different from the tenant owner. | Keep disabled for regular object work. Prefer S3 Connections with the expected owner when tenant ownership matters. |
@@ -70,11 +70,19 @@ authorization surface, not a catalogue or stored selection. Authorization is
 recomputed on every request so association or connection revocation takes
 effect immediately.
 
-Portal identities appear in root `/browser` only when the effective project
-setting `portal.browser_access_enabled` is true. They still run with the
-personal IAM identity and remain limited to visible Storage Spaces. Internal
-bucket names remain execution identifiers and must not appear in Portal-facing
-labels.
+An explicit Account Browser grant selects the Portal IAM identity for the
+restricted Storage Space profile. Browser-only collaborators are projected into
+Portal IAM and Storage Space policies without a workspace role. Embedded Portal
+requests continue to require a Portal role and use the explicit Portal surface.
+Internal bucket names remain execution identifiers for both Portal experiences.
+
+The native personal Browser modes reuse Managed Private Access and its durable
+key rotation. Account Personal IAM is separate from the Portal identity.
+Account Root and RGW User Shared key modes use the existing managed identity.
+These native modes use backend-presigned or proxied transfers without vending
+long-lived keys. The Browser catalogue and data endpoints resolve the same
+additive grants, including only a genuinely assigned lower mode when a higher
+one is disabled.
 
 ## Portal Rules
 

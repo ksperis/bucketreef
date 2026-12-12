@@ -1729,10 +1729,10 @@ describe("BrowserPage interactions", () => {
       }),
     ).not.toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(fetchBrowserSettingsMock).toHaveBeenCalledWith("101", { workspaceSurface: "portal" });
+    expect(fetchBrowserSettingsMock).toHaveBeenCalledWith("101", undefined);
     expect(searchBrowserBucketsMock).toHaveBeenCalledWith(
       "101",
-      expect.objectContaining({ workspaceSurface: "portal" }),
+      expect.not.objectContaining({ workspaceSurface: "portal" }),
     );
     const selector = screen.getByRole("button", { name: "Select storage space" });
     expect(selector).toHaveTextContent("Research Data");
@@ -1787,6 +1787,8 @@ describe("BrowserPage interactions", () => {
       selectedContext: makeExecutionContext({
         id: "101",
         display_name: "Research Portal",
+        browser_mode: "portal",
+        portal_role: "portal_manager",
       }),
       selectedKind: "portal_account",
     });
@@ -2883,7 +2885,7 @@ describe("BrowserPage interactions", () => {
           expires_in: 1800,
         },
         null,
-        { workspaceSurface: "portal" },
+        undefined,
       );
       expect(fetchMock).toHaveBeenCalledWith(
         "https://example.test/portal-direct.txt",

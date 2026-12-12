@@ -96,7 +96,7 @@ def portal_account_execution_context_from_db(
     account: S3Account,
     *,
     tags_service: TagsService,
-    portal_role: PortalAccountRoleValue,
+    portal_role: PortalAccountRoleValue | None,
     manager_role: ManagerAccountRoleValue | None,
 ) -> ExecutionContext:
     endpoint = account.storage_endpoint

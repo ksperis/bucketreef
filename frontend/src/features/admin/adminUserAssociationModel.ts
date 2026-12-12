@@ -9,6 +9,7 @@ export type AdminUserAssociationSelection = {
   accounts: AdminAccountSelection[];
   s3Users: S3UserMembership[];
   connections: number[];
+  browserConnections?: number[];
   groups: number[];
   openStack: number[];
 };
@@ -30,8 +31,11 @@ export function adminUserAssociationSelection(
     s3Users: user.s3_user_links.map((link) => ({
       s3_user_id: Number(link.s3_user_id),
       allow_manager_browser_data_access: link.allow_manager_browser_data_access,
+      manager_access: link.manager_access,
+      browser_mode: link.browser_mode,
     })),
-    connections: user.s3_connection_details.map((connection) => Number(connection.id)),
+    connections: user.s3_connection_details.filter((item) => item.manager_access !== false).map((item) => Number(item.id)),
+    browserConnections: user.s3_connection_details.filter((item) => item.browser_access).map((item) => Number(item.id)),
     groups: user.group_details.map((group) => Number(group.id)),
     openStack: user.openstack_cloud_details.map((cloud) => Number(cloud.id)),
   };

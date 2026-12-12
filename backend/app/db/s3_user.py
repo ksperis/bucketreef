@@ -142,6 +142,12 @@ class UserS3User(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "s3_user_id", name="uq_user_s3_user"),
         Index("ix_user_s3_users_s3_user_user", "s3_user_id", "user_id"),
+        CheckConstraint("manager_access OR browser_mode IS NOT NULL", name="ck_user_s3_users_has_access"),
+        CheckConstraint("browser_mode IN ('personal_key', 'shared_key')", name="ck_user_s3_users_browser_mode"),
+        CheckConstraint(
+            "NOT allow_manager_browser_data_access OR manager_access",
+            name="ck_user_s3_users_manager_browser_role",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -157,6 +163,8 @@ class UserS3User(Base):
         default=False,
         server_default="0",
     )
+    manager_access = Column(Boolean, nullable=False, default=True, server_default="1")
+    browser_mode = Column(String, nullable=True)
 
     user = relationship(
         "User",

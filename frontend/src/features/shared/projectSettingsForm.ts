@@ -10,7 +10,6 @@ export type ProjectSettingsForm = {
   delegatedToPortalManagers: boolean;
   collaboratorRoleManagementDelegated: boolean;
   collaboratorAdditionDelegated: boolean;
-  browserAccess: TriState;
   costEstimation: TriState;
   bucketCreate: TriState;
   namedBucketCreate: TriState;
@@ -35,7 +34,6 @@ export const emptyForm: ProjectSettingsForm = {
   delegatedToPortalManagers: false,
   collaboratorRoleManagementDelegated: false,
   collaboratorAdditionDelegated: false,
-  browserAccess: "inherit",
   costEstimation: "inherit",
   bucketCreate: "inherit",
   namedBucketCreate: "inherit",
@@ -77,7 +75,6 @@ export function formFromSettings(
       settings.portal_collaborator_role_management_delegated,
     collaboratorAdditionDelegated:
       settings.portal_collaborator_addition_delegated,
-    browserAccess: resolveTriState(override.browser_access_enabled),
     costEstimation: resolveTriState(override.cost_estimation_enabled),
     bucketCreate: resolveTriState(override.allow_private_storage_space_create),
     namedBucketCreate: resolveTriState(
@@ -115,7 +112,6 @@ function buildOverride(form: ProjectSettingsForm): PortalSettingsOverride {
   const payload: PortalSettingsOverride = {};
   const directValues: Array<[keyof PortalSettingsOverride, TriState]> = [
     ["cost_estimation_enabled", form.costEstimation],
-    ["browser_access_enabled", form.browserAccess],
     ["allow_private_storage_space_create", form.bucketCreate],
     ["allow_portal_named_bucket_create", form.namedBucketCreate],
     ["allow_portal_user_access_key_create", form.accessKeyCreate],

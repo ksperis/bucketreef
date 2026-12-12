@@ -15,7 +15,10 @@ class KeyRotationIntent(Base):
     __table_args__ = (
         UniqueConstraint("endpoint_id", "key_type", "target_id", name="uq_key_rotation_intent_target"),
         CheckConstraint("phase IN ('prepared', 'activated')", name="ck_key_rotation_intent_phase"),
-        CheckConstraint("key_type IN ('endpoint_admin', 'endpoint_runtime', 'endpoint_supervision', 'ceph_admin', 'account', 's3_user')", name="ck_key_rotation_intent_type"),
+        CheckConstraint(
+            "key_type IN ('endpoint_admin', 'endpoint_runtime', 'endpoint_supervision', 'ceph_admin', "
+            "'account', 's3_user', 'managed_private_access')", name="ck_key_rotation_intent_type",
+        ),
     )
     id = Column(Integer, primary_key=True)
     endpoint_id = Column(Integer, ForeignKey("storage_endpoints.id", ondelete="CASCADE"), nullable=False, index=True)

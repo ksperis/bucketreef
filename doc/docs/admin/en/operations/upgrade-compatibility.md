@@ -1,5 +1,28 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Standalone Browser access
+
+Back up the BucketReef database before applying revision
+`0276_standalone_browser_access`. Upgrade the backend and frontend together.
+To return to an older version, restore the pre-upgrade backup. Older versions
+cannot represent the independent Browser grants.
+
+The migration runs on SQLite and PostgreSQL using local database state. Portal
+associations inherit a **Portal access** Browser grant where the old project
+setting and its effective override enabled it. Eligible native managed private
+accesses become personal self-service grants using the existing identities,
+keys, and policies. Their saved Browser favorites are moved to the native
+resource context. Existing Manager access and manual connections keep their
+workspace settings. The migration starts with shared native identities disabled
+and does not contact RGW.
+
+Each native resource now appears once in standalone Browser. If a Portal
+project and a personal IAM context were both available for the same Account,
+Browser selects personal IAM. Policies customized in Manager continue to apply.
+The embedded Portal Browser still uses the Portal identity. Remove the obsolete
+`portal.feature_policies.browser_access` and per-project `browser_access_enabled`
+keys from any maintained settings templates.
+
 ## 2026-11 RGW resource descriptions
 
 Migration `0275_rgw_resource_descriptions` adds nullable local description

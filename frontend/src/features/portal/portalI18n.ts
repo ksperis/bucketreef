@@ -46,6 +46,12 @@ export function portalAccountRoleLabel(role: string | null | undefined, t: TFunc
   return t({ en: "Workspace member", fr: "Membre d'espace", de: "Arbeitsbereichsmitglied", zh: "工作区成员" });
 }
 
+export function portalCollaboratorRoleLabel(role: string | null, t: TFunction): string {
+  return role === null
+    ? t({ en: "Browser access", fr: "Accès Browser", de: "Browser-Zugriff", zh: "Browser 访问权限" })
+    : portalAccountRoleLabel(role, t);
+}
+
 export function portalAccessSourceLabel(source: string | null | undefined, t: TFunction): string {
   if (source === "direct") return t({ en: "Direct access", fr: "Accès direct", de: "Direkter Zugriff", zh: "直接访问" });
   if (source === "group") return t({ en: "Group access", fr: "Accès par groupe", de: "Gruppenzugriff", zh: "通过组访问" });

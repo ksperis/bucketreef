@@ -74,6 +74,7 @@ import {
   emptyAdminS3UserForm,
 } from "./adminS3UserForm";
 import { adminRgwUserCreatePayload, emptyAdminRgwUserCreateForm } from "./adminRgwCreateForm";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import {
   s3UserGroupLinkAdapter,
   s3UserUserLinkAdapter,
@@ -86,6 +87,7 @@ import {
 type EditTab = "general" | "ui_access" | "keys" | "settings" | "manager";
 
 export default function S3UsersPage() {
+  const showBrowserRights = useShowBrowserRights();
   const { intlLocale, text: adminText } = useAdminI18n();
   const adminBreadcrumbs = useAdminPageBreadcrumbs();
   const { generalSettings } = useGeneralSettings();
@@ -508,6 +510,7 @@ export default function S3UsersPage() {
         allowUserQuotaUpdates,
         allowUserLimitUpdates,
         canManageManagerFeatures,
+        showBrowserRights,
       );
       const updatedUser = await updateS3User(editingUser.id, payload);
       const savedForm = adminS3UserForm(updatedUser);

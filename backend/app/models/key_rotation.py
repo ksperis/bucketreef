@@ -18,9 +18,10 @@ class KeyRotationType(str, Enum):
     ACCOUNT = "account"
     S3_USER = "s3_user"
     CEPH_ADMIN = "ceph_admin"
+    MANAGED_PRIVATE_ACCESS = "managed_private_access"
 
 
-KeyRotationTargetType = Literal["endpoint", "account", "s3_user"]
+KeyRotationTargetType = Literal["endpoint", "account", "s3_user", "managed_private_access"]
 KeyRotationResultStatus = Literal["rotated", "failed", "skipped"]
 
 

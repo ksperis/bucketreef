@@ -319,6 +319,69 @@ def test_iam_provisioning_preserves_tenant_account_identity(db_session, monkeypa
     assert context.rgw_tenant == "customer01"
 
 
+@pytest.mark.parametrize("admin_first", [False, True])
+def test_native_browser_and_manager_share_one_identity_and_preserve_its_policy(db_session, monkeypatch, admin_first):
+    user = _user(db_session)
+    account = _account(db_session, user, _endpoint(db_session), tenant="customer01")
+    grant = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.account_id == account.id))
+    grant.browser_mode = "personal_iam"
+    db_session.commit()
+    fake = FakeIAM()
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    _disable_capability_probe(monkeypatch)
+
+    if admin_first:
+        assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
+        managed = db_session.scalar(sa.select(ManagedPrivateAccess))
+        assert managed.browser_self_service is False
+        assert managed.connection.access_manager is False
+
+    payload = _payload().model_copy(update={"access_manager": True})
+    result = service.provision_iam(user=user, context=_account_context(account), payload=payload)
+    assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
+    managed = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
+    assert managed.browser_self_service is True
+    assert managed.connection.access_manager is True
+    assert managed.s3_connection_id == result.connection.id
+    name = f"bkr-private-u{user.id}-acc{account.id}"
+    assert fake.created_users == fake.created_keys == [name]
+    original_policy = "BucketReefPersonalBrowserAccess" if admin_first else "inline-read"
+    assert fake.inline == [(name, original_policy)]
+    assert managed.iam_inline_policy_names == [original_policy]
+
+
+def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_session, monkeypatch):
+    from app.services.native_s3_access_service import NativeS3AccessService
+
+    user = _user(db_session)
+    actor = _user(db_session, email="cleanup-admin@example.test")
+    account = _account(db_session, user, _endpoint(db_session))
+    fake = FakeIAM()
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    _disable_capability_probe(monkeypatch)
+    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    assert NativeS3AccessService(db_session).remove_self_service(user, user.id, provisioning_id=result.provisioning_id)
+    account_link = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.account_id == account.id))
+    account_link.browser_mode = "personal_iam"
+    db_session.commit()
+    settings = AppSettings()
+    settings.general.browser_root_enabled = False
+    monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
+
+    with pytest.raises(ManagedPrivateAccessConflict, match="direct and inherited"):
+        service.cleanup.delete_unused_native_access(user=user, provisioning_id=result.provisioning_id, actor=actor)
+    assert not fake.deleted_keys and not fake.deleted_users
+    assert db_session.get(ManagedPrivateAccess, result.provisioning_id).state == "active"
+
+    account_link.browser_mode = None
+    db_session.commit()
+    service.cleanup.delete_unused_native_access(user=user, provisioning_id=result.provisioning_id, actor=actor)
+    assert fake.deleted_users == [f"bkr-private-u{user.id}-acc{account.id}"]
+    assert db_session.get(ManagedPrivateAccess, result.provisioning_id) is None
+
+
 def test_internal_cleanup_uses_persisted_account_after_owner_access_is_revoked(
     db_session,
     monkeypatch,
@@ -1183,12 +1246,29 @@ def test_managed_iam_connection_delete_recovers_after_final_commit_failure(
     connection_id = result.connection.id
     provisioning_id = result.provisioning_id
 
-    with fail_next_transaction_commit(db_session, occurrence=7):
+    final_delete_pending = False
+
+    def observe_delete(_connection, _cursor, statement, _parameters, _context, _executemany):
+        nonlocal final_delete_pending
+        if statement.startswith("DELETE FROM managed_private_accesses"):
+            final_delete_pending = True
+
+    def fail_final_commit(_connection):
+        if final_delete_pending:
+            raise RuntimeError("commit failed")
+
+    bind = db_session.get_bind()
+    sa.event.listen(bind, "before_cursor_execute", observe_delete)
+    sa.event.listen(bind, "commit", fail_final_commit)
+    try:
         with pytest.raises(RuntimeError, match="commit failed"):
             service.cleanup.delete_owned_connection(
                 user=user,
                 connection_id=connection_id,
             )
+    finally:
+        sa.event.remove(bind, "before_cursor_execute", observe_delete)
+        sa.event.remove(bind, "commit", fail_final_commit)
 
     db_session.expire_all()
     provisioning = db_session.get(ManagedPrivateAccess, provisioning_id)

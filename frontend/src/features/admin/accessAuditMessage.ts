@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import type { AccessAuditRightCode, AccessAuditScope } from "../../api/accessAudit";
 import { interpolateText, useI18n, type I18nMessage } from "../../i18n";
 import { adminMessage } from "./adminI18n";
+import { BROWSER_ACCESS_LABELS } from "./BrowserAccessModeSelect";
 
 const m = (en: string, zh: string) => adminMessage(en, zh);
 
@@ -27,6 +28,24 @@ const accessAuditMessage = {
   filterSource: m("Filter by source", "按来源筛选"),
   allSources: m("All sources", "所有来源"),
   direct: m("Direct", "直接授权"),
+  selfService: { en: "Self-service", fr: "Self-service", de: "Selbstbedienung", zh: "自助服务" },
+  selectedMode: { en: "Selected", fr: "Sélectionné", de: "Ausgewählt", zh: "已选择" },
+  disabledMode: { en: "Unavailable", fr: "Indisponible", de: "Nicht verfügbar", zh: "不可用" },
+  revokeSelfService: { en: "Revoke Browser self-service", fr: "Retirer le droit Browser self-service", de: "Browser-Selbstbedienung widerrufen", zh: "撤销 Browser 自助授权" },
+  revokeError: { en: "Unable to revoke Browser self-service.", fr: "Le retrait du droit Browser self-service a échoué.", de: "Der Browser-Zugriff konnte nicht widerrufen werden.", zh: "无法撤销 Browser 自助授权。" },
+  sharedIdentityDisabled: { en: "Shared identities disabled", fr: "Identités partagées désactivées", de: "Gemeinsame Identitäten deaktiviert", zh: "共享身份已禁用" },
+  standaloneBrowserDisabled: { en: "Standalone Browser disabled", fr: "Browser autonome désactivé", de: "Eigenständiger Browser deaktiviert", zh: "独立 Browser 已禁用" },
+  portalDisabled: { en: "Portal browsing disabled", fr: "Navigation Portal désactivée", de: "Portal-Dateizugriff deaktiviert", zh: "Portal 浏览已禁用" },
+  privateConnectionsDisabled: { en: "Private connections disabled", fr: "Connexions privées désactivées", de: "Private Verbindungen deaktiviert", zh: "私有连接已禁用" },
+  sharedConnectionsDisabled: { en: "Shared connections disabled", fr: "Connexions partagées désactivées", de: "Gemeinsame Verbindungen deaktiviert", zh: "共享连接已禁用" },
+  ...{
+    browserPortal: BROWSER_ACCESS_LABELS.portal,
+    browserPersonalIam: BROWSER_ACCESS_LABELS.personal_iam,
+    browserAccountRoot: BROWSER_ACCESS_LABELS.account_root,
+    browserPersonalKey: BROWSER_ACCESS_LABELS.personal_key,
+    browserSharedKey: BROWSER_ACCESS_LABELS.shared_key,
+    browserConnection: { en: "Browser · Shared S3 connection", fr: "Browser · Connexion S3 partagée", de: "Browser · Gemeinsame S3-Verbindung", zh: "Browser · 共享 S3 连接" },
+  },
   resource: m("Resource", "资源"),
   uiGroup: m("UI Group", "UI 用户组"),
   uiUser: m("UI User", "UI 用户"),
@@ -96,6 +115,12 @@ const rightMessageKeys: Record<AccessAuditRightCode, AccessAuditMessageKey> = {
   manager_browser_data_access: "managerBrowserDataAccess",
   rgw_user_access: "rgwUserAccess",
   shared_connection_access: "sharedConnectionAccess",
+  browser_portal: "browserPortal",
+  browser_personal_iam: "browserPersonalIam",
+  browser_account_root: "browserAccountRoot",
+  browser_personal_key: "browserPersonalKey",
+  browser_shared_key: "browserSharedKey",
+  browser_connection: "browserConnection",
 };
 
 export function useAccessAuditI18n() {

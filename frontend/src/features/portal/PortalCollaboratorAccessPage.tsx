@@ -33,6 +33,7 @@ import { portalBreadcrumbs } from "./portalBreadcrumbs";
 import {
   portalAccessSourceLabel,
   portalAccountRoleLabel,
+  portalCollaboratorRoleLabel,
   portalCollaboratorSpaceAccessSourceLabel,
   portalDateLabel,
   portalRoleLabel,
@@ -469,7 +470,7 @@ export default function PortalCollaboratorAccessPage() {
               <dt className={cx("ui-caption font-semibold uppercase", uiMutedTextClass)}>
                 {t({ en: "Project role", fr: "Rôle projet", de: "Projektrolle", zh: "项目角色" })}
               </dt>
-              <dd className="mt-1 ui-body">{portalAccountRoleLabel(collaborator.portal_role, t)}</dd>
+              <dd className="mt-1 ui-body">{portalCollaboratorRoleLabel(collaborator.portal_role, t)}</dd>
             </div>
             <div>
               <dt className={cx("ui-caption font-semibold uppercase", uiMutedTextClass)}>
@@ -611,7 +612,7 @@ export default function PortalCollaboratorAccessPage() {
           loading={busy}
           details={[
             { label: t({ en: "Person", fr: "Personne", de: "Person", zh: "人员" }), value: title },
-            { label: t({ en: "Current role", fr: "Rôle actuel", de: "Aktuelle Rolle", zh: "当前角色" }), value: portalAccountRoleLabel(collaborator.portal_role, t) },
+            { label: t({ en: "Current role", fr: "Rôle actuel", de: "Aktuelle Rolle", zh: "当前角色" }), value: portalCollaboratorRoleLabel(collaborator.portal_role, t) },
             { label: t({ en: "Requested role", fr: "Rôle demandé", de: "Angeforderte Rolle", zh: "申请角色" }), value: portalAccountRoleLabel(pendingAction.portalRole, t) },
           ]}
           impacts={[

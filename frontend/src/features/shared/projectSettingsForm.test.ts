@@ -12,23 +12,23 @@ describe("project override merge", () => {
     expect(
       mergeProjectOverrides(
         baseline,
-        { ...baseline, browserAccess: "disabled" },
+        { ...baseline, costEstimation: "disabled" },
         {
           allow_portal_named_bucket_create: true,
           bucket_defaults: { versioning: true },
         },
       ),
     ).toEqual({
-      browser_access_enabled: false,
+      cost_estimation_enabled: false,
       allow_portal_named_bucket_create: true,
       bucket_defaults: { versioning: true },
     });
   });
   it("treats null as inheritance and removes only overridden values edited in the draft", () => {
-    const baseline = { ...emptyForm, browserAccess: "enabled" as const };
+    const baseline = { ...emptyForm, costEstimation: "enabled" as const };
     expect(
       mergeProjectOverrides(baseline, emptyForm, {
-        browser_access_enabled: true,
+        cost_estimation_enabled: true,
         allow_private_storage_space_create: null,
       }),
     ).toEqual({ allow_private_storage_space_create: null });
@@ -76,7 +76,7 @@ describe("project settings update payload", () => {
   it("keeps Portal saves limited to the canonical replacement override", () => {
     const draft = {
       ...emptyForm,
-      browserAccess: "disabled" as const,
+      costEstimation: "disabled" as const,
     };
 
     expect(
@@ -88,7 +88,7 @@ describe("project settings update payload", () => {
       }),
     ).toEqual({
       override: {
-        browser_access_enabled: false,
+        cost_estimation_enabled: false,
         allow_portal_named_bucket_create: true,
       },
     });

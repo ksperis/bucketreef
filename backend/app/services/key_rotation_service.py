@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.domain_enums import KeyRotationPhase
-from app.db import EndpointServiceIdentity, S3Account, S3User, StorageEndpoint, User
+from app.db import EndpointServiceIdentity, ManagedPrivateAccess, S3Account, S3Connection, S3User, StorageEndpoint, User
 from app.models.key_rotation import (
     KeyRotationRequest,
     KeyRotationResponse,
@@ -23,13 +23,14 @@ from app.core.sensitive_data import sanitized_error_log_detail
 
 
 EndpointResource = TypeVar("EndpointResource", S3Account, S3User)
-RotationDispatchTarget = EndpointServiceIdentity | S3Account | S3User | StorageEndpoint
+RotationDispatchTarget = EndpointServiceIdentity | S3Account | S3User | StorageEndpoint | ManagedPrivateAccess
 
 
 class KeyRotationService:
     _KEY_TYPE_ORDER: tuple[KeyRotationType, ...] = (
         KeyRotationType.ACCOUNT,
         KeyRotationType.S3_USER,
+        KeyRotationType.MANAGED_PRIVATE_ACCESS,
         KeyRotationType.ENDPOINT_RUNTIME,
         KeyRotationType.ENDPOINT_SUPERVISION,
         KeyRotationType.CEPH_ADMIN,
@@ -160,6 +161,16 @@ class KeyRotationService:
             return self._list_resources_for_endpoint(S3Account, endpoint), "account", None
         if key_type == KeyRotationType.S3_USER:
             return self._list_resources_for_endpoint(S3User, endpoint), "s3_user", None
+        if key_type == KeyRotationType.MANAGED_PRIVATE_ACCESS:
+            targets = self.db.scalars(select(ManagedPrivateAccess)
+                .join(S3Connection, ManagedPrivateAccess.s3_connection_id == S3Connection.id)
+                .where(
+                    ManagedPrivateAccess.state == "active",
+                    ManagedPrivateAccess.source_context_type.in_(("account", "s3_user")),
+                    S3Connection.storage_endpoint_id == endpoint.id,
+                )
+                .order_by(ManagedPrivateAccess.id)).all()
+            return list(targets), "managed_private_access", None
         return [endpoint], "endpoint", None
 
     def _build_result(

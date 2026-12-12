@@ -116,10 +116,6 @@ describe("useBrowserFavoritesRuntime", () => {
       expect.objectContaining({
         accountUser: true,
         availableContexts: ["101", "202"],
-        contextWorkspaceSurfaces: {
-          "101": "portal",
-          "202": "browser",
-        },
         current: result.current.current,
         enabled: true,
       }),

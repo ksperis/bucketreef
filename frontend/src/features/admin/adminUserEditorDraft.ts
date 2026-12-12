@@ -9,6 +9,7 @@ type AdminUserEditorDraftInput = {
   selectedAccounts: AdminAccountSelection[];
   selectedS3Users: S3UserMembership[];
   selectedS3Connections: number[];
+  selectedBrowserS3Connections?: number[];
   selectedOpenStackClouds: number[];
   selectedGroups: number[];
   pendingAccountSelections: number[];
@@ -66,6 +67,7 @@ export function emptyAdminUserEditorDraft(
     selectedAccounts: [],
     selectedS3Users: [],
     selectedS3Connections: [],
+    selectedBrowserS3Connections: [],
     selectedOpenStackClouds: [],
     selectedGroups: [],
     pendingAccountSelections: [],

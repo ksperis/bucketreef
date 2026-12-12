@@ -91,7 +91,6 @@ describe("PortalRequestsPage", () => {
     });
     mocks.fetchPortalProjectSettings.mockResolvedValue({
       effective: {
-        browser_access_enabled: true,
         allow_private_storage_space_create: true,
         allow_portal_named_bucket_create: false,
         allow_portal_user_access_key_create: true,
@@ -300,7 +299,7 @@ describe("PortalRequestsPage", () => {
     await waitFor(() => {
       expect(mocks.createPortalRequest).toHaveBeenCalledWith(101, {
         request_type: "portal_setting_change",
-        setting: "browser_access_enabled",
+        setting: "allow_private_storage_space_create",
         mode: "override",
         value: false,
         reason: "Keep access restricted",
@@ -311,7 +310,6 @@ describe("PortalRequestsPage", () => {
   it("does not offer setting-change requests when settings are delegated", async () => {
     mocks.fetchPortalProjectSettings.mockResolvedValue({
       effective: {
-        browser_access_enabled: true,
         allow_private_storage_space_create: true,
         allow_portal_named_bucket_create: false,
         allow_portal_user_access_key_create: true,

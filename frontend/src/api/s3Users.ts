@@ -42,31 +42,23 @@ export type S3User = {
   allow_managed_private_connection_provisioning: boolean | null;
 };
 
-export type S3UserUserLink = {
+export type S3UserUserLink = S3UserAccessGrant & {
   user_id: number;
   user_email: string | null;
   user_full_name: string | null;
   user_avatar: UserAvatarDescriptor | null;
-  allow_manager_browser_data_access: boolean;
 };
 
-export type S3UserUserLinkInput = Pick<
-  S3UserUserLink,
-  "user_id" | "allow_manager_browser_data_access"
->;
+export type S3UserUserLinkInput = S3UserAccessGrant & Pick<S3UserUserLink, "user_id">;
 
-export type S3UserGroupLink = {
+export type S3UserGroupLink = S3UserAccessGrant & {
   group_id: number;
   group_name: string | null;
   group_description?: string | null;
   group_avatar: UiGroupAvatarDescriptor | null;
-  allow_manager_browser_data_access: boolean;
 };
 
-export type S3UserGroupLinkInput = Pick<
-  S3UserGroupLink,
-  "group_id" | "allow_manager_browser_data_access"
->;
+export type S3UserGroupLinkInput = S3UserAccessGrant & Pick<S3UserGroupLink, "group_id">;
 
 export type S3UserSummary = {
   id: number;
@@ -240,3 +232,4 @@ export async function deleteS3User(userId: number, options?: { deleteRgw?: boole
   const params = options?.deleteRgw ? { delete_rgw: options.deleteRgw } : undefined;
   await client.delete(`/admin/s3-users/${userId}`, { params });
 }
+import type { S3UserAccessGrant } from "./accountAccess";

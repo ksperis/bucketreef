@@ -77,6 +77,7 @@ import type { AdminAccountAssociationsState } from "./AdminAccountAssociationsPa
 import {
   accountMembershipsToSelections,
   accountSelectionsToMemberships,
+  editableAccountLinks,
   type AdminAccountSelection,
 } from "./adminAccountAssociationModel";
 import {
@@ -84,8 +85,9 @@ import {
   adminGroupPayload,
   emptyAdminGroupForm,
 } from "./adminGroupForm";
-import { s3UserMembershipAdapter } from "./adminRgwUserAccessAssociationModel";
+import { editableRgwUserLinks, s3UserMembershipAdapter } from "./adminRgwUserAccessAssociationModel";
 import UserAssociationsTabs from "./UserAssociationsTabs";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 
 type GroupModalTab = "general" | "members" | "associations" | "access";
 const groupAvatarIconOptions: Array<{ value: UiGroupAvatarIcon; label: GroupsMessageKey }> = [
@@ -97,6 +99,7 @@ const groupAvatarIconOptions: Array<{ value: UiGroupAvatarIcon; label: GroupsMes
 ];
 
 export default function GroupsPage() {
+  const showBrowserRights = useShowBrowserRights();
   const { locale, text } = useGroupsI18n();
   const errorTextRef = useRef(text);
   errorTextRef.current = text;
@@ -352,7 +355,12 @@ export default function GroupsPage() {
       setActionError(getAccountAccessRequiredMessage());
       return;
     }
-    const payload = adminGroupPayload(form, {
+    const payload = adminGroupPayload({
+      ...form,
+      account_links: editableAccountLinks(form.account_links ?? [], showBrowserRights),
+      s3_user_links: editableRgwUserLinks(form.s3_user_links ?? [], showBrowserRights),
+      browser_s3_connection_ids: showBrowserRights ? form.browser_s3_connection_ids : undefined,
+    }, {
       includeMembers: !editingGroup?.system_key,
       openStackEnabled,
       avatarUploadPending: Boolean(avatarFile),
@@ -414,7 +422,7 @@ export default function GroupsPage() {
 
   const selectedUserIds = new Set(form.user_ids ?? []);
   const selectedS3UserIds = new Set((form.s3_user_links ?? []).map((link) => link.s3_user_id));
-  const selectedConnectionIds = new Set(form.s3_connection_ids ?? []);
+  const selectedConnectionIds = new Set([...(form.s3_connection_ids ?? []), ...(form.browser_s3_connection_ids ?? [])]);
   const selectedOpenStackCloudIds = new Set(form.openstack_cloud_ids ?? []);
   const selectedAccountIds = new Set((form.account_links ?? []).map((link) => Number(link.account_id)));
   const userLabelById = buildAdminAssociationLookup(
@@ -501,6 +509,11 @@ export default function GroupsPage() {
   const connectionAssociationState: AdminSimpleIdAssociationsState = {
     selected: form.s3_connection_ids ?? [],
     setSelected: setConnectionIds,
+    browserSelected: form.browser_s3_connection_ids ?? [],
+    setBrowserSelected: (value) => setForm((current) => ({
+      ...current,
+      browser_s3_connection_ids: typeof value === "function" ? value(current.browser_s3_connection_ids ?? []) : value,
+    })),
     labelById: connectionLabelById,
     available: connectionOptions.available.map((connection) => ({
       id: connection.id,

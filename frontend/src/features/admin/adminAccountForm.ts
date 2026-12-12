@@ -7,6 +7,7 @@ import type {
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
 import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { editableAccountLinks } from "./adminAccountAssociationModel";
 
 export const ADMIN_ACCOUNT_LIMIT_FIELDS = [
   ["max_buckets", "Max buckets"],
@@ -86,31 +87,36 @@ export function adminAccountPayload(
   allowQuotaUpdates: boolean,
   allowLimitUpdates: boolean,
   canManageManagerFeatures: boolean,
+  browserVisible = true,
 ): Parameters<typeof updateS3Account>[1] {
   return {
     description: draft.description.trim() || null,
     tags: normalizeUiTags(draft.tags),
-    user_links: draft.user_links.map(({
+    user_links: editableAccountLinks(draft.user_links, browserVisible).map(({
       user_id,
       manager_role,
       portal_role,
       allow_manager_browser_data_access,
+      browser_mode,
     }) => ({
       user_id,
       manager_role,
       portal_role,
       allow_manager_browser_data_access,
+      browser_mode,
     })),
-    group_links: draft.group_links.map(({
+    group_links: editableAccountLinks(draft.group_links, browserVisible).map(({
       group_id,
       manager_role,
       portal_role,
       allow_manager_browser_data_access,
+      browser_mode,
     }) => ({
       group_id,
       manager_role,
       portal_role,
       allow_manager_browser_data_access,
+      browser_mode,
     })),
     allow_bucket_usage_stats: draft.allow_bucket_usage_stats,
     allow_bucket_usage_stats_collection: draft.allow_bucket_usage_stats_collection,

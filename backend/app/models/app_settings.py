@@ -42,7 +42,6 @@ class PortalBucketDefaultsOverride(ApiModel):
 
 class PortalSettingsOverride(ApiModel):
     cost_estimation_enabled: Optional[bool] = None
-    browser_access_enabled: Optional[bool] = None
     allow_private_storage_space_create: Optional[bool] = None
     allow_portal_named_bucket_create: Optional[bool] = None
     allow_portal_user_access_key_create: Optional[bool] = None
@@ -96,6 +95,7 @@ class GeneralSettings(ApiModel):
     storage_ops_enabled: bool = False
     browser_enabled: bool = True
     browser_root_enabled: bool = True
+    allow_shared_identity_access: bool = False
     browser_manager_enabled: bool = False
     browser_portal_enabled: bool = True
     browser_ceph_admin_enabled: bool = False
@@ -229,7 +229,6 @@ class PortalSettings(ApiModel):
 
 class PortalEffectiveSettings(PortalSettings):
     cost_estimation_enabled: bool = False
-    browser_access_enabled: bool = True
     allow_private_storage_space_create: bool = True
     allow_portal_named_bucket_create: bool = False
     allow_portal_user_access_key_create: bool = True

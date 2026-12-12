@@ -5,10 +5,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
-from app.core.domain_enums import EffectiveAccessSourceKind
+from app.core.domain_enums import BrowserAccessMode, EffectiveAccessSourceKind
 from app.services.access_context_contracts import EffectiveAccountLink
 from app.models.user import LinkedUiGroup, ManagerToolAccess
+from app.utils.account_roles import PORTAL_BROWSER_DATA_ROLE
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,23 @@ class EffectiveAccessSource:
     kind: EffectiveAccessSourceKind
     group_id: int | None = None
     group_name: str | None = None
+
+
+BrowserResourceKind = Literal["account", "s3_user", "connection"]
+BrowserResource = tuple[BrowserResourceKind, int]
+
+
+@dataclass(frozen=True)
+class BrowserGrant:
+    mode: BrowserAccessMode
+    source: EffectiveAccessSource
+
+
+@dataclass(frozen=True)
+class BrowserAccessDecision:
+    grants: tuple[BrowserGrant, ...]
+    mode: BrowserAccessMode | None
+    blocked_modes: dict[BrowserAccessMode, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -41,6 +60,23 @@ class ResolvedUserAccess:
     s3_user_sources: dict[int, tuple[EffectiveAccessSource, ...]] = field(default_factory=dict)
     s3_user_browser_sources: dict[int, tuple[EffectiveAccessSource, ...]] = field(default_factory=dict)
     s3_connection_sources: dict[int, tuple[EffectiveAccessSource, ...]] = field(default_factory=dict)
+    browser_access: dict[BrowserResource, BrowserAccessDecision] = field(default_factory=dict)
+
+    def browser_mode(self, kind: BrowserResourceKind, resource_id: int) -> BrowserAccessMode | None:
+        decision = self.browser_access.get((kind, resource_id))
+        return decision.mode if decision else None
+
+    def has_browser_portal_grant(self, account_id: int) -> bool:
+        decision = self.browser_access.get(("account", account_id))
+        return bool(decision and any(grant.mode == "portal" for grant in decision.grants))
+
+    def portal_data_role(self, account_id: int) -> str | None:
+        link = self.account_link_for(account_id)
+        if link and link.portal_role:
+            return link.portal_role
+        if self.has_browser_portal_grant(account_id):
+            return PORTAL_BROWSER_DATA_ROLE
+        return None
 
     def account_link_for(self, account_id: int) -> EffectiveAccountLink | None:
         return next((link for link in self.account_links if link.account_id == account_id), None)

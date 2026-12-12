@@ -91,6 +91,9 @@ import {
   adminUserAssociationSelection,
   type AdminUserAssociationSelection,
 } from "./adminUserAssociationModel";
+import { editableAccountLinks } from "./adminAccountAssociationModel";
+import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 
 type UserModalTab = "general" | "authentication" | "associations" | "groups" | "access";
 
@@ -100,6 +103,7 @@ function focusIdentityError(prefix: string, errors: UserIdentityErrors) {
 }
 
 export default function UsersPage() {
+  const showBrowserRights = useShowBrowserRights();
   const { locale, text } = useUsersI18n();
   const { text: adminUserText } = useAdminUserI18n();
   const { text: adminProfileText } = useProfileI18n();
@@ -377,6 +381,7 @@ export default function UsersPage() {
           selectedAccounts: createAssociations.accounts.selected,
           selectedS3Users: createAssociations.s3Users.selected,
           selectedS3Connections: createAssociations.connections.selected,
+          selectedBrowserS3Connections: createAssociations.connections.browserSelected,
           selectedOpenStackClouds: createAssociations.openStack.selected,
           selectedGroups: createAssociations.groups.selected,
           pendingAccountSelections: createAssociations.accounts.picker.selections,
@@ -399,6 +404,7 @@ export default function UsersPage() {
       createAssociations.s3Users.picker.selections,
       createAssociations.accounts.selected,
       createAssociations.connections.selected,
+      createAssociations.connections.browserSelected,
       createAssociations.openStack.selected,
       createAssociations.groups.selected,
       createAssociations.s3Users.selected,
@@ -438,6 +444,7 @@ export default function UsersPage() {
         selectedAccounts: editAssociations.accounts.selected,
         selectedS3Users: editAssociations.s3Users.selected,
         selectedS3Connections: editAssociations.connections.selected,
+        selectedBrowserS3Connections: editAssociations.connections.browserSelected,
         selectedOpenStackClouds: editAssociations.openStack.selected,
         selectedGroups: editAssociations.groups.selected,
         pendingAccountSelections: editAssociations.accounts.picker.selections,
@@ -457,6 +464,7 @@ export default function UsersPage() {
       editAssociations.s3Users.picker.selections,
       editAssociations.accounts.selected,
       editAssociations.connections.selected,
+      editAssociations.connections.browserSelected,
       editAssociations.openStack.selected,
       editAssociations.groups.selected,
       editAssociations.s3Users.selected,
@@ -594,9 +602,10 @@ export default function UsersPage() {
       return;
     }
     const associations: AdminUserAssociationSelection = {
-      accounts: createAssociations.accounts.selected,
-      s3Users: createAssociations.s3Users.selected,
+      accounts: editableAccountLinks(createAssociations.accounts.selected, showBrowserRights),
+      s3Users: editableRgwUserLinks(createAssociations.s3Users.selected, showBrowserRights),
       connections: createAssociations.connections.selected,
+      browserConnections: showBrowserRights ? createAssociations.connections.browserSelected : undefined,
       groups: createAssociations.groups.selected,
       openStack: createAssociations.openStack.selected,
     };
@@ -657,6 +666,7 @@ export default function UsersPage() {
       selectedS3Accounts: selectedAccounts,
       selectedS3Users: nextSelectedS3Users,
       selectedS3Connections: nextSelectedS3Connections,
+      selectedBrowserS3Connections: associations.browserConnections,
       selectedOpenStackClouds: nextSelectedOpenStackClouds,
       selectedGroups: nextSelectedGroups,
     });
@@ -666,6 +676,7 @@ export default function UsersPage() {
         selectedAccounts,
         selectedS3Users: nextSelectedS3Users,
         selectedS3Connections: nextSelectedS3Connections,
+        selectedBrowserS3Connections: associations.browserConnections ?? [],
         selectedOpenStackClouds: nextSelectedOpenStackClouds,
         selectedGroups: nextSelectedGroups,
         pendingAccountSelections: [],
@@ -706,9 +717,10 @@ export default function UsersPage() {
     setBusyId(editingUser.id);
     try {
       const associations: AdminUserAssociationSelection = {
-        accounts: editAssociations.accounts.selected,
-        s3Users: editAssociations.s3Users.selected,
+        accounts: editableAccountLinks(editAssociations.accounts.selected, showBrowserRights),
+        s3Users: editableRgwUserLinks(editAssociations.s3Users.selected, showBrowserRights),
         connections: editAssociations.connections.selected,
+        browserConnections: showBrowserRights ? editAssociations.connections.browserSelected : undefined,
         groups: editAssociations.groups.selected,
         openStack: editAssociations.openStack.selected,
       };
@@ -735,6 +747,7 @@ export default function UsersPage() {
         selectedAccounts: editAssociations.accounts.selected,
         selectedS3Users: editAssociations.s3Users.selected,
         selectedS3Connections: editAssociations.connections.selected,
+        selectedBrowserS3Connections: editAssociations.connections.browserSelected,
         selectedOpenStackClouds: editAssociations.openStack.selected,
         selectedGroups: editAssociations.groups.selected,
         pendingAccountSelections: [],

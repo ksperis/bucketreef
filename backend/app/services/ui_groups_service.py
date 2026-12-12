@@ -26,11 +26,13 @@ from app.models.user import (
     AccountMembership,
     S3UserMembership,
 )
+from app.services.s3_connection_associations_service import sync_connection_access
 from app.services.association_sync import (
     sync_metadata_association_links,
     sync_simple_association_links,
     sync_table_association_links,
     update_account_access_link,
+    update_s3_user_access_link,
 )
 from app.services.association_validation import (
     ensure_association_ids_exist,
@@ -64,15 +66,16 @@ class UiGroupsService:
         self.db = db
         self.queries = UiGroupQueryService(db)
 
-    def _existing_portal_scope(self, group_id: int) -> tuple[set[int], set[int]]:
-        user_ids = set(
-            self.db.scalars(
-                select(UserUiGroup.user_id).where(UserUiGroup.group_id == group_id)
-            ).all()
+    def _existing_portal_scope(self, group: UiGroup) -> tuple[set[int], set[int]]:
+        user_query = (
+            select(User.id).where(User.is_active.is_(True))
+            if group.system_key == ALL_USERS_SYSTEM_KEY
+            else select(UserUiGroup.user_id).where(UserUiGroup.group_id == group.id)
         )
+        user_ids = set(self.db.scalars(user_query))
         account_ids = set(
             self.db.scalars(
-                select(UiGroupS3Account.account_id).where(UiGroupS3Account.group_id == group_id)
+                select(UiGroupS3Account.account_id).where(UiGroupS3Account.group_id == group.id)
             ).all()
         )
         return user_ids, account_ids
@@ -106,7 +109,7 @@ class UiGroupsService:
         self._set_user_links(group, payload.user_ids)
         self._set_account_links(group, payload.account_links)
         self._set_s3_user_links(group, payload.s3_user_links)
-        self._set_s3_connection_links(group, payload.s3_connection_ids)
+        self._set_s3_connection_links(group, payload.s3_connection_ids, payload.browser_s3_connection_ids)
         if payload.openstack_cloud_ids:
             self._set_openstack_cloud_links(group, payload.openstack_cloud_ids)
         self.db.flush()
@@ -121,7 +124,7 @@ class UiGroupsService:
 
     def update_group(self, group_id: int, payload: UiGroupUpdate) -> UiGroup:
         group = self.get_group(group_id)
-        affected_user_ids, affected_account_ids = self._updated_portal_scope(group.id, payload)
+        affected_user_ids, affected_account_ids = self._updated_portal_scope(group, payload)
         portal_roles_before = capture_effective_portal_roles(
             self.db,
             user_ids=affected_user_ids,
@@ -143,10 +146,10 @@ class UiGroupsService:
 
     def _updated_portal_scope(
         self,
-        group_id: int,
+        group: UiGroup,
         payload: UiGroupUpdate,
     ) -> tuple[set[int], set[int]]:
-        existing_user_ids, existing_account_ids = self._existing_portal_scope(group_id)
+        existing_user_ids, existing_account_ids = self._existing_portal_scope(group)
         affected_user_ids = existing_user_ids | {
             int(user_id) for user_id in (payload.user_ids or [])
         }
@@ -188,8 +191,8 @@ class UiGroupsService:
             self._set_account_links(group, payload.account_links)
         if payload.s3_user_links is not None:
             self._set_s3_user_links(group, payload.s3_user_links)
-        if payload.s3_connection_ids is not None:
-            self._set_s3_connection_links(group, payload.s3_connection_ids)
+        if payload.s3_connection_ids is not None or payload.browser_s3_connection_ids is not None:
+            self._set_s3_connection_links(group, payload.s3_connection_ids, payload.browser_s3_connection_ids)
         if payload.openstack_cloud_ids is not None:
             self._set_openstack_cloud_links(group, payload.openstack_cloud_ids)
 
@@ -197,7 +200,7 @@ class UiGroupsService:
         group = self.get_group(group_id)
         if group.system_key:
             raise ValueError("System groups cannot be deleted")
-        affected_user_ids, affected_account_ids = self._existing_portal_scope(group.id)
+        affected_user_ids, affected_account_ids = self._existing_portal_scope(group)
         portal_roles_before = capture_effective_portal_roles(
             self.db,
             user_ids=affected_user_ids,
@@ -302,27 +305,20 @@ class UiGroupsService:
                 group_id=group.id,
                 s3_user_id=s3_user_id,
             ),
-            update_link=lambda row, link: setattr(
-                row,
-                "allow_manager_browser_data_access",
-                link.allow_manager_browser_data_access,
-            ),
+            update_link=update_s3_user_access_link,
         )
 
-    def _set_s3_connection_links(self, group: UiGroup, target_ids: list[int]) -> None:
-        cleaned_ids = normalize_association_ids(target_ids)
-        ensure_shared_s3_connections(self.db, cleaned_ids)
-        sync_simple_association_links(
+    def _set_s3_connection_links(
+        self, group: UiGroup, target_ids: list[int] | None, browser_ids: list[int] | None = None,
+    ) -> None:
+        ensure_shared_s3_connections(self.db, set(target_ids or ()) | set(browser_ids or ()))
+        sync_connection_access(
             self.db,
-            link_model=UiGroupS3Connection,
             owner_column=UiGroupS3Connection.group_id,
             owner_id=group.id,
             target_column=UiGroupS3Connection.s3_connection_id,
-            desired_ids=cleaned_ids,
-            link_factory=lambda connection_id: UiGroupS3Connection(
-                group_id=group.id,
-                s3_connection_id=connection_id,
-            ),
+            manager_ids=target_ids,
+            browser_ids=browser_ids,
         )
 
     def _set_openstack_cloud_links(self, group: UiGroup, target_ids: list[int]) -> None:

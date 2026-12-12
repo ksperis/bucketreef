@@ -59,7 +59,10 @@ class HealthWindow(str, Enum):
 
 
 ExternalIdentityProviderType = Literal["oidc", "ldap"]
-EffectiveAccessSourceKind = Literal["direct", "group", "resource", "platform"]
+EffectiveAccessSourceKind = Literal["direct", "group", "resource", "platform", "self_service"]
+AccountBrowserMode = Literal["portal", "personal_iam", "account_root"]
+S3UserBrowserMode = Literal["personal_key", "shared_key"]
+BrowserAccessMode = AccountBrowserMode | S3UserBrowserMode | Literal["connection"]
 CostCollectionStage = Literal["endpoint", "usage", "storage"]
 CostSubjectCollectionStage = Literal["usage", "storage"]
 HealthCheckMode = Literal["http", "s3"]

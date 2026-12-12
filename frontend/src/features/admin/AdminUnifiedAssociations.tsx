@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import {
   AdminAssociationSectionHeader,
   adminAssociationTableContainerClass,
@@ -16,6 +17,7 @@ export type AdminUnifiedAssociationRow = {
   type: ReactNode;
   manager: ReactNode;
   portal?: ReactNode;
+  browser?: ReactNode;
   actions: ReactNode;
 };
 
@@ -33,6 +35,7 @@ type AdminUnifiedAssociationsProps = {
   typeLabel: string;
   managerLabel: string;
   portalLabel: string;
+  showPortal?: boolean;
   actionsLabel: string;
   emptyMessage: string;
   countLabel: ReactNode;
@@ -47,12 +50,14 @@ export default function AdminUnifiedAssociations({
   typeLabel,
   managerLabel,
   portalLabel,
+  showPortal = true,
   actionsLabel,
   emptyMessage,
   countLabel,
   addActions,
   picker,
 }: AdminUnifiedAssociationsProps) {
+  const showBrowser = useShowBrowserRights();
   const columns: DataTableColumn<AdminUnifiedAssociationRow>[] = [
     {
       id: "resource",
@@ -71,11 +76,16 @@ export default function AdminUnifiedAssociations({
       label: managerLabel,
       render: (row) => row.manager,
     },
-    {
+    ...(showPortal ? [{
       id: "portal",
       label: portalLabel,
-      render: (row) => row.portal,
-    },
+      render: (row: AdminUnifiedAssociationRow) => row.portal,
+    }] : []),
+    ...(showBrowser && rows.some((row) => row.browser != null) ? [{
+      id: "browser",
+      label: "Browser",
+      render: (row: AdminUnifiedAssociationRow) => row.browser,
+    }] : []),
     {
       id: "actions",
       label: actionsLabel,

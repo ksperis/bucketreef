@@ -568,7 +568,7 @@
       "name": "endpoint_service_identities",
       "schema": null,
       "x": 2100,
-      "y": 3032,
+      "y": 3092,
       "fields": [
         {
           "id": "field:endpoint_service_identities.id",
@@ -917,7 +917,7 @@
       "name": "key_rotation_intents",
       "schema": null,
       "x": 2520,
-      "y": 3032,
+      "y": 3092,
       "fields": [
         {
           "id": "field:key_rotation_intents.id",
@@ -1301,7 +1301,7 @@
         },
         {
           "id": "check:key_rotation_intents:ck_key_rotation_intent_type",
-          "expression": "key_type IN ('endpoint_admin', 'endpoint_runtime', 'endpoint_supervision', 'ceph_admin', 'account', 's3_user')",
+          "expression": "key_type IN ('endpoint_admin', 'endpoint_runtime', 'endpoint_supervision', 'ceph_admin', 'account', 's3_user', 'managed_private_access')",
           "createdAt": 0
         }
       ],
@@ -2345,7 +2345,7 @@
       "name": "s3_account_import_intents",
       "schema": null,
       "x": 3360,
-      "y": 3032,
+      "y": 3092,
       "fields": [
         {
           "id": "field:s3_account_import_intents.id",
@@ -2704,7 +2704,7 @@
       "name": "s3_account_deletions",
       "schema": null,
       "x": 2940,
-      "y": 3032,
+      "y": 3092,
       "fields": [
         {
           "id": "field:s3_account_deletions.id",
@@ -2989,7 +2989,7 @@
       "name": "user_s3_accounts",
       "schema": null,
       "x": 2520,
-      "y": 2656,
+      "y": 2686,
       "fields": [
         {
           "id": "field:user_s3_accounts.id",
@@ -3078,6 +3078,27 @@
         {
           "id": "field:user_s3_accounts.portal_role",
           "name": "portal_role",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:user_s3_accounts.browser_mode",
+          "name": "browser_mode",
           "type": {
             "id": "varchar",
             "name": "varchar"
@@ -3210,8 +3231,13 @@
       ],
       "checkConstraints": [
         {
+          "id": "check:user_s3_accounts:ck_user_s3_accounts_browser_mode",
+          "expression": "browser_mode IN ('portal', 'personal_iam', 'account_root')",
+          "createdAt": 0
+        },
+        {
           "id": "check:user_s3_accounts:ck_user_s3_accounts_has_role",
-          "expression": "manager_role IS NOT NULL OR portal_role IS NOT NULL",
+          "expression": "manager_role IS NOT NULL OR portal_role IS NOT NULL OR browser_mode IS NOT NULL",
           "createdAt": 0
         },
         {
@@ -9378,7 +9404,7 @@
       "name": "openstack_project_contexts",
       "schema": null,
       "x": 2100,
-      "y": 2220,
+      "y": 2250,
       "fields": [
         {
           "id": "field:openstack_project_contexts.id",
@@ -9644,7 +9670,7 @@
       "name": "openstack_project_credentials",
       "schema": null,
       "x": 2520,
-      "y": 2220,
+      "y": 2250,
       "fields": [
         {
           "id": "field:openstack_project_credentials.id",
@@ -10434,7 +10460,7 @@
       "name": "s3_user_import_intents",
       "schema": null,
       "x": 2520,
-      "y": 3648,
+      "y": 3708,
       "fields": [
         {
           "id": "field:s3_user_import_intents.id",
@@ -10727,7 +10753,7 @@
       "name": "s3_user_deletions",
       "schema": null,
       "x": 2100,
-      "y": 3648,
+      "y": 3708,
       "fields": [
         {
           "id": "field:s3_user_deletions.id",
@@ -10987,7 +11013,7 @@
       "name": "user_s3_users",
       "schema": null,
       "x": 3360,
-      "y": 2656,
+      "y": 2686,
       "fields": [
         {
           "id": "field:user_s3_users.id",
@@ -11072,6 +11098,48 @@
           "collation": null,
           "comments": null,
           "check": null
+        },
+        {
+          "id": "field:user_s3_users.manager_access",
+          "name": "manager_access",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:user_s3_users.browser_mode",
+          "name": "browser_mode",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
         }
       ],
       "indexes": [
@@ -11122,7 +11190,23 @@
           "comments": "SQLAlchemy UniqueConstraint"
         }
       ],
-      "checkConstraints": [],
+      "checkConstraints": [
+        {
+          "id": "check:user_s3_users:ck_user_s3_users_browser_mode",
+          "expression": "browser_mode IN ('personal_key', 'shared_key')",
+          "createdAt": 0
+        },
+        {
+          "id": "check:user_s3_users:ck_user_s3_users_has_access",
+          "expression": "manager_access OR browser_mode IS NOT NULL",
+          "createdAt": 0
+        },
+        {
+          "id": "check:user_s3_users:ck_user_s3_users_manager_browser_role",
+          "expression": "NOT allow_manager_browser_data_access OR manager_access",
+          "createdAt": 0
+        }
+      ],
       "color": "#0F766E",
       "isView": false,
       "isMaterializedView": false,
@@ -11820,7 +11904,7 @@
       "name": "user_s3_connections",
       "schema": null,
       "x": 2940,
-      "y": 2656,
+      "y": 2686,
       "fields": [
         {
           "id": "field:user_s3_connections.id",
@@ -11926,6 +12010,48 @@
           "collation": null,
           "comments": null,
           "check": null
+        },
+        {
+          "id": "field:user_s3_connections.manager_access",
+          "name": "manager_access",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:user_s3_connections.browser_access",
+          "name": "browser_access",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "collation": null,
+          "comments": null,
+          "check": null
         }
       ],
       "indexes": [
@@ -11976,7 +12102,13 @@
           "comments": "SQLAlchemy UniqueConstraint"
         }
       ],
-      "checkConstraints": [],
+      "checkConstraints": [
+        {
+          "id": "check:user_s3_connections:ck_user_s3_connections_has_access",
+          "expression": "manager_access OR browser_access",
+          "createdAt": 0
+        }
+      ],
       "color": "#0F766E",
       "isView": false,
       "isMaterializedView": false,
@@ -12312,6 +12444,27 @@
         {
           "id": "field:managed_private_accesses.created_access_key",
           "name": "created_access_key",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:managed_private_accesses.browser_self_service",
+          "name": "browser_self_service",
           "type": {
             "id": "boolean",
             "name": "boolean"
@@ -13164,7 +13317,7 @@
       "name": "ui_group_s3_accounts",
       "schema": null,
       "x": 2940,
-      "y": 2220,
+      "y": 2250,
       "fields": [
         {
           "id": "field:ui_group_s3_accounts.id",
@@ -13253,6 +13406,27 @@
         {
           "id": "field:ui_group_s3_accounts.portal_role",
           "name": "portal_role",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_group_s3_accounts.browser_mode",
+          "name": "browser_mode",
           "type": {
             "id": "varchar",
             "name": "varchar"
@@ -13385,8 +13559,13 @@
       ],
       "checkConstraints": [
         {
+          "id": "check:ui_group_s3_accounts:ck_ui_group_s3_accounts_browser_mode",
+          "expression": "browser_mode IN ('portal', 'personal_iam', 'account_root')",
+          "createdAt": 0
+        },
+        {
           "id": "check:ui_group_s3_accounts:ck_ui_group_s3_accounts_has_role",
-          "expression": "manager_role IS NOT NULL OR portal_role IS NOT NULL",
+          "expression": "manager_role IS NOT NULL OR portal_role IS NOT NULL OR browser_mode IS NOT NULL",
           "createdAt": 0
         },
         {
@@ -13420,7 +13599,7 @@
       "name": "ui_group_s3_users",
       "schema": null,
       "x": 2100,
-      "y": 2656,
+      "y": 2686,
       "fields": [
         {
           "id": "field:ui_group_s3_users.id",
@@ -13505,6 +13684,48 @@
           "collation": null,
           "comments": null,
           "check": null
+        },
+        {
+          "id": "field:ui_group_s3_users.manager_access",
+          "name": "manager_access",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_group_s3_users.browser_mode",
+          "name": "browser_mode",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
         }
       ],
       "indexes": [
@@ -13555,7 +13776,23 @@
           "comments": "SQLAlchemy UniqueConstraint"
         }
       ],
-      "checkConstraints": [],
+      "checkConstraints": [
+        {
+          "id": "check:ui_group_s3_users:ck_ui_group_s3_users_browser_mode",
+          "expression": "browser_mode IN ('personal_key', 'shared_key')",
+          "createdAt": 0
+        },
+        {
+          "id": "check:ui_group_s3_users:ck_ui_group_s3_users_has_access",
+          "expression": "manager_access OR browser_mode IS NOT NULL",
+          "createdAt": 0
+        },
+        {
+          "id": "check:ui_group_s3_users:ck_ui_group_s3_users_manager_browser_role",
+          "expression": "NOT allow_manager_browser_data_access OR manager_access",
+          "createdAt": 0
+        }
+      ],
       "color": "#0F766E",
       "isView": false,
       "isMaterializedView": false,
@@ -13571,7 +13808,7 @@
       "name": "ui_group_s3_connections",
       "schema": null,
       "x": 3360,
-      "y": 2220,
+      "y": 2250,
       "fields": [
         {
           "id": "field:ui_group_s3_connections.id",
@@ -13677,6 +13914,48 @@
           "collation": null,
           "comments": null,
           "check": null
+        },
+        {
+          "id": "field:ui_group_s3_connections.manager_access",
+          "name": "manager_access",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_group_s3_connections.browser_access",
+          "name": "browser_access",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "collation": null,
+          "comments": null,
+          "check": null
         }
       ],
       "indexes": [
@@ -13727,7 +14006,13 @@
           "comments": "SQLAlchemy UniqueConstraint"
         }
       ],
-      "checkConstraints": [],
+      "checkConstraints": [
+        {
+          "id": "check:ui_group_s3_connections:ck_ui_group_s3_connections_has_access",
+          "expression": "manager_access OR browser_access",
+          "createdAt": 0
+        }
+      ],
       "color": "#0F766E",
       "isView": false,
       "isMaterializedView": false,
@@ -28855,7 +29140,7 @@
       "x": 2040,
       "y": 0,
       "width": 1740,
-      "height": 4114,
+      "height": 4174,
       "color": "#0F766E",
       "order": 1
     },

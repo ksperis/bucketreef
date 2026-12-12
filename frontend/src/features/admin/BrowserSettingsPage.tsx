@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { SettingsSection } from "../../components/settings/SettingsLayout";
+import { useI18n } from "../../i18n";
 import AdminSettingsFrame from "./settings/AdminSettingsFrame";
 import {
   AppSettingsNumber,
@@ -16,6 +17,7 @@ import { useAdminI18n } from "./adminI18n";
 
 const paths = [
   "general.browser_root_enabled",
+  "general.allow_shared_identity_access",
   "general.browser_manager_enabled",
   "general.browser_portal_enabled",
   "general.browser_ceph_admin_enabled",
@@ -54,6 +56,7 @@ function validate(values: AppSettingsValues, text: (message: string) => string):
 
 export default function BrowserSettingsPage() {
   const { text } = useAdminI18n();
+  const { t } = useI18n();
   const form = useAppSettingsDraft(paths, (values) => validate(values, text));
   return (
     <AdminSettingsFrame
@@ -74,6 +77,17 @@ export default function BrowserSettingsPage() {
           title={text("Browser workspace")}
           description={text("Standalone object and bucket explorer.")}
           ariaLabel={text("Enable standalone Browser")}
+        />
+        <AppSettingsToggle
+          form={form}
+          field="general.allow_shared_identity_access"
+          title={t({ en: "Allow shared identity access", fr: "Autoriser les identités partagées", de: "Gemeinsame Identitäten zulassen", zh: "允许共享身份访问" })}
+          description={t({
+            en: "Enables Account Root and shared RGW User keys in standalone Browser. RGW actions use a shared identity. Account Root has elevated storage privileges.",
+            fr: "Active Root et les clés RGW User partagées dans le Browser autonome. RGW journalise les opérations sous une identité commune. Root dispose de privilèges étendus.",
+            de: "Erlaubt Konto-Root und gemeinsame RGW-Benutzerschlüssel im eigenständigen Browser. RGW protokolliert Aktionen unter einer gemeinsamen Identität. Konto-Root hat erweiterte Speicherrechte.",
+            zh: "在独立 Browser 中启用账户 Root 和共享 RGW 用户密钥。RGW 以共享身份记录操作。账户 Root 拥有较高的存储权限。",
+          })}
         />
         <AppSettingsToggle
           form={form}

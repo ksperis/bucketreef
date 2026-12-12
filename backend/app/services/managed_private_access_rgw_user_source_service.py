@@ -42,6 +42,14 @@ class ManagedPrivateAccessRGWUserSourceService:
                 "An assigned RGW User context is required"
             )
         s3_user = self._load_assigned(user, s3_user_id)
+        if not resolve_feature_policy(
+            load_app_settings_for_db(self.db).manager.feature_policies.managed_private_connection_provisioning,
+            s3_user.allow_managed_private_connection_provisioning,
+        ).enabled:
+            raise ManagedPrivateAccessForbidden("Managed Ceph private access is not allowed for this context")
+        return self.native_source(s3_user)
+
+    def native_source(self, s3_user: S3User) -> ManagedPrivateAccessSource:
         self._require_managed_ceph_source(s3_user)
         principal = self._principal(s3_user)
         return ManagedPrivateAccessSource(
@@ -68,11 +76,7 @@ class ManagedPrivateAccessRGWUserSourceService:
     def _require_managed_ceph_source(self, s3_user: S3User) -> None:
         endpoint = s3_user.storage_endpoint
         if (
-            not resolve_feature_policy(
-                load_app_settings_for_db(self.db).manager.feature_policies.managed_private_connection_provisioning,
-                s3_user.allow_managed_private_connection_provisioning,
-            ).enabled
-            or endpoint is None
+            endpoint is None
             or endpoint.provider != StorageProvider.CEPH.value
             or not resolve_feature_flags(endpoint).admin_enabled
             or not (endpoint.admin_access_key or "").strip()

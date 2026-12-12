@@ -212,6 +212,7 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
             "manager_role": ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
             "portal_role": None,
             "allow_manager_browser_data_access": True,
+            "browser_mode": None,
         }
     ]
     assert payload["account_details"] == [
@@ -222,6 +223,8 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
         {
             "s3_user_id": s3_user.id,
             "allow_manager_browser_data_access": True,
+            "manager_access": True,
+            "browser_mode": None,
         }
     ]
     assert payload["s3_user_details"] == [{"id": s3_user.id, "name": "group-s3-user"}]
@@ -230,6 +233,8 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
         {
             "id": shared_connection.id,
             "name": "group-connection",
+            "manager_access": True,
+            "browser_access": False,
         }
     ]
 

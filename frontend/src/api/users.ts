@@ -17,9 +17,8 @@ export type AccountMembership = AccountAccessGrant & {
   account_id: number;
 };
 
-export type S3UserMembership = {
+export type S3UserMembership = S3UserAccessGrant & {
   s3_user_id: number;
-  allow_manager_browser_data_access: boolean;
 };
 
 export type EffectiveAccountMembership = AccountMembership & {
@@ -88,10 +87,10 @@ export type EffectiveUserAccess = PlatformAccessFields & {
   group_manager_tool_access: ManagerToolAccess;
   account_links: EffectiveAccountMembership[];
   s3_user_details: { id: number; name: string }[];
-  s3_connection_details: {
+  s3_connection_details: (ConnectionAccessGrant & {
     id: number;
     name: string;
-  }[];
+  })[];
 };
 
 export type User = PlatformAccessFields & {
@@ -113,10 +112,10 @@ export type User = PlatformAccessFields & {
   group_details: { id: number; name: string }[];
   s3_user_links: S3UserMembership[];
   s3_user_details: { id: number; name: string }[];
-  s3_connection_details: {
+  s3_connection_details: (ConnectionAccessGrant & {
     id: number;
     name: string;
-  }[];
+  })[];
   openstack_cloud_details: {
     id: number;
     name: string;
@@ -141,6 +140,7 @@ export type CreateUserPayload = PlatformAccessFields & {
   account_links?: AccountMembership[];
   s3_user_links?: S3UserMembership[];
   s3_connection_ids?: number[];
+  browser_s3_connection_ids?: number[];
   group_ids?: number[];
   openstack_cloud_ids?: number[];
 };
@@ -195,6 +195,7 @@ export type UpdateUserPayload = Partial<PlatformAccessFields> & {
   account_links?: AccountMembership[];
   s3_user_links?: S3UserMembership[];
   s3_connection_ids?: number[];
+  browser_s3_connection_ids?: number[];
   group_ids?: number[];
   openstack_cloud_ids?: number[];
 };
@@ -293,3 +294,4 @@ export async function deleteCurrentUserAvatar(): Promise<User> {
   const { data } = await client.delete<User>("/users/me/avatar");
   return data;
 }
+import type { ConnectionAccessGrant, S3UserAccessGrant } from "./accountAccess";

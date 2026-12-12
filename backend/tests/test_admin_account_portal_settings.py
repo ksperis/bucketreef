@@ -68,7 +68,7 @@ def test_admin_patch_account_portal_settings_replaces_override_and_audits(client
         f"/api/admin/accounts/{account.id}/portal-settings",
         json={
             "override": {
-                "browser_access_enabled": True,
+                "cost_estimation_enabled": True,
                 "allow_private_storage_space_create": False,
                 "allow_portal_user_external_sharing": True,
                 "bucket_defaults": {
@@ -81,8 +81,8 @@ def test_admin_patch_account_portal_settings_replaces_override_and_audits(client
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["admin_override"]["browser_access_enabled"] is True
-    assert body["effective"]["browser_access_enabled"] is True
+    assert body["admin_override"]["cost_estimation_enabled"] is True
+    assert body["effective"]["cost_estimation_enabled"] is True
     assert body["admin_override"]["allow_private_storage_space_create"] is False
     assert body["admin_override"]["allow_portal_user_external_sharing"] is True
     assert body["effective"]["allow_portal_user_external_sharing"] is True
@@ -94,7 +94,7 @@ def test_admin_patch_account_portal_settings_replaces_override_and_audits(client
 
     db_session.refresh(account)
     stored = account.portal_settings_override
-    assert stored["browser_access_enabled"] is True
+    assert stored["cost_estimation_enabled"] is True
     assert stored["allow_private_storage_space_create"] is False
     assert stored["allow_portal_user_external_sharing"] is True
 
@@ -105,21 +105,21 @@ def test_admin_patch_account_portal_settings_replaces_override_and_audits(client
     assert audit.actions[0]["metadata"]["admin_override"]["bucket_defaults"]["versioning"] is True
 
 
-def test_account_browser_override_can_disable_enabled_global_default(client, db_session, monkeypatch):
+def test_account_cost_override_can_disable_enabled_global_default(client, db_session, monkeypatch):
     settings = AppSettings()
-    settings.portal.feature_policies.browser_access = "default_on"
+    settings.portal.feature_policies.cost_estimation = "default_on"
     monkeypatch.setattr(portal_settings_module, "load_app_settings_for_db", lambda _db: settings)
     account = _seed_account(
         db_session,
-        overrides={"browser_access_enabled": False},
+        overrides={"cost_estimation_enabled": False},
     )
 
     response = client.get(f"/api/admin/accounts/{account.id}/portal-settings")
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["admin_override"]["browser_access_enabled"] is False
-    assert body["effective"]["browser_access_enabled"] is False
+    assert body["admin_override"]["cost_estimation_enabled"] is False
+    assert body["effective"]["cost_estimation_enabled"] is False
 
 
 def test_admin_patch_account_portal_settings_rejects_non_positive_expiration_days(client, db_session):
@@ -154,7 +154,7 @@ def test_admin_patch_account_portal_settings_rejects_unknown_fields(client, db_s
 
     response = client.patch(
         f"/api/admin/accounts/{account.id}/portal-settings",
-        json={"portal_manager": {"browser_access_enabled": True}},
+        json={"portal_manager": {"cost_estimation_enabled": True}},
     )
 
     assert response.status_code == 422, response.text
@@ -184,7 +184,7 @@ def test_admin_can_delegate_shared_portal_overrides(client, db_session):
 def test_admin_can_explicitly_clear_shared_portal_overrides(client, db_session):
     account = _seed_account(
         db_session,
-        overrides={"browser_access_enabled": True},
+        overrides={"cost_estimation_enabled": True},
     )
 
     response = client.patch(

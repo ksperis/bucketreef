@@ -1110,7 +1110,7 @@ def test_setting_change_request_rejects_when_project_settings_are_delegated(db_s
             ),
             PortalSettingChangeRequestCreate(
                 request_type="portal_setting_change",
-                setting="browser_access_enabled",
+                setting="allow_portal_user_access_key_create",
                 mode="override",
                 value=True,
             ),
@@ -1130,7 +1130,7 @@ def test_setting_change_request_requires_portal_manager_before_persisting(db_ses
             _portal_access(account, requester),
             PortalSettingChangeRequestCreate(
                 request_type="portal_setting_change",
-                setting="browser_access_enabled",
+                setting="allow_portal_user_access_key_create",
                 mode="override",
                 value=True,
             ),
@@ -1158,10 +1158,10 @@ def test_approve_setting_change_preserves_concurrent_project_overrides(db_sessio
         ),
         PortalSettingChangeRequestCreate(
             request_type="portal_setting_change",
-            setting="browser_access_enabled",
+            setting="allow_portal_user_access_key_create",
             mode="override",
             value=True,
-            reason="Browser needed for the project",
+            reason="External S3 keys needed for the project",
         ),
     )
     account.portal_settings_override = {
@@ -1179,11 +1179,11 @@ def test_approve_setting_change_preserves_concurrent_project_overrides(db_sessio
     assert stored == {
         "allow_portal_named_bucket_create": True,
         "allow_private_storage_space_create": False,
-        "browser_access_enabled": True,
+        "allow_portal_user_access_key_create": True,
     }
     assert approved.status == "approved"
     assert result == {
-        "setting": "browser_access_enabled",
+        "setting": "allow_portal_user_access_key_create",
         "mode": "override",
         "requested_value": True,
         "effective_value": True,
@@ -1193,7 +1193,7 @@ def test_approve_setting_change_preserves_concurrent_project_overrides(db_sessio
 def test_approve_setting_change_inherit_removes_only_requested_nested_override(db_session):
     account = _seed_account(db_session)
     account.portal_settings_override = {
-        "browser_access_enabled": True,
+        "cost_estimation_enabled": True,
         "bucket_defaults": {"versioning": False, "enable_cors": False},
     }
     db_session.add(account)
@@ -1220,7 +1220,7 @@ def test_approve_setting_change_inherit_removes_only_requested_nested_override(d
     db_session.refresh(account)
     stored = account.portal_settings_override
     assert stored == {
-        "browser_access_enabled": True,
+        "cost_estimation_enabled": True,
         "bucket_defaults": {"enable_cors": False},
     }
 

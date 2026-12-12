@@ -4,10 +4,15 @@ import type {
   S3UserUserLinkInput,
 } from "../../api/s3Users";
 import type { S3UserMembership } from "../../api/users";
+import type { S3UserAccessGrant } from "../../api/accountAccess";
 
-export type AdminRgwUserAccessLink = {
-  allow_manager_browser_data_access: boolean;
-};
+export type AdminRgwUserAccessLink = S3UserAccessGrant;
+
+export function editableRgwUserLinks<T extends S3UserAccessGrant>(links: T[], browserVisible: boolean): T[] {
+  if (browserVisible) return links;
+  return links.filter((link) => link.manager_access !== false)
+    .map((link) => ({ ...link, browser_mode: undefined }));
+}
 
 export type AdminRgwUserAccessLinkAdapter<
   TLink extends AdminRgwUserAccessLink,

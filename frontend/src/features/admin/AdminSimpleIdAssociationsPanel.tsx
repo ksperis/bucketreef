@@ -19,6 +19,8 @@ import type { AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
 export type AdminSimpleIdAssociationsState = AdminAssociationPickerState & {
   selected: number[];
   setSelected: Dispatch<SetStateAction<number[]>>;
+  browserSelected?: number[];
+  setBrowserSelected?: Dispatch<SetStateAction<number[]>>;
   labelById: Map<number, string>;
   principalById?: Map<number, AdminPrincipalPresentation>;
 };

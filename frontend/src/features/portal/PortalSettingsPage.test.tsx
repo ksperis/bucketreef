@@ -38,7 +38,6 @@ const project: PortalProjectSettings = {
   effective: {
     feature_policies: DEFAULT_PORTAL_FEATURE_POLICIES,
     cost_estimation_enabled: false,
-    browser_access_enabled: true,
     allow_private_storage_space_create: true,
     allow_portal_named_bucket_create: false,
     allow_portal_user_access_key_create: true,
@@ -121,9 +120,9 @@ describe("Portal project settings", () => {
   it("blocks Portal activation while allowing a stored override to return to inheritance", async () => {
     mocks.fetch.mockResolvedValue({
       ...project,
-      project_override: { browser_access_enabled: true },
+      project_override: { cost_estimation_enabled: true },
       feature_states: {
-        browser_access_enabled: {
+        cost_estimation_enabled: {
           enabled: false,
           source: "platform",
           blocked_reason: "platform_disabled",
@@ -132,13 +131,13 @@ describe("Portal project settings", () => {
     });
     render(<PortalSettingsPage />);
 
-    const row = (await screen.findByText("Browser workspace access"))
+    const row = (await screen.findByText("Cost estimation"))
       .closest(".settings-item-compact") as HTMLElement;
     expect(within(row).getByText("Platform disabled")).toBeVisible();
     expect(within(row).queryByText("Unavailable")).not.toBeInTheDocument();
     expect(within(row).queryByText("Override")).not.toBeInTheDocument();
     expect(within(row).queryByText("Saved: Enabled")).not.toBeInTheDocument();
-    const group = within(row).getByRole("radiogroup", { name: "Browser workspace access" });
+    const group = within(row).getByRole("radiogroup", { name: "Cost estimation" });
     expect(group).not.toHaveAttribute("aria-disabled");
     const enabled = within(group).getByRole("radio", { name: "Enabled" });
     expect(enabled).toHaveAttribute("aria-checked", "true");
@@ -146,14 +145,14 @@ describe("Portal project settings", () => {
     const inherited = within(group).getByRole("radio", { name: /^Platform value/ });
     expect(inherited).not.toBeDisabled();
     fireEvent.click(inherited);
-    expectPortalFeature("Browser workspace access", "inherit");
+    expectPortalFeature("Cost estimation", "inherit");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(101, {}));
   });
 
   it("keeps a draft when delegation is revoked and reloads current values on confirmed cancellation", async () => {
     render(<PortalSettingsPage />);
-    await selectPortalFeature("Browser workspace access", "disabled");
+    await selectPortalFeature("Cost estimation", "disabled");
     mocks.fetch.mockResolvedValue({ ...project, can_update: false, delegated_to_portal_managers: false });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText(/Your settings access has changed/);
@@ -169,20 +168,20 @@ describe("Portal project settings", () => {
   it("saves a change and restores inheritance only after confirmation and Save", async () => {
     const initial = {
       ...project,
-      project_override: { browser_access_enabled: true },
+      project_override: { cost_estimation_enabled: true },
     };
     mocks.fetch.mockResolvedValue(initial);
     render(<PortalSettingsPage />);
-    await selectPortalFeature("Browser workspace access", "disabled");
+    await selectPortalFeature("Cost estimation", "disabled");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(101, {
-        browser_access_enabled: false,
+        cost_estimation_enabled: false,
       }),
     );
     mocks.fetch.mockResolvedValue({
       ...project,
-      project_override: { browser_access_enabled: false },
+      project_override: { cost_estimation_enabled: false },
     });
     await screen.findByText("Project settings saved.");
     fireEvent.click(
@@ -192,7 +191,7 @@ describe("Portal project settings", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Apply" }),
     );
     expect(mocks.save).toHaveBeenCalledTimes(1);
-    expectPortalFeature("Browser workspace access", "inherit");
+    expectPortalFeature("Cost estimation", "inherit");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(mocks.save).toHaveBeenLastCalledWith(101, {}));
   });
@@ -344,15 +343,15 @@ describe("Portal project settings", () => {
     const { rerender } = render(<PortalSettingsPage />);
     mocks.context.selectedAccountId = "202";
     rerender(<PortalSettingsPage />);
-    await screen.findByRole("radiogroup", { name: "Browser workspace access" });
-    expectPortalFeature("Browser workspace access", "inherit");
+    await screen.findByRole("radiogroup", { name: "Cost estimation" });
+    expectPortalFeature("Cost estimation", "inherit");
     await act(async () =>
       resolve({
         ...project,
-        project_override: { browser_access_enabled: false },
+        project_override: { cost_estimation_enabled: false },
       }),
     );
-    expectPortalFeature("Browser workspace access", "inherit");
+    expectPortalFeature("Cost estimation", "inherit");
   });
   it.each([
     [

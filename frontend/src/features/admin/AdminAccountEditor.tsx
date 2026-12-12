@@ -25,6 +25,7 @@ import { formatBytes, formatCompactNumber } from "../../utils/format";
 import ProjectSettingsEditor, { type ProjectSettingsAdapter } from "../shared/ProjectSettingsEditor";
 import { useAdminPageBreadcrumbs } from "./adminBreadcrumbs";
 import { useAdminAccountStats } from "./useAdminAccountStats";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import { useI18n } from "../../i18n";
 import { adminAssociationPanelClass } from "./AdminAssociationPicker";
@@ -118,6 +119,7 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
   const allowQuotaUpdates = Boolean(account.storage_endpoint_capabilities.admin && account.rgw_account_id && endpointPermissions?.accounts_write);
   const allowLimitUpdates = allowQuotaUpdates;
   const { generalSettings } = useGeneralSettings();
+  const showBrowserRights = useShowBrowserRights();
   const allowBucketQuotas = Boolean(endpointPermissions?.buckets_write);
   const storageMetricsEnabled = Boolean(account.storage_endpoint_capabilities.metrics && account.rgw_account_id);
   const usage = useAdminAccountStats(account.id, storageMetricsEnabled);
@@ -171,6 +173,7 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
           allowQuotaUpdates,
           allowLimitUpdates,
           canManageManagerFeatures,
+          showBrowserRights,
         ),
       );
       if (!active.current) return;

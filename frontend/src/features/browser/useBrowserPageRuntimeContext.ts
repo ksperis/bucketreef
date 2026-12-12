@@ -39,12 +39,12 @@ export const useBrowserPageRuntimeContext = ({
   const browserContext = useBrowserContext();
   const selectedContext = browserContext.selectedContext;
   const location = useLocation();
-  const workspaceSurface =
-    workspaceSurfaceOverride ??
-    (selectedContext?.kind === "portal_account" ? "portal" : "browser");
+  const workspaceSurface = workspaceSurfaceOverride ?? "browser";
+  const showPortalProfile = workspaceSurface === "portal" ||
+    (workspaceSurfaceOverride == null && selectedContext?.kind === "portal_account");
   const workspaceContext = resolveBrowserWorkspaceContext({
     pathname: location.pathname,
-    workspaceSurface,
+    workspaceSurface: showPortalProfile ? "portal" : workspaceSurface,
     lockedBucketName,
   });
   const contextIdForApi = contextIdOverride ?? browserContext.contextIdForApi;
@@ -61,7 +61,7 @@ export const useBrowserPageRuntimeContext = ({
   const browserContextKey =
     contextIdForApi == null
       ? null
-      : `${workspaceSurface}:${String(contextIdForApi)}`;
+      : `${workspaceSurface}:${selectedContext?.browser_mode ?? "default"}:${String(contextIdForApi)}`;
   const storedUser = useMemo(() => readStoredUser(), []);
   const userBrowserAdvancedFeaturesEnabled = storedUser
     ? storedUser.authType === "s3_session" ||
@@ -96,6 +96,7 @@ export const useBrowserPageRuntimeContext = ({
       : null;
   const portalAccountIdForApi =
     portalAccountId != null &&
+    (workspaceSurface === "portal" || Boolean(selectedContext?.portal_role)) &&
     Number.isInteger(portalAccountId) &&
     portalAccountId > 0
       ? portalAccountId

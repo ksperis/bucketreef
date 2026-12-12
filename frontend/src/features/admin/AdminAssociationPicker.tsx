@@ -26,8 +26,10 @@ import { cx, uiCardMutedClass, uiMutedTextClass, uiTableContainerClass } from ".
 import {
   AccountAccessRoleValidationMessage,
   ManagerAccountRoleSelect,
+  BrowserAccountRoleSelect,
   PortalAccountRoleSelect,
 } from "./AccountAccessRoleSelectors";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import type { AdminAssociationOption } from "./adminAssociationOptions";
 import { useAdminAssociationI18n } from "./adminAssociationMessages";
 import "./adminAssociations.css";
@@ -277,6 +279,7 @@ export function AdminAssociationAccessPickerTable({
 }: AdminAssociationAccessPickerTableProps) {
   const { generalSettings } = useGeneralSettings();
   const showManagerRole = generalSettings.managed_rgw_accounts_enabled;
+  const showBrowserRole = useShowBrowserRights();
   const showPortalRole = generalSettings.portal_enabled || options.some(({ access }) => access.portal_role);
   const prefix = "admin-association-picker-" + useId().replaceAll(":", "");
   const { text } = useAdminAssociationI18n();
@@ -290,6 +293,7 @@ export function AdminAssociationAccessPickerTable({
             <th className="text-left">{principalLabel}</th>
             {showManagerRole && <th className="text-left">{text("managerRole")}</th>}
             {showPortalRole && <th className="text-left">{text("portalRole")}</th>}
+            {showBrowserRole && <th className="text-left">Browser</th>}
           </tr>
         </thead>
         <tbody>
@@ -341,6 +345,10 @@ export function AdminAssociationAccessPickerTable({
                     invalid={invalid}
                     describedBy={invalid ? errorId : undefined}
                   />
+                </td>}
+                {showBrowserRole && <td>
+                  <BrowserAccountRoleSelect label={option.label} value={option.access}
+                    onChange={(access) => onAccessChange(option.id, access)} />
                 </td>}
               </tr>
             );

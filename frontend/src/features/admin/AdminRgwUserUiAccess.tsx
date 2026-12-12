@@ -13,6 +13,7 @@ import type { AdminRgwUserAccessLink } from "./adminRgwUserAccessAssociationMode
 import AdminPrincipalIdentity from "./AdminPrincipalIdentity";
 import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
 import { useAdminI18n } from "./adminI18n";
+import { RgwUserBrowserAccess, RgwUserManagerAccess } from "./RgwUserWorkspaceAccess";
 
 type Props<TUserLink extends AdminRgwUserAccessLink, TGroupLink extends AdminRgwUserAccessLink> = {
   users: AdminRgwUserAccessAssociationsState<TUserLink>;
@@ -44,6 +45,8 @@ export default function AdminRgwUserUiAccess<
   const userRows: AdminUnifiedAssociationRow[] = users.selected.map((entry) => {
     const id = users.adapter.getId(entry);
     const label = users.labelById.get(id) ?? text("User #{id}", { id });
+    const update = (grant: Partial<AdminRgwUserAccessLink>) => users.setSelected((current) =>
+      current.map((item) => users.adapter.getId(item) === id ? { ...item, ...grant } : item));
     return {
       key: `user-${id}`,
       resource: (
@@ -52,12 +55,14 @@ export default function AdminRgwUserUiAccess<
         />
       ),
       type: text("UI User"),
-      manager: text(entry.allow_manager_browser_data_access ? "Browser data enabled" : "Browser data disabled"),
+      manager: <RgwUserManagerAccess label={label} grant={entry} update={update} />,
+      browser: <RgwUserBrowserAccess label={label} grant={entry} update={update} />,
       actions: (
         <ListActions>
           <AdminAssociationAdvancedSettings
             targetLabel={label}
             associationKind="rgw_user"
+            disabled={entry.manager_access === false}
             allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
             onApply={(allowed) =>
               users.setSelected((current) => current.map((item) =>
@@ -80,6 +85,8 @@ export default function AdminRgwUserUiAccess<
   const groupRows: AdminUnifiedAssociationRow[] = groups.selected.map((entry) => {
     const id = groups.adapter.getId(entry);
     const label = groups.labelById.get(id) ?? text("Group #{id}", { id });
+    const update = (grant: Partial<AdminRgwUserAccessLink>) => groups.setSelected((current) =>
+      current.map((item) => groups.adapter.getId(item) === id ? { ...item, ...grant } : item));
     return {
       key: `group-${id}`,
       resource: (
@@ -88,12 +95,14 @@ export default function AdminRgwUserUiAccess<
         />
       ),
       type: text("UI Group"),
-      manager: text(entry.allow_manager_browser_data_access ? "Browser data enabled" : "Browser data disabled"),
+      manager: <RgwUserManagerAccess label={label} grant={entry} update={update} />,
+      browser: <RgwUserBrowserAccess label={label} grant={entry} update={update} />,
       actions: (
         <ListActions>
           <AdminAssociationAdvancedSettings
             targetLabel={label}
             associationKind="rgw_user"
+            disabled={entry.manager_access === false}
             allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
             onApply={(allowed) =>
               groups.setSelected((current) => current.map((item) =>
@@ -158,6 +167,7 @@ export default function AdminRgwUserUiAccess<
       typeLabel={text("Type")}
       managerLabel={text("Manager")}
       portalLabel={text("Portal")}
+      showPortal={false}
       actionsLabel={text("Actions")}
       emptyMessage={text("No user access is linked yet.")}
       countLabel={text("{count} linked", { count: rows.length })}

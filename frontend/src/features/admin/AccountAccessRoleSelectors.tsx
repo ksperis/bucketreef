@@ -10,6 +10,7 @@ import {
 } from "../../api/accountAccess";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
+import BrowserAccessModeSelect, { ACCOUNT_BROWSER_MODES } from "./BrowserAccessModeSelect";
 
 const activeManagerRoleClass =
   "border-amber-300 bg-amber-50 font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100";
@@ -31,6 +32,7 @@ function copyAccountAccessGrant(value: AccountAccessGrant): AccountAccessGrant {
     manager_role: value.manager_role,
     portal_role: value.portal_role,
     allow_manager_browser_data_access: value.allow_manager_browser_data_access,
+    ...(value.browser_mode === undefined ? {} : { browser_mode: value.browser_mode }),
   };
 }
 
@@ -146,6 +148,17 @@ type AccountAccessRoleSelectorsProps = {
   showValidation?: boolean;
 };
 
+export function BrowserAccountRoleSelect({ value, onChange, label }: Pick<AccountRoleSelectProps, "value" | "onChange" | "label">) {
+  return (
+    <BrowserAccessModeSelect
+      label={label}
+      modes={ACCOUNT_BROWSER_MODES}
+      value={value.browser_mode}
+      onChange={(browser_mode) => onChange({ ...copyAccountAccessGrant(value), browser_mode })}
+    />
+  );
+}
+
 export default function AccountAccessRoleSelectors({
   value,
   onChange,
@@ -167,6 +180,7 @@ export default function AccountAccessRoleSelectors({
         value={value}
         onChange={onChange}
       />
+      <BrowserAccountRoleSelect label={label} value={value} onChange={onChange} />
     </div>
   );
 }

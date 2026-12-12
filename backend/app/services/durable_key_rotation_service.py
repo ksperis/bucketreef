@@ -18,6 +18,7 @@ from app.core.db_transactions import run_replayable_db_unit
 from app.db import (
     EndpointServiceIdentity,
     KeyRotationIntent,
+    ManagedPrivateAccess,
     S3Account,
     S3User,
     StorageEndpoint,
@@ -45,8 +46,8 @@ SERVICE_TYPES = {
     for key_type, kind in IDENTITY_TYPES.items()
     if kind in MANAGED_SERVICE_IDENTITY_KINDS
 }
-ROTATION_TYPES = (*IDENTITY_TYPES, "endpoint_admin", "account", "s3_user")
-RotationTarget = EndpointServiceIdentity | S3Account | S3User | StorageEndpoint
+ROTATION_TYPES = (*IDENTITY_TYPES, "endpoint_admin", "account", "s3_user", "managed_private_access")
+RotationTarget = EndpointServiceIdentity | S3Account | S3User | StorageEndpoint | ManagedPrivateAccess
 
 
 class ReplacementValidationError(ValueError):
@@ -103,6 +104,8 @@ class DurableKeyRotationService:
             return S3Account
         if key_type == "s3_user":
             return S3User
+        if key_type == "managed_private_access":
+            return ManagedPrivateAccess
         return StorageEndpoint
 
     @classmethod
@@ -117,6 +120,19 @@ class DurableKeyRotationService:
     ) -> RotationTarget:
         model = cls._target_model(key_type)
         target = db.get(model, target_id, populate_existing=populate_existing)
+        if isinstance(target, ManagedPrivateAccess):
+            connection = target.connection
+            sources = {"account": S3Account, "s3_user": S3User}
+            source_model = sources.get(target.source_context_type)
+            source = db.get(source_model, target.source_context_id) if source_model else None
+            if (
+                target.state != "active" or connection is None or not connection.server_managed
+                or connection.is_shared or connection.created_by_user_id != target.owner_user_id
+                or connection.storage_endpoint_id != endpoint_id or source is None
+                or source.storage_endpoint_id != endpoint_id or target.access_key_id != connection.access_key_id
+            ):
+                raise ValueError("Managed access credentials no longer match their persisted native source.")
+            return target
         owner_endpoint_id = (
             target.id
             if isinstance(target, StorageEndpoint)
@@ -154,6 +170,8 @@ class DurableKeyRotationService:
 
     @staticmethod
     def _credentials(target: RotationTarget) -> tuple[str | None, str | None]:
+        if isinstance(target, ManagedPrivateAccess):
+            return target.connection.access_key_id, target.connection.secret_access_key
         if isinstance(target, EndpointServiceIdentity):
             return target.access_key, target.secret_key
         if isinstance(target, StorageEndpoint):
@@ -162,7 +180,11 @@ class DurableKeyRotationService:
 
     @staticmethod
     def _replace_credentials(target: RotationTarget, access_key: str, secret_key: str) -> None:
-        if isinstance(target, EndpointServiceIdentity):
+        if isinstance(target, ManagedPrivateAccess):
+            target.connection.access_key_id = access_key
+            target.connection.secret_access_key = secret_key
+            target.access_key_id = access_key
+        elif isinstance(target, EndpointServiceIdentity):
             target.access_key = access_key
             target.secret_key = secret_key
         elif isinstance(target, StorageEndpoint):
@@ -299,6 +321,11 @@ class DurableKeyRotationService:
     ) -> tuple[str, str | None]:
         from app.services.key_rotation_rgw import RgwAccessKeyRotator
 
+        if isinstance(target, ManagedPrivateAccess) and target.source_context_type == "s3_user":
+            source = self.db.get(S3User, target.source_context_id)
+            if source is None:
+                raise ValueError("Managed RGW User no longer exists.")
+            return source.rgw_user_uid, source.rgw_tenant or None
         uid, preferred_tenant = self._principal_hint(target)
         if uid is None:
             return RgwAccessKeyRotator().resolve_identity_from_access_key(
@@ -328,7 +355,7 @@ class DurableKeyRotationService:
     ) -> tuple[dict[str, str | None], object]:
         kwargs = {"tenant": tenant} if tenant else {}
         payload = admin.get_user(uid, allow_not_found=allow_not_found, **kwargs)
-        if isinstance(target, (S3Account, S3User)):
+        if isinstance(target, (S3Account, S3User, ManagedPrivateAccess)):
             require_rgw_user_identity(payload, uid, tenant or "")
         return kwargs, payload
 
@@ -430,6 +457,12 @@ class DurableKeyRotationService:
         }
 
         def persist_prepared(write_db: Session) -> int:
+            if key_type == "managed_private_access":
+                current = write_db.get(
+                    ManagedPrivateAccess, target_id, with_for_update=True, populate_existing=True,
+                )
+                if current is None or current.state != "active" or current.access_key_id != old_access:
+                    raise ValueError("Managed access changed before rotation could start.")
             persisted = KeyRotationIntent(**intent_values)
             write_db.add(persisted)
             write_db.flush()

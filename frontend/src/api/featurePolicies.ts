@@ -54,7 +54,6 @@ export const DEFAULT_PROJECT_COLLECTION_POLICIES: ProjectCollectionPolicies = {
 
 export type PortalFeaturePolicies = {
   cost_estimation: FeaturePolicy;
-  browser_access: FeaturePolicy;
   private_storage_space_create: FeaturePolicy;
   named_bucket_create: FeaturePolicy;
   user_access_key_create: FeaturePolicy;
@@ -64,7 +63,6 @@ export type PortalFeaturePolicies = {
 };
 export const DEFAULT_PORTAL_FEATURE_POLICIES: PortalFeaturePolicies = {
   cost_estimation: "targeted",
-  browser_access: "default_on",
   private_storage_space_create: "default_on",
   named_bucket_create: "targeted",
   user_access_key_create: "default_on",
@@ -85,7 +83,7 @@ export function projectGeneralSettings(settings: AppSettings): GeneralSettings {
 export function resolvePortalSettings(configuration: PortalConfiguration, override: PortalSettingsOverride = {}): PortalSettings {
   const fields = {
     cost_estimation_enabled: "cost_estimation",
-    browser_access_enabled: "browser_access", allow_private_storage_space_create: "private_storage_space_create",
+    allow_private_storage_space_create: "private_storage_space_create",
     allow_portal_named_bucket_create: "named_bucket_create", allow_portal_user_access_key_create: "user_access_key_create",
     allow_portal_user_external_sharing: "user_external_sharing", server_access_logging_enabled: "server_access_logging",
     storage_space_version_cleanup_enabled: "storage_space_version_cleanup",

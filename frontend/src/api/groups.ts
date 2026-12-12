@@ -50,10 +50,10 @@ export type UiGroup = PlatformAccessFields & {
   account_links: AccountMembership[];
   s3_user_links: S3UserMembership[];
   s3_user_details: { id: number; name: string }[];
-  s3_connection_details: {
+  s3_connection_details: (ConnectionAccessGrant & {
     id: number;
     name: string;
-  }[];
+  })[];
   openstack_cloud_details: {
     id: number;
     name: string;
@@ -71,6 +71,7 @@ export type UiGroupPayload = Partial<PlatformAccessFields> & {
   account_links?: AccountMembership[];
   s3_user_links?: S3UserMembership[];
   s3_connection_ids?: number[];
+  browser_s3_connection_ids?: number[];
   openstack_cloud_ids?: number[];
 };
 
@@ -127,3 +128,4 @@ export async function deleteGroupAvatar(groupId: number): Promise<UiGroup> {
   const { data } = await client.delete<UiGroup>(`/admin/groups/${groupId}/avatar`);
   return data;
 }
+import type { ConnectionAccessGrant } from "./accountAccess";

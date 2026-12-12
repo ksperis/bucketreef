@@ -1,8 +1,9 @@
 import type { UiGroup } from "../api/groups";
 import type { S3Account } from "../api/accounts";
 import type { StorageEndpoint } from "../api/storageEndpoints";
-import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, settings, tools, type DemoConnection, type DemoUser } from "./state";
-import { DemoError, done, json, page, required, safeFields, textField, type DemoRequest } from "./http";
+import type { NativeS3Access } from "../api/nativeS3Access";
+import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, settings, tools, type DemoConnection, type DemoState, type DemoUser } from "./state";
+import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, safeFields, textField, type DemoRequest } from "./http";
 import { demoUserSummary, demoUserView } from "./userProjection";
 
 function synchronizeLinks(c: DemoRequest, source: "users" | "accounts" | "groups") {
@@ -34,6 +35,47 @@ function userConnections(c: DemoRequest) {
 function connectionView(connection: DemoConnection) {
   const { demo_backing_account_id: _demoBackingAccountId, ...view } = connection;
   return view;
+}
+
+function refreshConnectionDetails(state: DemoState) {
+  const shared = state.connections.filter((connection) => connection.is_shared);
+  for (const user of state.users) {
+    user.s3_connection_details = shared.flatMap((connection) => {
+      const link = connection.user_details.find((item) => item.id === user.id);
+      return link ? [{ id: connection.id, name: connection.name, manager_access: link.manager_access, browser_access: link.browser_access }] : [];
+    });
+  }
+  for (const group of state.groups) {
+    group.s3_connection_details = shared.flatMap((connection) => {
+      const link = connection.group_details.find((item) => item.id === group.id);
+      return link ? [{ id: connection.id, name: connection.name, manager_access: link.manager_access, browser_access: link.browser_access }] : [];
+    });
+  }
+}
+
+function updatePrincipalConnections(state: DemoState, principal: DemoUser | UiGroup, body: Record<string, unknown>) {
+  const managerIds = body.s3_connection_ids;
+  const browserIds = body.browser_s3_connection_ids;
+  if (!Array.isArray(managerIds) && !Array.isArray(browserIds)) return;
+  for (const connection of state.connections.filter((item) => item.is_shared)) {
+    const manager = Array.isArray(managerIds) ? (managerIds.includes(connection.id) ? [principal.id] : []) : undefined;
+    const browser = Array.isArray(browserIds) ? (browserIds.includes(connection.id) ? [principal.id] : []) : undefined;
+    if ("email" in principal) {
+      const current = connection.user_details.filter((item) => item.id === principal.id);
+      connection.user_details = [
+        ...connection.user_details.filter((item) => item.id !== principal.id),
+        ...delegatedConnectionLinks(current, [demoConnectionUser(principal)], manager, browser),
+      ];
+      connection.user_count = connection.user_details.length;
+    } else {
+      const current = connection.group_details.filter((item) => item.id === principal.id);
+      connection.group_details = [
+        ...connection.group_details.filter((item) => item.id !== principal.id),
+        ...delegatedConnectionLinks(current, [{ id: principal.id, name: principal.name, avatar: principal.avatar }], manager, browser),
+      ];
+    }
+  }
+  refreshConnectionDetails(state);
 }
 
 export function accountView(c: DemoRequest, a: S3Account): S3Account {
@@ -71,12 +113,17 @@ export function governance(c: DemoRequest): Response | undefined {
         group_details: [],
         manager_tool_access: { ...tools, ...(body.manager_tool_access as Partial<DemoUser["manager_tool_access"]>) },
       });
-      state.users.push(created); userGroups(c, created, body.group_ids); synchronizeLinks(c, "users"); return json(demoUserView(state, created), 201);
+      state.users.push(created);
+      userGroups(c, created, body.group_ids);
+      updatePrincipalConnections(state, created, body);
+      synchronizeLinks(c, "users");
+      return json(demoUserView(state, created), 201);
     }
     if (method === "PATCH" && user) {
       const managerToolAccess = { ...user.manager_tool_access, ...(body.manager_tool_access as Partial<DemoUser["manager_tool_access"]>) };
       Object.assign(user, body, { manager_tool_access: managerToolAccess, can_provision_managed_private_connections: false, can_access_storage_ops: false });
       user.is_admin = user.role === "ui_admin" || user.role === "ui_superadmin";
+      updatePrincipalConnections(state, user, body);
       userGroups(c, user, body.group_ids); synchronizeLinks(c, "users"); return json(demoUserView(state, user));
     }
     if (method === "DELETE" && user) {
@@ -101,6 +148,7 @@ export function governance(c: DemoRequest): Response | undefined {
       Object.assign(group, body as Partial<UiGroup>);
       group.manager_tool_access = managerToolAccess; group.can_provision_managed_private_connections = false; group.can_access_storage_ops = false;
       if (Array.isArray(body.user_ids)) group.user_details = state.users.filter(u => (body.user_ids as number[]).includes(u.id)).map(demoGroupUser);
+      updatePrincipalConnections(state, group, body);
       synchronizeLinks(c, "groups"); return json(group, creatingGroup ? 201 : 200);
     }
     if (method === "DELETE" && group) { state.groups = state.groups.filter(g => g !== group); synchronizeLinks(c, "groups"); return done(); }
@@ -152,6 +200,22 @@ export function governance(c: DemoRequest): Response | undefined {
       if (state.accounts.some(a => a.storage_endpoint_id === endpoint.id)) throw new DemoError(409, "This endpoint still has accounts");
       state.endpoints = state.endpoints.filter(e => e !== endpoint); return done();
     }
+  }
+  if (path === "/connections/managed-access" && method === "GET") {
+    const managed: NativeS3Access[] = [];
+    for (const account of state.accounts) {
+      if (demoBrowserAccountMode(state, c.user, account) === "personal_iam") {
+        managed.push({ id: null, resource_kind: "account", resource_id: account.id, resource_name: account.name,
+          mode: "personal_iam", state: "active", self_service: false, browser_available: true });
+      }
+    }
+    for (const user of state.s3Users) {
+      if (demoBrowserS3UserMode(state, c.user, user.id) === "personal_key") {
+        managed.push({ id: null, resource_kind: "s3_user", resource_id: user.id, resource_name: user.name,
+          mode: "personal_key", state: "active", self_service: false, browser_available: true });
+      }
+    }
+    return json(managed);
   }
   if (path === "/connections/storage-endpoints" && method === "GET") return json(state.endpoints);
   if (["/connections/validate-credentials", "/admin/s3-connections/validate-credentials"].includes(path) && method === "POST") return json({ ok: false, severity: "warning", code: "demo_declaration_only", message: "Demo declaration only. Credentials are discarded and no connection is attempted; you can still save this record." });
@@ -211,15 +275,33 @@ export function governance(c: DemoRequest): Response | undefined {
     }
     if (method === "PATCH" && connection) {
       Object.assign(connection, body, { access_key_id: "DEMO_NOT_A_REAL_KEY" });
-      if (Array.isArray(body.user_ids)) connection.user_details = state.users.filter(u => (body.user_ids as number[]).includes(u.id)).map(demoConnectionUser);
-      if (Array.isArray(body.group_ids)) connection.group_details = state.groups
-        .filter(g => (body.group_ids as number[]).includes(g.id))
-        .map(({ id, name, avatar }) => ({ id, name, avatar }));
+      connection.user_details = delegatedConnectionLinks(connection.user_details, state.users.map(demoConnectionUser),
+        body.user_ids, body.browser_user_ids);
+      connection.group_details = delegatedConnectionLinks(connection.group_details, state.groups.map(({ id, name, avatar }) => ({ id, name, avatar })),
+        body.group_ids, body.browser_group_ids);
       connection.user_count = connection.user_details.length;
       connection.updated_at = new Date().toISOString();
+      refreshConnectionDetails(state);
       return json(connectionView(connection));
     }
-    if (method === "DELETE" && connection) { state.connections = state.connections.filter(v => v !== connection); return done(); }
+    if (method === "DELETE" && connection) {
+      state.connections = state.connections.filter(v => v !== connection);
+      refreshConnectionDetails(state);
+      return done();
+    }
   }
   return undefined;
+}
+
+function delegatedConnectionLinks<T extends { id: number; manager_access?: boolean; browser_access?: boolean }>(
+  previous: T[], options: T[], managerIds: unknown, browserIds: unknown,
+): T[] {
+  if (!Array.isArray(managerIds) && !Array.isArray(browserIds)) return previous;
+  const saved = new Map(previous.map((link) => [link.id, link]));
+  return options.flatMap((item) => {
+    const link = saved.get(item.id);
+    const manager_access = Array.isArray(managerIds) ? managerIds.includes(item.id) : !!link && link.manager_access !== false;
+    const browser_access = Array.isArray(browserIds) ? browserIds.includes(item.id) : Boolean(link?.browser_access);
+    return manager_access || browser_access ? [{ ...item, manager_access, browser_access }] : [];
+  });
 }

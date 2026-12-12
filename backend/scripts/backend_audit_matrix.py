@@ -289,9 +289,11 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
                 },
                 "ManagedPrivateAccessCleanupService": {
                     "delete_owned_connection",
+                    "delete_unused_native_access",
                     "retry_cleanup",
                     "retry_provisioning_cleanup",
                 },
+                "NativeS3AccessService": {"remove_self_service"},
             }
             signals["delegated_private_access_audit"] = any(
                 isinstance(call, ast.Call)

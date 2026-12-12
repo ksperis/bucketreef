@@ -49,6 +49,12 @@ RIGHT_LABELS: dict[AccessAuditRightCode, str] = {
     "manager_browser_data_access": "Manager Browser data access",
     "rgw_user_access": "RGW user access",
     "shared_connection_access": "Shared S3 connection access",
+    "browser_portal": "Browser · Portal access",
+    "browser_personal_iam": "Browser · Personal IAM access",
+    "browser_account_root": "Browser · Account Root access",
+    "browser_personal_key": "Browser · Personal key access",
+    "browser_shared_key": "Browser · Shared key access",
+    "browser_connection": "Browser · Shared S3 connection",
 }
 
 SCOPE_ORDER: dict[AccessAuditScope, int] = {
@@ -165,6 +171,9 @@ class AccessAuditService:
             for resolved in resolved_by_user.values()
             for connection_id in resolved.s3_connection_ids
         }
+        for resolved in resolved_by_user.values():
+            for kind, resource_id in resolved.browser_access:
+                {"account": account_ids, "s3_user": s3_user_ids, "connection": connection_ids}[kind].add(resource_id)
         accounts = (
             {
                 int(account.id): account
@@ -237,6 +246,21 @@ class AccessAuditService:
             rights=rights,
         )
 
+    def _standalone_browser_rights(self, resolved: ResolvedUserAccess, kind, resource_id: int) -> list[AccessAuditRight]:
+        decision = resolved.browser_access.get((kind, resource_id))
+        if decision is None:
+            return []
+        sources = {}
+        for grant in decision.grants:
+            sources.setdefault(grant.mode, []).append(grant.source)
+        rights = []
+        for mode, origins in sorted(sources.items()):
+            right = self._right(f"browser_{mode}", self.effective_access._ordered_sources(origins))
+            right.selected = mode == decision.mode
+            right.blocked_reason = decision.blocked_modes.get(mode)
+            rights.append(right)
+        return rights
+
     def _account_rows(
         self,
         user_id: int,
@@ -245,12 +269,16 @@ class AccessAuditService:
         accounts: dict[int, S3Account],
     ) -> list[AccessAuditRow]:
         rows: list[AccessAuditRow] = []
-        for link in resolved.account_links:
-            account = accounts.get(link.account_id)
+        resource_ids = {link.account_id for link in resolved.account_links}
+        resource_ids.update(resource_id for kind, resource_id in resolved.browser_access if kind == "account")
+        for account_id in sorted(resource_ids):
+            account = accounts.get(account_id)
+            link = resolved.account_link_for(account_id)
             rights = self._account_rights(
                 link,
-                resolved.account_browser_sources.get(link.account_id, ()),
-            )
+                resolved.account_browser_sources.get(account_id, ()),
+            ) if link else []
+            rights.extend(self._standalone_browser_rights(resolved, "account", account_id))
             if account is None or not rights:
                 continue
             rows.append(
@@ -277,7 +305,9 @@ class AccessAuditService:
     ) -> list[AccessAuditRow]:
         rows: list[AccessAuditRow] = []
         browser_s3_user_ids = set(resolved.manager_browser_s3_user_ids)
-        for s3_user_id in resolved.s3_user_ids:
+        resource_ids = set(resolved.s3_user_ids)
+        resource_ids.update(resource_id for kind, resource_id in resolved.browser_access if kind == "s3_user")
+        for s3_user_id in sorted(resource_ids):
             s3_user = s3_users.get(s3_user_id)
             if s3_user is None:
                 continue
@@ -286,7 +316,7 @@ class AccessAuditService:
                     "rgw_user_access",
                     resolved.s3_user_sources.get(s3_user_id, ()),
                 )
-            ]
+            ] if s3_user_id in resolved.s3_user_ids else []
             if s3_user_id in browser_s3_user_ids:
                 rights.append(
                     self._right(
@@ -294,6 +324,7 @@ class AccessAuditService:
                         resolved.s3_user_browser_sources.get(s3_user_id, ()),
                     )
                 )
+            rights.extend(self._standalone_browser_rights(resolved, "s3_user", s3_user_id))
             rows.append(
                 AccessAuditRow(
                     key=f"{user_id}:rgw_user:{s3_user_id}",
@@ -317,10 +348,16 @@ class AccessAuditService:
         connections: dict[int, S3Connection],
     ) -> list[AccessAuditRow]:
         rows: list[AccessAuditRow] = []
-        for connection_id in resolved.s3_connection_ids:
+        resource_ids = set(resolved.s3_connection_ids)
+        resource_ids.update(resource_id for kind, resource_id in resolved.browser_access if kind == "connection")
+        for connection_id in sorted(resource_ids):
             connection = connections.get(connection_id)
             if connection is None:
                 continue
+            rights = [
+                self._right("shared_connection_access", resolved.s3_connection_sources.get(connection_id, ()))
+            ] if connection_id in resolved.s3_connection_ids else []
+            rights.extend(self._standalone_browser_rights(resolved, "connection", connection_id))
             rows.append(
                 AccessAuditRow(
                     key=f"{user_id}:s3_connection:{connection_id}",
@@ -331,12 +368,7 @@ class AccessAuditService:
                         name=str(connection.name),
                         identifier=None,
                     ),
-                    rights=[
-                        self._right(
-                            "shared_connection_access",
-                            resolved.s3_connection_sources.get(connection_id, ()),
-                        )
-                    ],
+                    rights=rights,
                 )
             )
         return rows
@@ -480,7 +512,9 @@ class AccessAuditService:
 
     @staticmethod
     def _source_label(source: AccessAuditGrantSource) -> str:
-        return "Platform" if source.kind == "platform" else "Direct" if source.kind == "direct" else f"UI Group: {source.group_name or source.group_id}"
+        if source.kind == "group":
+            return f"UI Group: {source.group_name or source.group_id}"
+        return {"platform": "Platform", "direct": "Direct", "resource": "Resource", "self_service": "Self-service"}[source.kind]
 
     def export_csv(self, filters: AccessAuditFilters) -> tuple[str, str]:
         rows = self.list_rows(filters)
@@ -500,7 +534,12 @@ class AccessAuditService:
             "sources",
         ])
         for row in rows:
-            rights = "; ".join(RIGHT_LABELS[right.code] for right in row.rights)
+            rights = "; ".join(
+                RIGHT_LABELS[right.code] + (
+                    " (selected)" if right.selected else f" ({right.blocked_reason})" if right.blocked_reason else ""
+                )
+                for right in row.rights
+            )
             sources = "; ".join(
                 f"{RIGHT_LABELS[right.code]}: {', '.join(self._source_label(source) for source in right.sources)}"
                 for right in row.rights

@@ -320,7 +320,7 @@ Managed from Admin UI:
   it refreshes only missing snapshots or snapshots at least 24 hours old for opted-in Manager contexts, with at most two bucket scans in
   parallel.
 - Browser sub-flags (`browser_root_enabled`, `browser_manager_enabled`, `browser_portal_enabled`, `browser_ceph_admin_enabled`).
-- Portal settings (`portal`): standalone Browser access (`browser_access_enabled`, enabled by default), Cost estimation (`portal.feature_policies.cost_estimation`, targeted by default), IAM key availability, private Storage Space creation, portal user access-key creation, Portal User external sharing (`allow_portal_user_external_sharing`, disabled by default), server access log retention for newly created technical log buckets, max portal user keys, and bucket defaults. Cost estimation requires the global `cost_enabled` switch plus an effective per-project `cost_estimation_enabled` override before Portal shows the **Costs** tab. When external sharing is enabled, a `portal_user` may create public links and external S3 credentials only for an owned Storage Space; disabling it blocks new creation while existing links and credentials remain manageable. Portal Managers keep their existing behavior independently of this flag. Portal settings can be overridden per account by a super-admin. The per-account `portal_settings_delegated` flag is disabled by default; when enabled, project Portal Managers can edit the same shared override from `/portal/settings`. Disabling delegation keeps the stored override effective but read-only in Portal. `bucket_defaults.noncurrent_version_expiration_days` is the internal key for **Version history retention**; it is a positive integer (90 by default) and applies only when provisioning a new Storage Space with the default lifecycle enabled. Existing buckets are not reconciled automatically.
+- Portal settings (`portal`): Cost estimation (`portal.feature_policies.cost_estimation`, targeted by default), IAM key availability, private Storage Space creation, portal user access-key creation, Portal User external sharing (`allow_portal_user_external_sharing`, disabled by default), server access log retention for newly created technical log buckets, max portal user keys, and bucket defaults. Cost estimation requires the global `cost_enabled` switch plus an effective per-project `cost_estimation_enabled` override before Portal shows the **Costs** tab. When external sharing is enabled, a `portal_user` may create public links and external S3 credentials only for an owned Storage Space; disabling it blocks new creation while existing links and credentials remain manageable. Portal Managers keep their existing behavior independently of this flag. Portal settings can be overridden per account by a super-admin. The per-account `portal_settings_delegated` flag is disabled by default; when enabled, project Portal Managers can edit the same shared override from `/portal/settings`. Disabling delegation keeps the stored override effective but read-only in Portal. `bucket_defaults.noncurrent_version_expiration_days` is the internal key for **Version history retention**; it is a positive integer (90 by default) and applies only when provisioning a new Storage Space with the default lifecycle enabled. Existing buckets are not reconciled automatically.
 - Manager feature policies and behavior: bucket migration, compare, integrity
   check, purge, usage metrics, Cost estimation, Ceph S3 User key management,
   Manager Browser data access (`manager.feature_policies.manager_browser_data_access`),
@@ -367,11 +367,35 @@ On a fresh deployment with no persisted app settings, `Endpoint Status` and
 `Usage history` are enabled by default. `Quota alerts` remains disabled until
 explicitly enabled and configured.
 
-The Browser surface is enabled on root `/browser` and inside Portal storage
-spaces (`/portal/storage-spaces/:spaceId`) by default. Portal projects also
-appear in the root Browser by default through `portal.browser_access_enabled`;
-the global setting or an account override can disable that access. Manager and
-Ceph Admin Browser integrations remain disabled until explicitly enabled.
+Admin exposes standalone Browser rights alongside Manager and Portal rights
+on the applicable resource and principal association forms. An Account can
+grant Portal access, Personal IAM access, or Account Root access. An RGW User
+can grant Personal key access or Shared key access. A shared S3 connection has
+separate Manager and Browser grants. Private connection workspace flags are
+configured on the connection.
+
+Browser combines direct, group, and eligible self-service grants. It selects
+Account Root, Personal IAM, then Portal access for an Account, and Shared key
+then Personal key access for an RGW User. A disabled mode is skipped. A failure
+using the selected identity is returned to the user.
+
+Only a super-admin can enable **Allow shared identity access**. It is off by
+default and covers Account Root and RGW User Shared key. These identities
+share a credential across users, which limits attribution in RGW logs. Account
+Root also carries broad data access. Ordinary shared S3 connections use their
+own grants.
+
+Disabling standalone Browser hides its rights on Admin association forms and
+blocks new standalone requests. Disabling Portal also suspends the **Portal
+access** Browser mode. These settings retain the grants and RGW resources.
+Previously issued credentials remain subject to their own validity rules.
+
+Admins can review a user's managed identities with
+`GET /api/admin/access-audit/managed-access/{user_id}`. To delete a retained
+identity deliberately, use
+`DELETE /api/admin/access-audit/managed-access/{user_id}/{provisioning_id}`
+with recent WebAuthn verification. Any personal Browser grant, self-service
+link, or pending key rotation must be resolved first.
 
 The Settings tab of an existing Storage Space is separate from project
 defaults. Owners and Portal Managers can read the bucket's Versioning,
@@ -386,16 +410,12 @@ Superadmins manage login behavior and UI-managed OIDC/LDAP providers from Admin
 `AppSettings.general` and are persisted in the database; UI-managed OIDC and
 LDAP providers are persisted separately in their own database tables.
 
-`RUNTIME_SURFACES` controls whether a runtime can expose Portal. Account access
-uses two independent axes: `manager_role` is `account_administrator` or `null`,
-and `portal_role` is `portal_user`, `portal_manager`, or `null`. At least one
-axis is required. The Admin control plane can assign either axis independently,
-including when its own runtime does not mount `/portal`. New associations start
-without an implicit role and require an explicit Manager or Portal selection.
-The `admin` runtime profile does not expose Portal;
-it does not remove stored Portal roles or disable Admin-owned Portal settings
-and request management. In an `admin` / `user` split, the paired `user` runtime
-enforces its own Portal feature lock when those stored roles are used.
+`RUNTIME_SURFACES` controls the services exposed by each runtime. Account
+associations require at least one grant. Manager uses `manager_role`, Portal
+uses `portal_role`, and standalone Browser uses `browser_mode`. A Browser
+**Portal access** grant makes the user eligible for Storage Space collaboration
+and the personal Portal identity. Opening the Portal workspace and using its
+management APIs still require a Portal role.
 
 The code-owned `bkr-portal-user` IAM group policy grants only
 `s3:ListAllMyBuckets` and `sts:GetSessionToken`. The code-owned

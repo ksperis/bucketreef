@@ -99,8 +99,12 @@ class UiGroupS3Account(Base):
             name="ck_ui_group_s3_accounts_portal_role",
         ),
         CheckConstraint(
-            "manager_role IS NOT NULL OR portal_role IS NOT NULL",
+            "manager_role IS NOT NULL OR portal_role IS NOT NULL OR browser_mode IS NOT NULL",
             name="ck_ui_group_s3_accounts_has_role",
+        ),
+        CheckConstraint(
+            "browser_mode IN ('portal', 'personal_iam', 'account_root')",
+            name="ck_ui_group_s3_accounts_browser_mode",
         ),
         CheckConstraint(
             "allow_manager_browser_data_access IS FALSE "
@@ -118,6 +122,7 @@ class UiGroupS3Account(Base):
     )
     manager_role = Column(String, nullable=True)
     portal_role = Column(String, nullable=True)
+    browser_mode = Column(String, nullable=True)
     allow_manager_browser_data_access = Column(
         Boolean,
         nullable=False,
@@ -136,6 +141,12 @@ class UiGroupS3User(Base):
     __table_args__ = (
         UniqueConstraint("group_id", "s3_user_id", name="uq_ui_group_s3_user"),
         Index("ix_ui_group_s3_users_s3_user_group", "s3_user_id", "group_id"),
+        CheckConstraint("manager_access OR browser_mode IS NOT NULL", name="ck_ui_group_s3_users_has_access"),
+        CheckConstraint("browser_mode IN ('personal_key', 'shared_key')", name="ck_ui_group_s3_users_browser_mode"),
+        CheckConstraint(
+            "NOT allow_manager_browser_data_access OR manager_access",
+            name="ck_ui_group_s3_users_manager_browser_role",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -152,6 +163,9 @@ class UiGroupS3User(Base):
         server_default="0",
     )
 
+    manager_access = Column(Boolean, nullable=False, default=True, server_default="1")
+    browser_mode = Column(String, nullable=True)
+
     group = relationship("UiGroup", back_populates="s3_user_links")
     s3_user = relationship("S3User")
 
@@ -161,6 +175,7 @@ class UiGroupS3Connection(Base):
     __table_args__ = (
         UniqueConstraint("group_id", "s3_connection_id", name="uq_ui_group_s3_connection"),
         Index("ix_ui_group_s3_connections_connection_group", "s3_connection_id", "group_id"),
+        CheckConstraint("manager_access OR browser_access", name="ck_ui_group_s3_connections_has_access"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -172,6 +187,9 @@ class UiGroupS3Connection(Base):
     )
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+
+    manager_access = Column(Boolean, nullable=False, default=True, server_default="1")
+    browser_access = Column(Boolean, nullable=False, default=False, server_default="0")
 
     group = relationship("UiGroup", back_populates="s3_connection_links")
     connection = relationship("S3Connection")

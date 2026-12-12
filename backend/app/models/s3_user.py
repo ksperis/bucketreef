@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from pydantic import Field, field_validator, model_validator
 
 from app.models.access_key_metadata import AccessKeyMetadata
+from app.models.account_access import S3UserAccessGrant
 from app.models.admin_listing import AdminManagedEntityListingRequest
 from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.managed_resource_features import (
@@ -25,32 +26,26 @@ from app.models.user import UserAvatar
 from app.utils.normalize import normalize_optional_scalar
 
 
-class _S3UserAssociationLink(ApiModel):
-    allow_manager_browser_data_access: bool
-
-
-class S3UserUserLink(_S3UserAssociationLink):
+class S3UserUserLink(S3UserAccessGrant):
     user_id: int
     user_email: Optional[str]
     user_full_name: Optional[str]
     user_avatar: Optional[UserAvatar]
 
 
-class S3UserGroupLink(_S3UserAssociationLink):
+class S3UserGroupLink(S3UserAccessGrant):
     group_id: int
     group_name: Optional[str]
     group_description: Optional[str]
     group_avatar: Optional[UiGroupAvatar]
 
 
-class S3UserUserLinkInput(ApiModel):
+class S3UserUserLinkInput(S3UserAccessGrant):
     user_id: int
-    allow_manager_browser_data_access: bool
 
 
-class S3UserGroupLinkInput(ApiModel):
+class S3UserGroupLinkInput(S3UserAccessGrant):
     group_id: int
-    allow_manager_browser_data_access: bool
 
 
 S3UserSortBy = Literal["name", "uid", "email", "created_at"]

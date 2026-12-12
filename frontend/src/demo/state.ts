@@ -251,7 +251,7 @@ export const settings: AppSettings = {
     allow_user_profile_name_edit: true, allow_user_external_identity_link: false, allow_user_external_identity_unlink: false,
   },
   portal: {
-      feature_policies: { ...DEFAULT_PORTAL_FEATURE_POLICIES, browser_access: "default_on", private_storage_space_create: "default_on", named_bucket_create: "default_on", user_access_key_create: "default_on", user_external_sharing: "targeted", server_access_logging: "default_on", storage_space_version_cleanup: "targeted" },
+      feature_policies: { ...DEFAULT_PORTAL_FEATURE_POLICIES, private_storage_space_create: "default_on", named_bucket_create: "default_on", user_access_key_create: "default_on", user_external_sharing: "targeted", server_access_logging: "default_on", storage_space_version_cleanup: "targeted" },
     server_access_log_retention_days: 90, max_portal_user_access_keys: 3,
     bucket_defaults: { versioning: true, enable_cors: true, enable_lifecycle: true,
       noncurrent_version_expiration_days: 90, cors_allowed_origins: [] },
@@ -381,6 +381,9 @@ export function createSeed(): DemoState {
   users[2].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }));
   users[3].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_manager", allow_manager_browser_data_access: false }));
   users[5].account_links = [];
+  for (const user of users) {
+    user.account_links = user.account_links.map((link) => ({ ...link, browser_mode: link.portal_role ? "portal" : null }));
+  }
   for (const account of accounts) account.user_links = users.flatMap(user => user.account_links?.filter(link => link.account_id === account.id).map(link => ({ ...link, user_id: user.id, user_email: user.email, user_full_name: user.full_name, user_avatar: user.avatar })) ?? []);
   const groups: UiGroup[] = ["Platform", "Engineering", "Design", "Research", "Operations", "Contractors"].map((name, i) => createDemoGroup({
     id: 201 + i,

@@ -2,7 +2,7 @@
 
 | Term | Meaning in Browser |
 |---|---|
-| Context | The storage identity selected in standalone Browser, such as an eligible private connection or Portal project context. |
+| Context | A storage resource and its selected execution identity, such as an RGW Account, RGW User, or S3 connection. |
 | Bucket | S3 container that holds objects. |
 | Prefix / folder | Browser presentation of an S3 key prefix. S3 itself stores object keys rather than real directories. |
 | Object | S3 item stored under an exact key. Browser often presents file-like objects as files. |

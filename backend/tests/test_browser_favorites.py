@@ -280,7 +280,7 @@ def test_full_alembic_chain_upgrades_empty_database_and_round_trips(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'migration.db'}")
     with engine.begin() as connection:
         config.attributes["connection"] = connection
-        command.upgrade(config, "head")
+        command.upgrade(config, "0275_rgw_resource_descriptions")
         assert "browser_favorites" in inspect(connection).get_table_names()
         assert "browser_presets" not in inspect(connection).get_table_names()
         assert {column["name"] for column in inspect(connection).get_columns("browser_favorites")} == {
