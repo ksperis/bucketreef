@@ -6,35 +6,14 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.core.domain_enums import is_admin_ui_role
 from app.core.security import get_password_hash
 from app.db import User
-from app.models.user import UserCreate, UserCreateAccessPayload, validate_password_policy
-from app.services.manager_tool_access import MANAGER_TOOL_ROLES, manager_tool_column_values
+from app.models.user import UserCreate, validate_password_policy
+from app.services.ui_principal_access import user_access_column_values
 from app.services.user_associations_service import UserAssociationsService
 from app.services.user_query_service import UserQueryService
 
 logger = logging.getLogger(__name__)
-
-
-def user_create_access_column_values(payload: UserCreateAccessPayload) -> dict[str, bool]:
-    role = payload.role
-    manager_role = role in MANAGER_TOOL_ROLES
-    return {
-        "can_access_ceph_admin": payload.can_access_ceph_admin if is_admin_ui_role(role) else False,
-        "can_access_storage_ops": payload.can_access_storage_ops if manager_role else False,
-        "can_create_manual_private_connections": (
-            payload.can_create_manual_private_connections if manager_role else False
-        ),
-        "can_provision_managed_private_connections": (
-            payload.can_provision_managed_private_connections if manager_role else False
-        ),
-        "allow_multisite_endpoint_switching": (
-            payload.allow_multisite_endpoint_switching if manager_role else False
-        ),
-        "browser_advanced_features_enabled": payload.browser_advanced_features_enabled,
-        **manager_tool_column_values(payload.manager_tool_access, enabled=manager_role),
-    }
 
 
 class UserProvisioningService:
@@ -66,7 +45,7 @@ class UserProvisioningService:
                 hashed_password=password_hash,
                 is_active=True,
                 role=role,
-                **user_create_access_column_values(payload),
+                **user_access_column_values(payload, role=role),
             )
             write_db.add(user)
             write_db.flush()

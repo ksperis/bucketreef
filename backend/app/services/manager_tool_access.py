@@ -17,9 +17,9 @@ MANAGER_TOOL_COLUMNS = {
 }
 
 
-def manager_tool_column_values(access: ManagerToolAccess, *, enabled: bool = True) -> dict[str, bool]:
+def manager_tool_column_values(access: ManagerToolAccess) -> dict[str, bool]:
     return {
-        column: enabled and getattr(access, tool)
+        column: getattr(access, tool)
         for tool, column in MANAGER_TOOL_COLUMNS.items()
     }
 

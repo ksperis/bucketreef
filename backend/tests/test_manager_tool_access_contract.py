@@ -21,6 +21,14 @@ from app.services.user_update_service import UserUpdateService
 
 _TOOLS = ("bucket_compare", "bucket_integrity_check", "bucket_migration", "feature_rules", "bucket_purge")
 _GRANTS = [(), _TOOLS, *((tool,) for tool in _TOOLS)]
+_PLATFORM_GRANTS = {
+    "can_access_ceph_admin": True,
+    "can_access_storage_ops": True,
+    "can_create_manual_private_connections": True,
+    "can_provision_managed_private_connections": True,
+    "allow_multisite_endpoint_switching": True,
+    "browser_advanced_features_enabled": True,
+}
 
 
 def _access(enabled) -> ManagerToolAccess:
@@ -142,6 +150,49 @@ def test_role_masking_does_not_rewrite_group_grants(db_session):
     UserUpdateService(db_session).update_user(user.id, UserUpdate(role=UserRole.UI_USER.value))
     assert output.to_out(user).manager_tool_access == _access(())
     assert output.to_out(user).effective_access.manager_tool_access == _access(_TOOLS)
+
+
+@pytest.mark.parametrize("role", [role.value for role in UserRole])
+def test_platform_grants_have_the_same_role_scope_on_create_and_update(db_session, role):
+    service = UserProvisioningService(db_session)
+    subject = service.create_user(_user_create(role=role, **_PLATFORM_GRANTS))
+    output = UserOutputService(db_session)
+    update = UserUpdateService(db_session).update_user
+    expected = {
+        field: role != UserRole.UI_NONE.value for field in _PLATFORM_GRANTS
+    }
+    expected["can_access_ceph_admin"] = role in (UserRole.UI_ADMIN.value, UserRole.UI_SUPERADMIN.value)
+    expected["browser_advanced_features_enabled"] = True
+
+    def assert_grants(grants):
+        db_session.refresh(subject)
+        assert {field: getattr(subject, field) for field in grants} == grants
+        result = output.to_out(subject)
+        assert {field: getattr(result, field) for field in grants} == grants
+
+    assert_grants(expected)
+    update(subject.id, UserUpdate(**dict.fromkeys(_PLATFORM_GRANTS, False)))
+    assert_grants(dict.fromkeys(_PLATFORM_GRANTS, False))
+    update(subject.id, UserUpdate(**_PLATFORM_GRANTS))
+    assert_grants(expected)
+    update(subject.id, UserUpdate(role=UserRole.UI_NONE.value))
+    cleared = dict.fromkeys(_PLATFORM_GRANTS, False)
+    cleared["browser_advanced_features_enabled"] = True
+    assert_grants(cleared)
+    update(subject.id, UserUpdate(role=UserRole.UI_SUPERADMIN.value))
+    assert_grants(cleared)
+
+
+def test_group_platform_grants_are_independent_and_preserve_omitted_fields(db_session):
+    service = UiGroupsService(db_session)
+    group = service.create_group(_group_create(**_PLATFORM_GRANTS))
+    output = UiGroupQueryService(db_session).group_to_out
+    assert {field: getattr(output(group), field) for field in _PLATFORM_GRANTS} == _PLATFORM_GRANTS
+
+    service.update_group(group.id, UiGroupUpdate(can_access_storage_ops=False))
+    expected = {**_PLATFORM_GRANTS, "can_access_storage_ops": False}
+    result = output(group)
+    assert {field: getattr(result, field) for field in expected} == expected
 
 
 @pytest.mark.parametrize("tool", _TOOLS)

@@ -22,6 +22,9 @@ UI_PRINCIPAL_ACCESS_FIELD_NAMES = (
     "manager_tool_access",
     "browser_advanced_features_enabled",
 )
+UI_PRINCIPAL_BOOLEAN_ACCESS_FIELD_NAMES = tuple(
+    field for field in UI_PRINCIPAL_ACCESS_FIELD_NAMES if field != "manager_tool_access"
+)
 
 
 class UiPrincipalAccessFields:

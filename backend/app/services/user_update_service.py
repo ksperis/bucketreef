@@ -10,13 +10,13 @@ from app.core.security import get_password_hash, verify_password
 from app.db import User
 from app.core.domain_enums import is_admin_ui_role
 from app.models.user import (
-    ManagerToolAccess,
     UserProfilePreferencesUpdate,
     UserSelfUpdate,
     UserUpdate,
     validate_password_policy,
 )
-from app.services.manager_tool_access import MANAGER_TOOL_ROLES, manager_tool_column_values
+from app.models.ui_principal_access import UI_PRINCIPAL_ACCESS_FIELD_NAMES
+from app.services.ui_principal_access import user_access_column_values
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -28,14 +28,6 @@ from app.services.user_avatar_service import UserAvatarService
 from app.services.user_query_service import UserQueryService
 
 logger = logging.getLogger(__name__)
-
-
-MANAGER_ROLE_SCOPED_FIELDS = (
-    "can_access_storage_ops",
-    "can_create_manual_private_connections",
-    "can_provision_managed_private_connections",
-    "allow_multisite_endpoint_switching",
-)
 
 
 class UserUpdateService:
@@ -85,27 +77,9 @@ class UserUpdateService:
 
     @staticmethod
     def _apply_access_updates(user: User, payload: UserUpdate, *, role: str) -> None:
-        admin_role = is_admin_ui_role(role)
-        if payload.can_access_ceph_admin is not None or not admin_role:
-            user.can_access_ceph_admin = payload.can_access_ceph_admin if admin_role else False
-
-        manager_role = role in MANAGER_TOOL_ROLES
-        for field in MANAGER_ROLE_SCOPED_FIELDS:
-            requested = getattr(payload, field)
-            if requested is not None or not manager_role:
-                setattr(user, field, requested if manager_role else False)
-
-        if payload.manager_tool_access is not None or not manager_role:
-            values = manager_tool_column_values(
-                payload.manager_tool_access or ManagerToolAccess(),
-                enabled=manager_role,
-            )
-            for column, value in values.items():
-                setattr(user, column, value)
-
-        if payload.browser_advanced_features_enabled is not None:
-            user.browser_advanced_features_enabled = payload.browser_advanced_features_enabled
-        if not admin_role:
+        for column, value in user_access_column_values(payload, role=role).items():
+            setattr(user, column, value)
+        if not is_admin_ui_role(role):
             user.quota_alerts_global_watch = False
 
     def _apply_update_mutations(
@@ -139,13 +113,7 @@ class UserUpdateService:
             "full_name",
             "password",
             "role",
-            "can_access_ceph_admin",
-            "can_access_storage_ops",
-            "can_create_manual_private_connections",
-            "can_provision_managed_private_connections",
-            "allow_multisite_endpoint_switching",
-            "manager_tool_access",
-            "browser_advanced_features_enabled",
+            *UI_PRINCIPAL_ACCESS_FIELD_NAMES,
             "ui_language",
             "quota_alerts_enabled",
             "quota_alerts_global_watch",

@@ -39,7 +39,6 @@ from app.services.association_validation import (
     ensure_shared_s3_connections,
     normalize_association_ids,
 )
-from app.services.manager_tool_access import manager_tool_column_values
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -47,18 +46,9 @@ from app.services.portal_role_sync import (
 )
 from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.ui_group_query_service import UiGroupQueryService
+from app.services.ui_principal_access import principal_access_column_values
 from app.utils.normalize import normalize_optional_string
 from app.utils.time import utcnow
-
-
-_BOOLEAN_GROUP_FIELDS = (
-    "can_access_ceph_admin",
-    "can_access_storage_ops",
-    "can_create_manual_private_connections",
-    "can_provision_managed_private_connections",
-    "allow_multisite_endpoint_switching",
-    "browser_advanced_features_enabled",
-)
 
 
 class UiGroupsService:
@@ -90,16 +80,11 @@ class UiGroupsService:
             account_ids=affected_account_ids,
         )
         acquire_portal_role_write_transaction(self.db)
-        manager_tool_access = payload.manager_tool_access
         now = utcnow()
         group = UiGroup(
             name=name,
             description=normalize_optional_string(payload.description),
-            **{
-                field: getattr(payload, field)
-                for field in _BOOLEAN_GROUP_FIELDS
-            },
-            **manager_tool_column_values(manager_tool_access),
+            **principal_access_column_values(payload),
             created_at=now,
             updated_at=now,
         )
@@ -174,13 +159,8 @@ class UiGroupsService:
             avatar_source = payload.avatar_source if "avatar_source" in fields else group.avatar_source
             avatar_icon = payload.avatar_icon if "avatar_icon" in fields else group.avatar_icon
             UiGroupAvatarService(self.db).set_choice(group, avatar_source, avatar_icon)
-        for field in _BOOLEAN_GROUP_FIELDS:
-            value = getattr(payload, field)
-            if value is not None:
-                setattr(group, field, value)
-        if payload.manager_tool_access is not None:
-            for column, value in manager_tool_column_values(payload.manager_tool_access).items():
-                setattr(group, column, value)
+        for column, value in principal_access_column_values(payload).items():
+            setattr(group, column, value)
 
     def _sync_group_associations(self, group: UiGroup, payload: UiGroupUpdate) -> None:
         if payload.user_ids is not None:

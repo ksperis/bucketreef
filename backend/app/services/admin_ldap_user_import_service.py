@@ -21,7 +21,7 @@ from app.models.admin_ldap_import import (
 from app.services.auth_session_service import AuthSessionService
 from app.services.ldap_service import LDAPAuthService, LDAPIdentity
 from app.services.user_associations_service import UserAssociationsService
-from app.services.user_provisioning_service import user_create_access_column_values
+from app.services.ui_principal_access import user_access_column_values
 from app.services.user_query_service import UserQueryService
 from app.utils.normalize import normalize_optional_string
 from app.utils.time import utcnow
@@ -195,7 +195,7 @@ class AdminLdapUserImportService:
             hashed_password=None,
             is_active=True,
             role=role,
-            **user_create_access_column_values(payload),
+            **user_access_column_values(payload, role=role),
         )
         self.db.add(user)
         self.db.flush()
