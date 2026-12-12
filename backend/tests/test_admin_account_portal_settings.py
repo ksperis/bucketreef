@@ -241,16 +241,17 @@ def test_admin_account_portal_settings_returns_404_for_unknown_account(client):
     assert response.status_code == 404
 
 
-def test_admin_patch_account_portal_settings_maps_expected_operation_error(client, monkeypatch):
+def test_admin_patch_account_portal_settings_maps_expected_operation_error(client, monkeypatch, db_session):
+    constructed_with = []
+
     class FakeService:
+        def __init__(self, db):
+            constructed_with.append(db)
+
         def update(self, *_args, **_kwargs):
             raise PortalOperationError("Portal logging update failed")
 
-    monkeypatch.setitem(
-        app.dependency_overrides,
-        admin_accounts_router.get_admin_account_portal_settings_service,
-        lambda: FakeService(),
-    )
+    monkeypatch.setattr(admin_accounts_router, "AdminAccountPortalSettingsService", FakeService)
 
     response = client.patch(
         "/api/admin/accounts/1/portal-settings",
@@ -259,18 +260,18 @@ def test_admin_patch_account_portal_settings_maps_expected_operation_error(clien
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Portal logging update failed"
+    assert constructed_with == [db_session]
 
 
 def test_admin_patch_account_portal_settings_propagates_unexpected_runtime_error(client, monkeypatch):
     class FakeService:
+        def __init__(self, db):
+            pass
+
         def update(self, *_args, **_kwargs):
             raise RuntimeError("unexpected portal settings regression")
 
-    monkeypatch.setitem(
-        app.dependency_overrides,
-        admin_accounts_router.get_admin_account_portal_settings_service,
-        lambda: FakeService(),
-    )
+    monkeypatch.setattr(admin_accounts_router, "AdminAccountPortalSettingsService", FakeService)
 
     with pytest.raises(RuntimeError, match="unexpected portal settings regression"):
         client.patch(

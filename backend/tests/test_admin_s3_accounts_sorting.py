@@ -91,25 +91,23 @@ def test_admin_account_missing_resource_is_not_found(client):
     assert response.status_code == 404, response.text
 
 
-def test_admin_account_delete_maps_compensation_failure_to_bad_gateway(client):
+def test_admin_account_delete_maps_compensation_failure_to_bad_gateway(client, monkeypatch, db_session):
+    constructed_with = []
+
     class FakeService:
+        def __init__(self, db):
+            constructed_with.append(db)
+
         def delete_account(self, account_id, *, delete_rgw=False):
             raise CompensationFailureError(
                 "Unable to delete S3 account. RGW account state could not be verified after root-user deletion."
             )
 
-    dependency = s3_accounts_router.get_admin_accounts_service
-    previous_service = app.dependency_overrides.get(dependency)
-    app.dependency_overrides[dependency] = FakeService
-    try:
-        response = client.delete("/api/admin/accounts/7?delete_rgw=true")
-    finally:
-        if previous_service is None:
-            app.dependency_overrides.pop(dependency, None)
-        else:
-            app.dependency_overrides[dependency] = previous_service
+    monkeypatch.setattr(s3_accounts_router, "S3AccountsService", FakeService)
+    response = client.delete("/api/admin/accounts/7?delete_rgw=true")
 
     assert response.status_code == 502, response.text
+    assert constructed_with == [db_session]
     assert response.json() == {
         "detail": (
             "Unable to delete S3 account. RGW account state could not be verified "

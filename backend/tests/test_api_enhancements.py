@@ -20,10 +20,14 @@ class _FakeAuditService:
         return None
 
 
-def test_admin_create_account_delegates_to_service(client: TestClient):
+def test_admin_create_account_delegates_to_service(client: TestClient, monkeypatch, db_session):
     captured: dict[str, object] = {}
+    constructed_with = []
 
     class FakeService:
+        def __init__(self, db):
+            constructed_with.append(db)
+
         def create_account_with_manager(self, payload):  # noqa: ANN001
             captured["name"] = payload.name
             captured["email"] = payload.email
@@ -69,7 +73,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
                 tags=[],
             )
 
-    app.dependency_overrides[admin_accounts_router.get_admin_accounts_service] = lambda: FakeService()
+    monkeypatch.setattr(admin_accounts_router, "S3AccountsService", FakeService)
     app.dependency_overrides[admin_accounts_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.post(
@@ -98,19 +102,24 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
         "quota_max_size_bytes": 500 * 1024**3 + 1024,
         "quota_max_objects": 1000000,
     }
+    assert constructed_with == [db_session]
 
 
 @pytest.mark.parametrize("name", ["invalid:name", "invalid$name", "   "])
-def test_admin_create_account_rejects_invalid_rgw_name_before_service(client: TestClient, name: str):
-    called = False
+def test_admin_create_account_rejects_invalid_rgw_name_before_service(
+    client: TestClient, name: str, monkeypatch
+):
+    constructed = False
 
     class FakeService:
+        def __init__(self, db):
+            nonlocal constructed
+            constructed = True
+
         def create_account_with_manager(self, payload):  # noqa: ANN001
-            nonlocal called
-            called = True
             raise AssertionError("service must not be called")
 
-    app.dependency_overrides[admin_accounts_router.get_admin_accounts_service] = lambda: FakeService()
+    monkeypatch.setattr(admin_accounts_router, "S3AccountsService", FakeService)
 
     response = client.post(
         "/api/admin/accounts",
@@ -118,7 +127,7 @@ def test_admin_create_account_rejects_invalid_rgw_name_before_service(client: Te
     )
 
     assert response.status_code == 422
-    assert called is False
+    assert constructed is False
 
 
 def test_admin_account_response_model_rejects_obsolete_fields():

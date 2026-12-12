@@ -39,22 +39,10 @@ router = APIRouter(prefix="/admin/accounts", tags=["admin-accounts"])
 logger = logging.getLogger(__name__)
 
 
-def get_admin_accounts_service(
-    db: Session = Depends(get_db),
-) -> S3AccountsService:
-    return S3AccountsService(db)
-
-
 def get_admin_account_query_service(
     db: Session = Depends(get_db),
 ) -> S3AccountQueryService:
     return S3AccountQueryService(db)
-
-
-def get_admin_account_portal_settings_service(
-    db: Session = Depends(get_db),
-) -> AdminAccountPortalSettingsService:
-    return AdminAccountPortalSettingsService(db)
 
 
 @router.get("", response_model=PaginatedS3AccountsResponse)
@@ -85,11 +73,11 @@ def get_account(
 @router.get("/{account_id}/portal-settings", response_model=PortalAccountSettings, response_model_exclude_unset=True)
 def get_account_portal_settings(
     account_id: int,
-    service: AdminAccountPortalSettingsService = Depends(get_admin_account_portal_settings_service),
+    db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
 ) -> PortalAccountSettings:
     try:
-        return service.get(account_id)
+        return AdminAccountPortalSettingsService(db).get(account_id)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
 
@@ -98,10 +86,11 @@ def get_account_portal_settings(
 def update_account_portal_settings(
     account_id: int,
     payload: PortalSettingsAdminUpdate,
-    service: AdminAccountPortalSettingsService = Depends(get_admin_account_portal_settings_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> PortalAccountSettings:
+    service = AdminAccountPortalSettingsService(db)
     try:
         result = service.update(account_id, payload)
     except PortalForbiddenError as exc:
@@ -135,10 +124,11 @@ def update_account_portal_settings(
 def create_account(
     payload: S3AccountCreate,
     _feature_enabled: None = Depends(require_managed_rgw_accounts_enabled),
-    service: S3AccountsService = Depends(get_admin_accounts_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> S3Account:
+    service = S3AccountsService(db)
     try:
         logger.debug("Creating account %s", payload.name)
         created = service.create_account_with_manager(payload)
@@ -221,10 +211,11 @@ def delete_account(
     account_id: int,
     delete_rgw: bool = Query(False, description="Also delete the RGW tenant backing this account"),
     _feature_enabled: None = Depends(require_managed_rgw_accounts_enabled),
-    service: S3AccountsService = Depends(get_admin_accounts_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> None:
+    service = S3AccountsService(db)
     try:
         logger.debug("Deleting account %s", account_id)
         service.delete_account(account_id, delete_rgw=delete_rgw)
