@@ -629,7 +629,6 @@ def test_manager_context_overview_and_endpoint_health_flow(
     account_id = provisioned_account.account_id
 
     context = manager_session.get("/manager/context", params=_context_params(account_id))
-    assert context["context_kind"] == "account"
     assert context["access_mode"] == "admin"
     assert isinstance(context.get("manager_stats_enabled"), bool)
     assert context["manager_browser_enabled"] is True

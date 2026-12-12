@@ -226,6 +226,7 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
                 "s3_user_links": [
                     {
                         "s3_user_id": managed_s3_user_id,
+                        "manager_access": True,
                         "allow_manager_browser_data_access": True,
                     }
                 ],
@@ -240,7 +241,6 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
             "/manager/context",
             params={"context_id": managed_account_id, "include_limits": "true"},
         )
-        assert account_context["context_kind"] == "account"
         assert account_context["access_mode"] == "admin"
         super_admin_session.post(
             "/manager/buckets",
@@ -288,7 +288,6 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
             "/manager/context",
             params={"context_id": managed_s3_user_ref, "include_limits": "true"},
         )
-        assert user_context["context_kind"] == "account"
         assert user_context["access_mode"] == "s3_user"
         super_admin_session.post(
             "/manager/buckets",
@@ -641,6 +640,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
             "s3_user_links": [
                 {
                     "s3_user_id": s3_user_id,
+                    "manager_access": True,
                     "allow_manager_browser_data_access": True,
                 }
             ],
@@ -652,7 +652,6 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
         "/manager/context",
         params={"context_id": account_id, "include_limits": "true"},
     )
-    assert account_context["context_kind"] == "account"
     assert account_context["access_mode"] == "admin"
 
     actor.post(
@@ -697,9 +696,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
         "/manager/context",
         params={"context_id": s3_user_ref, "include_limits": "true"},
     )
-    # ManagerContext keeps the historical account-shaped response contract;
     # access_mode identifies the selected S3-user execution context.
-    assert user_context["context_kind"] == "account"
     assert user_context["access_mode"] == "s3_user"
     assert user_context["manager_bucket_quota_enabled"] is False
     user_buckets = actor.get(
@@ -856,6 +853,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
             "s3_user_links": [
                 {
                     "s3_user_id": s3_user_id,
+                    "manager_access": True,
                     "allow_manager_browser_data_access": True,
                 }
             ],

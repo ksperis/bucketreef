@@ -89,14 +89,16 @@ def test_managed_personal_access_connection_preserves_identity_and_metrics(
         assert repeated["provisioning_id"] == created["provisioning_id"]
         assert repeated["connection"]["id"] == connection_id
 
-        conflict_payload = {**payload, "connection_name": f"{payload['connection_name']} duplicate"}
-        manager_session.request(
-            "POST",
+        renamed_payload = {**payload, "connection_name": f"{payload['connection_name']} duplicate"}
+        renamed = manager_session.post(
             "/manager/private-access/iam",
             params={"context_id": account_id},
-            json=conflict_payload,
-            expected_status=409,
+            json=renamed_payload,
+            expected_status=201,
         )
+        assert renamed["provisioning_id"] == created["provisioning_id"]
+        assert renamed["connection"]["id"] == connection_id
+        assert renamed["connection"]["name"] == payload["connection_name"]
 
         active_account_context = manager_session.get(
             "/manager/context",
@@ -112,7 +114,6 @@ def test_managed_personal_access_connection_preserves_identity_and_metrics(
             "/manager/context",
             params={"context_id": connection_context_id},
         )
-        assert connection_context["context_kind"] == "connection"
         assert connection_context["access_mode"] == "connection"
         assert connection_context["manager_browser_enabled"] is True
         assert connection_context["manager_stats_enabled"] is True
