@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from app.db import (
     AppSetting,
@@ -1048,6 +1048,70 @@ def test_principal_association_no_op_is_not_replayed_after_authorization(
     update([target_id], 403)
     update([target_id], 200, verified=True)
     update([], 200, verified=True)
+
+
+@pytest.mark.parametrize(
+    ("principal_type", "field", "column", "initial", "concurrent"),
+    [
+        ("users", "email", "email", "scalar-guard-user@example.com", "new-scalar-guard@example.com"),
+        ("users", "role", "role", UserRole.UI_USER.value, UserRole.UI_NONE.value),
+        ("users", "is_active", "is_active", True, False),
+        ("users", "browser_advanced_features_enabled", "browser_advanced_features_enabled", True, False),
+        ("groups", "browser_advanced_features_enabled", "browser_advanced_features_enabled", True, False),
+        ("users", "manager_tool_access", "can_access_manager_bucket_compare", True, False),
+        ("groups", "manager_tool_access", "can_access_manager_bucket_compare", True, False),
+    ],
+)
+def test_principal_security_no_op_is_not_replayed_after_authorization(
+    auth_client, db_session, monkeypatch, principal_type, field, column, initial, concurrent,
+):
+    _set_admin_passkey_policy(db_session, True)
+    admin = _user(db_session, email="scalar-guard-admin@example.test", role=UserRole.UI_SUPERADMIN.value)
+    if principal_type == "users":
+        principal = _user(db_session, email="scalar-guard-user@example.com", role=UserRole.UI_USER.value)
+        model, service, method_name = User, UserUpdateService, "update_user"
+    else:
+        principal = UiGroup(name="Scalar guard group")
+        db_session.add(principal)
+        model, service, method_name = UiGroup, UiGroupsService, "update_group"
+    setattr(principal, column, initial)
+    db_session.commit()
+    principal_id = principal.id
+    original_update = getattr(service, method_name)
+    change_before_write = False
+
+    def update_with_concurrent_change(self, entity_id, payload):
+        if change_before_write:
+            self.db.execute(update(model).where(model.id == entity_id).values({column: concurrent}))
+            self.db.commit()
+            self.db.expire_all()
+        return original_update(self, entity_id, payload)
+
+    monkeypatch.setattr(service, method_name, update_with_concurrent_change)
+
+    def patch(value, expected_status, *, verified=False, expected_value=None):
+        clear_ui_client(auth_client)
+        session = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=verified)
+        body = {"bucket_compare": value} if field == "manager_tool_access" else value
+        response = auth_client.patch(
+            f"/api/admin/{principal_type}/{principal_id}",
+            json={field: body},
+            headers=trusted_origin_headers(csrf_token=session.csrf_token),
+        )
+        assert response.status_code == expected_status, response.text
+        if expected_status == 200:
+            db_session.refresh(principal)
+            assert getattr(principal, column) == expected_value
+        else:
+            assert response.json()["detail"] == "Recent WebAuthn verification required"
+
+    patch(concurrent, 403)
+    patch(initial, 200, expected_value=initial)
+    change_before_write = True
+    patch(initial, 200, expected_value=concurrent)
+    change_before_write = False
+    patch(initial, 403)
+    patch(initial, 200, verified=True, expected_value=initial)
 
 
 def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_does_not(

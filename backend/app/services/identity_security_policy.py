@@ -23,6 +23,7 @@ from app.db import (
 from app.core.domain_enums import UserRole, is_superadmin_ui_role
 from app.models.s3_connection_admin import S3ConnectionAdminUpdate
 from app.models.ui_group import UiGroupCreate, UiGroupUpdate
+from app.models.ui_principal_access import UI_PRINCIPAL_ACCESS_FIELD_NAMES
 from app.models.user import (
     AccountMembership,
     S3UserMembership,
@@ -41,6 +42,7 @@ from app.services.association_validation import (
 )
 from app.services.s3_connection_associations_service import prepare_connection_access
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
+from app.services.manager_tool_access import MANAGER_TOOL_COLUMNS
 from app.services.ui_principal_access import principal_access_column_values
 
 if TYPE_CHECKING:
@@ -107,11 +109,18 @@ def omit_unchanged_workspace_links(
     return type(payload).model_validate(payload.model_dump(exclude_unset=True, exclude=unchanged))
 
 
-def _principal_access_changed(entity: User | UiGroup, payload: UserUpdate | UiGroupUpdate) -> bool:
-    return any(
-        requested != bool(getattr(entity, field))
+def _changed_principal_access_fields(entity: User | UiGroup, payload: UserUpdate | UiGroupUpdate) -> set[str]:
+    changed = {
+        field
         for field, requested in principal_access_column_values(payload).items()
-    )
+        if requested != bool(getattr(entity, field))
+    }
+    tool_columns = set(MANAGER_TOOL_COLUMNS.values())
+    if changed & tool_columns:
+        # The nested API object replaces all Manager tool grants together.
+        changed.difference_update(tool_columns)
+        changed.add("manager_tool_access")
+    return changed
 
 
 def omit_unchanged_memberships(
@@ -158,17 +167,30 @@ def omit_unchanged_memberships(
     return type(payload).model_validate(payload.model_dump(exclude_unset=True, exclude=unchanged))
 
 
-def _admin_user_scalar_security_changed(user: User, payload: UserUpdate) -> bool:
-    return any(
-        (
-            bool(payload.password),
-            payload.email is not None
-            and str(payload.email).strip() != str(user.email).strip(),
-            payload.role is not None and payload.role != user.role,
-            payload.is_active is not None
-            and payload.is_active != user.is_active,
-        )
-    )
+_USER_SECURITY_FIELDS = ("email", "role", "is_active", "password")
+
+
+def _changed_user_security_fields(user: User, payload: UserUpdate) -> set[str]:
+    changed = {
+        field for field in ("email", "role", "is_active")
+        if getattr(payload, field) is not None and getattr(payload, field) != getattr(user, field)
+    }
+    if payload.password:
+        changed.add("password")
+    return changed
+
+
+def omit_unchanged_security_fields(principal: User | UiGroup, payload: Payload) -> Payload:
+    """Keep the same explicit security changes for step-up and persistence."""
+    fields = set(UI_PRINCIPAL_ACCESS_FIELD_NAMES)
+    changed = _changed_principal_access_fields(principal, payload)
+    if isinstance(principal, User) and isinstance(payload, UserUpdate):
+        fields.update(_USER_SECURITY_FIELDS)
+        changed.update(_changed_user_security_fields(principal, payload))
+    unchanged = (fields - changed) & payload.model_fields_set
+    if not unchanged:
+        return payload
+    return type(payload).model_validate(payload.model_dump(exclude_unset=True, exclude=unchanged))
 
 
 def _principal_workspace_links_changed(
@@ -196,8 +218,8 @@ def admin_user_update_requires_step_up(user: User, payload: UserUpdate) -> bool:
     """Return whether an update would change persisted identity or access state."""
     return any(
         (
-            _admin_user_scalar_security_changed(user, payload),
-            _principal_access_changed(user, payload),
+            _changed_user_security_fields(user, payload),
+            _changed_principal_access_fields(user, payload),
             _principal_workspace_links_changed(user, payload),
             payload.group_ids is not None,
             payload.s3_connection_ids is not None,
@@ -217,7 +239,7 @@ def admin_group_create_requires_step_up(payload: UiGroupCreate) -> bool:
 def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) -> bool:
     """Return whether a group update changes effective access or security state."""
     return any((
-        _principal_access_changed(group, payload),
+        _changed_principal_access_fields(group, payload),
         _principal_workspace_links_changed(group, payload),
         payload.user_ids is not None,
         payload.openstack_cloud_ids is not None,

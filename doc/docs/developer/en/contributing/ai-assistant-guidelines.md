@@ -273,6 +273,9 @@ flows unless the pathway is explicit, authorized, and audited.
   prepared changes for step-up and persistence. Omit
   unchanged axes independently, and resolve omitted axes from the current
   locked association rows during the write.
+  For administrative UI principal updates, omit unchanged identity fields and
+  explicit access grants before step-up and persistence. The Manager tool
+  access object remains a single replacement field.
 - Embedded Manager Browser data access has two additive authorization paths.
   `allow_manager_browser_data_access = true` is an explicit per-association
   grant that remains effective independently of
