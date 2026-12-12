@@ -149,6 +149,14 @@ export async function loadState(): Promise<DemoState | null> {
           }
         }
         envelope.demoDataVersion = 8;
+      }
+      if (envelope?.demoDataVersion === 8) {
+        for (const principal of [...envelope.state.users, ...envelope.state.groups]) {
+          for (const link of principal.s3_user_links) {
+            link.manager_access ??= true;
+          }
+        }
+        envelope.demoDataVersion = 9;
         store.put(envelope, "state");
       }
     };

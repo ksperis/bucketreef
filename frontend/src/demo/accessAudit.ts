@@ -198,8 +198,8 @@ function addS3UserRows(rows: Map<string, AccessAuditRow>, state: DemoState, user
       .filter(link => link.s3_user_id === rgwUser.id)
       .map(link => ({ group, link })));
     const accessSources = [
-      ...(direct && direct.manager_access !== false ? [directSource()] : []),
-      ...inherited.filter(({ link }) => link.manager_access !== false).map(({ group }) => groupSource(group)),
+      ...(direct?.manager_access ? [directSource()] : []),
+      ...inherited.filter(({ link }) => link.manager_access).map(({ group }) => groupSource(group)),
     ];
     const browserSources = resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user)
       .sources.map(managerBrowserAuditSource);

@@ -69,14 +69,14 @@ export function resolveDemoS3UserManagerBrowserAccess(
     .filter(link => link.s3_user_id === rgwUser.id)
     .map(link => ({ group, link })));
   const explicit: DemoManagerBrowserAccessSource[] = [
-    ...(direct?.allow_manager_browser_data_access ? [{ kind: "direct" as const }] : []),
+    ...(direct?.manager_access && direct.allow_manager_browser_data_access ? [{ kind: "direct" as const }] : []),
     ...inherited
-      .filter(({ link }) => link.allow_manager_browser_data_access)
+      .filter(({ link }) => link.manager_access && link.allow_manager_browser_data_access)
       .map(({ group }) => ({ kind: "group" as const, group })),
   ];
   const automatic = automaticSource(
     rgwUser.allow_manager_browser_data_access_for_all_admins,
-    Boolean(direct || inherited.length),
+    Boolean(direct?.manager_access || inherited.some(({ link }) => link.manager_access)),
   );
   const sources = [...explicit, ...automatic];
   return { allowed: sources.length > 0, sources };

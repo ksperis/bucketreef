@@ -59,7 +59,7 @@ describe("demo Manager Browser access", () => {
     const user = state.users[1];
     const account = state.accounts[0];
     const rgwUserId = account.id * 100;
-    user.s3_user_links = [{ s3_user_id: rgwUserId, allow_manager_browser_data_access: true }];
+    user.s3_user_links = [{ s3_user_id: rgwUserId, manager_access: true, allow_manager_browser_data_access: true }];
 
     settings.manager.feature_policies.manager_browser_data_access = "disabled";
     let rgwUser = demoS3UserResources(state).find(candidate => candidate.id === rgwUserId)!;
@@ -84,5 +84,15 @@ describe("demo Manager Browser access", () => {
     rgwUser = demoS3UserResources(state).find(candidate => candidate.id === rgwUserId)!;
     expect(resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user).sources.map(source => source.kind))
       .toEqual(["direct"]);
+  });
+
+  it("does not grant embedded Manager Browser access to a Browser-only RGW User association", () => {
+    const state = createSeed();
+    const user = state.users[1];
+    const rgwUserId = state.accounts[0].id * 100;
+    user.s3_user_links = [{ s3_user_id: rgwUserId, manager_access: false, browser_mode: "personal_key", allow_manager_browser_data_access: false }];
+    settings.manager.feature_policies.manager_browser_data_access = "default_on";
+    const rgwUser = demoS3UserResources(state).find(candidate => candidate.id === rgwUserId)!;
+    expect(resolveDemoS3UserManagerBrowserAccess(state, rgwUser, user)).toEqual({ allowed: false, sources: [] });
   });
 });

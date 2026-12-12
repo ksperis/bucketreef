@@ -108,8 +108,8 @@ function effectiveAccountLinks(state: DemoState, user: DemoUser): EffectiveAccou
 function effectiveS3UserDetails(state: DemoState, user: DemoUser) {
   const groups = demoGroupsForUser(state, user.id);
   const ids = new Set([
-    ...(user.s3_user_links ?? []).filter(link => link.manager_access !== false).map(link => link.s3_user_id),
-    ...groups.flatMap(group => group.s3_user_links.filter(link => link.manager_access !== false).map(link => link.s3_user_id)),
+    ...(user.s3_user_links ?? []).filter(link => link.manager_access).map(link => link.s3_user_id),
+    ...groups.flatMap(group => group.s3_user_links.filter(link => link.manager_access).map(link => link.s3_user_id)),
   ]);
   const names = new Map(demoS3UserResources(state).map(rgwUser => [rgwUser.id, rgwUser.name]));
   return [...ids]

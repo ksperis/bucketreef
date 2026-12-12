@@ -69,12 +69,14 @@ def test_s3_user_browser_access_change_requires_step_up_for_users_and_groups():
 
     unchanged = [
         S3UserMembership(
+            manager_access=True,
             s3_user_id=41,
             allow_manager_browser_data_access=False,
         )
     ]
     expanded = [
         S3UserMembership(
+            manager_access=True,
             s3_user_id=41,
             allow_manager_browser_data_access=True,
         )

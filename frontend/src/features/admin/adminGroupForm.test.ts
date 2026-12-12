@@ -52,6 +52,7 @@ function makeGroup(overrides: Partial<UiGroup> = {}): UiGroup {
     s3_user_links: [
       {
         s3_user_id: 31,
+        manager_access: true,
         allow_manager_browser_data_access: true,
       },
     ],
@@ -81,6 +82,7 @@ describe("adminGroupForm", () => {
       }],
       s3_user_links: [{
         s3_user_id: 31,
+        manager_access: true,
         allow_manager_browser_data_access: true,
       }],
       s3_connection_ids: [41],

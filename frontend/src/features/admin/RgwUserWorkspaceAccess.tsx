@@ -16,7 +16,7 @@ export function RgwUserManagerAccess({ label, grant, update }: Props) {
     <UiSelect
       size="compact"
       aria-label={`Manager · ${label}`}
-      value={grant.manager_access === false ? "none" : "access"}
+      value={grant.manager_access ? "access" : "none"}
       onChange={(event) => {
         const manager_access = event.target.value === "access";
         update({
@@ -39,7 +39,7 @@ export function RgwUserBrowserAccess({ label, grant, update }: Props) {
       label={label}
       modes={RGW_USER_BROWSER_MODES}
       value={grant.browser_mode}
-      allowEmpty={grant.manager_access !== false}
+      allowEmpty={grant.manager_access}
       onChange={(browser_mode) => update({ browser_mode })}
     />
   );

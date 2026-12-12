@@ -388,6 +388,7 @@ def test_update_user_and_link_validations(db_session):
             UserUpdate(
                 s3_user_links=[
                     S3UserMembership(
+                        manager_access=True,
                         s3_user_id=99999,
                         allow_manager_browser_data_access=False,
                     )
@@ -418,6 +419,7 @@ def test_update_user_and_link_validations(db_session):
             },
             s3_user_links=[
                 S3UserMembership(
+                    manager_access=True,
                     s3_user_id=s3_user.id,
                     allow_manager_browser_data_access=False,
                 )
@@ -664,6 +666,7 @@ def test_update_user_validates_s3_users_before_replacing_links(db_session):
         UserUpdate(
             s3_user_links=[
                 S3UserMembership(
+                    manager_access=True,
                     s3_user_id=s3_user.id,
                     allow_manager_browser_data_access=False,
                 )
@@ -677,6 +680,7 @@ def test_update_user_validates_s3_users_before_replacing_links(db_session):
             UserUpdate(
                 s3_user_links=[
                     S3UserMembership(
+                        manager_access=True,
                         s3_user_id=99999,
                         allow_manager_browser_data_access=False,
                     )
@@ -978,6 +982,7 @@ def test_paginate_users_and_detached_user_use_canonical_preload(db_session, monk
         UserUpdate(
             s3_user_links=[
                 S3UserMembership(
+                    manager_access=True,
                     s3_user_id=s3_user.id,
                     allow_manager_browser_data_access=False,
                 )

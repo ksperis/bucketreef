@@ -6,7 +6,7 @@ import type { S3UserAccessKey } from "../api/s3Users";
 import type { S3UserAccessGrant } from "../api/accountAccess";
 import type { TagColorKey, TagDefinitionSummary, TagScope } from "../api/tags";
 import type { DemoS3User } from "./state";
-import { DemoError, done, json, required, type DemoRequest } from "./http";
+import { DemoError, done, json, required, requireRgwUserManagerAccess, type DemoRequest } from "./http";
 import { demoS3UserView } from "./s3Users";
 
 const editableFields = [
@@ -32,7 +32,7 @@ const editableFields = [
 function updateAssociations(c: DemoRequest, user: DemoS3User): void {
   const grant = (link: Record<string, unknown>): S3UserAccessGrant => ({
     allow_manager_browser_data_access: link.allow_manager_browser_data_access === true,
-    manager_access: link.manager_access !== false,
+    manager_access: requireRgwUserManagerAccess(link),
     browser_mode: link.browser_mode === "personal_key" || link.browser_mode === "shared_key" ? link.browser_mode : null,
   });
   if (Array.isArray(c.body.user_links)) {

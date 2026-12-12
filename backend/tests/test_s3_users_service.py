@@ -1381,6 +1381,7 @@ def test_update_links_normalizes_non_ui_roles_to_ui_user(db_session, monkeypatch
         S3UserUpdate(
             user_links=[
                 S3UserUserLinkInput(
+                    manager_access=True,
                     user_id=actor.id,
                     allow_manager_browser_data_access=False,
                 )
@@ -1436,6 +1437,7 @@ def test_update_links_validates_users_before_removing_existing_links(
             S3UserUpdate(
                 user_links=[
                     S3UserUserLinkInput(
+                        manager_access=True,
                         user_id=999_999,
                         allow_manager_browser_data_access=False,
                     )
@@ -1492,12 +1494,14 @@ def test_update_links_validates_groups_before_mutating_user_links(
             S3UserUpdate(
                 user_links=[
                     S3UserUserLinkInput(
+                        manager_access=True,
                         user_id=replacement_actor.id,
                         allow_manager_browser_data_access=False,
                     )
                 ],
                 group_links=[
                     S3UserGroupLinkInput(
+                        manager_access=True,
                         group_id=999_999,
                         allow_manager_browser_data_access=False,
                     )

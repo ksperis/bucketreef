@@ -17,7 +17,7 @@ const associations: AdminUserAssociationSelection = {
     portal_role: "portal_user",
     allow_manager_browser_data_access: true,
   }],
-  s3Users: [{ s3_user_id: 8, allow_manager_browser_data_access: true }],
+  s3Users: [{ s3_user_id: 8, manager_access: true, allow_manager_browser_data_access: true }],
   connections: [9],
   groups: [10],
   openStack: [11],

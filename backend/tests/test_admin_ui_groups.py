@@ -182,6 +182,7 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
             "s3_user_links": [
                 {
                     "s3_user_id": s3_user.id,
+                    "manager_access": True,
                     "allow_manager_browser_data_access": True,
                 }
             ],
@@ -641,6 +642,7 @@ def test_ui_group_effective_access_is_inherited_without_overwriting_direct_user_
                 "s3_user_links": [
                     {
                         "s3_user_id": s3_user.id,
+                        "manager_access": True,
                         "allow_manager_browser_data_access": False,
                     }
                 ],

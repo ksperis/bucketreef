@@ -1,5 +1,11 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Explicit RGW User Manager access
+
+RGW User association payloads require an explicit boolean `manager_access`.
+Upgrade the backend and bundled frontend together. No database migration is
+required because existing association rows already store this value.
+
 ## Manager bucket list and Portal space names
 
 `GET /manager/buckets` returns `portal_space_name` for buckets linked to a

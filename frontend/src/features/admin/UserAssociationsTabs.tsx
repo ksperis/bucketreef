@@ -162,7 +162,7 @@ export default function UserAssociationsTabs({
               <AdminAssociationAdvancedSettings
                 targetLabel={label}
                 associationKind="rgw_user"
-                disabled={entry.manager_access === false}
+                disabled={!entry.manager_access}
                 allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
                 onApply={(allowed) =>
                   s3Users.setSelected((current) =>

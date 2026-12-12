@@ -104,7 +104,7 @@ describe("demo profile workspaces", () => {
         { account_id: 102, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" },
         { account_id: 103, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true },
       ],
-      s3_user_links: [{ s3_user_id: 10200, allow_manager_browser_data_access: false }],
+      s3_user_links: [{ s3_user_id: 10200, manager_access: true, allow_manager_browser_data_access: false }],
       group_ids: [204, 206],
     };
     governance(update);
@@ -137,7 +137,7 @@ describe("demo profile workspaces", () => {
       update.body = {
         can_access_ceph_admin: true,
         account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }],
-        s3_user_links: [{ s3_user_id: 10100, allow_manager_browser_data_access: false }],
+        s3_user_links: [{ s3_user_id: 10100, manager_access: true, allow_manager_browser_data_access: false }],
         group_ids: [202, 203, 206],
       };
       const user = await governance(update)!.json();

@@ -33,7 +33,7 @@ describe("deriveAdminUserAssociationOptions", () => {
           picker: { search: "  PROD " },
         },
         s3Users: {
-          selected: [{ s3_user_id: 11, allow_manager_browser_data_access: false }],
+          selected: [{ s3_user_id: 11, manager_access: true, allow_manager_browser_data_access: false }],
           picker: { search: "user" },
         },
         connections: {

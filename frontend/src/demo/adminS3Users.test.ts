@@ -77,8 +77,8 @@ describe("demo RGW users", () => {
     const response = adminS3Users(request(state, `/admin/s3-users/${target.id}`, "PATCH", {
       name: "Helios Analytics Updated",
       rgw_user_uid: "must-not-change",
-      user_links: [{ user_id: jordan.id, allow_manager_browser_data_access: false }],
-      group_links: [{ group_id: research.id, allow_manager_browser_data_access: true }],
+      user_links: [{ user_id: jordan.id, manager_access: true, allow_manager_browser_data_access: false }],
+      group_links: [{ group_id: research.id, manager_access: true, allow_manager_browser_data_access: true }],
     }));
     const updated = await data(response);
 
@@ -86,10 +86,10 @@ describe("demo RGW users", () => {
     expect(updated.rgw_user_uid).toBe(originalUid);
     expect(target.rgw_user_uid).toBe(originalUid);
     expect(updated.user_links).toEqual([
-      expect.objectContaining({ user_id: jordan.id, allow_manager_browser_data_access: false }),
+      expect.objectContaining({ user_id: jordan.id, manager_access: true, allow_manager_browser_data_access: false }),
     ]);
     expect(updated.group_links).toEqual([
-      expect.objectContaining({ group_id: research.id, allow_manager_browser_data_access: true }),
+      expect.objectContaining({ group_id: research.id, manager_access: true, allow_manager_browser_data_access: true }),
     ]);
     expect(state.users.find(user => user.full_name === "Sam Martin")?.s3_user_links)
       .not.toEqual(expect.arrayContaining([expect.objectContaining({ s3_user_id: target.id })]));
@@ -102,6 +102,17 @@ describe("demo RGW users", () => {
         target: expect.objectContaining({ id: target.id, name: "Helios Analytics Updated" }),
       }),
     ]));
+  });
+
+  it("rejects RGW User associations without explicit Manager access", () => {
+    for (const associations of [
+      { user_links: [{ user_id: 2, allow_manager_browser_data_access: false }] },
+      { group_links: [{ group_id: 202, allow_manager_browser_data_access: false }] },
+    ]) {
+      const state = createSeed();
+      expect(() => adminS3Users(request(state, `/admin/s3-users/${state.s3Users[0].id}`, "PATCH", associations)))
+        .toThrow("Manager access must be specified");
+    }
   });
 
   it("serves deterministic usage and derived summary counters", async () => {

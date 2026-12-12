@@ -489,11 +489,11 @@ export function createSeed(): DemoState {
       expiration_last_error: null,
     }],
   }));
-  users[1].s3_user_links = [{ s3_user_id: 10100, allow_manager_browser_data_access: true }];
-  users[8].s3_user_links = [{ s3_user_id: 10200, allow_manager_browser_data_access: false }];
-  groups[1].s3_user_links = [{ s3_user_id: 10101, allow_manager_browser_data_access: false }];
-  groups[2].s3_user_links = [{ s3_user_id: 10300, allow_manager_browser_data_access: true }];
-  groups[3].s3_user_links = [{ s3_user_id: 10400, allow_manager_browser_data_access: false }];
+  users[1].s3_user_links = [{ s3_user_id: 10100, manager_access: true, allow_manager_browser_data_access: true }];
+  users[8].s3_user_links = [{ s3_user_id: 10200, manager_access: true, allow_manager_browser_data_access: false }];
+  groups[1].s3_user_links = [{ s3_user_id: 10101, manager_access: true, allow_manager_browser_data_access: false }];
+  groups[2].s3_user_links = [{ s3_user_id: 10300, manager_access: true, allow_manager_browser_data_access: true }];
+  groups[3].s3_user_links = [{ s3_user_id: 10400, manager_access: true, allow_manager_browser_data_access: false }];
   for (const u of users) u.group_details = groups.filter(g => g.user_details?.some(m => m.id === u.id)).map(g => ({ id: g.id, name: g.name }));
   return { initializedAt: now.toISOString(), nextId: 1000, endpoints, accounts, users, groups, buckets, spaces, s3Users, requests, iam,
     connections: [...endpoints.map((e, i): DemoConnection => ({

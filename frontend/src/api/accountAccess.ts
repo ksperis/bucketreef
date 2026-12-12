@@ -6,7 +6,7 @@ export type BrowserAccessMode = AccountBrowserMode | S3UserBrowserMode | "connec
 
 export type S3UserAccessGrant = {
   allow_manager_browser_data_access: boolean;
-  manager_access?: boolean;
+  manager_access: boolean;
   browser_mode?: S3UserBrowserMode | null;
 };
 

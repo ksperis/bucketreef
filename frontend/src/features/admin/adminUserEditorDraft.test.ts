@@ -62,8 +62,8 @@ describe("admin user editor drafts", () => {
         { id: 1, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true },
       ],
       selectedS3Users: [
-        { s3_user_id: 8, allow_manager_browser_data_access: false },
-        { s3_user_id: 2, allow_manager_browser_data_access: true },
+        { s3_user_id: 8, manager_access: true, allow_manager_browser_data_access: false },
+        { s3_user_id: 2, manager_access: true, allow_manager_browser_data_access: true },
       ],
       selectedS3Connections: [9, 2],
       selectedOpenStackClouds: [6, 1],

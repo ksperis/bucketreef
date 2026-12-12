@@ -62,7 +62,7 @@ export default function AdminRgwUserUiAccess<
           <AdminAssociationAdvancedSettings
             targetLabel={label}
             associationKind="rgw_user"
-            disabled={entry.manager_access === false}
+            disabled={!entry.manager_access}
             allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
             onApply={(allowed) =>
               users.setSelected((current) => current.map((item) =>
@@ -102,7 +102,7 @@ export default function AdminRgwUserUiAccess<
           <AdminAssociationAdvancedSettings
             targetLabel={label}
             associationKind="rgw_user"
-            disabled={entry.manager_access === false}
+            disabled={!entry.manager_access}
             allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
             onApply={(allowed) =>
               groups.setSelected((current) => current.map((item) =>

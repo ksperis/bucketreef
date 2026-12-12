@@ -1,6 +1,53 @@
 import { test, expect } from "@playwright/test";
 import { demoApi, openDemo } from "./helpers";
 
+test("demo migrates implicit RGW User Manager access and preserves Browser-only grants", async ({ page }) => {
+  await openDemo(page, "/admin?demoPersona=admin");
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readwrite");
+      const store = tx.objectStore("demo");
+      const read = store.get("state");
+      read.onsuccess = () => {
+        const envelope = read.result;
+        for (const [principals, implicitId, browserOnlyId] of [
+          [envelope.state.users, 2, 9],
+          [envelope.state.groups, 202, 203],
+        ] as const) {
+          const implicit = principals.find((principal: { id: number }) => principal.id === implicitId).s3_user_links[0];
+          delete implicit.manager_access;
+          const browserOnly = principals.find((principal: { id: number }) => principal.id === browserOnlyId).s3_user_links[0];
+          Object.assign(browserOnly, { manager_access: false, browser_mode: "shared_key", allow_manager_browser_data_access: false });
+        }
+        store.put({ ...envelope, demoDataVersion: 8 }, "state");
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+
+  for (let reload = 0; reload < 2; reload++) {
+    await page.reload();
+    await expect(page.locator("main")).toBeVisible();
+    for (const path of ["/admin/users/2", "/admin/groups/202"]) {
+      expect((await demoApi(page, path)).data.s3_user_links[0]).toMatchObject({ manager_access: true });
+    }
+    for (const path of ["/admin/users/9", "/admin/groups/203"]) {
+      expect((await demoApi(page, path)).data.s3_user_links[0]).toMatchObject({ manager_access: false, browser_mode: "shared_key" });
+    }
+  }
+
+  const missing = { s3_user_id: 10100, allow_manager_browser_data_access: false };
+  for (const path of ["/admin/users/2", "/admin/groups/202"]) {
+    expect((await demoApi(page, path, "PATCH", { s3_user_links: [missing] })).status).toBe(422);
+  }
+  expect((await demoApi(page, "/admin/users/2")).data.s3_user_links[0]).toMatchObject({ manager_access: true });
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
 test("demo profiles expose only their intended workspaces", async ({ page }) => {
   await openDemo(page, "/manager");
   for (const [profile, path] of [
@@ -59,12 +106,12 @@ test("demo upgrades saved profile grants without resetting the scenario", async 
     expect((await demoApi(page, `/admin/users/${id}`, "PATCH", {
       can_access_ceph_admin: true,
       account_links: [{ account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }],
-      s3_user_links: [{ s3_user_id: 10100, allow_manager_browser_data_access: false }],
+      s3_user_links: [{ s3_user_id: 10100, manager_access: true, allow_manager_browser_data_access: false }],
       group_ids: [202],
     })).status).toBe(200);
   }
   expect((await demoApi(page, "/admin/users/3", "PATCH", {
-    s3_user_links: [{ s3_user_id: 10200, allow_manager_browser_data_access: false }],
+    s3_user_links: [{ s3_user_id: 10200, manager_access: true, allow_manager_browser_data_access: false }],
     group_ids: [204],
   })).status).toBe(200);
   expect((await demoApi(page, "/admin/users/2", "PATCH", { full_name: "Saved local manager" })).status).toBe(200);

@@ -56,6 +56,7 @@ describe("adminS3UserForm", () => {
         user_email: "ui@example.test",
         user_full_name: "UI User",
         user_avatar: null,
+        manager_access: true,
         allow_manager_browser_data_access: true,
       }],
     }));
@@ -69,7 +70,7 @@ describe("adminS3UserForm", () => {
       allow_access_key_management: true,
     }));
     expect(form.user_links).toEqual([
-      { user_id: 7, allow_manager_browser_data_access: true },
+      { user_id: 7, manager_access: true, allow_manager_browser_data_access: true },
     ]);
   });
 
@@ -85,6 +86,7 @@ describe("adminS3UserForm", () => {
       allow_bucket_usage_stats_collection: false,
       user_links: [{
         user_id: 7,
+        manager_access: true,
         allow_manager_browser_data_access: true,
       }],
     };
@@ -96,7 +98,7 @@ describe("adminS3UserForm", () => {
       description: null,
       email: null,
       tags: [],
-      user_links: [{ user_id: 7, allow_manager_browser_data_access: true }],
+      user_links: [{ user_id: 7, manager_access: true, allow_manager_browser_data_access: true }],
       group_links: [],
       allow_bucket_usage_stats: true,
       allow_bucket_usage_stats_collection: false,

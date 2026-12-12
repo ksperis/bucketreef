@@ -1,6 +1,10 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 
+import pytest
+from pydantic import ValidationError
+
+from app.models.account_access import S3UserAccessGrant
 from app.models.ui_group import UiGroupAvatar, UiGroupOut
 from app.models.user import (
     EffectiveAccountGroupSource,
@@ -11,6 +15,18 @@ from app.models.user import (
     UserOut,
     UserSummary,
 )
+
+
+def test_s3_user_grant_requires_explicit_manager_access() -> None:
+    with pytest.raises(ValidationError, match="manager_access"):
+        S3UserAccessGrant.model_validate({"allow_manager_browser_data_access": False})
+
+    grant = S3UserAccessGrant.model_validate({
+        "manager_access": False,
+        "browser_mode": "personal_key",
+        "allow_manager_browser_data_access": False,
+    })
+    assert grant.manager_access is False
 
 
 def test_user_avatar_requires_complete_canonical_payload() -> None:

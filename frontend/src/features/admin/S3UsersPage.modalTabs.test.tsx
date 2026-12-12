@@ -600,12 +600,14 @@ describe("S3UsersPage modal tabs", () => {
             user_email: "ui33@example.com",
             user_full_name: null,
             user_avatar: null,
+            manager_access: true,
             allow_manager_browser_data_access: false,
           }],
           group_links: [{
             group_id: 31,
             group_name: "Storage Group",
             group_avatar: null,
+            manager_access: true,
             allow_manager_browser_data_access: false,
           }],
           quota_max_size_gb: 1,
@@ -753,6 +755,7 @@ describe("S3UsersPage modal tabs", () => {
         user_links: [
           {
             user_id: 33,
+            manager_access: true,
             allow_manager_browser_data_access: false,
           },
         ],
@@ -794,6 +797,7 @@ describe("S3UsersPage modal tabs", () => {
         group_links: [
           {
             group_id: 31,
+            manager_access: true,
             allow_manager_browser_data_access: false,
           },
         ],

@@ -30,8 +30,8 @@ describe("demo access audit", () => {
   it("keeps the RGW User list associations consistent with the audit inventory", () => {
     const state = createSeed();
     const rgwUserId = state.accounts[0].id * 100;
-    state.users[1].s3_user_links = [{ s3_user_id: rgwUserId, allow_manager_browser_data_access: true }];
-    state.groups[2].s3_user_links = [{ s3_user_id: rgwUserId, allow_manager_browser_data_access: false }];
+    state.users[1].s3_user_links = [{ s3_user_id: rgwUserId, manager_access: true, allow_manager_browser_data_access: true }];
+    state.groups[2].s3_user_links = [{ s3_user_id: rgwUserId, manager_access: true, allow_manager_browser_data_access: false }];
 
     const rgwUser = listDemoS3Users(state).find(user => user.id === rgwUserId);
     expect(rgwUser?.user_links).toEqual([

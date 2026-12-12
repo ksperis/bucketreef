@@ -414,7 +414,7 @@ describe("UsersPage modal tabs", () => {
           allow_manager_browser_data_access: false,
         }],
         account_details: [{ id: 101, name: "Production Account", rgw_account_id: "RGW-PROD" }],
-        s3_user_links: [{ s3_user_id: 102, allow_manager_browser_data_access: false }],
+        s3_user_links: [{ s3_user_id: 102, manager_access: true, allow_manager_browser_data_access: false }],
         s3_user_details: [{ id: 102, name: "Application User" }],
         s3_connection_details: [{ id: 103, name: "Shared MinIO" }],
         openstack_cloud_details: [{ id: 104, name: "OpenStack Production" }],
@@ -496,7 +496,7 @@ describe("UsersPage modal tabs", () => {
             s3_user_details: [{ id: 11, name: "s3-user-1" }],
             s3_connection_details: [{ id: 21, name: "conn-1" }],
           },
-          s3_user_links: [{ s3_user_id: 11, allow_manager_browser_data_access: false }],
+          s3_user_links: [{ s3_user_id: 11, manager_access: true, allow_manager_browser_data_access: false }],
           s3_user_details: [{ id: 11, name: "s3-user-1" }],
           s3_connection_details: [{ id: 21, name: "conn-1" }],
           group_details: [{ id: 31, name: "storage-operators" }],
@@ -1006,6 +1006,7 @@ describe("UsersPage modal tabs", () => {
         s3_user_links: [
           {
             s3_user_id: 11,
+            manager_access: true,
             allow_manager_browser_data_access: false,
           },
         ],

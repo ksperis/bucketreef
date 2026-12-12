@@ -94,7 +94,9 @@ version 6 to 7 transition adds a compatible CORS rule for the demo origin where
 needed, preserving existing rules and uploaded objects. New buckets are created
 with this rule by default. Direct transfers use same-origin URLs or local blobs
 and remain available from the demo origin even if the simulated bucket CORS
-configuration is changed or removed. The configuration remains editable. Other
+configuration is changed or removed. The configuration remains editable. The
+version 8 to 9 transition materializes the existing implicit RGW User Manager
+grants, preserving explicitly disabled Manager access and existing demo state. Other
 incompatible versions require an explicit reset. There is no cross-tab live
 synchronization, scheduler or background worker.
 A reload reads the last committed state from another tab.

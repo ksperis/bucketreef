@@ -9,6 +9,12 @@ export type DemoRequest = { state: DemoState; url: URL; path: string; method: st
 export class DemoError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
+export function requireRgwUserManagerAccess(link: unknown): boolean {
+  if (!link || typeof link !== "object" || !("manager_access" in link) || typeof link.manager_access !== "boolean") {
+    throw new DemoError(422, "Manager access must be specified");
+  }
+  return link.manager_access;
+}
 export function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-BucketReef-Demo": "local" } });
 }

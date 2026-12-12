@@ -30,7 +30,7 @@ class AccountAccessGrant(ApiModel):
 
 class S3UserAccessGrant(ApiModel):
     allow_manager_browser_data_access: bool
-    manager_access: bool = True
+    manager_access: bool
     browser_mode: S3UserBrowserMode | None = None
 
     @model_validator(mode="after")

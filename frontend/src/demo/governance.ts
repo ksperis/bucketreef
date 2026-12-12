@@ -3,7 +3,7 @@ import type { S3Account } from "../api/accounts";
 import type { StorageEndpoint } from "../api/storageEndpoints";
 import type { NativeS3Access } from "../api/nativeS3Access";
 import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, settings, tools, type DemoConnection, type DemoState, type DemoUser } from "./state";
-import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, safeFields, textField, type DemoRequest } from "./http";
+import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, requireRgwUserManagerAccess, safeFields, textField, type DemoRequest } from "./http";
 import { demoUserSummary, demoUserView } from "./userProjection";
 
 function synchronizeLinks(c: DemoRequest, source: "users" | "accounts" | "groups") {
@@ -23,6 +23,12 @@ function userGroups(c: DemoRequest, user: DemoUser, ids: unknown) {
   for (const group of c.state.groups) {
     group.user_details = group.user_details.filter(u => u.id !== user.id);
     if (ids.includes(group.id)) group.user_details.push(demoGroupUser(user));
+  }
+}
+
+function validateRgwUserLinks(body: Record<string, unknown>): void {
+  if (Array.isArray(body.s3_user_links)) {
+    body.s3_user_links.forEach(requireRgwUserManagerAccess);
   }
 }
 
@@ -101,6 +107,7 @@ export function governance(c: DemoRequest): Response | undefined {
       return json({ ...result, items: result.items.map(item => demoUserView(state, item)) });
     }
     if (method === "POST" && !userMatch[1]) {
+      validateRgwUserLinks(body);
       const email = textField(body, "email"); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new DemoError(422, "Enter a valid email address");
       if (state.users.some(u => u.email === email)) throw new DemoError(409, "This email already exists");
       const created = createDemoUser({
@@ -120,6 +127,7 @@ export function governance(c: DemoRequest): Response | undefined {
       return json(demoUserView(state, created), 201);
     }
     if (method === "PATCH" && user) {
+      validateRgwUserLinks(body);
       const managerToolAccess = { ...user.manager_tool_access, ...(body.manager_tool_access as Partial<DemoUser["manager_tool_access"]>) };
       Object.assign(user, body, { manager_tool_access: managerToolAccess, can_provision_managed_private_connections: false, can_access_storage_ops: false });
       user.is_admin = user.role === "ui_admin" || user.role === "ui_superadmin";
@@ -142,6 +150,7 @@ export function governance(c: DemoRequest): Response | undefined {
     let group = state.groups.find(g => g.id === Number(groupMatch[1]));
     if (method === "GET") return json(groupMatch[1] ? required(group) : page(state.groups, c.url));
     const creatingGroup = method === "POST" && !groupMatch[1];
+    if (creatingGroup || (method === "PATCH" && group)) validateRgwUserLinks(body);
     if (creatingGroup) { group = createDemoGroup({ id: state.nextId++, name: textField(body, "name") }); state.groups.push(group); }
     if ((creatingGroup || method === "PATCH") && group) {
       const managerToolAccess = { ...group.manager_tool_access, ...(body.manager_tool_access as Partial<UiGroup["manager_tool_access"]>) };

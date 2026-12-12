@@ -94,7 +94,7 @@ describe("demo manager context", () => {
     const rgwUser = state.s3Users.find(candidate => candidate.accountId === account.id)!;
     const rgwUserId = rgwUser.id;
     const previousPolicy = settings.manager.feature_policies.manager_browser_data_access;
-    user.s3_user_links = [{ s3_user_id: rgwUserId, allow_manager_browser_data_access: false }];
+    user.s3_user_links = [{ s3_user_id: rgwUserId, manager_access: true, allow_manager_browser_data_access: false }];
     rgwUser.allow_manager_browser_data_access_for_all_admins = true;
 
     try {
