@@ -36,22 +36,10 @@ router = APIRouter(prefix="/admin/s3-users", tags=["admin-s3-users"])
 logger = logging.getLogger(__name__)
 
 
-def get_admin_s3_users_service(
-    db: Session = Depends(get_db),
-) -> S3UsersService:
-    return S3UsersService(db)
-
-
 def get_admin_s3_user_query_service(
     db: Session = Depends(get_db),
 ) -> S3UserQueryService:
     return S3UserQueryService(db)
-
-
-def get_admin_s3_user_key_service(
-    db: Session = Depends(get_db),
-) -> S3UserKeyManagementService:
-    return S3UserKeyManagementService(db)
 
 
 @router.get("", response_model=PaginatedS3UsersResponse)
@@ -66,10 +54,11 @@ def list_s3_users(
 @router.post("", response_model=S3User, status_code=status.HTTP_201_CREATED)
 def create_s3_user(
     payload: S3UserCreate,
-    service: S3UsersService = Depends(get_admin_s3_users_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> S3User:
+    service = S3UsersService(db)
     try:
         created = service.create_user(payload)
         audit_service.record_action(
@@ -102,10 +91,11 @@ def get_s3_user(
 @router.post("/import", response_model=list[S3User])
 def import_s3_users(
     payload: list[S3UserImport],
-    service: S3UsersService = Depends(get_admin_s3_users_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> list[S3User]:
+    service = S3UsersService(db)
     try:
         created = service.import_users(payload)
         audit_service.record_action(
@@ -150,10 +140,11 @@ def update_s3_user(
 @router.post("/{user_id}/rotate-keys", response_model=S3User)
 def rotate_s3_user_keys(
     user_id: int,
-    service: S3UserKeyManagementService = Depends(get_admin_s3_user_key_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> S3User:
+    service = S3UserKeyManagementService(db)
     try:
         updated = service.rotate_keys(user_id, actor=current_user)
         audit_service.record_action(
@@ -172,11 +163,11 @@ def rotate_s3_user_keys(
 @router.get("/{user_id}/keys", response_model=list[S3UserAccessKey])
 def list_s3_user_keys(
     user_id: int,
-    service: S3UserKeyManagementService = Depends(get_admin_s3_user_key_service),
+    db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
 ) -> list[S3UserAccessKey]:
     try:
-        return service.list_keys(user_id)
+        return S3UserKeyManagementService(db).list_keys(user_id)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
 
@@ -184,12 +175,12 @@ def list_s3_user_keys(
 @router.post("/{user_id}/keys", response_model=S3UserGeneratedKey, status_code=status.HTTP_201_CREATED)
 def create_s3_user_access_key(
     user_id: int,
-    service: S3UserKeyManagementService = Depends(get_admin_s3_user_key_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> S3UserGeneratedKey:
     try:
-        key = service.create_access_key_entry(user_id)
+        key = S3UserKeyManagementService(db).create_access_key_entry(user_id)
         audit_service.record_action(
             user=current_user,
             scope="admin",
@@ -208,12 +199,12 @@ def update_s3_user_access_key_status(
     user_id: int,
     access_key: str,
     payload: AccessKeyStatusChange,
-    service: S3UserKeyManagementService = Depends(get_admin_s3_user_key_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> S3UserAccessKey:
     try:
-        updated = service.set_key_status(user_id, access_key, payload.active)
+        updated = S3UserKeyManagementService(db).set_key_status(user_id, access_key, payload.active)
         audit_service.record_action(
             user=current_user,
             scope="admin",
@@ -231,12 +222,12 @@ def update_s3_user_access_key_status(
 def delete_s3_user_access_key(
     user_id: int,
     access_key: str,
-    service: S3UserKeyManagementService = Depends(get_admin_s3_user_key_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> None:
     try:
-        service.delete_key(user_id, access_key)
+        S3UserKeyManagementService(db).delete_key(user_id, access_key)
         audit_service.record_action(
             user=current_user,
             scope="admin",
@@ -253,12 +244,12 @@ def delete_s3_user_access_key(
 def delete_s3_user(
     user_id: int,
     delete_rgw: bool = Query(False, description="Also delete the RGW user backing this entry"),
-    service: S3UsersService = Depends(get_admin_s3_users_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> None:
     try:
-        service.delete_user(user_id, delete_rgw=delete_rgw)
+        S3UsersService(db).delete_user(user_id, delete_rgw=delete_rgw)
         audit_service.record_action(
             user=current_user,
             scope="admin",
