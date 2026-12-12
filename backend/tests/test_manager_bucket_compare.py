@@ -153,7 +153,6 @@ def test_compare_bucket_pair_returns_diff_and_config(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
     )
 
     assert response.source_context_id == "1"
@@ -205,7 +204,6 @@ def test_compare_bucket_pair_returns_no_diff(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
     )
 
     assert response.has_differences is False
@@ -234,7 +232,6 @@ def test_compare_bucket_pair_maps_expected_s3_errors(monkeypatch):
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
     assert exc.value.status_code == 502
@@ -264,7 +261,6 @@ def test_compare_bucket_pair_does_not_mask_unexpected_runtime_errors(monkeypatch
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
 
@@ -296,7 +292,6 @@ def test_compare_bucket_pair_supports_config_only(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
     )
 
     assert response.content_diff is None
@@ -338,7 +333,6 @@ def test_compare_bucket_pair_forwards_selected_config_features(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
     )
 
     assert response.has_differences is False
@@ -366,7 +360,6 @@ def test_compare_bucket_pair_rejects_source_equals_target_for_same_context(monke
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
     assert exc.value.status_code == 400
@@ -452,7 +445,6 @@ def test_compare_bucket_action_sync_source_only(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
         audit_service=audit,
     )
 
@@ -507,7 +499,6 @@ def test_compare_bucket_action_runs_sync_different(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
         audit_service=_RecordingAudit(),
     )
 
@@ -548,7 +539,6 @@ def test_compare_bucket_action_forwards_object_keys(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
         audit_service=audit,
     )
 
@@ -590,7 +580,6 @@ def test_compare_bucket_action_delete_returns_partial_failure(monkeypatch):
         db=SimpleNamespace(),
         source_context=source_context,
         actor=SimpleNamespace(),
-        service=BucketComparisonService(),
         audit_service=audit,
     )
 
@@ -620,7 +609,6 @@ def test_compare_bucket_action_rejects_source_equals_target_for_same_context(mon
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
     assert exc.value.status_code == 400
@@ -651,7 +639,6 @@ def test_compare_bucket_action_maps_expected_s3_error(monkeypatch):
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
     assert exc.value.status_code == 502
@@ -683,7 +670,6 @@ def test_compare_bucket_action_does_not_mask_unexpected_runtime_error(monkeypatc
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
 
@@ -709,7 +695,6 @@ def test_compare_bucket_action_rejects_unauthorized_target_context(monkeypatch):
             db=SimpleNamespace(),
             source_context=source_context,
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
         )
 
     assert exc.value.status_code == 403
@@ -784,7 +769,6 @@ def test_compare_bucket_action_feature_off_returns_403(db_session, monkeypatch):
             db=SimpleNamespace(),
             source_context=_build_context(1),
             actor=SimpleNamespace(),
-            service=BucketComparisonService(),
             _tool_user=dependencies_router.require_bucket_compare_enabled(_tool_user(), db=db_session),
         )
 

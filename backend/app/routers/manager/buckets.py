@@ -78,10 +78,6 @@ router.include_router(bucket_config.router)
 logger = logging.getLogger(__name__)
 
 
-def get_bucket_comparison_service() -> BucketComparisonService:
-    return BucketComparisonService()
-
-
 def _invalidate_bucket_listing_for_context(context: S3ExecutionContext) -> None:
     invalidate_bucket_listing_cache_for_context(context)
 
@@ -268,7 +264,6 @@ def compare_bucket_pair(
     _tool_user: User = Depends(require_bucket_compare_enabled),
     source_context: S3ExecutionContext = Depends(get_s3_execution_context),
     actor: ManagerActor = Depends(get_current_account_admin),
-    service: BucketComparisonService = Depends(get_bucket_comparison_service),
 ) -> ManagerBucketCompareResult:
     target_context = get_s3_execution_context(
         request=request,
@@ -276,6 +271,7 @@ def compare_bucket_pair(
         actor=actor,
         db=db,
     )
+    service = BucketComparisonService()
 
     try:
         return compare_manager_buckets(
@@ -298,7 +294,6 @@ def run_compare_bucket_action(
     _tool_user: User = Depends(require_bucket_compare_enabled),
     source_context: S3ExecutionContext = Depends(get_s3_execution_context),
     actor: ManagerActor = Depends(get_current_account_admin),
-    service: BucketComparisonService = Depends(get_bucket_comparison_service),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> ManagerBucketCompareActionResult:
     target_context = get_s3_execution_context(
@@ -307,6 +302,7 @@ def run_compare_bucket_action(
         actor=actor,
         db=db,
     )
+    service = BucketComparisonService()
 
     try:
         outcome = remediate_manager_bucket_comparison(
