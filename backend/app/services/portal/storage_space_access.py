@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, cast, Optional, TypeGuard
 
 from sqlalchemy import select
@@ -159,8 +160,23 @@ class PortalStorageSpaceAccessMixin:
         *,
         include_archived: bool = False,
     ) -> dict[str, PortalStorageSpaceRole]:
+        return {
+            metadata.bucket_name: role
+            for metadata, role in self._storage_spaces_with_roles(
+                target, account, portal_role, include_archived=include_archived
+            )
+        }
+
+    def _storage_spaces_with_roles(
+        self,
+        target: User,
+        account: S3Account,
+        portal_role: str | None,
+        *,
+        include_archived: bool,
+    ) -> Iterator[tuple[PortalStorageSpaceMetadata, PortalStorageSpaceRole]]:
         if portal_role not in PORTAL_DATA_ROLE_VALUES:
-            return {}
+            return
         rows = self.db.execute(
             select(PortalStorageSpaceMetadata, PortalStorageSpaceGrant.role)
             .outerjoin(
@@ -170,15 +186,14 @@ class PortalStorageSpaceAccessMixin:
             )
             .where(PortalStorageSpaceMetadata.account_id == account.id)
         ).all()
-        access_by_bucket: dict[str, PortalStorageSpaceRole] = {}
         for metadata, grant_role in rows:
             if metadata.archived_at and not include_archived:
                 continue
             if portal_role == PortalAccountRole.PORTAL_MANAGER.value:
-                access_by_bucket[metadata.bucket_name] = "Manager"
+                yield metadata, "Manager"
                 continue
             if metadata.owner_user_id == target.id:
-                access_by_bucket[metadata.bucket_name] = "Owner"
+                yield metadata, "Owner"
                 continue
             if self._metadata_visibility(metadata) != "shared":
                 continue
@@ -187,8 +202,7 @@ class PortalStorageSpaceAccessMixin:
                 grant_role,
             )
             if role:
-                access_by_bucket[metadata.bucket_name] = role
-        return access_by_bucket
+                yield metadata, role
 
     def _user_s3_account_portal_role(
         self,

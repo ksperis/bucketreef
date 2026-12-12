@@ -581,6 +581,7 @@
   "Policy must be a JSON object.": "策略必须是 JSON 对象。",
   "Policy must be valid JSON.": "策略必须是有效的 JSON。",
   "Policy name": "策略名称",
+  "Portal space · {name}": "门户空间 · {name}",
   "Pre-copy is finished. Source writes are still allowed. Start\n              cutover when ready to interrupt them, synchronize the final\n              changes and verify the copy.": "预复制已完成。源写入仍然允许。准备好中断它们时，启动切换，同步最终更改并验证复制。",
   "Pre-copy runs while the source stays writable. You trigger cutover later, after reviewing the interruption. The source is kept read-only after verification.": "预复制在源保持可写时运行。您稍后在审查中断后触发切换。验证后源保持只读。",
   "Pre-copy, then manual cutover": "预复制，然后手动切换",

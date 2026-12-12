@@ -37,6 +37,8 @@ export type FeatureRuleInventoryBucket = {
 
 type ManagerBucketOption = { name: string };
 
+export type ManagerBucketListItem = Bucket & { portal_space_name?: string | null };
+
 export async function listBucketOptions(
   contextId: S3ExecutionContextSelector,
   query: { page?: number; page_size?: number; search?: string },
@@ -51,8 +53,8 @@ export async function listBucketOptions(
 export async function listBuckets(
   contextId: S3ExecutionContextSelector,
   options?: { include?: string[]; with_stats?: boolean; signal?: AbortSignal }
-): Promise<Bucket[]> {
-  const { data } = await client.get<Bucket[]>(MANAGER_BUCKETS_PATH, {
+): Promise<ManagerBucketListItem[]> {
+  const { data } = await client.get<ManagerBucketListItem[]>(MANAGER_BUCKETS_PATH, {
     ...buildS3ContextRequestConfig(
       contextId,
       {

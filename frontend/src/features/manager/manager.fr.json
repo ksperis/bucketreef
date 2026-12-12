@@ -582,6 +582,7 @@
   "Policy must be a JSON object.": "La politique doit être un objet JSON.",
   "Policy must be valid JSON.": "La politique doit être valide JSON.",
   "Policy name": "Nom de la politique",
+  "Portal space · {name}": "Espace Portal · {name}",
   "Pre-copy is finished. Source writes are still allowed. Start\n              cutover when ready to interrupt them, synchronize the final\n              changes and verify the copy.": "La pré-copie est terminée. Les écritures sur la source sont toujours autorisées. Lancez le basculement lorsque vous êtes prêt à les interrompre, à synchroniser les dernières modifications et à vérifier la copie.",
   "Pre-copy runs while the source stays writable. You trigger cutover later, after reviewing the interruption. The source is kept read-only after verification.": "La pré-copie s'exécute pendant que la source reste accessible en écriture. Vous déclenchez le basculement plus tard, après avoir examiné l'interruption. La source est conservée en lecture seule après vérification.",
   "Pre-copy, then manual cutover": "Pré-copie, puis basculement manuel",

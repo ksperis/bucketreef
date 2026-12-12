@@ -15,6 +15,7 @@ from app.models.bucket import (
     Bucket,
     BucketCreate,
     BucketQuotaUpdate,
+    ManagerBucketListItem,
     PaginatedBucketOptionsResponse,
 )
 from app.models.manager_bucket_compare import (
@@ -53,6 +54,7 @@ from app.services.bucket_listing_cache import (
     invalidate_bucket_listing_cache_for_context,
 )
 from app.services.bucket_listing_shared import parse_includes
+from app.services.manager_bucket_listing import build_manager_bucket_listing
 from app.services.bucket_ui_tags_service import BucketUiTagsService, PhysicalBucketTarget
 from app.services.storage_ops_context_resolution import resolve_storage_ops_context_tenant
 from app.services.manager_bucket_compare_service import (
@@ -172,17 +174,18 @@ def _manager_bucket_delete_audit(
     )
 
 
-@router.get("", response_model=list[Bucket])
+@router.get("", response_model=list[ManagerBucketListItem])
 def list_buckets(
     include: list[str] = Query(default=[], description="Optional extra fields to include (e.g. tags, versioning, cors)"),
     with_stats: bool = Query(True, description="Include usage/quota stats from admin listing"),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     service: BucketsService = Depends(get_buckets_service),
-    _: ManagerActor = Depends(get_current_account_admin),
-) -> list[Bucket]:
+    actor: ManagerActor = Depends(get_current_account_admin),
+    db: Session = Depends(get_db),
+) -> list[ManagerBucketListItem]:
     try:
         include_set = parse_includes(include)
-        return get_cached_bucket_listing_for_context(
+        buckets = get_cached_bucket_listing_for_context(
             context=context,
             include=include_set,
             with_stats=with_stats,
@@ -190,6 +193,7 @@ def list_buckets(
         )
     except S3OperationError as exc:
         raise_bad_gateway_from_runtime(exc)
+    return build_manager_bucket_listing(db, actor, context, buckets)
 
 
 @router.get("/options", response_model=PaginatedBucketOptionsResponse)

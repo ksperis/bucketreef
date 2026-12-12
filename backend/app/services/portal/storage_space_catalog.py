@@ -294,6 +294,23 @@ class PortalStorageSpaceCatalogMixin:
             reverse=reverse,
         )
 
+    def list_visible_storage_space_names(
+        self,
+        user: User,
+        access: "AccountAccess",
+        bucket_names: set[str],
+    ) -> dict[str, str]:
+        names: dict[str, str] = {}
+        for metadata, role in self._storage_spaces_with_roles(
+            user, access.account, access.data_role, include_archived=True
+        ):
+            bucket_name = metadata.bucket_name
+            if bucket_name in bucket_names and self._storage_space_effective_role(
+                user, access, metadata, role, include_archived=True
+            ):
+                names[bucket_name] = self._display_storage_space_name(bucket_name, metadata)
+        return names
+
     def list_storage_spaces(
         self,
         user: User,

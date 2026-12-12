@@ -33,6 +33,10 @@ class Bucket(ApiModel):
     features: Optional[dict[str, BucketFeatureStatus]] = None
 
 
+class ManagerBucketListItem(Bucket):
+    portal_space_name: str | None = None
+
+
 class BucketOption(ApiModel):
     name: str
 

@@ -15,13 +15,10 @@ import {
   createBucket,
   deleteBucket,
   listBuckets,
+  type ManagerBucketListItem,
 } from "../../api/managerBuckets";
 import { managerBucketDetails } from "../../api/bucketDetails";
-import type {
-  Bucket,
-  BucketFeatureStatus,
-  BucketTag,
-} from "../../api/bucketContracts";
+import type { BucketTag } from "../../api/bucketContracts";
 import { S3ExecutionContextSelector } from "../../api/accountParams";
 import { useExecutionContext } from "./ExecutionContextProvider";
 import { managerPageBreadcrumbs } from "./managerBreadcrumbs";
@@ -114,10 +111,7 @@ const formatObjectCountLabel = (value: number) => {
   return `${formatNumber(value)} ${suffix}`;
 };
 
-type BucketListRow = Bucket & {
-  tags?: BucketTag[] | null;
-  features?: Record<string, BucketFeatureStatus> | null;
-};
+type BucketListRow = ManagerBucketListItem;
 type SortField = SortableField<BucketListRow>;
 
 type ColumnId =
@@ -611,7 +605,16 @@ export default function BucketsPage() {
         field: "name",
         primary: true,
         mobileRole: "primary",
-        render: (bucket) => <span className="block [overflow-wrap:anywhere] md:truncate">{bucket.name}</span>,
+        render: (bucket) => (
+          <div className="min-w-0">
+            <span className="block [overflow-wrap:anywhere] md:truncate">{bucket.name}</span>
+            {bucket.portal_space_name && bucket.portal_space_name !== bucket.name && (
+              <span className="ui-caption block [overflow-wrap:anywhere] text-slate-600 dark:text-slate-300">
+                {text("Portal space · {name}", { name: bucket.portal_space_name })}
+              </span>
+            )}
+          </div>
+        ),
       },
     ];
 

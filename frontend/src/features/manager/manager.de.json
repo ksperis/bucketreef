@@ -581,6 +581,7 @@
   "Policy must be a JSON object.": "Die Richtlinie muss ein JSON-Objekt sein.",
   "Policy must be valid JSON.": "Die Richtlinie muss gültiges JSON sein.",
   "Policy name": "Richtlinienname",
+  "Portal space · {name}": "Portal-Speicherbereich · {name}",
   "Pre-copy is finished. Source writes are still allowed. Start\n              cutover when ready to interrupt them, synchronize the final\n              changes and verify the copy.": "Die Vor-Kopie ist abgeschlossen. Schreibzugriffe auf die Quelle sind weiterhin möglich. Starten Sie den Cutover, wenn Sie bereit sind, diese zu unterbrechen, die letzten Änderungen zu synchronisieren und die Kopie zu verifizieren.",
   "Pre-copy runs while the source stays writable. You trigger cutover later, after reviewing the interruption. The source is kept read-only after verification.": "Die Vor-Kopie läuft, während die Quelle schreibbar bleibt. Sie starten den Cutover später, nachdem Sie die Unterbrechung überprüft haben. Die Quelle bleibt nach der Verifizierung schreibgeschützt.",
   "Pre-copy, then manual cutover": "Vor-Kopie, dann manueller Cutover",

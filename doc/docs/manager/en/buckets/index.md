@@ -14,6 +14,11 @@ Use this guide when creating, updating, or inspecting bucket configuration.
 
 Confirm the Manager execution context first. Bucket names can repeat across accounts and connections, so the selected context is part of the target.
 
+In an RGW Account context, the **Name** column shows the S3 bucket name and,
+when you can see the associated space in Portal, its distinct display name.
+Reload the bucket list after a Portal rename to see the new display name. Use
+the same S3 bucket name in external tools and Manager actions.
+
 ## Steps
 
 1. Open **Manager > Buckets** (`/manager/buckets`).
