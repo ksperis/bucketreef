@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select, tuple_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, contains_eager
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.core.db_transactions import run_replayable_db_unit
 from app.db import AuthSession, StorageEndpoint, User
@@ -98,10 +98,25 @@ class OpenStackService:
         return list(self.db.scalars(admitted_openstack_clouds(user.id).order_by(OpenStackCloud.name)))
 
     def user_connections(self, user: User, auth_id: str) -> list[dict]:
+        active_sessions = {
+            session.connection_id: session
+            for session in self._active_sessions(user, auth_id, cleanup_expired=True)
+        }
         rows = self.db.scalars(
-            select(OpenStackConnection).where(OpenStackConnection.user_id == user.id)
+            select(OpenStackConnection)
+            .where(OpenStackConnection.user_id == user.id)
+            .options(joinedload(OpenStackConnection.cloud))
+            .execution_options(populate_existing=True)
         ).all()
-        return [self.connection_read(row, user, auth_id) for row in rows]
+        if active_sessions:
+            try:
+                self._auth(user, auth_id)
+            except OpenStackError:
+                active_sessions.clear()
+        return [
+            self._connection_payload(row, active_sessions.get(row.id))
+            for row in rows
+        ]
 
     def cloud(self, user: User, cloud_id: int) -> OpenStackCloud:
         self.require_enabled()
@@ -205,6 +220,17 @@ class OpenStackService:
             raise OpenStackError("connection_not_found", "OpenStack connection not found", 404)
         return row
 
+    @staticmethod
+    def _session_is_active(
+        session: OpenStackSession | None, cloud_version: int, now: datetime,
+    ) -> bool:
+        return bool(
+            session is not None
+            and session.token
+            and session.expires_at > now
+            and session.cloud_version == cloud_version
+        )
+
     def _session(
         self,
         user: User,
@@ -215,7 +241,7 @@ class OpenStackService:
         persist_expiration: bool = True,
     ) -> OpenStackSession:
         self._auth(user, auth_id)
-        self.cloud(user, connection.cloud_id)
+        cloud = self.cloud(user, connection.cloud_id)
         row = self.db.scalar(select(OpenStackSession).where(
             OpenStackSession.connection_id == connection.id, OpenStackSession.auth_session_id == auth_id,
         ).execution_options(populate_existing=True))
@@ -232,7 +258,9 @@ class OpenStackService:
                 self.db, lambda write_db: erase_expired_openstack_session(write_db, session_id, now),
             )
             row = self.db.get(OpenStackSession, session_id, populate_existing=True)
-        if not row or not row.token or row.cloud_version != connection.cloud.config_version or row.expires_at <= now or (expected_id is not None and row.id != expected_id):
+        if not self._session_is_active(row, cloud.config_version, utcnow()) or (
+            expected_id is not None and row.id != expected_id
+        ):
             raise OpenStackError("reauthentication_required", "Reconnect to OpenStack")
         return row
 
@@ -390,13 +418,14 @@ class OpenStackService:
         return connection
 
     def connection_read(self, connection: OpenStackConnection, user: User, auth_id: str) -> dict:
-        session = self.db.scalar(select(OpenStackSession).where(OpenStackSession.connection_id == connection.id, OpenStackSession.auth_session_id == auth_id))
-        connected = False
         try:
-            self._session(user, auth_id, connection)
-            connected = True
+            session = self._session(user, auth_id, connection)
         except OpenStackError:
-            pass
+            session = None
+        return self._connection_payload(connection, session)
+
+    def _connection_payload(self, connection: OpenStackConnection, session: OpenStackSession | None) -> dict:
+        connected = self._session_is_active(session, connection.cloud.config_version, utcnow())
         return dict(id=connection.id, cloud_id=connection.cloud_id, cloud_name=connection.cloud.name,
                     display_name=connection.display_name, keystone_user_id=connection.keystone_user_id,
                     connected=connected, expires_at=session.expires_at if connected else None)
@@ -653,9 +682,7 @@ class OpenStackService:
             session
             for session in sessions
             if session.connection.cloud_id in allowed_cloud_ids
-            and session.token
-            and session.expires_at > now
-            and session.cloud_version == session.connection.cloud.config_version
+            and self._session_is_active(session, session.connection.cloud.config_version, now)
         ]
 
     def workspace_context_count(self, user: User, auth_id: str | None) -> int:

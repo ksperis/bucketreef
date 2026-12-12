@@ -511,6 +511,84 @@ def test_target_annotation_batches_canonical_managed_endpoints(db_session, setup
     assert len(queries) == 1, queries
 
 
+def test_connection_list_batches_active_sessions(db_session, setup_cloud, monkeypatch):
+    user, target, cloud = setup_cloud
+    auth, _ = authenticated(db_session, user)
+    other_auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    denied_cloud = service.save_cloud(OpenStackCloudWrite(
+        name="Denied cloud", auth_url="https://denied.example.test/v3", enabled=True,
+    ))
+    UserAssociationsService(db_session).set_openstack_cloud_links(user, [cloud.id, denied_cloud.id])
+    db_session.commit()
+    monkeypatch.setattr(KeystoneClient, "authenticate", lambda self, payload, domain: KeystoneIdentity(
+        "PRIVATE-KEYSTONE-TOKEN", payload.username, payload.username, utcnow() + timedelta(minutes=30),
+    ))
+
+    connection_ids = {}
+    for name in ("active", "expired", "stale", "denied", "other-session"):
+        connection = service.authenticate(
+            user, other_auth.id if name == "other-session" else auth.id,
+            OpenStackAuthenticate(
+                cloud_id=denied_cloud.id if name == "denied" else cloud.id,
+                method="password", username=name, password="PRIVATE-PASSWORD",
+            ),
+        )
+        connection_ids[name] = connection.id
+        if name == "expired":
+            service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
+    sessions = {
+        row.connection_id: row for row in db_session.scalars(select(OpenStackSession))
+    }
+    sessions[connection_ids["expired"]].expires_at = utcnow() - timedelta(seconds=1)
+    sessions[connection_ids["stale"]].cloud_version -= 1
+    denied_cloud.enabled = False
+    db_session.commit()
+    user_id, auth_id, other_auth_id = user.id, auth.id, other_auth.id
+    other_user = User(email="other-cloud@example.test", hashed_password="x", role="ui_user", is_active=True)
+    db_session.add(other_user)
+    db_session.flush()
+    db_session.add(OpenStackConnection(
+        user_id=other_user.id, cloud_id=cloud.id, keystone_user_id="foreign", display_name="Foreign",
+    ))
+    db_session.commit()
+    db_session.expunge_all()
+    user = db_session.get(User, user_id)
+    monkeypatch.setattr(KeystoneClient, "project_access", Mock(side_effect=AssertionError("Unexpected Keystone call")))
+    queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        rows = {row["id"]: row for row in service.user_connections(user, auth_id)}
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert set(rows) == set(connection_ids.values())
+    assert {row["display_name"] for row in rows.values() if row["connected"]} == {"active"}
+    assert all(row["expires_at"] is None for row in rows.values() if not row["connected"])
+    assert rows[connection_ids["active"]]["expires_at"] is not None
+    assert len([query for query in queries if "FROM openstack_sessions" in query]) == 3
+    assert len([query for query in queries if "FROM openstack_connections" in query
+                and "FROM openstack_sessions" not in query]) == 1
+    assert db_session.scalar(select(OpenStackProjectCredential.id)) is None
+    assert db_session.scalar(select(OpenStackSession.token).where(
+        OpenStackSession.connection_id == connection_ids["expired"],
+    )) is None
+    assert {row["display_name"] for row in service.user_connections(user, other_auth_id)
+            if row["connected"]} == {"other-session"}
+    assert service.connection_read(
+        db_session.get(OpenStackConnection, connection_ids["active"]), user, auth_id,
+    ) == rows[connection_ids["active"]]
+    AuthSessionService(db_session).revoke_session(auth_id, "test")
+    assert all(not row["connected"] for row in service.user_connections(user, auth_id))
+    assert {row["display_name"] for row in service.user_connections(user, other_auth_id)
+            if row["connected"]} == {"other-session"}
+
+
 def test_workspace_context_count_batches_active_project_checks(db_session, setup_cloud, monkeypatch):
     user, target, cloud = setup_cloud
     auth, _ = authenticated(db_session, user)
@@ -1513,6 +1591,9 @@ def test_routes_return_metadata_only_and_resolve_both_workspaces(client, db_sess
     assert response.status_code == 200, response.text
     connection_id = response.json()["id"]
     assert "PRIVATE-" not in response.text
+    connection_list = client.get("/api/me/openstack/connections")
+    assert connection_list.status_code == 200, connection_list.text
+    assert connection_list.json() == [response.json()]
     project_options = client.get("/api/me/openstack/project-options")
     assert project_options.status_code == 200, project_options.text
     assert project_options.json() == {
