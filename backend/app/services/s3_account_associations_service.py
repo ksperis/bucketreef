@@ -15,7 +15,7 @@ from app.models.s3_account import (
     S3AccountUpdate,
 )
 from app.services.association_sync import (
-    sync_metadata_association_links,
+    sync_workspace_association_links,
     update_account_access_link,
 )
 from app.services.association_validation import (
@@ -165,23 +165,18 @@ class S3AccountAssociationsService:
             entity_label="User",
         )
 
-        def promote_user_for_new_link(user_id: int, _link: AccountUserLinkInput) -> None:
+        def promote_user_for_new_link(user_id: int) -> None:
             user = users_by_id[user_id]
             if not is_admin_ui_role(user.role):
                 user.role = UserRole.UI_USER.value
                 self.db.add(user)
 
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UserS3Account,
             owner_column=UserS3Account.account_id,
             owner_id=account.id,
             target_column=UserS3Account.user_id,
             desired_by_id=cleaned,
-            link_factory=lambda user_id, _link: UserS3Account(
-                user_id=user_id,
-                account_id=account.id,
-            ),
             update_link=update_account_access_link,
             on_create=promote_user_for_new_link,
         )
@@ -200,16 +195,11 @@ class S3AccountAssociationsService:
             entity_label="UI groups",
         )
 
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UiGroupS3Account,
             owner_column=UiGroupS3Account.account_id,
             owner_id=account.id,
             target_column=UiGroupS3Account.group_id,
             desired_by_id=cleaned,
-            link_factory=lambda group_id, _link: UiGroupS3Account(
-                group_id=group_id,
-                account_id=account.id,
-            ),
             update_link=update_account_access_link,
         )

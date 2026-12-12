@@ -28,9 +28,9 @@ from app.models.user import (
 )
 from app.services.s3_connection_associations_service import sync_connection_access
 from app.services.association_sync import (
-    sync_metadata_association_links,
     sync_simple_association_links,
     sync_table_association_links,
+    sync_workspace_association_links,
     update_account_access_link,
     update_s3_user_access_link,
 )
@@ -233,15 +233,10 @@ class UiGroupsService:
         )
         changed_user_ids = sync_simple_association_links(
             self.db,
-            link_model=UserUiGroup,
             owner_column=UserUiGroup.group_id,
             owner_id=group.id,
             target_column=UserUiGroup.user_id,
             desired_ids=cleaned_ids,
-            link_factory=lambda user_id: UserUiGroup(
-                user_id=user_id,
-                group_id=group.id,
-            ),
         )
         if changed_user_ids:
             affected_cloud_ids = {
@@ -271,17 +266,12 @@ class UiGroupsService:
             entity_label="S3 accounts",
         )
 
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UiGroupS3Account,
             owner_column=UiGroupS3Account.group_id,
             owner_id=group.id,
             target_column=UiGroupS3Account.account_id,
             desired_by_id=cleaned,
-            link_factory=lambda account_id, _payload: UiGroupS3Account(
-                group_id=group.id,
-                account_id=account_id,
-            ),
             update_link=update_account_access_link,
         )
 
@@ -294,17 +284,12 @@ class UiGroupsService:
             cleaned_ids,
             entity_label="S3 users",
         )
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UiGroupS3User,
             owner_column=UiGroupS3User.group_id,
             owner_id=group.id,
             target_column=UiGroupS3User.s3_user_id,
             desired_by_id=cleaned,
-            link_factory=lambda s3_user_id, _link: UiGroupS3User(
-                group_id=group.id,
-                s3_user_id=s3_user_id,
-            ),
             update_link=update_s3_user_access_link,
         )
 

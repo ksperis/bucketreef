@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import S3User, UiGroup, UiGroupS3User, User, UserS3User
 from app.core.domain_enums import UserRole, is_admin_ui_role
 from app.models.s3_user import S3UserGroupLink, S3UserGroupLinkInput, S3UserUserLink, S3UserUserLinkInput
-from app.services.association_sync import sync_metadata_association_links, update_s3_user_access_link
+from app.services.association_sync import sync_workspace_association_links, update_s3_user_access_link
 from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
@@ -72,7 +72,7 @@ class S3UserAssociationsService:
         desired: dict[int, S3UserUserLinkInput],
         users_by_id: dict[int, User],
     ) -> None:
-        def promote_user_for_new_link(user_id: int, _grant: S3UserUserLinkInput) -> None:
+        def promote_user_for_new_link(user_id: int) -> None:
             user = users_by_id[user_id]
             if (
                 user.role != UserRole.UI_USER.value
@@ -81,17 +81,12 @@ class S3UserAssociationsService:
                 user.role = UserRole.UI_USER.value
                 self.db.add(user)
 
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UserS3User,
             owner_column=UserS3User.s3_user_id,
             owner_id=s3_user.id,
             target_column=UserS3User.user_id,
             desired_by_id=desired,
-            link_factory=lambda user_id, _allow_browser: UserS3User(
-                user_id=user_id,
-                s3_user_id=s3_user.id,
-            ),
             update_link=update_s3_user_access_link,
             on_create=promote_user_for_new_link,
         )
@@ -101,17 +96,12 @@ class S3UserAssociationsService:
         s3_user: S3User,
         desired: dict[int, S3UserGroupLinkInput],
     ) -> None:
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UiGroupS3User,
             owner_column=UiGroupS3User.s3_user_id,
             owner_id=s3_user.id,
             target_column=UiGroupS3User.group_id,
             desired_by_id=desired,
-            link_factory=lambda group_id, _allow_browser: UiGroupS3User(
-                group_id=group_id,
-                s3_user_id=s3_user.id,
-            ),
             update_link=update_s3_user_access_link,
         )
 

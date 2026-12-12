@@ -313,12 +313,14 @@ def test_admin_s3_users_update_replaces_direct_group_links(client, db_session):
             "user_links": [
                 {
                     "user_id": linked_user.id,
+                    "manager_access": True,
                     "allow_manager_browser_data_access": True,
                 }
             ],
             "group_links": [
                 {
                     "group_id": new_group.id,
+                    "manager_access": True,
                     "allow_manager_browser_data_access": True,
                 }
             ],
@@ -330,10 +332,12 @@ def test_admin_s3_users_update_replaces_direct_group_links(client, db_session):
     assert "group_ids" not in payload
     assert "group_details" not in payload
     assert payload["user_links"][0]["user_id"] == linked_user.id
+    assert payload["user_links"][0]["manager_access"] is True
     assert payload["user_links"][0]["allow_manager_browser_data_access"] is True
     assert payload["group_links"][0]["group_id"] == new_group.id
     assert payload["group_links"][0]["group_name"] == "New User Group"
     assert payload["group_links"][0]["group_avatar"]["initials"] == "NG"
+    assert payload["group_links"][0]["manager_access"] is True
     assert payload["group_links"][0]["allow_manager_browser_data_access"] is True
     assert payload["max_buckets"] is None
     rows = db_session.scalars(

@@ -15,7 +15,7 @@ from app.utils.time import utcnow
 
 
 LinkT = TypeVar("LinkT")
-MetadataT = TypeVar("MetadataT")
+MetadataT = TypeVar("MetadataT", bound=AccountAccessGrant | S3UserAccessGrant)
 
 
 def update_account_access_link(
@@ -50,12 +50,10 @@ def update_s3_user_access_link(row: UserS3User | UiGroupS3User, grant: S3UserAcc
 def sync_simple_association_links(
     db: Session,
     *,
-    link_model: type[LinkT],
     owner_column: InstrumentedAttribute[int],
     owner_id: int,
     target_column: InstrumentedAttribute[int],
     desired_ids: Iterable[int],
-    link_factory: Callable[[int], LinkT],
 ) -> set[int]:
     """Synchronize a plain many-to-many link table and return changed target IDs."""
 
@@ -70,7 +68,7 @@ def sync_simple_association_links(
     added_ids = desired_id_set - existing_ids
     if removed_ids:
         db.execute(
-            delete(link_model)
+            delete(owner_column.class_)
             .where(
                 owner_column == owner_id,
                 target_column.in_(removed_ids),
@@ -78,7 +76,7 @@ def sync_simple_association_links(
             .execution_options(synchronize_session=False)
         )
     for target_id in sorted(added_ids):
-        db.add(link_factory(target_id))
+        db.add(owner_column.class_(**{owner_column.key: owner_id, target_column.key: target_id}))
     return removed_ids | added_ids
 
 
@@ -121,21 +119,23 @@ def sync_table_association_links(
     return removed_ids | added_ids
 
 
-def sync_metadata_association_links(
+def sync_workspace_association_links(
     db: Session,
     *,
-    link_model: type[LinkT],
     owner_column: InstrumentedAttribute[int],
     owner_id: int,
     target_column: InstrumentedAttribute[int],
     desired_by_id: Mapping[int, MetadataT],
-    link_factory: Callable[[int, MetadataT], LinkT],
     update_link: Callable[[LinkT, MetadataT], None],
     before_create: Callable[[set[int]], None] | None = None,
-    on_create: Callable[[int, MetadataT], None] | None = None,
+    on_create: Callable[[int], None] | None = None,
 ) -> None:
-    """Synchronize a many-to-many link table whose rows carry mutable metadata."""
+    """Synchronize account or RGW User grants, preserving hidden Browser access."""
 
+    from app.services.app_settings_service import load_app_settings_for_db
+    from app.services.effective_access_service import standalone_browser_enabled
+
+    link_model = owner_column.class_
     desired = {int(target_id): metadata for target_id, metadata in desired_by_id.items()}
     existing = db.scalars(
         select(link_model).where(owner_column == owner_id)
@@ -144,22 +144,15 @@ def sync_metadata_association_links(
         int(getattr(link, target_column.key)): link
         for link in existing
     }
-    workspace_links = link_model in {UserS3Account, UiGroupS3Account, UserS3User, UiGroupS3User}
-    if workspace_links:
-        from app.services.app_settings_service import load_app_settings_for_db
-        from app.services.effective_access_service import standalone_browser_enabled
-
-        general = load_app_settings_for_db(db).general
-        preserve_hidden_browser = not standalone_browser_enabled(general)
-        if not general.allow_shared_identity_access:
-            for target_id, grant in desired.items():
-                if (
-                    grant.browser_mode in {"account_root", "shared_key"}
-                    and grant.browser_mode != getattr(existing_by_id.get(target_id), "browser_mode", None)
-                ):
-                    raise ValueError("Shared identity access is disabled")
-    else:
-        preserve_hidden_browser = False
+    general = load_app_settings_for_db(db).general
+    preserve_hidden_browser = not standalone_browser_enabled(general)
+    if not general.allow_shared_identity_access:
+        for target_id, grant in desired.items():
+            if (
+                grant.browser_mode in {"account_root", "shared_key"}
+                and grant.browser_mode != getattr(existing_by_id.get(target_id), "browser_mode", None)
+            ):
+                raise ValueError("Shared identity access is disabled")
     portal_promotions = any(
         isinstance(grant, AccountAccessGrant)
         and portal_account_role_rank(grant.portal_role)
@@ -190,7 +183,7 @@ def sync_metadata_association_links(
         row = existing_by_id.get(target_id)
         if row is None:
             if on_create is not None:
-                on_create(target_id, metadata)
-            row = link_factory(target_id, metadata)
+                on_create(target_id)
+            row = link_model(**{owner_column.key: owner_id, target_column.key: target_id})
         update_link(row, metadata)
         db.add(row)

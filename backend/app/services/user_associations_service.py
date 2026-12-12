@@ -19,9 +19,9 @@ from app.core.domain_enums import UserRole
 from app.db.openstack import OpenStackCloud, cloud_groups, cloud_users
 from app.models.user import AccountMembership, S3UserMembership, UserAssociationsPayload
 from app.services.association_sync import (
-    sync_metadata_association_links,
     sync_simple_association_links,
     sync_table_association_links,
+    sync_workspace_association_links,
     update_account_access_link,
     update_s3_user_access_link,
 )
@@ -113,17 +113,12 @@ class UserAssociationsService:
         )
         desired_ids = set(cleaned)
 
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UserS3Account,
             owner_column=UserS3Account.user_id,
             owner_id=user.id,
             target_column=UserS3Account.account_id,
             desired_by_id=cleaned,
-            link_factory=lambda account_id, _link: UserS3Account(
-                user_id=user.id,
-                account_id=account_id,
-            ),
             update_link=update_account_access_link,
         )
         if desired_ids and user.role == UserRole.UI_NONE.value:
@@ -227,17 +222,12 @@ class UserAssociationsService:
         links: list[S3UserMembership],
     ) -> None:
         cleaned = {int(link.s3_user_id): link for link in links}
-        sync_metadata_association_links(
+        sync_workspace_association_links(
             self.db,
-            link_model=UserS3User,
             owner_column=UserS3User.user_id,
             owner_id=user.id,
             target_column=UserS3User.s3_user_id,
             desired_by_id=cleaned,
-            link_factory=lambda s3_user_id, _link: UserS3User(
-                user_id=user.id,
-                s3_user_id=s3_user_id,
-            ),
             update_link=update_s3_user_access_link,
             before_create=lambda new_ids: ensure_association_ids_exist(
                 self.db,
@@ -318,15 +308,10 @@ class UserAssociationsService:
                 raise ValueError("System groups use implicit membership")
         changed_group_ids = sync_simple_association_links(
             self.db,
-            link_model=UserUiGroup,
             owner_column=UserUiGroup.user_id,
             owner_id=user.id,
             target_column=UserUiGroup.group_id,
             desired_ids=cleaned_ids,
-            link_factory=lambda group_id: UserUiGroup(
-                user_id=user.id,
-                group_id=group_id,
-            ),
         )
         affected_cloud_ids = {
             int(cloud_id)
