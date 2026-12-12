@@ -17,7 +17,7 @@ from app.services.access_context_contracts import (
     ManagerSessionPrincipal,
 )
 
-from app.db import S3Connection, User, UserS3Account
+from app.db import User, UserS3Account
 
 from app.services import app_settings_service, effective_access_service
 from app.services.effective_access_service import EffectiveAccessService
@@ -78,10 +78,6 @@ def _parse_execution_context_selector(
         return value, None, None, None
     except (TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid account identifier")
-
-
-def _connection_iam_capable(conn: S3Connection) -> bool:
-    return s3_connection_can_manage_iam(conn.capabilities)
 
 
 def _resolve_s3_user_context(
@@ -214,7 +210,7 @@ def _resolve_connection_context(
         return context
     if touch_usage:
         S3ConnectionsService(db).touch_usage_best_effort(conn)
-    can_manage_iam = _connection_iam_capable(conn)
+    can_manage_iam = s3_connection_can_manage_iam(conn.capabilities)
     context = S3ExecutionContext.from_connection(
         conn,
         manager_capabilities=AccountCapabilities(
