@@ -633,6 +633,43 @@ def test_managed_endpoints_only_keeps_unmanaged_target_visible_but_rejects_activ
     assert caught.value.code == "endpoint_not_allowed"
 
 
+def test_removed_managed_endpoint_makes_project_available_for_reactivation(db_session, setup_cloud):
+    user, target, cloud = setup_cloud
+    cloud.managed_endpoints_only = True
+    endpoint = StorageEndpoint(
+        name="Managed S3", endpoint_url=target["endpoint_url"], region=target["region_id"],
+        provider="ceph", features=persisted_endpoint_features(),
+    )
+    db_session.add(endpoint)
+    db_session.commit()
+    service, user, auth, _, context_id = connect(db_session, setup_cloud)
+    assert [row.id for row in service.catalogue(user, auth.id)] == [context_id]
+    assert service.pending_connection_count(user, auth.id) == 0
+    assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
+
+    db_session.delete(endpoint)
+    db_session.commit()
+
+    assert service.catalogue(user, auth.id) == []
+    assert service.pending_connection_count(user, auth.id) == 1
+    assert [item["project_id"] for item in service.project_options(user, auth.id)["options"]] == ["project-a"]
+    access = ExecutionContextCatalogService(db_session, auth.id).workspace_access(user)
+    assert access.manager.available and access.manager.context_count == 1
+    assert access.browser.available and access.browser.context_count == 1
+    with pytest.raises(OpenStackError) as caught:
+        service.resolve(user, auth.id, context_id)
+    assert caught.value.code == "endpoint_not_allowed"
+
+    db_session.add(StorageEndpoint(
+        name="Managed again", endpoint_url=target["endpoint_url"], region=target["region_id"],
+        provider="ceph", features=persisted_endpoint_features(),
+    ))
+    db_session.commit()
+    assert [row.id for row in service.catalogue(user, auth.id)] == [context_id]
+    assert service.pending_connection_count(user, auth.id) == 0
+    assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
+
+
 @pytest.mark.parametrize("field", ["access_manager", "access_browser"])
 def test_private_connection_import_requires_explicit_workspace_access(field):
     payload = {

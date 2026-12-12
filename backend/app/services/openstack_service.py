@@ -575,6 +575,32 @@ class OpenStackService:
             and context.endpoint_interface in {"public", "internal"}
         )
 
+    def _is_context_endpoint_allowed(self, context: OpenStackProjectContext) -> bool:
+        return (
+            not context.connection.cloud.managed_endpoints_only
+            or self._managed_endpoint(context.endpoint_url) is not None
+        )
+
+    def _active_project_ids(self, session: OpenStackSession) -> set[str]:
+        rows = self.db.execute(
+            select(OpenStackProjectCredential, OpenStackProjectContext)
+            .join(OpenStackProjectContext, OpenStackProjectContext.id == OpenStackProjectCredential.context_id)
+            .where(
+                OpenStackProjectCredential.session_id == session.id,
+                OpenStackProjectContext.connection_id == session.connection_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        now = utcnow()
+        return {
+            context.project_id
+            for credential, context in rows
+            if credential.secret_key
+            and credential.expires_at > now
+            and self._is_catalog_context(context)
+            and self._is_context_endpoint_allowed(context)
+        }
+
     def _active_sessions(self, user: User, auth_id: str | None) -> list[OpenStackSession]:
         if not auth_id:
             return []
@@ -608,24 +634,15 @@ class OpenStackService:
         This remains a local database check so workspace discovery never makes
         workspace-access depend on Keystone network availability.
         """
-        now = utcnow()
-        pending = 0
-        for session in self._active_sessions(user, auth_id):
-            executable = any(
-                credential.secret_key
-                and credential.expires_at > now
-                and self._is_catalog_context(credential.context)
-                for credential in session.credentials
-            )
-            if not executable:
-                pending += 1
-        return pending
+        return sum(
+            not self._active_project_ids(session)
+            for session in self._active_sessions(user, auth_id)
+        )
 
     def project_options(self, user: User, auth_id: str) -> dict:
         """Return Keystone projects that still need a session-bound S3 context."""
         result: list[dict] = []
         warnings: list[dict] = []
-        now = utcnow()
         user_id = int(user.id)
         session_summaries = [
             {
@@ -655,13 +672,7 @@ class OpenStackService:
                 continue
             connection = self.owned(current_user, connection_id)
             session = self._session(current_user, auth_id, connection)
-            active_project_ids = {
-                credential.context.project_id
-                for credential in session.credentials
-                if credential.secret_key
-                and credential.expires_at > now
-                and self._is_catalog_context(credential.context)
-            }
+            active_project_ids = self._active_project_ids(session)
             self.db.rollback()
             for project in sorted(
                 projects,
@@ -846,7 +857,7 @@ class OpenStackService:
                 "reauthentication_required",
                 "Reactivate this OpenStack project to discover its S3 region",
             )
-        if context.connection.cloud.managed_endpoints_only and self._managed_endpoint(context.endpoint_url) is None:
+        if not self._is_context_endpoint_allowed(context):
             raise OpenStackError(
                 "endpoint_not_allowed",
                 "This OpenStack S3 region is not managed by BucketReef",
