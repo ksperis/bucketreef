@@ -815,12 +815,13 @@ class OpenStackService:
             client_factory=get_iam_client,
         )
 
-    def _execution(self, context, credential, auth_id) -> S3ExecutionContext:
+    def _execution(self, context, credential, auth_id, *, metadata_only: bool = False) -> S3ExecutionContext:
         endpoint = self._managed_endpoint(context.endpoint_url)
         return S3ExecutionContext(
             context_id=f"os-{context.id}", context_kind="openstack_project",
             name=f"{context.connection.cloud.name} / {context.connection.display_name} / {context.project_name} / {context.region_id}",
-            access_key=credential.access_key, secret_key=credential.secret_key,
+            access_key=None if metadata_only else credential.access_key,
+            secret_key=None if metadata_only else credential.secret_key,
             storage_endpoint_id=endpoint.id if endpoint is not None else None,
             storage_endpoint=endpoint,
             session_endpoint=context.endpoint_url,
@@ -1005,13 +1006,11 @@ class OpenStackService:
         session, credential = self._active_project_credential(user, auth_id, context)
         if not metadata_only:
             self._revalidate_project_credential(user, auth_id, context, session, credential)
-        result = self._execution(context, credential, auth_id)
+        result = self._execution(context, credential, auth_id, metadata_only=metadata_only)
         auth = self._auth(user, auth_id)
         result.credential_expires_at = min(result.credential_expires_at, auth.idle_expires_at, auth.absolute_expires_at)
         if attach_guard and not metadata_only:
             self._attach_execution_guard(result, user, auth_id, context_ref)
-        if metadata_only:
-            result.access_key = result.secret_key = None
         return result
 
     def catalogue(self, user: User, auth_id: str | None) -> list[ExecutionContext]:
@@ -1019,7 +1018,6 @@ class OpenStackService:
             return []
         contexts = self.db.scalars(select(OpenStackProjectContext).join(OpenStackConnection).where(OpenStackConnection.user_id == user.id)).all()
         result = []
-        tags_service = TagsService(self.db)
         for context in contexts:
             try:
                 execution = self.resolve(user, auth_id, f"os-{context.id}", metadata_only=True)
@@ -1037,7 +1035,6 @@ class OpenStackService:
                 endpoint_name = endpoint.name
                 endpoint_is_default = endpoint.is_default
                 endpoint_provider = endpoint.provider
-                endpoint_tags = tags_service.filter_selector_visible(tags_service.get_tags(endpoint))
             else:
                 caps = {
                     "admin": False,
@@ -1054,7 +1051,6 @@ class OpenStackService:
                 endpoint_name = context.endpoint_name
                 endpoint_is_default = False
                 endpoint_provider = "other"
-                endpoint_tags = []
             result.append(ExecutionContext(
                 kind="openstack_project", id=execution.context_id, display_name=context.project_name,
                 connection_scope="private", manager_role=None, portal_role=None, rgw_account_id=None,
@@ -1066,7 +1062,7 @@ class OpenStackService:
                 storage_endpoint_capabilities=caps,
                 destination_switching_allowed=False,
                 execution_destinations=[],
-                tags=[], endpoint_tags=endpoint_tags,
+                tags=[], endpoint_tags=[],
                 capabilities=ExecutionContextCapabilities(can_manage_iam=execution.manager_capabilities.can_manage_iam, sts_capable=False, admin_api_capable=False),
                 openstack=OpenStackExecutionContextMetadata(
                     connection_id=context.connection_id,
@@ -1077,6 +1073,14 @@ class OpenStackService:
                     region_id=context.region_id,
                 ),
             ))
+        endpoint_ids = {row.endpoint_id for row in result if row.endpoint_id is not None}
+        tags_service = TagsService(self.db)
+        endpoint_tags = {
+            endpoint.id: tags_service.filter_selector_visible(tags_service.get_tags(endpoint))
+            for endpoint in StorageEndpointRepository(self.db).list_by_ids_with_tags(endpoint_ids)
+        }
+        for row in result:
+            row.endpoint_tags = endpoint_tags.get(row.endpoint_id, [])
         return result
 
     def _erase_connection(self, connection: OpenStackConnection, auth_id: str | None = None) -> None:

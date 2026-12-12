@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.core.config import get_settings
@@ -26,6 +26,7 @@ from app.services.openstack_access_policy import can_connect_openstack_cloud
 from app.services.openstack_service import OpenStackService
 from app.services.user_associations_service import UserAssociationsService
 from app.services.s3_execution_client import s3_execution_cache_key
+from app.services.tags_service import TagsService
 from app.services.browser.sts import browser_sts_enabled
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, trusted_origin_headers
@@ -477,6 +478,77 @@ def test_managed_endpoint_association_is_dynamic_for_existing_openstack_context(
     execution = service.resolve(user, auth.id, context_id)
     assert execution.storage_endpoint_id == endpoint.id
     assert service.catalogue(user, auth.id)[0].endpoint_id == endpoint.id
+
+
+def test_catalogue_batches_visible_endpoint_tags_for_active_session(db_session, setup_cloud, monkeypatch):
+    user, target, cloud = setup_cloud
+    auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    connection = service.authenticate(
+        user,
+        auth.id,
+        OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
+    )
+    expected = {}
+    for index in range(3):
+        target.update(
+            target_id=f"catalog-region-{index}",
+            region_id=f"region-{index}",
+            endpoint_url=f"https://s3-{index}.example.test",
+        )
+        labels = []
+        if index < 2:
+            endpoint = StorageEndpoint(
+                name=f"Managed {index}", endpoint_url=target["endpoint_url"], region=target["region_id"],
+                provider="ceph", features=persisted_endpoint_features(),
+            )
+            db_session.add(endpoint)
+            db_session.flush()
+            labels = [f"z-{index}", f"a-{index}"]
+            TagsService(db_session).replace_storage_endpoint_tags(endpoint, [
+                {"label": labels[0]},
+                {"label": f"hidden-{index}", "scope": "administrative"},
+                {"label": labels[1]},
+            ])
+            db_session.commit()
+        context_id = service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
+        expected[context_id] = labels
+
+    other_auth, _ = authenticated(db_session, user)
+    other_connection = service.authenticate(
+        user,
+        other_auth.id,
+        OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
+    )
+    target.update(target_id="other-session", region_id="other-region", endpoint_url="https://other.example.test")
+    service.activate(user, other_auth.id, other_connection.id, "project-a", target["target_id"], None)
+
+    for credential in db_session.scalars(select(OpenStackProjectCredential)):
+        credential.validated_at = utcnow() - timedelta(minutes=5)
+    db_session.commit()
+    user_id, auth_id = user.id, auth.id
+    db_session.expunge_all()
+    user = db_session.get(User, user_id)
+    monkeypatch.setattr(KeystoneClient, "project_access", Mock(side_effect=AssertionError("Unexpected Keystone call")))
+    tag_queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT") and (
+            "storage_endpoint_tags" in statement or "tag_definitions" in statement
+        ):
+            tag_queries.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        catalogue = service.catalogue(user, auth_id)
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert {row.id: [tag.label for tag in row.endpoint_tags] for row in catalogue} == expected
+    assert len(tag_queries) == 1, tag_queries
+    metadata = service.resolve(user, auth_id, next(iter(expected)), metadata_only=True)
+    assert metadata.access_key is None
+    assert metadata.secret_key is None
 
 
 def test_private_connection_import_preserves_managed_endpoint_association(db_session, setup_cloud, monkeypatch):

@@ -53,3 +53,12 @@ class StorageEndpointRepository:
             .where(StorageEndpoint.endpoint_url == endpoint_url)
             .limit(1)
         )
+
+    def list_by_ids_with_tags(self, endpoint_ids: set[int]) -> list[StorageEndpoint]:
+        if not endpoint_ids:
+            return []
+        return list(self.db.scalars(
+            select(StorageEndpoint)
+            .where(StorageEndpoint.id.in_(endpoint_ids))
+            .options(selectinload(StorageEndpoint.tag_links).joinedload(StorageEndpointTag.tag_definition))
+        ))
