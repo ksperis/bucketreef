@@ -15,7 +15,16 @@ from app.db import (
 )
 from app.core.domain_enums import ManagerAccountRole, StorageProvider, UserRole
 from app.main import app
+from app.models.s3_account import S3AccountListingRequest
+from app.models.s3_connection_admin import S3ConnectionAdminListingRequest
+from app.models.s3_user import S3UserListingRequest
 from app.routers import dependencies
+from app.services.admin_s3_connections_read_service import AdminS3ConnectionsReadService
+from app.services.ceph_admin_endpoint_service import CephAdminEndpointService
+from app.services.s3_account_query_service import S3AccountQueryService
+from app.services.s3_connection_query_service import S3ConnectionQueryService
+from app.services.s3_user_query_service import S3UserQueryService
+from app.services.storage_endpoint_query_service import StorageEndpointQueryService
 from app.services.tags_service import TagsService
 from app.utils.tagging import TAG_DOMAIN_ADMIN_MANAGED, TAG_DOMAIN_ENDPOINT, TAG_DOMAIN_PRIVATE_CONNECTION_USER
 from fastapi.testclient import TestClient
@@ -145,6 +154,70 @@ def test_tags_service_isolates_private_tag_colors_per_owner(db_session):
             TagDefinition.domain_kind == TAG_DOMAIN_PRIVATE_CONNECTION_USER
         )
     ) == 2
+
+
+def test_storage_list_tag_projections_use_one_query_per_batch(db_session):
+    owner = _ui_admin(4101, "batch-owner@example.test")
+    other_owner = _ui_admin(4102, "batch-other@example.test")
+    db_session.add_all([owner, other_owner])
+    db_session.commit()
+    owner_id = owner.id
+    service = TagsService(db_session)
+    expected = []
+    for index in range(3):
+        name = f"batch-{index}"
+        endpoint = _endpoint(db_session, name=name)
+        endpoint.ceph_admin_allowed = True
+        endpoint.service_identities.append(
+            service_identity("ceph_admin", "AK-CEPH-ADMIN", "SK-CEPH-ADMIN")
+        )
+        account = _account(db_session, endpoint.id, name=name)
+        s3_user = _s3_user(db_session, endpoint.id, name=name)
+        private = _private_connection(db_session, owner_id, name=name)
+        shared = _private_connection(db_session, other_owner.id, name=name)
+        shared.is_shared = True
+        tags = [{"label": f"{name}-z"}, {"label": f"{name}-a"}]
+        service.replace_storage_endpoint_tags(endpoint, tags)
+        service.replace_account_tags(account, tags)
+        service.replace_s3_user_tags(s3_user, tags)
+        service.replace_connection_tags(private, tags)
+        service.replace_connection_tags(shared, tags)
+        expected.append((name, [f"{name}-z", f"{name}-a"]))
+    hidden = _private_connection(db_session, other_owner.id, name="hidden")
+    service.replace_connection_tags(hidden, [{"label": "hidden"}])
+    db_session.commit()
+
+    readers = (
+        lambda: S3AccountQueryService(db_session).list_accounts(
+            include_usage_stats=False, include_quota=False, include_rgw_details=False,
+        ),
+        lambda: S3AccountQueryService(db_session).list_accounts_page(S3AccountListingRequest()).items,
+        lambda: S3UserQueryService(db_session).list_users(),
+        lambda: S3UserQueryService(db_session).list_users_page(S3UserListingRequest()).items,
+        lambda: AdminS3ConnectionsReadService(db_session).list(S3ConnectionAdminListingRequest()).items,
+        lambda: S3ConnectionQueryService(db_session).list_owned_private(owner_id),
+        lambda: StorageEndpointQueryService(db_session).list_endpoints(),
+        lambda: CephAdminEndpointService(db_session).list_endpoints(),
+    )
+    tag_queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT") and any(
+            table in statement
+            for table in ("tag_definitions", "storage_endpoint_tags", "s3_account_tags", "s3_user_tags", "s3_connection_tags")
+        ):
+            tag_queries.append(statement)
+
+    sa.event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        for read in readers:
+            db_session.expunge_all()
+            tag_queries.clear()
+            items = read()
+            assert [(item.name, [tag.label for tag in item.tags]) for item in items] == expected
+            assert len(tag_queries) == 1, tag_queries
+    finally:
+        sa.event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
 
 def test_admin_tag_definitions_api_respects_domain_permissions(client: TestClient, db_session):

@@ -84,7 +84,7 @@ class StorageEndpointQueryService:
                 endpoint,
                 include_admin_ops_permissions=include_admin_ops_permissions,
             )
-            for endpoint in self.repository.list_ordered()
+            for endpoint in self.repository.list_ordered(include_tags=True)
         ]
 
     def get_endpoint_record(self, endpoint_id: int) -> StorageEndpoint:

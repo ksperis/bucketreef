@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Optional
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.db import (
     S3Connection,
+    S3ConnectionTag,
     StorageEndpoint,
     UiGroup,
     UiGroupS3Connection,
@@ -150,6 +151,7 @@ class AdminS3ConnectionsReadService:
     def _select(self, *, search: Optional[str], search_exact: bool):
         statement = (
             select(S3Connection)
+            .options(selectinload(S3Connection.tag_links).joinedload(S3ConnectionTag.tag_definition))
             .outerjoin(User, User.id == S3Connection.created_by_user_id)
             .outerjoin(StorageEndpoint, StorageEndpoint.id == S3Connection.storage_endpoint_id)
             .where(*S3ConnectionQueryService.admin_shared_predicates())

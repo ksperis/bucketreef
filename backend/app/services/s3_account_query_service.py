@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from app.db import S3Account
+from app.db import S3Account, S3AccountTag
 from app.models.s3_account import (
     AccountGroupLink,
     AccountUserLink,
@@ -64,7 +64,9 @@ class S3AccountQueryService:
         include_rgw_details: bool = True,
     ) -> list[S3AccountSchema]:
         db_accounts = self.db.scalars(
-            select(S3Account).order_by(*name_order_by(S3Account))
+            select(S3Account)
+            .options(selectinload(S3Account.tag_links).joinedload(S3AccountTag.tag_definition))
+            .order_by(*name_order_by(S3Account))
         ).all()
         return self._serialize_accounts(
             db_accounts,
@@ -188,7 +190,7 @@ class S3AccountQueryService:
     ) -> PaginatedS3AccountsResponse:
         search_value = request.search.strip() if isinstance(request.search, str) else ""
         query = self._apply_account_search(
-            select(S3Account),
+            select(S3Account).options(selectinload(S3Account.tag_links).joinedload(S3AccountTag.tag_definition)),
             search_value,
             exact=request.search_exact,
         )

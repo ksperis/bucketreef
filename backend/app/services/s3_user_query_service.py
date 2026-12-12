@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.db import S3User as S3UserModel
+from app.db import S3UserTag
 from app.models.s3_user import (
     PaginatedS3UsersResponse,
     S3User as S3UserSchema,
@@ -91,7 +92,9 @@ class S3UserQueryService:
 
     def list_users(self, include_quota: bool = False) -> list[S3UserSchema]:
         rows = self.db.scalars(
-            select(S3UserModel).order_by(*name_order_by(S3UserModel))
+            select(S3UserModel)
+            .options(selectinload(S3UserModel.tag_links).joinedload(S3UserTag.tag_definition))
+            .order_by(*name_order_by(S3UserModel))
         ).all()
         s3_user_ids = [row.id for row in rows]
         user_links_map, group_links_map = self.associations.load_links(s3_user_ids)
@@ -144,7 +147,7 @@ class S3UserQueryService:
     ) -> PaginatedS3UsersResponse:
         search_value = request.search.strip() if isinstance(request.search, str) else ""
         query = self._apply_user_search(
-            select(S3UserModel),
+            select(S3UserModel).options(selectinload(S3UserModel.tag_links).joinedload(S3UserTag.tag_definition)),
             search_value,
             exact=request.search_exact,
         )

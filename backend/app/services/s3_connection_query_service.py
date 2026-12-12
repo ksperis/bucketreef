@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.domain_errors import S3ConnectionNotFoundError
+from app.db import S3ConnectionTag
 from app.db.s3_connection import ManagedPrivateAccess, S3Connection as DBS3Connection
 from app.models.s3_connection import S3Connection
 from app.services.mappers.s3_connection import s3_connection_from_db
@@ -25,6 +26,11 @@ class S3ConnectionQueryService:
         """List private connections managed by the authenticated creator."""
         rows = self.db.scalars(
             select(DBS3Connection)
+            .options(
+                selectinload(DBS3Connection.tag_links).joinedload(S3ConnectionTag.tag_definition),
+                joinedload(DBS3Connection.storage_endpoint),
+                joinedload(DBS3Connection.managed_private_access),
+            )
             .where(
                 DBS3Connection.created_by_user_id == user_id,
                 DBS3Connection.is_shared.is_(False),

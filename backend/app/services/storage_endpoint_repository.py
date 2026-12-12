@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Optional
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.domain_errors import StorageEndpointNotFoundError
-from app.db import StorageEndpoint
+from app.db import StorageEndpoint, StorageEndpointTag
 from app.utils.name_ordering import name_order_by
 
 
@@ -39,12 +39,13 @@ class StorageEndpointRepository:
             .limit(1)
         )
 
-    def list_ordered(self) -> list[StorageEndpoint]:
-        return list(
-            self.db.scalars(
-                select(StorageEndpoint).order_by(*name_order_by(StorageEndpoint))
+    def list_ordered(self, *, include_tags: bool = False) -> list[StorageEndpoint]:
+        statement = select(StorageEndpoint).order_by(*name_order_by(StorageEndpoint))
+        if include_tags:
+            statement = statement.options(
+                selectinload(StorageEndpoint.tag_links).joinedload(StorageEndpointTag.tag_definition)
             )
-        )
+        return list(self.db.scalars(statement))
 
     def find_by_url(self, endpoint_url: str) -> Optional[StorageEndpoint]:
         return self.db.scalar(
