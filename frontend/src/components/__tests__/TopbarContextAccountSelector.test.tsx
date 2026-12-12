@@ -235,7 +235,7 @@ describe("TopbarContextAccountSelector", () => {
     const addonSlot = trigger.querySelector('[data-slot="topbar-trigger-addon"]');
     expect(valueSlot).toHaveTextContent("Selected context");
     expect(addonSlot).toHaveTextContent("gold");
-    expect(addonSlot).toHaveClass("items-center");
+    expect(addonSlot).toHaveClass("shell-topbar-trigger-addon");
     expect(trigger).toHaveTextContent("gold");
     expect(trigger).toHaveTextContent("ceph");
     expect(trigger).not.toHaveTextContent("team-a");
