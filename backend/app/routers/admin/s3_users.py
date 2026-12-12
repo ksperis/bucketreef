@@ -36,19 +36,13 @@ router = APIRouter(prefix="/admin/s3-users", tags=["admin-s3-users"])
 logger = logging.getLogger(__name__)
 
 
-def get_admin_s3_user_query_service(
-    db: Session = Depends(get_db),
-) -> S3UserQueryService:
-    return S3UserQueryService(db)
-
-
 @router.get("", response_model=PaginatedS3UsersResponse)
 def list_s3_users(
     query: Annotated[S3UserListingRequest, Query()],
-    service: S3UserQueryService = Depends(get_admin_s3_user_query_service),
+    db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
 ) -> PaginatedS3UsersResponse:
-    return service.list_users_page(query)
+    return S3UserQueryService(db).list_users_page(query)
 
 
 @router.post("", response_model=S3User, status_code=status.HTTP_201_CREATED)
@@ -79,11 +73,11 @@ def get_s3_user(
     user_id: int,
     include_buckets: bool = Query(False, description="Include bucket count computed from the user's interface key"),
     include_quota: bool = Query(False, description="Include RGW quota information (slower)."),
-    service: S3UserQueryService = Depends(get_admin_s3_user_query_service),
+    db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
 ) -> S3User:
     try:
-        return service.get_user(user_id, include_buckets=include_buckets, include_quota=include_quota)
+        return S3UserQueryService(db).get_user(user_id, include_buckets=include_buckets, include_quota=include_quota)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
 

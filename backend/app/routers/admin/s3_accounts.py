@@ -39,19 +39,13 @@ router = APIRouter(prefix="/admin/accounts", tags=["admin-accounts"])
 logger = logging.getLogger(__name__)
 
 
-def get_admin_account_query_service(
-    db: Session = Depends(get_db),
-) -> S3AccountQueryService:
-    return S3AccountQueryService(db)
-
-
 @router.get("", response_model=PaginatedS3AccountsResponse)
 def list_accounts(
     query: Annotated[S3AccountListingRequest, Query()],
-    service: S3AccountQueryService = Depends(get_admin_account_query_service),
+    db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
 ) -> PaginatedS3AccountsResponse:
-    return service.list_accounts_page(query)
+    return S3AccountQueryService(db).list_accounts_page(query)
 
 
 @router.get("/{account_id}", response_model=S3Account)
@@ -61,11 +55,11 @@ def get_account(
         False,
         description="Include RGW usage stats (slower, triggers bucket listing).",
     ),
-    service: S3AccountQueryService = Depends(get_admin_account_query_service),
+    db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
 ) -> S3Account:
     try:
-        return service.get_account_detail(account_id, include_usage=include_usage)
+        return S3AccountQueryService(db).get_account_detail(account_id, include_usage=include_usage)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
 

@@ -10,7 +10,6 @@ from app.services.app_settings_service import enable_onboarding_features
 from app.db import S3Account, UiGroup, UiGroupS3Account, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, UserRole
 from app.core.domain_errors import CompensationFailureError
-from app.main import app
 from app.routers.admin import s3_accounts as s3_accounts_router
 from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
@@ -66,23 +65,21 @@ def test_disabled_managed_accounts_keep_reads_and_block_direct_management(client
     assert deletion.json()["detail"] == "Managed RGW Accounts feature is disabled"
 
 
-def test_admin_account_error_status_does_not_depend_on_message_text(client):
+def test_admin_account_error_status_does_not_depend_on_message_text(client, monkeypatch, db_session):
+    constructed_with = []
+
     class FakeService:
+        def __init__(self, db):
+            constructed_with.append(db)
+
         def get_account_detail(self, account_id, *, include_usage=False):
             raise ValueError("Upstream account metadata was not found in a valid format")
 
-    dependency = s3_accounts_router.get_admin_account_query_service
-    previous_service = app.dependency_overrides.get(dependency)
-    app.dependency_overrides[dependency] = FakeService
-    try:
-        response = client.get("/api/admin/accounts/999999")
-    finally:
-        if previous_service is None:
-            app.dependency_overrides.pop(dependency, None)
-        else:
-            app.dependency_overrides[dependency] = previous_service
+    monkeypatch.setattr(s3_accounts_router, "S3AccountQueryService", FakeService)
+    response = client.get("/api/admin/accounts/999999")
 
     assert response.status_code == 400, response.text
+    assert constructed_with == [db_session]
 
 
 def test_admin_account_missing_resource_is_not_found(client):

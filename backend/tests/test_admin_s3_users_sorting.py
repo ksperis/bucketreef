@@ -9,7 +9,6 @@ import sqlalchemy as sa
 
 from app.db import S3User, StorageEndpoint, UiGroup, UiGroupS3User, User, UserS3User
 from app.core.domain_enums import StorageProvider, UserRole
-from app.main import app
 from app.routers.admin import s3_users as s3_users_router
 from app.services import app_settings_service
 from app.services.tags_service import TagsService
@@ -82,23 +81,21 @@ def test_admin_s3_users_route_rejects_when_feature_disabled(client, db_session):
     assert response.json()["detail"] == "Managed RGW Users feature is disabled"
 
 
-def test_admin_s3_user_error_status_does_not_depend_on_message_text(client):
+def test_admin_s3_user_error_status_does_not_depend_on_message_text(client, monkeypatch, db_session):
+    constructed_with = []
+
     class FakeService:
+        def __init__(self, db):
+            constructed_with.append(db)
+
         def get_user(self, user_id, *, include_buckets=False, include_quota=False):
             raise ValueError("Upstream metadata was not found in a valid format")
 
-    dependency = s3_users_router.get_admin_s3_user_query_service
-    previous_service = app.dependency_overrides.get(dependency)
-    app.dependency_overrides[dependency] = FakeService
-    try:
-        response = client.get("/api/admin/s3-users/999999")
-    finally:
-        if previous_service is None:
-            app.dependency_overrides.pop(dependency, None)
-        else:
-            app.dependency_overrides[dependency] = previous_service
+    monkeypatch.setattr(s3_users_router, "S3UserQueryService", FakeService)
+    response = client.get("/api/admin/s3-users/999999")
 
     assert response.status_code == 400, response.text
+    assert constructed_with == [db_session]
 
 
 def test_admin_s3_user_missing_resource_is_not_found(client):
