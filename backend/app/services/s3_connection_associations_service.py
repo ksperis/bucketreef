@@ -28,6 +28,36 @@ class S3ConnectionAssociationPlan:
         ))
 
 
+def prepare_connection_access(
+    db: Session,
+    *,
+    owner_column: InstrumentedAttribute[int],
+    owner_id: int,
+    target_column: InstrumentedAttribute[int],
+    manager_ids: list[int] | None,
+    browser_ids: list[int] | None,
+) -> tuple[list[int] | None, list[int] | None]:
+    """Omit unchanged access axes after their requested IDs have been validated."""
+    if manager_ids is None and browser_ids is None:
+        return None, None
+    manager = None if manager_ids is None else normalize_association_ids(manager_ids)
+    browser = None if browser_ids is None else normalize_association_ids(browser_ids)
+    model = target_column.class_
+    rows = db.execute(
+        select(target_column, model.manager_access, model.browser_access)
+        .where(owner_column == owner_id)
+    ).all()
+    # Do not replay a no-op axis after authorization or a transaction retry.
+    if manager == {target_id for target_id, access, _ in rows if access}:
+        manager = None
+    if browser == {target_id for target_id, _, access in rows if access}:
+        browser = None
+    return (
+        None if manager is None else sorted(manager),
+        None if browser is None else sorted(browser),
+    )
+
+
 def sync_connection_access(
     db: Session,
     *,
@@ -76,19 +106,29 @@ class S3ConnectionAssociationsService:
         connection_id: int,
         payload: S3ConnectionAdminUpdate,
     ) -> S3ConnectionAssociationPlan:
-        group_ids, browser_group_ids = self._prepare_access(
-            connection_id,
-            target_column=UiGroupS3Connection.group_id,
-            id_column=UiGroup.id,
+        ensure_association_ids_exist(
+            self.db, UiGroup.id,
+            set(payload.group_ids or ()) | set(payload.browser_group_ids or ()),
             entity_label="UI groups",
+        )
+        group_ids, browser_group_ids = prepare_connection_access(
+            self.db,
+            owner_column=UiGroupS3Connection.s3_connection_id,
+            owner_id=connection_id,
+            target_column=UiGroupS3Connection.group_id,
             manager_ids=payload.group_ids,
             browser_ids=payload.browser_group_ids,
         )
-        user_ids, browser_user_ids = self._prepare_access(
-            connection_id,
-            target_column=UserS3Connection.user_id,
-            id_column=User.id,
+        ensure_association_ids_exist(
+            self.db, User.id,
+            set(payload.user_ids or ()) | set(payload.browser_user_ids or ()),
             entity_label="UI users",
+        )
+        user_ids, browser_user_ids = prepare_connection_access(
+            self.db,
+            owner_column=UserS3Connection.s3_connection_id,
+            owner_id=connection_id,
+            target_column=UserS3Connection.user_id,
             manager_ids=payload.user_ids,
             browser_ids=payload.browser_user_ids,
         )
@@ -97,39 +137,6 @@ class S3ConnectionAssociationsService:
             user_ids=user_ids,
             browser_group_ids=browser_group_ids,
             browser_user_ids=browser_user_ids,
-        )
-
-    def _prepare_access(
-        self,
-        connection_id: int,
-        *,
-        target_column: InstrumentedAttribute[int],
-        id_column: InstrumentedAttribute[int],
-        entity_label: str,
-        manager_ids: list[int] | None,
-        browser_ids: list[int] | None,
-    ) -> tuple[list[int] | None, list[int] | None]:
-        if manager_ids is None and browser_ids is None:
-            return None, None
-        manager = None if manager_ids is None else normalize_association_ids(manager_ids)
-        browser = None if browser_ids is None else normalize_association_ids(browser_ids)
-        ensure_association_ids_exist(
-            self.db, id_column, (manager or set()) | (browser or set()), entity_label=entity_label,
-        )
-        model = target_column.class_
-        rows = self.db.execute(
-            select(target_column, model.manager_access, model.browser_access)
-            .where(model.s3_connection_id == connection_id)
-        ).all()
-        # A no-op axis must not be replayed after authorization, even when
-        # another axis changes or the write transaction needs to be retried.
-        if manager == {target_id for target_id, access, _ in rows if access}:
-            manager = None
-        if browser == {target_id for target_id, _, access in rows if access}:
-            browser = None
-        return (
-            None if manager is None else sorted(manager),
-            None if browser is None else sorted(browser),
         )
 
     def replace_links(

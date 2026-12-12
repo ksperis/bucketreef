@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from app.db import User
+from app.db import UiGroup, User
 from app.db.s3_connection import S3Connection
 
 
@@ -77,3 +77,14 @@ def ensure_shared_s3_connections(db: Session, ids: Iterable[int]) -> None:
         raise ValueError(
             f"Only shared S3 connections can be linked: {_format_ids(non_shared_ids)}"
         )
+
+
+def ensure_explicit_group_membership(db: Session, ids: Iterable[int]) -> None:
+    requested_ids = normalize_association_ids(ids)
+    ensure_association_ids_exist(db, UiGroup.id, requested_ids, entity_label="UI groups")
+    if requested_ids and db.scalar(
+        select(UiGroup.id).where(
+            UiGroup.id.in_(requested_ids), UiGroup.system_key.is_not(None),
+        ).limit(1)
+    ) is not None:
+        raise ValueError("System groups use implicit membership")

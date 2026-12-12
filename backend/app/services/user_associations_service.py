@@ -23,7 +23,11 @@ from app.services.association_sync import (
     sync_workspace_association_links,
     update_workspace_access_link,
 )
-from app.services.association_validation import ensure_association_ids_exist, ensure_shared_s3_connections
+from app.services.association_validation import (
+    ensure_association_ids_exist,
+    ensure_explicit_group_membership,
+    ensure_shared_s3_connections,
+)
 from app.services.openstack_associations_service import sync_openstack_cloud_links
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
@@ -258,21 +262,7 @@ class UserAssociationsService:
             for group_id in target_ids
             if group_id is not None
         }
-        ensure_association_ids_exist(
-            self.db,
-            UiGroup.id,
-            cleaned_ids,
-            entity_label="UI groups",
-        )
-        if cleaned_ids:
-            system_group_id = self.db.scalar(
-                select(UiGroup.id).where(
-                    UiGroup.id.in_(cleaned_ids),
-                    UiGroup.system_key.is_not(None),
-                ).limit(1)
-            )
-            if system_group_id is not None:
-                raise ValueError("System groups use implicit membership")
+        ensure_explicit_group_membership(self.db, cleaned_ids)
         changed_group_ids = sync_simple_association_links(
             self.db,
             owner_column=UserUiGroup.user_id,

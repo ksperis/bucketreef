@@ -15,7 +15,10 @@ from app.core.domain_errors import (
 from app.db import (
     S3Connection,
     UiGroup,
+    UiGroupS3Connection,
     User,
+    UserS3Connection,
+    UserUiGroup,
 )
 from app.core.domain_enums import UserRole, is_superadmin_ui_role
 from app.models.s3_connection_admin import S3ConnectionAdminUpdate
@@ -30,6 +33,13 @@ from app.services.association_sync import (
     workspace_access_changes,
     workspace_access_removal_changes,
 )
+from app.services.association_validation import (
+    ensure_association_ids_exist,
+    ensure_explicit_group_membership,
+    ensure_shared_s3_connections,
+    normalize_association_ids,
+)
+from app.services.s3_connection_associations_service import prepare_connection_access
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
 from app.services.ui_principal_access import principal_access_column_values
 
@@ -104,10 +114,48 @@ def _principal_access_changed(entity: User | UiGroup, payload: UserUpdate | UiGr
     )
 
 
-def _requested_ids_changed(requested, persisted) -> bool:
-    if requested is None:
-        return False
-    return {int(value) for value in requested} != {int(value) for value in persisted}
+def omit_unchanged_memberships(
+    db: Session, principal: User | UiGroup, payload: Payload,
+) -> Payload:
+    """Validate memberships and exclude no-op replacements from the write."""
+    unchanged = set()
+    if isinstance(principal, User):
+        membership_field = "group_ids"
+        owner_column, target_column = UserUiGroup.user_id, UserUiGroup.group_id
+        connection_owner, connection_target = UserS3Connection.user_id, UserS3Connection.s3_connection_id
+    else:
+        membership_field = "user_ids"
+        owner_column, target_column = UserUiGroup.group_id, UserUiGroup.user_id
+        connection_owner, connection_target = UiGroupS3Connection.group_id, UiGroupS3Connection.s3_connection_id
+
+    requested = getattr(payload, membership_field)
+    if requested is not None:
+        desired = normalize_association_ids(requested)
+        if isinstance(principal, User):
+            ensure_explicit_group_membership(db, desired)
+        else:
+            if principal.system_key:
+                raise ValueError("System groups use implicit membership")
+            ensure_association_ids_exist(db, User.id, desired, entity_label="Users")
+        existing = set(db.scalars(select(target_column).where(owner_column == principal.id)).all())
+        if desired == existing:
+            unchanged.add(membership_field)
+
+    ensure_shared_s3_connections(
+        db, set(payload.s3_connection_ids or ()) | set(payload.browser_s3_connection_ids or ()),
+    )
+    manager_ids, browser_ids = prepare_connection_access(
+        db, owner_column=connection_owner, owner_id=principal.id, target_column=connection_target,
+        manager_ids=payload.s3_connection_ids, browser_ids=payload.browser_s3_connection_ids,
+    )
+    if payload.s3_connection_ids is not None and manager_ids is None:
+        unchanged.add("s3_connection_ids")
+    if payload.browser_s3_connection_ids is not None and browser_ids is None:
+        unchanged.add("browser_s3_connection_ids")
+
+    if not unchanged:
+        return payload
+    return type(payload).model_validate(payload.model_dump(exclude_unset=True, exclude=unchanged))
 
 
 def _admin_user_scalar_security_changed(user: User, payload: UserUpdate) -> bool:
@@ -120,19 +168,6 @@ def _admin_user_scalar_security_changed(user: User, payload: UserUpdate) -> bool
             payload.is_active is not None
             and payload.is_active != user.is_active,
         )
-    )
-
-
-def _admin_user_memberships_changed(user: User, payload: UserUpdate) -> bool:
-    return _requested_ids_changed(
-        payload.s3_connection_ids,
-        (link.s3_connection_id for link in user.s3_connection_links if link.manager_access),
-    ) or _requested_ids_changed(
-        payload.browser_s3_connection_ids,
-        (link.s3_connection_id for link in user.s3_connection_links if link.browser_access),
-    ) or _requested_ids_changed(
-        payload.group_ids,
-        (link.group_id for link in user.ui_group_links),
     )
 
 
@@ -164,7 +199,9 @@ def admin_user_update_requires_step_up(user: User, payload: UserUpdate) -> bool:
             _admin_user_scalar_security_changed(user, payload),
             _principal_access_changed(user, payload),
             _principal_workspace_links_changed(user, payload),
-            _admin_user_memberships_changed(user, payload),
+            payload.group_ids is not None,
+            payload.s3_connection_ids is not None,
+            payload.browser_s3_connection_ids is not None,
             payload.openstack_cloud_ids is not None,
         )
     )
@@ -179,24 +216,14 @@ def admin_group_create_requires_step_up(payload: UiGroupCreate) -> bool:
 
 def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) -> bool:
     """Return whether a group update changes effective access or security state."""
-    if _principal_access_changed(group, payload):
-        return True
-    if _requested_ids_changed(
-        payload.user_ids,
-        (link.user_id for link in group.user_links),
-    ):
-        return True
-    if _principal_workspace_links_changed(group, payload):
-        return True
-    if payload.openstack_cloud_ids is not None:
-        return True
-    return _requested_ids_changed(
-        payload.s3_connection_ids,
-        (link.s3_connection_id for link in group.s3_connection_links if link.manager_access),
-    ) or _requested_ids_changed(
-        payload.browser_s3_connection_ids,
-        (link.s3_connection_id for link in group.s3_connection_links if link.browser_access),
-    )
+    return any((
+        _principal_access_changed(group, payload),
+        _principal_workspace_links_changed(group, payload),
+        payload.user_ids is not None,
+        payload.openstack_cloud_ids is not None,
+        payload.s3_connection_ids is not None,
+        payload.browser_s3_connection_ids is not None,
+    ))
 
 
 def admin_s3_connection_update_requires_step_up(

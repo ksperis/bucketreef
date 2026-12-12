@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.db import (
     AppSetting,
@@ -22,9 +22,12 @@ from app.db import (
     StorageEndpoint,
     UiGroup,
     UiGroupS3Account,
+    UiGroupS3Connection,
     UiGroupS3User,
     User,
     UserS3Account,
+    UserS3Connection,
+    UserUiGroup,
     UserS3User,
     WebAuthnCredential,
 )
@@ -39,6 +42,8 @@ from app.services import app_settings_service
 from app.services.app_settings_service import bootstrap_app_settings_for_db, load_app_settings_for_db
 from app.services.auth_session_service import AuthSessionService
 from app.services.mfa_reset_service import MfaResetService
+from app.services.ui_groups_service import UiGroupsService
+from app.services.user_update_service import UserUpdateService
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
 from tests.db_transaction_test_utils import fail_next_transaction_commit
@@ -959,6 +964,90 @@ def test_openstack_cloud_associations_require_step_up_only_when_changed(
     )
     assert disabled.status_code == 403
     assert disabled.json()["detail"]["code"] == "feature_disabled"
+
+
+@pytest.mark.parametrize("principal_type", ["users", "groups"])
+@pytest.mark.parametrize("association", ["membership", "manager", "browser"])
+def test_principal_association_no_op_is_not_replayed_after_authorization(
+    auth_client, db_session, monkeypatch, principal_type, association,
+):
+    _set_admin_passkey_policy(db_session, True)
+    admin = _user(db_session, email="principal-guard-admin@example.test", role=UserRole.UI_SUPERADMIN.value)
+    user = _user(db_session, email="principal-guard-user@example.com", role=UserRole.UI_USER.value)
+    group = UiGroup(name="Principal guard group")
+    connection = S3Connection(
+        created_by_user_id=admin.id,
+        name="principal-guarded",
+        is_shared=True,
+        is_active=True,
+        access_manager=True,
+        access_browser=True,
+        access_key_id="GUARDED-AK",
+        secret_access_key="GUARDED-SK",
+        **custom_endpoint_fields("https://principal-guard.example.test"),
+    )
+    db_session.add_all([group, connection])
+    db_session.commit()
+    is_user = principal_type == "users"
+    principal_id = user.id if is_user else group.id
+    if association == "membership":
+        field = "group_ids" if is_user else "user_ids"
+        details_field = "group_details" if is_user else "user_details"
+        target_id = group.id if is_user else user.id
+        association_delete = delete(UserUiGroup).where(
+            UserUiGroup.user_id == user.id, UserUiGroup.group_id == group.id,
+        )
+    else:
+        field = "s3_connection_ids" if association == "manager" else "browser_s3_connection_ids"
+        details_field = "s3_connection_details"
+        target_id = connection.id
+        model = UserS3Connection if is_user else UiGroupS3Connection
+        owner_column = model.user_id if is_user else model.group_id
+        association_delete = delete(model).where(
+            owner_column == principal_id, model.s3_connection_id == target_id,
+        )
+    service = UserUpdateService if is_user else UiGroupsService
+    method_name = "update_user" if is_user else "update_group"
+    original_update = getattr(service, method_name)
+    revoke_before_write = False
+
+    def update_with_concurrent_revocation(self, entity_id, payload):
+        if revoke_before_write:
+            self.db.execute(association_delete)
+            self.db.commit()
+            self.db.expire_all()
+        return original_update(self, entity_id, payload)
+
+    monkeypatch.setattr(service, method_name, update_with_concurrent_revocation)
+
+    def update(ids, expected_status, *, verified=False, expected_ids=None):
+        clear_ui_client(auth_client)
+        session = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=verified)
+        response = auth_client.patch(
+            f"/api/admin/{principal_type}/{principal_id}",
+            json={field: ids},
+            headers=trusted_origin_headers(csrf_token=session.csrf_token),
+        )
+        assert response.status_code == expected_status, response.text
+        if expected_status == 200:
+            details = response.json()[details_field]
+            if association != "membership":
+                details = [item for item in details if item[f"{association}_access"]]
+            assert {item["id"] for item in details} == set(ids if expected_ids is None else expected_ids)
+        else:
+            assert response.json()["detail"] == "Recent WebAuthn verification required"
+
+    update([], 200)
+    update([target_id], 403)
+    update([target_id], 200, verified=True)
+    update([target_id, target_id], 200)
+    update([], 403)
+    revoke_before_write = True
+    update([target_id], 200, expected_ids=[])
+    revoke_before_write = False
+    update([target_id], 403)
+    update([target_id], 200, verified=True)
+    update([], 200, verified=True)
 
 
 def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_does_not(
