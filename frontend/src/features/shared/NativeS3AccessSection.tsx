@@ -18,7 +18,7 @@ const STATES = {
   cleanup_pending: { en: "Cleanup pending", fr: "Nettoyage en attente", de: "Bereinigung ausstehend", zh: "等待清理" },
 };
 
-export const NATIVE_ACCESS_TITLE = { en: "Managed S3 access", fr: "Accès S3 gérés", de: "Verwalteter S3-Zugriff", zh: "托管 S3 访问" };
+const NATIVE_ACCESS_TITLE = { en: "Managed S3 access", fr: "Accès S3 gérés", de: "Verwalteter S3-Zugriff", zh: "托管 S3 访问" };
 
 export default function NativeS3AccessSection({ items, reload }: {
   items: NativeS3Access[];
