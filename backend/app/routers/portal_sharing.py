@@ -7,7 +7,9 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
+from app.core.database import get_db
 from app.services.access_context_contracts import AccountAccess
 from app.models.portal_sharing import (
     PaginatedPortalStorageSpaceShareCandidates,
@@ -21,7 +23,6 @@ from app.models.portal_sharing import (
 from app.routers.dependencies import (
     get_audit_service,
     get_portal_account_access,
-    get_user_query_service_dependency,
 )
 from app.routers.portal_common import (
     PORTAL_EXPECTED_ERRORS,
@@ -178,11 +179,11 @@ def grant_portal_storage_space_share(
     payload: PortalStorageSpaceSharePayload,
     access: AccountAccess = Depends(get_portal_account_access),
     audit_service: AuditService = Depends(get_audit_service),
-    user_queries: UserQueryService = Depends(get_user_query_service_dependency),
     service: PortalService = Depends(get_portal_service_dependency),
+    db: Session = Depends(get_db),
 ) -> PortalStorageSpaceShare:
     actor = access.actor
-    target = user_queries.get_by_id(payload.user_id)
+    target = UserQueryService(db).get_by_id(payload.user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     try:
@@ -208,11 +209,11 @@ def update_portal_storage_space_share(
     payload: PortalStorageSpaceShareUpdate,
     access: AccountAccess = Depends(get_portal_account_access),
     audit_service: AuditService = Depends(get_audit_service),
-    user_queries: UserQueryService = Depends(get_user_query_service_dependency),
     service: PortalService = Depends(get_portal_service_dependency),
+    db: Session = Depends(get_db),
 ) -> PortalStorageSpaceShare:
     actor = access.actor
-    target = user_queries.get_by_id(user_id)
+    target = UserQueryService(db).get_by_id(user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     try:
@@ -237,11 +238,11 @@ def revoke_portal_storage_space_share(
     user_id: int,
     access: AccountAccess = Depends(get_portal_account_access),
     audit_service: AuditService = Depends(get_audit_service),
-    user_queries: UserQueryService = Depends(get_user_query_service_dependency),
     service: PortalService = Depends(get_portal_service_dependency),
+    db: Session = Depends(get_db),
 ) -> list[PortalStorageSpaceShare]:
     actor = access.actor
-    target = user_queries.get_by_id(user_id)
+    target = UserQueryService(db).get_by_id(user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     try:

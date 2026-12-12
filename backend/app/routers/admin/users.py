@@ -21,7 +21,6 @@ from app.models.admin_ldap_import import LDAPImportRequest, LDAPImportSearchResp
 from app.routers.dependencies import (
     get_audit_service,
     get_current_ui_admin,
-    get_user_query_service_dependency,
 )
 from app.routers.identity_security_policy import (
     ensure_actor_can_assign_role,
@@ -168,24 +167,22 @@ def _require_superadmin_for_group_privileges(
 def list_users(
     request: Request,
     query: Annotated[AdminUserListingRequest, Query()],
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     db: Session = Depends(get_db),
 ) -> PaginatedUsersResponse:
     require_admin_interactive_session(request, db, current_user)
-    return user_query_service.list_users_page(query)
+    return UserQueryService(db).list_users_page(query)
 
 
 @router.get("/options", response_model=PaginatedUserSummariesResponse)
 def list_user_options(
     request: Request,
     query: Annotated[AdminOptionListingRequest, Query()],
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     db: Session = Depends(get_db),
 ) -> PaginatedUserSummariesResponse:
     require_admin_interactive_session(request, db, current_user)
-    return user_query_service.list_user_options_page(query)
+    return UserQueryService(db).list_user_options_page(query)
 
 
 @router.get("/ldap/search", response_model=LDAPImportSearchResponse)
@@ -218,7 +215,6 @@ def import_ldap_user(
     request: Request,
     payload: LDAPImportRequest,
     output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     associations_service: UserAssociationsService = Depends(get_user_associations_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
@@ -239,7 +235,7 @@ def import_ldap_user(
         )
     else:
         assert payload.target_user_id is not None
-        target = _require_user(user_query_service, payload.target_user_id)
+        target = _require_user(UserQueryService(db), payload.target_user_id)
         ensure_actor_can_manage_user(
             current_user,
             target,
@@ -329,13 +325,12 @@ def update_user(
     payload: UserUpdate,
     update_service: UserUpdateService = Depends(get_user_update_service_dependency),
     output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     associations_service: UserAssociationsService = Depends(get_user_associations_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    target = _require_user(user_query_service, user_id)
+    target = _require_user(UserQueryService(db), user_id)
     ensure_actor_can_manage_user(current_user, target, allow_self=is_superadmin_ui_role(current_user.role))
     if payload.role is not None:
         ensure_actor_can_assign_role(current_user, payload.role)
@@ -394,12 +389,11 @@ async def upload_user_avatar(
     user_id: int,
     file: UploadFile = File(...),
     output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    target = _avatar_target(request, user_id, user_query_service, current_user, db)
+    target = _avatar_target(request, user_id, UserQueryService(db), current_user, db)
     payload = await file.read(MAX_AVATAR_BYTES + 1)
     try:
         UserAvatarService(db).store_uploaded_image(target, payload, file.content_type)
@@ -417,12 +411,11 @@ def delete_user_avatar(
     request: Request,
     user_id: int,
     output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    target = _avatar_target(request, user_id, user_query_service, current_user, db)
+    target = _avatar_target(request, user_id, UserQueryService(db), current_user, db)
     UserAvatarService(db).remove_uploaded_image(target)
     audit_service.record_action(
         user=current_user, scope="admin", action="delete_avatar", entity_type="ui_user", entity_id=str(target.id),
@@ -435,14 +428,13 @@ def delete_user(
     request: Request,
     user_id: int,
     deletion_service: UserDeletionService = Depends(get_user_deletion_service_dependency),
-    user_query_service: UserQueryService = Depends(get_user_query_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
     if current_user.id == user_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot delete your own user")
-    target = _require_user(user_query_service, user_id)
+    target = _require_user(UserQueryService(db), user_id)
     ensure_actor_can_manage_user(current_user, target)
     try:
         validate_superadmin_delete(db, current_user, target)
