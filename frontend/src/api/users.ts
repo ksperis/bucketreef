@@ -6,6 +6,7 @@ import client, { timeoutForRequestProfile } from "./client";
 import { PaginatedResponse } from "./types";
 import type {
   AccountAccessGrant,
+  AccountRoleGrant,
   ManagerAccountRole,
   PortalAccountRole,
 } from "./accountAccess";
@@ -21,7 +22,8 @@ export type S3UserMembership = S3UserAccessGrant & {
   s3_user_id: number;
 };
 
-export type EffectiveAccountMembership = AccountMembership & {
+export type EffectiveAccountMembership = AccountRoleGrant & {
+  account_id: number;
   provenance: {
     direct_manager_role: ManagerAccountRole | null;
     direct_portal_role: PortalAccountRole | null;

@@ -51,7 +51,10 @@ function effectiveAccess({
     group_manager_tool_access: noManagerTools,
     browser_advanced_features_enabled: browserAdvancedFeaturesEnabled,
     account_links: accountLinks.map((link) => ({
-      ...link,
+      account_id: link.account_id,
+      manager_role: link.manager_role,
+      portal_role: link.portal_role,
+      allow_manager_browser_data_access: link.allow_manager_browser_data_access,
       provenance: {
         direct_manager_role: link.manager_role ?? null,
         direct_portal_role: link.portal_role ?? null,

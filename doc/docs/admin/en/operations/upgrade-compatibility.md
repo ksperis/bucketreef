@@ -1,5 +1,13 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Effective RGW Account role projection
+
+The `effective_access.account_links` response contains Manager and Portal roles,
+Manager Browser data access, and their provenance. The unused `browser_mode`
+field is removed from this projection. Direct associations retain their
+standalone Browser grants. Upgrade the backend and bundled frontend together.
+No database migration is required.
+
 ## Explicit shared S3 connection grants
 
 Direct shared connection association responses expose both required boolean

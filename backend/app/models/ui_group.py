@@ -16,6 +16,7 @@ from app.models.ui_principal_access import (
 )
 from app.models.user import (
     AccountMembership,
+    LinkedS3Account,
     LinkedS3ConnectionGrant,
     LinkedS3User,
     S3UserMembership,
@@ -38,12 +39,6 @@ class UiGroupAvatar(ApiModel):
     icon: Optional[UiGroupAvatarIcon]
     url: Optional[str]
     updated_at: Optional[datetime]
-
-
-class LinkedS3Account(ApiModel):
-    id: int
-    name: str
-    rgw_account_id: str
 
 
 class UiGroupCreate(UiPrincipalAccessFields, ApiModel):

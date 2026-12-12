@@ -4,10 +4,11 @@
 import pytest
 from pydantic import ValidationError
 
-from app.models.account_access import S3UserAccessGrant
+from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.ui_group import UiGroupAvatar, UiGroupOut
 from app.models.user import (
     EffectiveAccountGroupSource,
+    EffectiveAccountMembership,
     EffectiveAccountRoleProvenance,
     EffectiveUserAccess,
     LinkedS3Connection,
@@ -100,6 +101,21 @@ def test_effective_account_group_source_requires_complete_canonical_payload() ->
         "determines_effective_portal_role",
         "allow_manager_browser_data_access",
     }
+
+
+def test_effective_account_membership_exposes_roles_without_standalone_browser_mode() -> None:
+    schema = EffectiveAccountMembership.model_json_schema()
+    assert set(schema["required"]) == {
+        "account_id", "manager_role", "portal_role", "allow_manager_browser_data_access", "provenance",
+    }
+    assert "browser_mode" not in schema["properties"]
+    grant = AccountAccessGrant(
+        manager_role=None,
+        portal_role=None,
+        allow_manager_browser_data_access=False,
+        browser_mode="personal_iam",
+    )
+    assert grant.browser_mode == "personal_iam"
 
 
 def test_effective_account_role_provenance_requires_complete_canonical_payload() -> None:

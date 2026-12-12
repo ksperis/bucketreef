@@ -23,7 +23,6 @@ from app.db.openstack import OpenStackCloud, cloud_groups
 from app.models.admin_listing import AdminOptionListingRequest
 from app.models.openstack import LinkedOpenStackCloud
 from app.models.ui_group import (
-    LinkedS3Account,
     PaginatedUiGroupSummariesResponse,
     PaginatedUiGroupsResponse,
     UiGroupListingRequest,
@@ -32,6 +31,7 @@ from app.models.ui_group import (
 )
 from app.models.user import (
     AccountMembership,
+    LinkedS3Account,
     LinkedS3ConnectionGrant,
     LinkedS3User,
     S3UserMembership,

@@ -5,7 +5,7 @@ from typing import Literal, Optional, Self
 
 from pydantic import EmailStr, Field, field_validator, model_validator
 
-from app.models.account_access import AccountAccessGrant, ConnectionAccessGrant, S3UserAccessGrant
+from app.models.account_access import AccountAccessGrant, AccountRoleGrant, ConnectionAccessGrant, S3UserAccessGrant
 from app.models.admin_listing import AdminPaginatedListingRequest, AdminSortDir
 from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.pagination import PaginatedResponse
@@ -104,8 +104,15 @@ class EffectiveAccountRoleProvenance(ApiModel):
     groups: list[EffectiveAccountGroupSource]
 
 
-class EffectiveAccountMembership(AccountMembership):
+class EffectiveAccountMembership(AccountRoleGrant):
+    account_id: int
     provenance: EffectiveAccountRoleProvenance
+
+    @model_validator(mode="after")
+    def _validate_effective_roles(self) -> "EffectiveAccountMembership":
+        if self.manager_role is None and self.portal_role is None:
+            raise ValueError("At least one account role is required")
+        return self
 
 
 class UserCreateAccessPayload(UiPrincipalAccessFields, UserCreateAssociationsPayload):

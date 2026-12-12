@@ -61,6 +61,7 @@ describe("demo user projection", () => {
       manager_role: "account_administrator",
       portal_role: null,
     }));
+    expect(inheritedAccount).not.toHaveProperty("browser_mode");
     expect(inheritedAccount?.provenance.groups).toEqual([
       expect.objectContaining({
         group_id: designGroup?.id,

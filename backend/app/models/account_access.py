@@ -13,18 +13,25 @@ from app.models.base import ApiModel
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 
-class AccountAccessGrant(ApiModel):
+class AccountRoleGrant(ApiModel):
     manager_role: Optional[ManagerAccountRoleValue]
     portal_role: Optional[PortalAccountRoleValue]
     allow_manager_browser_data_access: bool
+
+    @model_validator(mode="after")
+    def _validate_manager_browser_access(self) -> "AccountRoleGrant":
+        if self.allow_manager_browser_data_access and self.manager_role is None:
+            raise ValueError("Manager Browser data access requires a Manager role")
+        return self
+
+
+class AccountAccessGrant(AccountRoleGrant):
     browser_mode: AccountBrowserMode | None = None
 
     @model_validator(mode="after")
-    def _validate_account_roles(self) -> "AccountAccessGrant":
+    def _validate_workspace_access(self) -> "AccountAccessGrant":
         if self.manager_role is None and self.portal_role is None and self.browser_mode is None:
             raise ValueError("At least one account workspace grant is required")
-        if self.allow_manager_browser_data_access and self.manager_role is None:
-            raise ValueError("Manager Browser data access requires a Manager role")
         return self
 
 

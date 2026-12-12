@@ -15,10 +15,13 @@ export type ConnectionAccessGrant = {
   browser_access: boolean;
 };
 
-export type AccountAccessGrant = {
+export type AccountRoleGrant = {
   manager_role: ManagerAccountRole | null;
   portal_role: PortalAccountRole | null;
   allow_manager_browser_data_access: boolean;
+};
+
+export type AccountAccessGrant = AccountRoleGrant & {
   browser_mode?: AccountBrowserMode | null;
 };
 

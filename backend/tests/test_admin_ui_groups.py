@@ -685,6 +685,7 @@ def test_ui_group_effective_access_is_inherited_without_overwriting_direct_user_
     assert "manager_browser_s3_users" not in effective_payload
     assert "s3_connections" not in effective_payload
     effective_account = out.effective_access.account_links[0]
+    assert "browser_mode" not in effective_account.model_dump()
     assert effective_account.manager_role == ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value
     assert effective_account.portal_role == PortalAccountRole.PORTAL_USER.value
     assert effective_account.provenance.direct_manager_role is None

@@ -30,7 +30,6 @@ from app.utils.normalize import normalize_optional_scalar
 
 
 class AccountUserLink(AccountAccessGrant):
-    allow_manager_browser_data_access: bool
     user_id: int
     user_email: Optional[str]
     user_full_name: Optional[str]
@@ -38,7 +37,6 @@ class AccountUserLink(AccountAccessGrant):
 
 
 class AccountGroupLink(AccountAccessGrant):
-    allow_manager_browser_data_access: bool
     group_id: int
     group_name: Optional[str]
     group_description: Optional[str]
