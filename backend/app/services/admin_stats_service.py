@@ -180,10 +180,6 @@ class AdminStatsService:
         return endpoint
 
     @staticmethod
-    def _supervision_client(endpoint: StorageEndpoint) -> RGWAdminClient:
-        return get_supervision_rgw_client(endpoint)
-
-    @staticmethod
     def _principal_bucket_stats(rgw_admin: RGWAdminClient, uid: str, tenant: str | None = None) -> dict:
         try:
             payload = rgw_admin.get_all_buckets(
@@ -222,7 +218,7 @@ class AdminStatsService:
             require_storage_metrics=True,
         )
         return self._principal_bucket_stats(
-            self._supervision_client(endpoint),
+            get_supervision_rgw_client(endpoint),
             principal.rgw_user_uid,
             principal.rgw_tenant,
         )
@@ -231,7 +227,7 @@ class AdminStatsService:
         endpoint = self.resolve_endpoint(endpoint_id, require_storage_metrics=True)
         return AdminMetricsService(
             db=self.db,
-            rgw_admin=self._supervision_client(endpoint),
+            rgw_admin=get_supervision_rgw_client(endpoint),
             endpoint_id=endpoint.id,
         ).storage()
 
@@ -239,6 +235,6 @@ class AdminStatsService:
         endpoint = self.resolve_endpoint(endpoint_id, require_usage_logs=True)
         return AdminMetricsService(
             db=self.db,
-            rgw_admin=self._supervision_client(endpoint),
+            rgw_admin=get_supervision_rgw_client(endpoint),
             endpoint_id=endpoint.id,
         ).traffic(window=window)
