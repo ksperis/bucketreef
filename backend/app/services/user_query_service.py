@@ -4,22 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
 from app.core.domain_errors import UiUserNotFoundError
-from app.db import (
-    S3Account,
-    S3Connection,
-    S3User,
-    UiGroup,
-    User,
-    UserS3Account,
-    UserS3Connection,
-    UserS3User,
-    UserUiGroup,
-)
+from app.db import UiGroup, User, UserUiGroup
 from app.models.admin_listing import AdminOptionListingRequest, AdminSortDir
 from app.models.user import (
     AdminUserListingRequest,
@@ -29,6 +19,7 @@ from app.models.user import (
     UserSummary,
 )
 from app.services.sqlalchemy_pagination import paginate_scalars
+from app.services.ui_principal_storage_search import principal_storage_search_filters
 from app.services.user_avatar_service import UserAvatarService
 from app.services.user_output_service import UserOutputService
 from app.utils.normalize import normalize_optional_email
@@ -111,40 +102,16 @@ class UserQueryService:
         if not search_value:
             return statement
 
-        linked_connection = aliased(S3Connection)
         pattern = f"%{search_value}%"
-        matching_user_ids = (
-            select(User.id)
-            .outerjoin(UserS3Account, User.id == UserS3Account.user_id)
-            .outerjoin(S3Account, UserS3Account.account_id == S3Account.id)
-            .outerjoin(UserS3User, User.id == UserS3User.user_id)
-            .outerjoin(S3User, UserS3User.s3_user_id == S3User.id)
-            .outerjoin(UserS3Connection, User.id == UserS3Connection.user_id)
-            .outerjoin(
-                linked_connection,
-                and_(
-                    UserS3Connection.s3_connection_id == linked_connection.id,
-                    linked_connection.is_shared.is_(True),
-                ),
+        return statement.where(
+            or_(
+                User.email.ilike(pattern),
+                User.full_name.ilike(pattern),
+                User.role.ilike(pattern),
+                *principal_storage_search_filters(User, pattern),
+                User.ui_group_links.any(UserUiGroup.group.has(UiGroup.name.ilike(pattern))),
             )
-            .outerjoin(UserUiGroup, User.id == UserUiGroup.user_id)
-            .outerjoin(UiGroup, UserUiGroup.group_id == UiGroup.id)
-            .where(
-                or_(
-                    User.email.ilike(pattern),
-                    User.full_name.ilike(pattern),
-                    User.role.ilike(pattern),
-                    S3Account.name.ilike(pattern),
-                    S3Account.rgw_account_id.ilike(pattern),
-                    func.coalesce(S3User.name, "").ilike(pattern),
-                    func.coalesce(S3User.rgw_user_uid, "").ilike(pattern),
-                    func.coalesce(linked_connection.name, "").ilike(pattern),
-                    func.coalesce(UiGroup.name, "").ilike(pattern),
-                )
-            )
-            .distinct()
         )
-        return statement.where(User.id.in_(matching_user_ids))
 
     @staticmethod
     def _order_columns(
@@ -190,7 +157,6 @@ class UserQueryService:
             order_by=self._order_columns(request.sort_by, request.sort_dir),
             page=request.page,
             page_size=request.page_size,
-            unique=True,
         )
         output_service = UserOutputService(self.db)
         preloaded = output_service.preload(rows)

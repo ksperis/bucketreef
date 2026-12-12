@@ -5,20 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+from sqlalchemy.sql import Select
 
-from app.db import (
-    S3Account,
-    S3Connection,
-    S3User,
-    UiGroup,
-    UiGroupS3Account,
-    UiGroupS3Connection,
-    UiGroupS3User,
-    User,
-    UserUiGroup,
-)
+from app.db import UiGroup, User, UserUiGroup
 from app.db.openstack import OpenStackCloud, cloud_groups
 from app.models.admin_listing import AdminOptionListingRequest
 from app.models.ui_group import (
@@ -31,6 +22,7 @@ from app.models.ui_group import (
 from app.models.user import UiPrincipalStorageAssociationsOut, UserSummary
 from app.services.ui_principal_access import read_principal_access
 from app.services.ui_principal_storage_projection import load_principal_storage_associations
+from app.services.ui_principal_storage_search import principal_storage_search_filters
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.user_avatar_service import UserAvatarService
@@ -85,52 +77,30 @@ class UiGroupQueryService:
         )
 
     @staticmethod
-    def _apply_group_search(statement, search_value: str):
+    def _apply_group_search(
+        statement: Select[tuple[UiGroup]], search_value: str
+    ) -> Select[tuple[UiGroup]]:
         if not search_value:
             return statement
-        member = aliased(User)
-        account = aliased(S3Account)
-        s3_user = aliased(S3User)
-        connection = aliased(S3Connection)
-        openstack_cloud = aliased(OpenStackCloud)
         pattern = f"%{search_value}%"
-        return (
-            statement.outerjoin(UserUiGroup, UiGroup.id == UserUiGroup.group_id)
-            .outerjoin(member, UserUiGroup.user_id == member.id)
-            .outerjoin(UiGroupS3Account, UiGroup.id == UiGroupS3Account.group_id)
-            .outerjoin(account, UiGroupS3Account.account_id == account.id)
-            .outerjoin(UiGroupS3User, UiGroup.id == UiGroupS3User.group_id)
-            .outerjoin(s3_user, UiGroupS3User.s3_user_id == s3_user.id)
-            .outerjoin(
-                UiGroupS3Connection,
-                UiGroup.id == UiGroupS3Connection.group_id,
-            )
-            .outerjoin(
-                connection,
-                and_(
-                    UiGroupS3Connection.s3_connection_id == connection.id,
-                    connection.is_shared.is_(True),
-                ),
-            )
-            .outerjoin(cloud_groups, UiGroup.id == cloud_groups.c.group_id)
-            .outerjoin(
-                openstack_cloud,
-                cloud_groups.c.cloud_id == openstack_cloud.id,
-            )
+        cloud_match = (
+            select(1)
+            .select_from(cloud_groups)
+            .join(OpenStackCloud, cloud_groups.c.cloud_id == OpenStackCloud.id)
             .where(
-                or_(
-                    UiGroup.name.ilike(pattern),
-                    func.coalesce(UiGroup.description, "").ilike(pattern),
-                    func.coalesce(member.email, "").ilike(pattern),
-                    func.coalesce(account.name, "").ilike(pattern),
-                    func.coalesce(account.rgw_account_id, "").ilike(pattern),
-                    func.coalesce(s3_user.name, "").ilike(pattern),
-                    func.coalesce(s3_user.rgw_user_uid, "").ilike(pattern),
-                    func.coalesce(connection.name, "").ilike(pattern),
-                    func.coalesce(openstack_cloud.name, "").ilike(pattern),
-                )
+                cloud_groups.c.group_id == UiGroup.id,
+                OpenStackCloud.name.ilike(pattern),
             )
-            .distinct()
+            .exists()
+        )
+        return statement.where(
+            or_(
+                UiGroup.name.ilike(pattern),
+                UiGroup.description.ilike(pattern),
+                UiGroup.user_links.any(UserUiGroup.user.has(User.email.ilike(pattern))),
+                *principal_storage_search_filters(UiGroup, pattern),
+                cloud_match,
+            )
         )
 
     @staticmethod

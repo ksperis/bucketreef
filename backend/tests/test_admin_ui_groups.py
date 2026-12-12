@@ -19,6 +19,8 @@ from app.db import (
     StorageEndpoint,
     User,
     UserS3Account,
+    UserS3Connection,
+    UserS3User,
     UiGroup,
     UiGroupS3Connection,
 )
@@ -27,6 +29,7 @@ from app.core.domain_errors import UiGroupNotFoundError
 from app.db.openstack import OpenStackCloud
 from app.main import app
 from app.models.ui_group import UiGroupCreate, UiGroupListingRequest
+from app.models.user import AdminUserListingRequest
 from app.routers import dependencies, execution_contexts
 from app.services import app_settings_service
 from app.services.effective_access_service import EffectiveAccessService
@@ -34,6 +37,7 @@ from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_groups_service import UiGroupsService
 from app.services.user_output_service import UserOutputService
+from app.services.user_query_service import UserQueryService
 from tests.auth_test_utils import authenticate_ui_client, trusted_origin_headers
 from tests.db_transaction_test_utils import (
     fail_next_sqlite_statement_with_busy_snapshot,
@@ -476,6 +480,110 @@ def test_ui_group_page_batches_direct_associations(client: TestClient, db_sessio
     assert not page.items[1].account_links
     assert not page.items[2].user_details
     assert not page.items[2].openstack_cloud_details
+
+
+def test_admin_principal_search_matches_direct_associations_without_duplicate_rows(
+    client: TestClient, db_session
+):
+    settings = app_settings_service.load_app_settings_for_db(db_session)
+    settings.general.openstack_enabled = True
+    app_settings_service.save_app_settings_for_db(db_session, settings)
+    alice = _user(db_session, email="alice@example.com")
+    bob = _user(db_session, email="bob@example.com")
+    account = _account(db_session, name="storage-match-account")
+    second_account = _account(db_session, name="storage-match-secondary")
+    inherited_account = _account(db_session, name="inherited-only-account")
+    s3_user = _s3_user(db_session, name="storage-match-rgw")
+    connection = _connection(db_session, creator_id=alice.id, name="storage-match-connection")
+    cloud = OpenStackCloud(name="cloud-only", auth_url="https://keystone.example.test/v3")
+    db_session.add(cloud)
+    db_session.commit()
+
+    account_links = [
+        {
+            "account_id": linked_account.id,
+            "manager_role": "account_administrator",
+            "portal_role": None,
+            "allow_manager_browser_data_access": False,
+        }
+        for linked_account in (account, inherited_account, second_account)
+    ]
+    first = client.post(
+        "/api/admin/groups",
+        json=_group_create_payload(
+            name="Operators A",
+            description="description-only",
+            user_ids=[alice.id],
+            account_links=account_links,
+            s3_user_links=[{
+                "s3_user_id": s3_user.id,
+                "manager_access": True,
+                "allow_manager_browser_data_access": False,
+            }],
+            s3_connection_ids=[connection.id],
+            openstack_cloud_ids=[cloud.id],
+        ),
+    )
+    second = client.post(
+        "/api/admin/groups",
+        json=_group_create_payload(
+            name="Operators B",
+            user_ids=[bob.id],
+            account_links=account_links[:1],
+        ),
+    )
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+    group_a, group_b = first.json()["id"], second.json()["id"]
+    db_session.add_all(
+        [
+            UserS3Account(
+                user_id=user.id,
+                account_id=linked_account.id,
+                manager_role="account_administrator",
+            )
+            for user, linked_account in (
+                (alice, account), (alice, second_account), (bob, account)
+            )
+        ]
+        + [
+            UserS3User(user_id=alice.id, s3_user_id=s3_user.id),
+            UserS3Connection(user_id=alice.id, s3_connection_id=connection.id),
+        ]
+    )
+    db_session.commit()
+
+    groups = UiGroupQueryService(db_session)
+    users = UserQueryService(db_session)
+    for service, request_type, expected in (
+        (groups.list_groups_page, UiGroupListingRequest, [group_a, group_b]),
+        (users.list_users_page, AdminUserListingRequest, [alice.id, bob.id]),
+    ):
+        page_one = service(request_type(search="STORAGE-MATCH", page=1, page_size=1))
+        page_two = service(request_type(search="STORAGE-MATCH", page=2, page_size=1))
+        assert page_one.total == page_two.total == 2
+        assert page_one.has_next and not page_two.has_next
+        assert [page_one.items[0].id, page_two.items[0].id] == expected
+
+    for term in (account.name, account.rgw_account_id):
+        assert {item.id for item in groups.list_groups_page(UiGroupListingRequest(search=term)).items} == {
+            group_a, group_b
+        }
+        assert {item.id for item in users.list_users_page(AdminUserListingRequest(search=term)).items} == {
+            alice.id, bob.id
+        }
+    for term in (second_account.name, s3_user.name, s3_user.rgw_user_uid, connection.name):
+        assert [item.id for item in groups.list_groups_page(UiGroupListingRequest(search=term)).items] == [group_a]
+        assert [item.id for item in users.list_users_page(AdminUserListingRequest(search=term)).items] == [alice.id]
+    for term in (inherited_account.name, cloud.name, "description-only", alice.email):
+        assert [item.id for item in groups.list_groups_page(UiGroupListingRequest(search=term)).items] == [group_a]
+    for term in (inherited_account.name, cloud.name):
+        assert users.list_users_page(AdminUserListingRequest(search=term)).total == 0
+    assert [item.id for item in users.list_users_page(
+        AdminUserListingRequest(search="Operators A")
+    ).items] == [alice.id]
+    assert groups.list_groups_page(UiGroupListingRequest(search="unknown-resource")).total == 0
+    assert users.list_users_page(AdminUserListingRequest(search="unknown-resource")).total == 0
 
 
 def test_ui_group_listings_share_stable_case_insensitive_order(client: TestClient, db_session):
