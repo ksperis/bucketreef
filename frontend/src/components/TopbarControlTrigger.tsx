@@ -72,8 +72,8 @@ export default function TopbarControlTrigger({
       onKeyDown={onKeyDown}
       className={
         className ??
-        `shell-control shell-touch-target inline-flex items-center rounded-lg border text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 disabled:cursor-not-allowed disabled:opacity-60 ${
-          iconOnly ? iconModeClassName ?? "h-9 w-9 justify-center px-0" : "h-10 w-full gap-2.5 px-3"
+        `shell-control shell-touch-target shell-topbar-trigger rounded-lg ${
+          iconOnly ? iconModeClassName ?? "shell-topbar-trigger-icon h-9 w-9" : "shell-topbar-trigger-label h-10"
         } ${open ? "shell-control-active" : ""}`
       }
     >
@@ -89,17 +89,17 @@ export default function TopbarControlTrigger({
               data-slot="topbar-control-icon"
               className={
                 iconSlotClassName ??
-                "shell-menu-muted shell-icon-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+                "shell-menu-muted shell-icon-muted shell-topbar-control-icon"
               }
             >
               {icon}
             </span>
           ) : null}
-          <div className="min-w-0 flex-1 leading-tight">
-            <span className="shell-muted-text block truncate text-[10px] font-medium">{label}</span>
+          <div className="shell-topbar-control-copy">
+            <span className="shell-muted-text shell-topbar-control-label font-medium">{label}</span>
             <span
               data-slot="topbar-trigger-value"
-              className="mt-0.5 block min-w-0 truncate text-[12px] font-semibold leading-4 text-[var(--shell-text)]"
+              className="shell-topbar-control-value"
             >
               {value}
             </span>
@@ -107,13 +107,13 @@ export default function TopbarControlTrigger({
           {rightAddon ? (
             <div
               data-slot="topbar-trigger-addon"
-              className="ml-1.5 flex min-w-0 max-w-[12rem] shrink-0 items-center overflow-hidden"
+              className="shell-topbar-trigger-addon"
             >
               {rightAddon}
             </div>
           ) : null}
           <ChevronDownIcon
-            className={`shell-icon-muted h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+            className={`shell-icon-muted shell-topbar-trigger-chevron ${open ? "rotate-180" : ""}`}
           />
         </>
       )}
@@ -133,8 +133,8 @@ export function TopbarStaticControl({
   iconSlotClassName,
 }: TopbarStaticControlProps) {
   const iconOnly = mode === "icon";
-  const controlClassName = `shell-control-static shell-touch-target inline-flex items-center rounded-lg border text-left ${
-    iconOnly ? "h-9 w-9 justify-center px-0" : "h-10 min-w-[12rem] gap-2.5 px-3"
+  const controlClassName = `shell-control-static shell-touch-target shell-topbar-static rounded-lg ${
+    iconOnly ? "shell-topbar-static-icon h-9 w-9" : "shell-topbar-static-label h-10"
   } ${className ?? ""}`;
 
   if (iconOnly) {
@@ -153,19 +153,17 @@ export function TopbarStaticControl({
           data-slot="topbar-control-icon"
           className={
             iconSlotClassName ??
-            "shell-menu-muted shell-icon-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+            "shell-menu-muted shell-icon-muted shell-topbar-control-icon"
           }
         >
           {icon}
         </span>
       ) : null}
-      <div className="min-w-0 flex-1 leading-tight">
-        <span className="shell-muted-text block truncate text-[10px] font-medium">{label}</span>
+      <div className="shell-topbar-control-copy">
+        <span className="shell-muted-text shell-topbar-control-label font-medium">{label}</span>
         <span
           data-slot="topbar-static-value"
-          className={`mt-0.5 block min-w-0 truncate text-[12px] font-semibold leading-4 text-[var(--shell-text)] ${
-            valueClassName ?? ""
-          }`}
+          className={`shell-topbar-control-value ${valueClassName ?? ""}`}
         >
           {value}
         </span>

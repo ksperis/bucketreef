@@ -24,7 +24,7 @@ const compactInventoryRoutes = [
   { route: "/admin/groups", action: "menu" },
   { route: "/admin/s3-accounts", action: "menu" },
   { route: "/portal/storage-spaces", action: "link" },
-  { route: "/portal/shares?demoPersona=project-manager", action: "optional-link" },
+  { route: "/portal/shares?demoPersona=project-manager", action: "menu" },
   { route: "/ceph-admin/accounts?ep=11", action: "menu" },
   { route: "/ceph-admin/users?ep=11", action: "menu" },
   { route: "/ceph-admin/buckets?ep=11", action: "menu" },
@@ -65,9 +65,14 @@ for (const inventory of compactInventoryRoutes) {
           await expect(sheet, context).toBeHidden();
           await expect(trigger, context).toBeFocused();
         } else if (inventory.action === "link") {
-          await expect(actionCell.getByRole("link"), context).toHaveCount(1);
+          const actionLink = actionCell.getByRole("link");
+          await expect(actionLink, context).toHaveCount(1);
           await expect(row.locator("td[data-label=Sharing]"), context).toBeVisible();
           await expect(row.locator("td[data-label=Size]"), context).toBeVisible();
+          await expect.poll(
+            () => actionLink.evaluate(element => element.getBoundingClientRect().height),
+            { message: `${context} action touch target` },
+          ).toBeGreaterThanOrEqual(44);
         }
         const geometry = await row.evaluate(element => {
           const bounds = element.getBoundingClientRect();

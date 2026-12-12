@@ -11,16 +11,23 @@ test("Manager dashboard refresh stays beside the heading on mobile", async ({ pa
 
   for (const width of [320, 411, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const bounds = (await header.boundingBox())!;
-    const title = (await heading.boundingBox())!;
-    const button = (await refresh.boundingBox())!;
-    expect(Math.abs(bounds.x + bounds.width - button.x - button.width)).toBeLessThanOrEqual(1);
-    expect(button.y).toBeLessThan(title.y + title.height);
-    expect(button.y + button.height).toBeGreaterThan(title.y);
-    if (width < 640) {
-      expect(button.width).toBeGreaterThanOrEqual(44);
-      expect(button.height).toBeGreaterThanOrEqual(44);
-    }
+    await expect.poll(() => header.evaluate((element) => {
+      const title = element.querySelector("h1");
+      const button = element.querySelector("button");
+      if (!(title instanceof HTMLElement) || !(button instanceof HTMLElement)) return null;
+      const bounds = element.getBoundingClientRect();
+      const titleBounds = title.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      return {
+        rightAligned: Math.abs(bounds.right - buttonBounds.right) <= 1,
+        overlapsTitle: buttonBounds.top < titleBounds.bottom && buttonBounds.bottom > titleBounds.top,
+        mobileTouchTarget: window.innerWidth >= 640 || (buttonBounds.width >= 44 && buttonBounds.height >= 44),
+      };
+    }), { message: `Manager dashboard header geometry at ${width}px` }).toEqual({
+      rightAligned: true,
+      overlapsTitle: true,
+      mobileTouchTarget: true,
+    });
   }
   await refresh.click();
   await expect(refresh).toBeEnabled();

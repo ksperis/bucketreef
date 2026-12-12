@@ -25,8 +25,6 @@ type TopbarWorkspaceSelectorProps = {
   mode?: TopbarControlRenderMode;
 };
 
-const WORKSPACE_CONTROL_WIDTH = "shell-workspace-selector w-max min-w-0 max-w-[140px] md:w-[152px] md:max-w-none";
-
 function compactWorkspaceLabel(label: string | null | undefined, text: ShellText): string {
   const normalized = (label ?? "").replace(/\s*\([^)]*\)\s*$/, "").trim();
   if (!normalized) return text("workspace");
@@ -139,7 +137,7 @@ export default function TopbarWorkspaceSelector({
 
   if (!workspaceSwitcher) {
     return (
-      <div className={WORKSPACE_CONTROL_WIDTH}>
+      <div className="shell-workspace-selector">
         <TopbarStaticControl
           mode={mode}
           label={label}
@@ -152,7 +150,7 @@ export default function TopbarWorkspaceSelector({
   }
 
   return (
-    <div className={`relative ${WORKSPACE_CONTROL_WIDTH}`}>
+    <div className="shell-workspace-selector shell-workspace-selector-interactive">
       <TopbarControlTrigger
         buttonRef={triggerRef}
         mode={mode}
@@ -177,13 +175,13 @@ export default function TopbarWorkspaceSelector({
           anchorRef={triggerRef}
           placement="bottom-start"
           minWidth={240}
-          className="shell-menu overflow-hidden rounded-lg border p-1.5"
+          className="shell-menu shell-workspace-menu"
         >
           <div ref={menuSurfaceRef}>
             <div
               id={listboxId}
               ref={listboxRef}
-              className="max-h-72 overflow-y-auto focus:outline-none"
+              className="shell-workspace-menu-list"
               role="listbox"
               tabIndex={0}
               aria-label={text("switchWorkspace")}
@@ -203,22 +201,22 @@ export default function TopbarWorkspaceSelector({
                     tabIndex={-1}
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => activateByIndex(index)}
-                    className={`flex w-full items-start gap-2 rounded-md px-3 py-1.5 text-left transition ${
+                    className={`shell-workspace-option ${
                       active
                         ? "shell-menu-item-active"
                         : highlighted
                           ? "shell-menu-item-highlighted"
-                          : "shell-menu-item hover:bg-[var(--shell-hover)]"
+                          : "shell-menu-item"
                     }`}
                   >
-                    <span className="mt-0.5 h-4 w-4 shrink-0">
+                    <span className="shell-workspace-option-icon">
                       {active ? <CheckIcon className="h-4 w-4" /> : null}
                     </span>
                     {option.icon && (
-                      <span className="shell-icon-muted mt-0.5 h-4 w-4 shrink-0">{option.icon}</span>
+                      <span className="shell-icon-muted shell-workspace-option-icon">{option.icon}</span>
                     )}
-                    <span className="min-w-0">
-                      <span className="block truncate ui-caption font-semibold">{option.label}</span>
+                    <span className="shell-workspace-option-copy">
+                      <span className="shell-workspace-option-label ui-caption">{option.label}</span>
                     </span>
                   </button>
                 );

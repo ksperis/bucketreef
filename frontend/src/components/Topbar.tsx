@@ -193,10 +193,10 @@ export default function Topbar({
     <>
       <div
         data-topbar
-        className="shell-topbar z-[45] shrink-0"
+        className="shell-topbar"
       >
-        <div className="flex h-14 min-w-0 items-center gap-2.5 px-3 sm:px-4">
-          <div className="flex min-w-0 flex-1 items-center md:gap-2">
+        <div className="shell-topbar-row">
+          <div className="shell-topbar-main">
             {showMobileMenuButton && (
               <button
                 type="button"
@@ -204,17 +204,17 @@ export default function Topbar({
                 aria-label={text(mobileMenuOpen ? "closeNavigation" : "openNavigation")}
                 aria-controls="mobile-navigation-panel"
                 aria-expanded={mobileMenuOpen}
-                className="shell-control mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 md:hidden"
+                className="shell-control shell-mobile-menu-button"
               >
                 <HamburgerIcon className="h-4 w-4" />
               </button>
             )}
 
             {hasAdaptiveControls ? (
-              <div ref={controlsStripRef} className="flex min-w-0 flex-1 items-center gap-2">
+              <div ref={controlsStripRef} className="shell-topbar-controls-strip">
                 {workspaceSlot && (
                   <div
-                    className="shell-topbar-control-slot shrink-0"
+                    className="shell-topbar-control-slot"
                     style={{ width: layout.fits ? workspaceSlot.width : Math.min(workspaceWidth, controlSpace.available) }}
                   >
                     {workspaceControl}
@@ -223,7 +223,7 @@ export default function Topbar({
                 {layout.fits && adaptiveControlDescriptors.map((descriptor, index) => {
                   const { width, mode } = layout.row[index];
                   return (
-                    <div key={descriptor.id} className="shell-topbar-control-slot shrink-0" style={{ width }}>
+                    <div key={descriptor.id} className="shell-topbar-control-slot" style={{ width }}>
                       {descriptor.renderControl(mode)}
                     </div>
                   );
@@ -232,14 +232,14 @@ export default function Topbar({
             ) : (
               <>
                 {workspaceControl}
-                {controlsContent && <div className="hidden min-w-0 items-center md:flex">{controlsContent}</div>}
+                {controlsContent && <div className="shell-topbar-legacy-controls">{controlsContent}</div>}
               </>
             )}
           </div>
 
-          {inlineContent && <div className="hidden min-w-0 items-center pl-1 xl:flex">{inlineContent}</div>}
+          {inlineContent && <div className="shell-topbar-inline-content">{inlineContent}</div>}
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="shell-topbar-actions">
             {contextAction && <div className="flex">{contextAction}</div>}
 
             <ThemeToggle />
@@ -263,11 +263,11 @@ export default function Topbar({
       </div>
 
       {hasAdaptiveControls && !layout.fits ? (
-        <div className="shell-mobile-context-strip flex min-w-0 flex-wrap items-center gap-2 border-t px-3 py-1.5 sm:px-4">
+        <div className="shell-mobile-context-strip">
           {adaptiveControlDescriptors.map((descriptor) => (
             <div
               key={descriptor.id}
-              className="shell-topbar-control-slot grow"
+              className="shell-topbar-control-slot shell-topbar-control-slot-grow"
               style={{ flexBasis: MOBILE_CONTROL_WIDTH, maxWidth: descriptor.estimatedLabelWidth }}
             >
               {descriptor.renderControl("icon_label")}

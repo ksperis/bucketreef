@@ -130,7 +130,7 @@ export default function TopbarAccountMenu({
           event.preventDefault();
           setOpen(true);
         }}
-        className="shell-touch-target inline-flex h-9 items-center gap-0 rounded-lg border border-transparent bg-transparent px-1 text-left transition hover:bg-[var(--shell-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:gap-2 sm:px-1.5"
+        className="shell-touch-target shell-account-trigger h-9 rounded-lg"
       >
         <UserAvatar
           avatar={avatar}
@@ -185,7 +185,7 @@ export default function TopbarAccountMenu({
               role="menuitem"
               data-account-menu-item="true"
               onClick={() => setOpen(false)}
-              className="shell-menu-item flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition"
+              className="shell-menu-item shell-account-menu-item"
             >
               <UserIcon className="shell-icon-muted mt-0.5 h-4 w-4" />
               <span>
@@ -200,7 +200,7 @@ export default function TopbarAccountMenu({
                 role="menuitem"
                 data-account-menu-item="true"
                 onClick={() => setOpen(false)}
-                className="shell-menu-item flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition"
+                className="shell-menu-item shell-account-menu-item"
               >
                 <LinkIcon className="shell-icon-muted mt-0.5 h-4 w-4" />
                 <span>
@@ -218,7 +218,7 @@ export default function TopbarAccountMenu({
                 role="menuitem"
                 data-account-menu-item="true"
                 onClick={() => setOpen(false)}
-                className="shell-menu-item flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition"
+                className="shell-menu-item shell-account-menu-item"
               >
                 <OpenStackIcon className="shell-icon-muted mt-0.5 h-4 w-4" />
                 <span>

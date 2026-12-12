@@ -238,6 +238,39 @@ body {
 
   .shell-topbar {
     background: var(--shell-topbar-bg);
+    @apply z-[45] shrink-0;
+  }
+
+  .shell-topbar-row {
+    @apply flex h-14 min-w-0 items-center gap-2.5 px-3 sm:px-4;
+  }
+
+  .shell-topbar-main {
+    @apply flex min-w-0 flex-1 items-center md:gap-2;
+  }
+
+  .shell-mobile-menu-button {
+    @apply mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 md:hidden;
+  }
+
+  .shell-topbar-controls-strip {
+    @apply flex min-w-0 flex-1 items-center gap-2;
+  }
+
+  .shell-topbar-controls-strip > .shell-topbar-control-slot {
+    flex-shrink: 0;
+  }
+
+  .shell-topbar-legacy-controls {
+    @apply hidden min-w-0 items-center md:flex;
+  }
+
+  .shell-topbar-inline-content {
+    @apply hidden min-w-0 items-center pl-1 xl:flex;
+  }
+
+  .shell-topbar-actions {
+    @apply ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2;
   }
 
   .shell-control,
@@ -262,6 +295,23 @@ body {
     min-width: 0;
   }
 
+  .shell-workspace-selector {
+    width: max-content;
+    min-width: 0;
+    max-width: 140px;
+  }
+
+  .shell-workspace-selector-interactive {
+    position: relative;
+  }
+
+  @media (min-width: 768px) {
+    .shell-workspace-selector {
+      width: 152px;
+      max-width: none;
+    }
+  }
+
   @media (max-width: 767px) {
     .shell-workspace-selector > :is(.shell-control, .shell-control-static) {
       gap: 4px;
@@ -272,11 +322,94 @@ body {
   .shell-mobile-context-strip {
     border-color: var(--shell-border);
     background: var(--shell-topbar-bg);
+    @apply flex min-w-0 flex-wrap items-center gap-2 border-t px-3 py-1.5 sm:px-4;
   }
 
   .shell-topbar-control-slot {
     container-type: inline-size;
     min-width: 0;
+  }
+
+  .shell-topbar-control-slot-grow {
+    flex-grow: 1;
+  }
+
+  .shell-topbar-trigger,
+  .shell-topbar-static {
+    @apply inline-flex items-center border text-left;
+  }
+
+  .shell-topbar-trigger {
+    @apply transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .shell-topbar-trigger-icon,
+  .shell-topbar-static-icon {
+    @apply justify-center px-0;
+  }
+
+  .shell-topbar-trigger-label {
+    @apply w-full gap-2.5 px-3;
+  }
+
+  .shell-topbar-static-label {
+    @apply min-w-[12rem] gap-2.5 px-3;
+  }
+
+  .shell-topbar-control-icon {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-md;
+  }
+
+  .shell-topbar-control-copy {
+    @apply min-w-0 flex-1 leading-tight;
+  }
+
+  .shell-topbar-control-label {
+    @apply block truncate text-[10px] font-medium;
+  }
+
+  .shell-topbar-control-value {
+    @apply mt-0.5 block min-w-0 truncate text-[12px] font-semibold leading-4 text-[var(--shell-text)];
+  }
+
+  .shell-topbar-trigger-addon {
+    @apply ml-1.5 flex min-w-0 max-w-[12rem] shrink-0 items-center overflow-hidden;
+  }
+
+  .shell-topbar-trigger-chevron {
+    @apply h-4 w-4 shrink-0 transition-transform;
+  }
+
+  .shell-workspace-menu {
+    @apply overflow-hidden rounded-lg border p-1.5;
+  }
+
+  .shell-workspace-menu-list {
+    @apply max-h-72 overflow-y-auto focus:outline-none;
+  }
+
+  .shell-workspace-option {
+    @apply flex w-full items-start gap-2 rounded-md px-3 py-1.5 text-left transition;
+  }
+
+  .shell-workspace-option-icon {
+    @apply mt-0.5 h-4 w-4 shrink-0;
+  }
+
+  .shell-workspace-option-copy {
+    @apply min-w-0;
+  }
+
+  .shell-workspace-option-label {
+    @apply block truncate font-semibold;
+  }
+
+  .shell-account-trigger {
+    @apply inline-flex items-center gap-0 border border-transparent bg-transparent px-1 text-left transition hover:bg-[var(--shell-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:gap-2 sm:px-1.5;
+  }
+
+  .shell-account-menu-item {
+    @apply flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition;
   }
 
   .shell-topbar-control-slot > :is(.shell-control-static, .shell-workspace-selector, [data-slot="topbar-control-anchor"]),
