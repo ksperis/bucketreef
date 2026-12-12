@@ -23,6 +23,7 @@ import { cx, uiCardMutedClass, uiLabelClass, uiMutedTextClass, uiTitleTextClass 
 import { spacesMessage, useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { currentUtcMonthInputValue } from "../../utils/dateInputValues";
+import { formatMediumDateTime } from "../../utils/dateTime";
 import { formatBytes, formatCompactNumber, formatPercentage } from "../../utils/format";
 import { clampedPercentageOf } from "../../utils/numbers";
 import BucketUsageStatsAggregateCard from "../shared/BucketUsageStatsAggregateCard";
@@ -59,13 +60,6 @@ function backendStatusHint(status: HealthCheckStatus, t: ReturnType<typeof useI1
   if (status === "degraded") return t({ en: "Some storage checks are degraded.", fr: "Certains contrôles du stockage sont dégradés.", de: "Einige Speicherprüfungen sind beeinträchtigt.", zh: "部分存储检查显示性能下降。" });
   if (status === "down") return t({ en: "Some storage checks are failing.", fr: "Certains contrôles du stockage échouent.", de: "Einige Speicherprüfungen schlagen fehl.", zh: "部分存储检查失败。" });
   return t({ en: "No recent backend check is available.", fr: "Aucun contrôle récent du backend n'est disponible.", de: "Keine aktuelle Backend-Prüfung verfügbar.", zh: "没有近期的后端检查结果。" });
-}
-
-function formatBackendTimestamp(value: string | null | undefined, locale: ReturnType<typeof useI18n>["locale"]): string {
-  if (!value) return "-";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "-";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
 }
 
 export default function PortalUsagePage() {
@@ -414,7 +408,7 @@ export default function PortalUsagePage() {
               />
               <MetricsSnapshotCard
                 label={t({ en: "Last check", fr: "Dernier contrôle", de: "Letzte Prüfung", zh: "上次检查" })}
-                value={formatBackendTimestamp(health?.generated_at, locale)}
+                value={formatMediumDateTime(health?.generated_at, locale)}
                 hint={t({ en: "Latest backend reading", fr: "Dernière mesure du backend", de: "Letzte Backend-Messung", zh: "最新后端读数" })}
                 loading={healthLoading}
               />

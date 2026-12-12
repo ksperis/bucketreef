@@ -28,7 +28,7 @@ import UiButton from "../../components/ui/UiButton";
 import UiDetails from "../../components/ui/UiDetails";
 import { cx, type UiTone, uiMutedTextClass, uiTitleTextClass } from "../../components/ui/styles";
 import { extractApiError } from "../../utils/apiError";
-import { securityDate } from "../shared/securityPresentation";
+import { formatMediumDateTime } from "../../utils/dateTime";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
 import { uiPrincipalRoleLabel } from "./AssociationSummary";
 import { useIdentitySecurityI18n, type IdentitySecurityMessageKey, type IdentitySecurityText } from "./identitySecurityMessage";
@@ -183,8 +183,8 @@ export default function IdentitySecurityPage() {
         render: (request) => (
           <div className="space-y-1 ui-caption">
             <p>{requestSourceLabel(request.request_source, text)}</p>
-            <time dateTime={request.created_at}>{securityDate(request.created_at, locale, request.created_at)}</time>
-            <p className={uiMutedTextClass}>{text("expiresOn", { date: securityDate(request.expires_at, locale, request.expires_at) })}</p>
+            <time dateTime={request.created_at}>{formatMediumDateTime(request.created_at, locale, request.created_at)}</time>
+            <p className={uiMutedTextClass}>{text("expiresOn", { date: formatMediumDateTime(request.expires_at, locale, request.expires_at) })}</p>
           </div>
         ),
       },
@@ -264,7 +264,7 @@ export default function IdentitySecurityPage() {
       {
         id: "activity",
         label: text("lastActivity"),
-        render: (session) => <time dateTime={session.last_activity_at}>{securityDate(session.last_activity_at, locale, session.last_activity_at)}</time>,
+        render: (session) => <time dateTime={session.last_activity_at}>{formatMediumDateTime(session.last_activity_at, locale, session.last_activity_at)}</time>,
       },
       {
         id: "actions",
@@ -422,11 +422,11 @@ export default function IdentitySecurityPage() {
                 </div>
                 <div className="ui-definition-row">
                   <dt className="settings-label">{text("requested")}</dt>
-                  <dd className="settings-body">{securityDate(pendingLinkDecision.request.created_at, locale, pendingLinkDecision.request.created_at)}</dd>
+                  <dd className="settings-body">{formatMediumDateTime(pendingLinkDecision.request.created_at, locale, pendingLinkDecision.request.created_at)}</dd>
                 </div>
                 <div className="ui-definition-row">
                   <dt className="settings-label">{text("expires")}</dt>
-                  <dd className="settings-body">{securityDate(pendingLinkDecision.request.expires_at, locale, pendingLinkDecision.request.expires_at)}</dd>
+                  <dd className="settings-body">{formatMediumDateTime(pendingLinkDecision.request.expires_at, locale, pendingLinkDecision.request.expires_at)}</dd>
                 </div>
               </dl>
             </UiDetails>

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import type { PortalAccessKey } from "../../api/portalAccessKeys";
 import type { useI18n } from "../../i18n";
+import { parseBackendDateTime } from "../../utils/dateTime";
 
 export function keyTargetLabel(key: PortalAccessKey, t: ReturnType<typeof useI18n>["t"]): string {
   if (key.target_type === "external") {
@@ -27,9 +28,8 @@ function keyPermissionLabel(key: PortalAccessKey, t: ReturnType<typeof useI18n>[
 }
 
 function keyCreatedDateLabel(createdAt: string | null | undefined, locale: string): string | null {
-  if (!createdAt) return null;
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return null;
+  const date = parseBackendDateTime(createdAt);
+  if (!date) return null;
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(date);
 }
 

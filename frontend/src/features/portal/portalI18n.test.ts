@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { describe, expect, it } from "vitest";
 import { translate } from "../../i18n";
-import { formatPortalCurrency, portalAccountRoleLabel, portalDateLabel } from "./portalI18n";
+import { formatPortalCurrency, portalAccountRoleLabel, portalDateLabel, portalDateTimeLabel } from "./portalI18n";
 
 describe("portal i18n helpers", () => {
   it("translates the requested locale and falls back deterministically", () => {
@@ -15,6 +15,14 @@ describe("portal i18n helpers", () => {
 
     expect(portalAccountRoleLabel("portal_manager", translateGerman)).toBe("Arbeitsbereichsmanager");
     expect(portalAccountRoleLabel("portal_user", translateGerman)).toBe("Arbeitsbereichsmitglied");
+  });
+
+  it("formats backend date and time labels consistently for UTC timestamps", () => {
+    expect(portalDateTimeLabel("2026-09-16T23:30:00", "fr")).toBe(portalDateTimeLabel("2026-09-16T23:30:00Z", "fr"));
+    expect(portalDateLabel("2026-09-16T23:30:00", "fr")).toBe(portalDateLabel("2026-09-16T23:30:00Z", "fr"));
+    expect(portalDateLabel("2026-09-16", "fr")).toBe(portalDateLabel("2026-09-16T00:00:00Z", "fr"));
+    expect(portalDateTimeLabel("invalid", "fr")).toBe("invalid");
+    expect(portalDateTimeLabel(null, "fr")).toBe("-");
   });
 });
 

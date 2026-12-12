@@ -37,6 +37,11 @@ export function backendTimestamp(value?: string | null): number {
   return parseBackendDateTime(value)?.getTime() ?? Number.NaN;
 }
 
+export function formatMediumDateTime(value: string | null | undefined, locale: string, fallback = "-"): string {
+  const parsed = parseBackendDateTime(value);
+  return parsed ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(parsed) : fallback;
+}
+
 export function getBackendElapsedTime(
   value?: string | null,
   now = Date.now(),

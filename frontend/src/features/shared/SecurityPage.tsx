@@ -22,7 +22,8 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import { readStoredUser } from "../../utils/workspaces";
 import { ProfileButton, ProfileConfirmation, ProfileDialog, useProfileDraftGuard } from "./ProfileControls";
 import { profileError, useProfileI18n, type ProfileMessageKey } from "./profileMessages";
-import { openSecuritySessions, securityDate, sessionActivity, sessionDevice } from "./securityPresentation";
+import { openSecuritySessions, sessionActivity, sessionDevice } from "./securityPresentation";
+import { formatMediumDateTime } from "../../utils/dateTime";
 import { ShieldIcon, UserIcon, FileIcon } from "../browser/browserIcons";
 import AccountControlIcon from "../../components/AccountControlIcon";
 
@@ -138,7 +139,7 @@ export default function SecurityPage({ onUnsavedChangesChange }: { onUnsavedChan
     else signOut();
   };
   const keyDescription = keys.data.length ? `${text(keys.data.length === 1 ? "onePasskey" : "manyPasskeys", { count: new Intl.NumberFormat(locale).format(keys.data.length) })} · ${text("enrolled")}` : `${text("noPasskeys")} ${text(required ? "required" : "optional")}`;
-  const date = (value?: string | null) => securityDate(value, locale, text("unknown"));
+  const date = (value?: string | null) => formatMediumDateTime(value, locale, text("unknown"));
   const panelTitle = panel === "keys" ? "manageKeys" : panel === "add" ? "addKey" : panel === "password" ? "changePassword" : "externalIdentities";
   const confirmationTitle = confirmation?.kind === "key" ? "removeKey" : confirmation?.kind === "identity" ? "unlink" : confirmation?.kind === "codes" ? "renewCodes" : confirmation?.kind === "all" ? "disconnectAll" : "disconnectSession";
   const confirmationDescription = confirmation?.kind === "key" ? "removeKeyHelp" : confirmation?.kind === "identity" ? "unlinkHelp" : confirmation?.kind === "codes" ? "renewHelp" : confirmation?.kind === "all" ? "globalImpact" : "disconnectHelp";

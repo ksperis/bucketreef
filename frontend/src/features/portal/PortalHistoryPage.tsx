@@ -26,6 +26,7 @@ import {
   type PortalServerAccessRequesterIdentity,
 } from "../../api/portalActivity";
 import { formatBytes } from "../../utils/format";
+import { backendTimestamp, parseBackendDateTime } from "../../utils/dateTime";
 import { resolvePortalWorkspacePageState } from "./portalUi";
 import { portalBreadcrumbs } from "./portalBreadcrumbs";
 import PortalPageTabs, { PortalTabPanel } from "./PortalPageTabs";
@@ -118,8 +119,8 @@ function buildServerLogAdvancedFilterPayload(advanced: ServerLogAdvancedFilterSt
 }
 
 function formatServerLogTimestamp(value: string, locale: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
+  const parsed = parseBackendDateTime(value);
+  if (!parsed) return value;
   return parsed.toLocaleString(locale, {
     year: "numeric",
     month: "short",
@@ -131,9 +132,8 @@ function formatServerLogTimestamp(value: string, locale: string): string {
 }
 
 function timestampSortValue(value?: string | null): number {
-  if (!value) return 0;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+  const timestamp = backendTimestamp(value);
+  return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
 function serverLogStatusTone(statusCode?: number | null): UiTone {

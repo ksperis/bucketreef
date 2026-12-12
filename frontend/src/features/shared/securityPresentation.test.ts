@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { SecuritySession } from "../../api/security";
 import { interpolateText } from "../../i18n";
 import { profileMessages, type ProfileText } from "./profileMessages";
-import { openSecuritySessions, securityDate, sessionActivity, sessionDevice } from "./securityPresentation";
+import { openSecuritySessions, sessionActivity, sessionDevice } from "./securityPresentation";
+import { formatMediumDateTime } from "../../utils/dateTime";
 
 const now = Date.parse("2026-09-09T12:00:00Z");
 const session = (values: Partial<SecuritySession>): SecuritySession => ({ id: "current", current: true, auth_type: "password", principal_type: "user", created_at: "2026-09-08T10:00:00Z", last_activity_at: "2026-09-09T11:59:00Z", idle_expires_at: "2026-09-09T20:00:00Z", absolute_expires_at: "2026-09-15T12:00:00Z", mfa_verified_at: null, ip_address: null, user_agent: null, revoked_at: null, revoke_reason: null, user_id: 1, s3_session_id: null, ...values });
@@ -24,15 +25,15 @@ describe("security session presentation", () => {
       session({ id: "invalid", absolute_expires_at: "invalid" }),
     ];
     expect(openSecuritySessions(sessions, now).map(value => value.id)).toEqual(["newer", "older"]);
-    expect(securityDate("2026-09-09T12:00:00", "en", "unknown")).toBe(securityDate(new Date(now).toISOString(), "en", "unknown"));
+    expect(formatMediumDateTime("2026-09-09T12:00:00", "en", "unknown")).toBe(formatMediumDateTime(new Date(now).toISOString(), "en", "unknown"));
     expect(sessionActivity("2026-09-09T11:58:00", now, "en", text("en"))).toBe(sessionActivity("2026-09-09T11:58:00Z", now, "en", text("en")));
     expect(sessionActivity("2026-09-09T11:58:00", Number.NaN, "en", text("en"))).toBe(text("en")("unknown"));
   });
   it.each(["en", "fr", "de"] as const)("formats local dates and relative activity in %s", locale => {
-    expect(securityDate(new Date(now).toISOString(), locale, "unknown")).toBe(new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(now)));
+    expect(formatMediumDateTime(new Date(now).toISOString(), locale, "unknown")).toBe(new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(now)));
     const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
     expect(sessionActivity("2026-09-09T11:58:00Z", now, locale, text(locale))).toContain(relative.format(-2, "minute"));
-    expect(securityDate("invalid", locale, "unknown")).toBe("unknown");
+    expect(formatMediumDateTime("invalid", locale, "unknown")).toBe("unknown");
   });
   it("keeps French passkey terminology distinct from S3 access keys", () => {
     expect(profileMessages.passkeys.fr).toBe("Passkeys");

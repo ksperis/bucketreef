@@ -26,8 +26,7 @@ import UiCheckboxField from "../../components/ui/UiCheckboxField";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError } from "../../utils/apiError";
-import { backendTimestamp } from "../../utils/dateTime";
-import { securityDate } from "../shared/securityPresentation";
+import { backendTimestamp, formatMediumDateTime } from "../../utils/dateTime";
 import useAdminResourceController from "./useAdminResourceController";
 import { useUserI18n } from "./userMessage";
 
@@ -112,7 +111,7 @@ export default function UserAuthenticationPanel({ userId, canMutate, onBusyChang
   // Read the native email validity, including after any controlled-input update.
   const [invalidEmail, setInvalidEmail] = useState(false);
   const emailError = invalidEmail ? text("invalidEmail") : undefined;
-  const date = (value?: string | null) => securityDate(value, locale, text("notAvailable"));
+  const date = (value?: string | null) => formatMediumDateTime(value, locale, text("notAvailable"));
 
   useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
   const dirty = Boolean(password || passwordConfirmation || providerId || oidcIssuer || subject || identityEmail);

@@ -4,7 +4,7 @@
  */
 import { intlLocale, type I18nMessage } from "../../i18n";
 import type { UiLanguage } from "../../components/language";
-import { getBackendRelativeTime } from "../../utils/dateTime";
+import { getBackendRelativeTime, parseBackendDateTime } from "../../utils/dateTime";
 import type {
   PortalStorageSpaceRole,
   PortalStorageSpaceStatus,
@@ -155,15 +155,15 @@ export function portalDateLabel(
   options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" },
 ): string {
   if (!value) return "-";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
+  const parsed = parseBackendDateTime(value);
+  if (!parsed) return value;
   return parsed.toLocaleDateString(intlLocale(locale), options);
 }
 
 export function portalDateTimeLabel(value?: string | null, locale: UiLanguage = "en"): string {
   if (!value) return "-";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
+  const parsed = parseBackendDateTime(value);
+  if (!parsed) return value;
   return parsed.toLocaleString(intlLocale(locale), {
     day: "2-digit",
     month: "short",

@@ -17,6 +17,7 @@ import MetricsTrafficOverview from "../../components/MetricsTrafficOverview";
 import PageBanner from "../../components/PageBanner";
 import { useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
+import { formatMediumDateTime } from "../../utils/dateTime";
 import { formatBytes, formatCompactNumber } from "../../utils/format";
 import { clampedPercentageOf } from "../../utils/numbers";
 import { BucketUsageStatsCompositionVisuals } from "../shared/BucketUsageStatsVisuals";
@@ -207,7 +208,7 @@ export default function PortalStorageSpaceStatistics({
                   stats={usageStatsSnapshot}
                   finalMetric={{
                     label: t({ en: "Snapshot date", fr: "Date de l’instantané", de: "Zeitpunkt der Momentaufnahme", zh: "快照日期" }),
-                    value: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(usageStatsSnapshot.calculated_at)),
+                    value: formatMediumDateTime(usageStatsSnapshot.calculated_at, locale),
                     hint: t({ en: "Latest available", fr: "Dernier disponible", de: "Zuletzt verfügbar", zh: "最新可用数据" }),
                   }}
                   currentVsNoncurrentEmptyMessage={t({
