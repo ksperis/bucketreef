@@ -70,12 +70,25 @@ describe("useBucketQuotaController", () => {
     expect(apiMocks.updateBucketQuota).toHaveBeenCalledWith(null, "reports", {
       enabled: true,
       max_objects: 2000,
-      max_size_gb: 3.5,
-      max_size_unit: "TiB",
+      max_size_bytes: 3.5 * 1024 ** 4,
     });
     expect(onSaved).toHaveBeenCalledOnce();
     expect(result.current.status).toBe("Quota updated");
     expect(result.current.dirty).toBe(false);
+  });
+
+  it("preserves exact storage bytes when only the object quota changes", async () => {
+    apiMocks.updateBucketQuota.mockResolvedValue(undefined);
+    const bytes = 512 * 1024 ** 2 + 1024;
+    const { result } = renderQuota({ maxSizeBytes: bytes });
+    act(() => result.current.updateMaxObjects("2000"));
+    await act(async () => result.current.save());
+
+    expect(apiMocks.updateBucketQuota).toHaveBeenCalledWith("acc-1", "reports", {
+      enabled: true,
+      max_objects: 2000,
+      max_size_bytes: bytes,
+    });
   });
 
   it("clears a quota through the Ceph Admin endpoint", async () => {
@@ -94,8 +107,7 @@ describe("useBucketQuotaController", () => {
       {
         enabled: false,
         max_objects: undefined,
-        max_size_gb: undefined,
-        max_size_unit: undefined,
+        max_size_bytes: undefined,
       },
       undefined,
     );

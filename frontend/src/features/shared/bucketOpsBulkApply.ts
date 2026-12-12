@@ -3,7 +3,6 @@
  * Licensed under the Apache License, Version 2.0
  */
 import {
-  bytesToGiB,
   type BulkOperation,
   type BulkQuotaSnapshot,
 } from "./bucketBulkOperationsModel";
@@ -126,22 +125,9 @@ export async function applyBucketOpsBulkUpdate({
         }
         const nextSize = target.maxSizeBytes;
         const nextObjects = target.maxObjects;
-        const payloadSize =
-          nextSize != null
-            ? parsedQuota.applySize && parsedQuota.maxSizeValue != null
-              ? parsedQuota.maxSizeValue
-              : bytesToGiB(nextSize)
-            : null;
-        const payloadUnit =
-          nextSize != null
-            ? parsedQuota.applySize && parsedQuota.maxSizeValue != null
-              ? parsedQuota.maxSizeUnit
-              : "GiB"
-            : null;
         await updateBucketQuota(endpointId, bucketName, {
           enabled: nextSize != null || nextObjects != null,
-          max_size_gb: payloadSize,
-          max_size_unit: payloadUnit,
+          max_size_bytes: nextSize,
           max_objects: nextObjects,
         });
         return { changed: true };

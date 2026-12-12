@@ -63,7 +63,7 @@ function createSource(
 ): BulkConfigClipboardBucket {
   return {
     name: "source",
-    quota: { maxSizeBytes: 1024 ** 3, maxObjects: 25 },
+    quota: { maxSizeBytes: 1024 ** 3 + 1024, maxObjects: 25 },
     versioningEnabled: true,
     objectLock: { enabled: true, mode: "GOVERNANCE", days: 7, years: null },
     publicAccessBlock: {
@@ -140,8 +140,7 @@ describe("applyBucketOpsConfigPaste", () => {
     });
     expect(api.updateBucketQuota).toHaveBeenCalledWith(7, "destination-1", {
       enabled: true,
-      max_size_gb: 1,
-      max_size_unit: "GiB",
+      max_size_bytes: 1024 ** 3 + 1024,
       max_objects: 25,
     });
     expect(api.setBucketVersioning).toHaveBeenCalledWith(7, "destination-1", true);
@@ -180,7 +179,7 @@ describe("applyBucketOpsConfigPaste", () => {
 
   it("skips every mutation when the destination already matches", async () => {
     const api = createApi();
-    api.fetchBucketQuota.mockResolvedValue({ maxSizeBytes: 1024 ** 3, maxObjects: 25 });
+    api.fetchBucketQuota.mockResolvedValue({ maxSizeBytes: 1024 ** 3 + 1024, maxObjects: 25 });
     api.getBucketCors.mockResolvedValue({ rules: [{ ID: "copied-cors" }] });
     api.getBucketLifecycle.mockResolvedValue({ rules: [{ ID: "copied-lifecycle" }] });
     api.getBucketLogging.mockResolvedValue({

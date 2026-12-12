@@ -2,7 +2,6 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from app.core.sensitive_data import sanitized_error_log_detail
 from app.models.bucket import BucketQuotaUpdate
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_endpoint_clients import get_endpoint_admin_rgw_client
@@ -12,7 +11,6 @@ from app.services.s3_execution_context import (
     is_ceph_admin_execution_context,
 )
 from app.utils.rgw_identifiers import resolve_account_scope, rgw_tenant_or_default
-from app.utils.size_units import size_to_bytes
 from app.utils.storage_endpoint_features import resolve_admin_endpoint, resolve_feature_flags
 
 
@@ -73,18 +71,12 @@ class BucketQuotaService:
             execution_context,
             rgw_tenant=rgw_tenant,
         )
-        max_size_bytes = None
-        if payload.max_size_gb is not None:
-            try:
-                max_size_bytes = size_to_bytes(payload.max_size_gb, payload.max_size_unit)
-            except ValueError as exc:
-                raise ValueError(sanitized_error_log_detail(exc)) from exc
         try:
             response = client.set_bucket_quota(
                 bucket=name,
                 tenant=tenant,
                 uid=root_uid,
-                max_size_bytes=max_size_bytes,
+                max_size_bytes=payload.max_size_bytes,
                 max_objects=payload.max_objects,
                 enabled=payload.enabled,
             )

@@ -88,7 +88,7 @@ def test_manager_bucket_quota_update_requires_effective_manager_access(client, d
         response = client.put(
             "/api/manager/buckets/demo-bucket/quota",
             params={"context_id": account.id},
-            json={"enabled": True, "max_size_gb": 1, "max_size_unit": "GiB", "max_objects": 1000},
+            json={"enabled": True, "max_size_bytes": 1 * 1024**3, "max_objects": 1000},
         )
     finally:
         app.dependency_overrides.pop(dependencies.get_current_user, None)
@@ -108,7 +108,7 @@ def test_manager_bucket_quota_update_requires_target_grant(client, db_session):
         response = client.put(
             "/api/manager/buckets/demo-bucket/quota",
             params={"context_id": account.id},
-            json={"enabled": True, "max_size_gb": 1, "max_size_unit": "GiB", "max_objects": 1000},
+            json={"enabled": True, "max_size_bytes": 1 * 1024**3, "max_objects": 1000},
         )
     finally:
         app.dependency_overrides.pop(dependencies.get_current_user, None)
@@ -152,7 +152,7 @@ def test_manager_bucket_quota_update_succeeds_with_privileged_access(client, db_
         response = client.put(
             "/api/manager/buckets/demo-bucket/quota",
             params={"context_id": account.id},
-            json={"enabled": True, "max_size_gb": 2, "max_size_unit": "GiB", "max_objects": 2000},
+            json={"enabled": True, "max_size_bytes": 2 * 1024**3 + 1024, "max_objects": 2000},
         )
     finally:
         app.dependency_overrides.pop(dependencies.get_current_user, None)
@@ -164,13 +164,13 @@ def test_manager_bucket_quota_update_succeeds_with_privileged_access(client, db_
     assert response.content == b""
     assert captured["bucket"] == "demo-bucket"
     assert captured["context"].id == account.id
-    assert captured["payload"].max_size_gb == 2
+    assert captured["payload"].max_size_bytes == 2 * 1024**3 + 1024
 
 
 def test_browser_bucket_quota_route_is_not_exposed(client):
     response = client.put(
         "/api/browser/buckets/config/demo-bucket/quota",
-        json={"max_size_gb": 1},
+        json={"enabled": True, "max_size_bytes": 1024**3},
     )
 
     assert response.status_code == 404
@@ -202,7 +202,7 @@ def test_embedded_browser_private_connection_cannot_forge_manager_quota_update(c
         response = client.put(
             "/api/manager/buckets/demo-bucket/quota",
             params={"context_id": "conn-44"},
-            json={"enabled": True, "max_size_gb": 1, "max_size_unit": "GiB"},
+            json={"enabled": True, "max_size_bytes": 1 * 1024**3},
         )
     finally:
         app.dependency_overrides.pop(dependencies.get_current_user, None)

@@ -17,8 +17,6 @@ describe("bucketBulkOperationsModel", () => {
     expect(parseQuotaInput("1.5", "GiB", "250", true, true)).toEqual({
       applySize: true,
       applyObjects: true,
-      maxSizeValue: 1.5,
-      maxSizeUnit: "GiB",
       maxSizeBytes: 1.5 * 1024 ** 3,
       maxObjects: 250,
     });

@@ -1,6 +1,6 @@
 import type { BucketTag, BucketWebsiteConfiguration } from "../api/bucketContracts";
 import type { CephAdminBucket } from "../api/cephAdminBuckets";
-import { bucketView, demoStorageSpaceStatus, GiB, newBucket } from "./state";
+import { bucketView, demoStorageSpaceStatus, newBucket } from "./state";
 import { spaceRole, DemoError, done, json, listing, scopedAccount, scopedBrowserAccount, scopedBrowserBucket, scopedBrowserBuckets, scopedBucket, textField, usesDemoPortalBrowser, type DemoRequest } from "./http";
 import { objectListing } from "./objects";
 import { demoBrowserCorsStatus } from "./cors";
@@ -80,7 +80,23 @@ export function buckets(c: DemoRequest): Response | undefined {
     cors_rules: (bucket.config.cors as { rules: unknown[] }).rules,
   });
   if (match?.[1] === "browser" && method !== "GET") throw new DemoError(403, "Browser technical settings are read-only");
-  if (resource === "quota" && method === "PUT") { bucket.quota_max_size_bytes = body.max_size_gb == null ? null : Number(body.max_size_gb) * GiB; bucket.quota_max_objects = body.max_objects == null ? null : Number(body.max_objects); return done(); }
+  if (resource === "quota" && method === "PUT") {
+    const size = body.max_size_bytes ?? null;
+    const objects = body.max_objects ?? null;
+    const hasLimits = size !== null || objects !== null;
+    if (
+      Object.keys(body).some(key => !["enabled", "max_size_bytes", "max_objects"].includes(key)) ||
+      typeof body.enabled !== "boolean" ||
+      body.enabled !== hasLimits ||
+      (size !== null && (typeof size !== "number" || !Number.isInteger(size) || size < 0)) ||
+      (objects !== null && (typeof objects !== "number" || !Number.isInteger(objects)))
+    ) {
+      throw new DemoError(422, "Invalid bucket quota.");
+    }
+    bucket.quota_max_size_bytes = size;
+    bucket.quota_max_objects = objects;
+    return done();
+  }
   if (resource === "tags") {
     if (method === "GET") return json({ tags: bucket.tags ?? [] });
     if (method === "PUT") { bucket.tags = body.tags as BucketTag[]; return done(); }

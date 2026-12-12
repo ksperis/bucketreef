@@ -83,8 +83,7 @@ def test_bucket_quota_write_contract_is_explicit() -> None:
 
     assert BucketQuotaUpdate(enabled=False).model_dump() == {
         "enabled": False,
-        "max_size_gb": None,
-        "max_size_unit": None,
+        "max_size_bytes": None,
         "max_objects": None,
     }
 

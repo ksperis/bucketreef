@@ -138,8 +138,7 @@ describe("applyBucketOpsBulkUpdate", () => {
     });
     expect(api.updateBucketQuota).toHaveBeenCalledWith(7, "archive", {
       enabled: true,
-      max_size_gb: 2,
-      max_size_unit: "GiB",
+      max_size_bytes: 2 * 1024 ** 3,
       max_objects: 50,
     });
 
@@ -157,6 +156,29 @@ describe("applyBucketOpsBulkUpdate", () => {
       unchangedCount: 1,
     });
     expect(configuredApi.updateBucketQuota).not.toHaveBeenCalled();
+  });
+
+  it("preserves exact storage bytes when applying an object-only quota", async () => {
+    const api = createApi();
+    const bytes = 2 * 1024 ** 3 + 1024;
+    api.fetchBucketQuota.mockResolvedValue({ maxSizeBytes: bytes, maxObjects: 10 });
+    const input = rawInput("set_quota", {
+      quota: {
+        applyObjects: true,
+        applySize: false,
+        objects: "50",
+        sizeUnit: "GiB",
+        sizeValue: "",
+      },
+    });
+    const { result } = apply(input, { api });
+
+    await expect(result).resolves.toMatchObject({ changedCount: 1 });
+    expect(api.updateBucketQuota).toHaveBeenCalledWith(7, "archive", {
+      enabled: true,
+      max_size_bytes: bytes,
+      max_objects: 50,
+    });
   });
 
   it("updates public-access flags and versioning only when needed", async () => {

@@ -4,7 +4,6 @@
  */
 import { stableStringify } from "../cephAdmin/bucketJsonParsers";
 import {
-  bytesToGiB,
   isAccessLoggingSnapshotEqual,
   isObjectLockSnapshotEqual,
   isPublicAccessBlockEquivalent,
@@ -101,15 +100,11 @@ export async function applyBucketOpsConfigPaste({
           currentQuota.maxSizeBytes !== source.quota.maxSizeBytes ||
           currentQuota.maxObjects !== source.quota.maxObjects;
         if (quotaChanged) {
-          const maxSizeGiB = source.quota.maxSizeBytes != null
-            ? bytesToGiB(source.quota.maxSizeBytes)
-            : null;
           await updateBucketQuota(targetEndpointId, mapping.destinationBucket, {
             enabled:
               source.quota.maxSizeBytes != null ||
               source.quota.maxObjects != null,
-            max_size_gb: maxSizeGiB,
-            max_size_unit: maxSizeGiB != null ? "GiB" : null,
+            max_size_bytes: source.quota.maxSizeBytes,
             max_objects: source.quota.maxObjects,
           });
           changed = true;

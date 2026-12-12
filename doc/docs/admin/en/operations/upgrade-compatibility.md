@@ -76,6 +76,14 @@ the selected MiB, GiB or TiB unit to bytes when writing; the former
 Upgrade the backend and bundled frontend together. No database migration
 is required because these quotas are stored in RGW.
 
+## Bucket storage quota units
+
+Manager and Ceph Admin bucket quota replacements now use the nullable integer
+`max_size_bytes` instead of `max_size_gb` and `max_size_unit`. The frontend
+converts the selected unit to bytes at the input boundary. RGW Admin Ops still
+applies bucket storage limits at KiB granularity. Upgrade the backend and
+bundled frontend together. No database migration is required.
+
 ## Standalone Browser access
 
 Back up the BucketReef database before applying revision
@@ -1772,8 +1780,7 @@ Manager and Ceph Admin bucket quota updates now replace the quota subresource
 with `PUT` instead of exposing replacement semantics through `PATCH`. The
 payload requires an explicit `enabled` boolean: `true` requires at least one
 quota limit, while `false` clears the quota and must not carry limits.
-`max_size_unit` is required whenever `max_size_gb` is set and must be
-omitted otherwise.
+The current storage limit field is `max_size_bytes` (see Bucket storage quota units).
 
 Deploy the backend and bundled frontend together. No database migration is
 required.

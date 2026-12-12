@@ -107,8 +107,6 @@ export type BulkPastePlan = {
 export type ParsedQuotaInput = {
   applySize: boolean;
   applyObjects: boolean;
-  maxSizeValue: number | null;
-  maxSizeUnit: QuotaSizeUnit;
   maxSizeBytes: number | null;
   maxObjects: number | null;
 };
@@ -117,8 +115,6 @@ export const normalizeQuotaLimit = (value?: number | null) => {
   if (value === null || value === undefined) return null;
   return value > 0 ? value : null;
 };
-
-export const bytesToGiB = (value: number) => value / 1024 ** 3;
 
 export const hasConfiguredQuota = (quota: {
   maxSizeBytes: number | null;
@@ -138,15 +134,14 @@ export const parseQuotaInput = (
   const maxSizeText = rawMaxSizeValue.trim();
   const maxObjectsText = rawMaxObjects.trim();
 
-  let maxSizeValue: number | null = null;
   let maxSizeBytes: number | null = null;
   if (applySize && maxSizeText) {
     const parsed = Number(maxSizeText);
-    if (!Number.isFinite(parsed) || parsed < 0) {
+    const bytes = Math.trunc(parsed * QUOTA_SIZE_UNIT_BYTES[maxSizeUnit]);
+    if (!Number.isInteger(bytes) || parsed < 0) {
       return { error: "Quota size must be a positive number or zero." };
     }
-    maxSizeValue = parsed;
-    maxSizeBytes = Math.floor(parsed * QUOTA_SIZE_UNIT_BYTES[maxSizeUnit]);
+    maxSizeBytes = bytes;
   }
 
   let maxObjects: number | null = null;
@@ -161,8 +156,6 @@ export const parseQuotaInput = (
   return {
     applySize,
     applyObjects,
-    maxSizeValue,
-    maxSizeUnit,
     maxSizeBytes: normalizeQuotaLimit(maxSizeBytes),
     maxObjects: normalizeQuotaLimit(maxObjects),
   };

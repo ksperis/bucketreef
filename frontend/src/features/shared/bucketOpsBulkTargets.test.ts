@@ -33,8 +33,6 @@ describe("bulk operation targets", () => {
     const parsed = {
       applySize: true,
       applyObjects: false,
-      maxSizeValue: 2,
-      maxSizeUnit: "GiB" as const,
       maxSizeBytes: 2 * 1024 ** 3,
       maxObjects: null,
     };

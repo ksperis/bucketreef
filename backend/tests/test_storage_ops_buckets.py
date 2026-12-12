@@ -1911,7 +1911,7 @@ def test_storage_ops_bucket_quota_update_route_is_removed(client):
     try:
         response = client.put(
             "/api/storage-ops/buckets/conn-2%3A%3Ademo-bucket/quota",
-            json={"max_size_gb": 3, "max_size_unit": "GiB", "max_objects": 3000},
+            json={"enabled": True, "max_size_bytes": 3 * 1024**3, "max_objects": 3000},
         )
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)

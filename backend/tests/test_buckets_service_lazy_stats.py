@@ -606,13 +606,13 @@ def test_set_bucket_quota_calls_single_scope_without_user_lookup(monkeypatch):
     service.set_bucket_quota(
         "bucket-a",
         context,
-        BucketQuotaUpdate(enabled=True, max_size_gb=10, max_size_unit="GiB", max_objects=1000),
+        BucketQuotaUpdate(enabled=True, max_size_bytes=10 * 1024**3 + 1024, max_objects=1000),
     )
 
     assert captured["bucket"] == "bucket-a"
     assert captured["tenant"] is None
     assert captured["uid"] == "quota-root-01"
-    assert captured["max_size_bytes"] == 10 * 1024 * 1024 * 1024
+    assert captured["max_size_bytes"] == 10 * 1024**3 + 1024
     assert captured["max_objects"] == 1000
     assert captured["enabled"] is True
     assert "account_id" not in captured
@@ -642,7 +642,7 @@ def test_set_bucket_quota_uses_injected_rgw_admin_client(monkeypatch):
     service.set_bucket_quota(
         "bucket-b",
         context,
-        BucketQuotaUpdate(enabled=True, max_size_gb=5, max_size_unit="GiB"),
+        BucketQuotaUpdate(enabled=True, max_size_bytes=5 * 1024**3),
         rgw_admin=FakeRGWAdmin(),
     )
 
@@ -690,7 +690,7 @@ def test_set_bucket_quota_uses_endpoint_admin_credentials(monkeypatch):
     service.set_bucket_quota(
         "bucket-b",
         context,
-        BucketQuotaUpdate(enabled=True, max_size_gb=5, max_size_unit="GiB"),
+        BucketQuotaUpdate(enabled=True, max_size_bytes=5 * 1024**3),
     )
 
     assert captured["client"]["access_key"] == "endpoint-admin-ak"
@@ -719,7 +719,7 @@ def test_set_bucket_quota_raises_when_rgw_reports_not_found(monkeypatch):
         service.set_bucket_quota(
             "bucket-b",
             context,
-            BucketQuotaUpdate(enabled=True, max_size_gb=5, max_size_unit="GiB"),
+            BucketQuotaUpdate(enabled=True, max_size_bytes=5 * 1024**3),
         )
 
 

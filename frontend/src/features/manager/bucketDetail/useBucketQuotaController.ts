@@ -8,7 +8,7 @@ import { managerBucketDetails } from "../../../api/bucketDetails";
 import type { BucketQuotaUpdate } from "../../../api/bucketContracts";
 import { updateCephAdminBucketQuota } from "../../../api/cephAdminBucketDetails";
 import { extractApiError } from "../../../utils/apiError";
-import type { QuotaSizeUnit } from "../../../utils/quotaUnits";
+import { QUOTA_SIZE_UNIT_BYTES, type QuotaSizeUnit } from "../../../utils/quotaUnits";
 
 const { updateBucketQuota } = managerBucketDetails;
 
@@ -37,16 +37,11 @@ function quotaToDraft(
 ): BucketQuotaDraft {
   const sizeInGiB =
     maxSizeBytes != null && maxSizeBytes > 0
-      ? maxSizeBytes / 1024 ** 3
+      ? maxSizeBytes / QUOTA_SIZE_UNIT_BYTES.GiB
       : null;
   return {
     maxObjects: maxObjects != null && maxObjects > 0 ? String(maxObjects) : "",
-    maxSize:
-      sizeInGiB == null
-        ? ""
-        : sizeInGiB % 1 === 0
-          ? String(sizeInGiB)
-          : sizeInGiB.toFixed(1),
+    maxSize: sizeInGiB == null ? "" : String(sizeInGiB),
     unit: "GiB",
   };
 }
@@ -122,10 +117,13 @@ export function useBucketQuotaController({
     const normalized = normalizedDraft(draft);
     const parsedSize =
       normalized.maxSize === "" ? null : Number(normalized.maxSize);
+    const sizeBytes = parsedSize === null
+      ? null
+      : Math.trunc(parsedSize * QUOTA_SIZE_UNIT_BYTES[normalized.unit]);
     const parsedObjects =
       normalized.maxObjects === "" ? null : Number(normalized.maxObjects);
     if (
-      (parsedSize !== null && (!Number.isFinite(parsedSize) || parsedSize < 0)) ||
+      (parsedSize !== null && (!Number.isInteger(sizeBytes) || parsedSize < 0)) ||
       (parsedObjects !== null &&
         (!Number.isSafeInteger(parsedObjects) || parsedObjects < 0))
     ) {
@@ -136,8 +134,7 @@ export function useBucketQuotaController({
     const payload: BucketQuotaUpdate = {
       enabled: parsedSize !== null || parsedObjects !== null,
       max_objects: parsedObjects ?? undefined,
-      max_size_gb: parsedSize ?? undefined,
-      max_size_unit: parsedSize != null ? normalized.unit : undefined,
+      max_size_bytes: sizeBytes ?? undefined,
     };
     setSaving(true);
     setError(null);

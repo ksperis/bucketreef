@@ -33,6 +33,34 @@ test("static website: unconfigured and saved buckets return the website contract
   await expect(card).not.toContainText(/undefined|\.length/);
 });
 
+test("bucket quotas share exact storage bytes across Manager and Ceph Admin", async ({ page }) => {
+  const manager = "/manager/buckets/helios-documents";
+  const ceph = "/ceph-admin/endpoints/11/buckets/helios-documents";
+  const bytes = 2 * 1024 ** 3 + 1024;
+  await open(page, manager + "?ctx=101");
+  expect((await api(page, manager + "/quota?context_id=101", "PUT", {
+    enabled: true, max_size_bytes: bytes, max_objects: 123,
+  })).status).toBe(204);
+  expect((await api(page, manager + "/stats?context_id=101")).data).toMatchObject({
+    quota_max_size_bytes: bytes, quota_max_objects: 123,
+  });
+  await open(page, "/ceph-admin/buckets");
+  expect((await api(page, ceph + "/stats")).data).toMatchObject({
+    quota_max_size_bytes: bytes, quota_max_objects: 123,
+  });
+  expect((await api(page, ceph + "/quota", "PUT", {
+    enabled: true, max_size_bytes: bytes + 1024, max_objects: 456,
+  })).status).toBe(204);
+  await open(page, manager + "?ctx=101");
+  expect((await api(page, manager + "/stats?context_id=101")).data).toMatchObject({
+    quota_max_size_bytes: bytes + 1024, quota_max_objects: 456,
+  });
+  expect((await api(page, manager + "/quota?context_id=101", "PUT", { enabled: false })).status).toBe(204);
+  expect((await api(page, manager + "/stats?context_id=101")).data).toMatchObject({
+    quota_max_size_bytes: null, quota_max_objects: null,
+  });
+});
+
 test("manager bucket: Objects tab loads the demo object preview", async ({ page }) => {
   const bucketPage = "/manager/buckets/alpine-documents?ctx=104";
   const objectsPath = "/manager/buckets/alpine-documents/objects?context_id=104";

@@ -87,7 +87,7 @@ export default function BucketQuotaFeature({
               label={text("Size")}
               type="number"
               min={0}
-              step="0.1"
+              step="any"
               value={maxSize}
               onChange={(event) => updateMaxSize(event.target.value)}
               fieldClassName="min-w-36 flex-1"

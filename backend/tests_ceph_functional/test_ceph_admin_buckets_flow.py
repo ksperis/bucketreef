@@ -182,8 +182,7 @@ def test_ceph_admin_bucket_configuration_and_compare(
                 f"{base_path}/quota",
                 json={
                     "enabled": True,
-                    "max_size_gb": 1,
-                    "max_size_unit": "GiB",
+                    "max_size_bytes": 1024**3,
                     "max_objects": 1000,
                 },
                 expected_status=204,
