@@ -28,6 +28,11 @@ from app.services.access_context_contracts import AccountCapabilities
 from app.services.iam_capability_probe import probe_iam_list_users
 from app.services.keystone_client import KeystoneClient, KeystoneIdentity, OpenStackError
 from app.services.openstack_access_policy import admitted_openstack_clouds
+from app.services.openstack_sessions import (
+    erase_expired_openstack_project_credential,
+    erase_expired_openstack_session,
+    erase_openstack_connection_sessions,
+)
 from app.services.rgw_iam import get_iam_client
 from app.services.s3_connections_service import S3ConnectionsService
 from app.services.s3_execution_context import S3ExecutionContext
@@ -214,22 +219,9 @@ class OpenStackService:
         ):
             session_id = str(row.id)
 
-            def persist_expiration_cleanup(write_db: Session) -> None:
-                current = write_db.get(OpenStackSession, session_id)
-                if (
-                    current is None
-                    or not current.token
-                    or current.expires_at > now
-                ):
-                    return
-                write_db.execute(
-                    delete(OpenStackProjectCredential).where(
-                        OpenStackProjectCredential.session_id == session_id
-                    )
-                )
-                current.token = None
-
-            run_replayable_db_unit(self.db, persist_expiration_cleanup)
+            run_replayable_db_unit(
+                self.db, lambda write_db: erase_expired_openstack_session(write_db, session_id, now),
+            )
             row = self.db.get(OpenStackSession, session_id, populate_existing=True)
         if not row or not row.token or row.cloud_version != connection.cloud.config_version or row.expires_at <= now or (expected_id is not None and row.id != expected_id):
             raise OpenStackError("reauthentication_required", "Reconnect to OpenStack")
@@ -908,12 +900,10 @@ class OpenStackService:
         if credential is not None and credential.expires_at <= now:
             credential_id = str(credential.id)
 
-            def persist_expired_credential_cleanup(write_db: Session) -> None:
-                current = write_db.get(OpenStackProjectCredential, credential_id)
-                if current is not None and current.expires_at <= now:
-                    write_db.delete(current)
-
-            run_replayable_db_unit(self.db, persist_expired_credential_cleanup)
+            run_replayable_db_unit(
+                self.db,
+                lambda write_db: erase_expired_openstack_project_credential(write_db, credential_id, now),
+            )
             credential = None
         if credential is None or not credential.secret_key or credential.expires_at <= utcnow():
             raise OpenStackError(
@@ -1119,13 +1109,7 @@ class OpenStackService:
         return result
 
     def _erase_connection(self, connection: OpenStackConnection, auth_id: str | None = None) -> None:
-        sessions = select(OpenStackSession.id).where(OpenStackSession.connection_id == connection.id)
-        if auth_id is not None:
-            sessions = sessions.where(OpenStackSession.auth_session_id == auth_id)
-        rows = self.db.scalars(select(OpenStackSession).where(OpenStackSession.id.in_(sessions)).with_for_update()).all()
-        for row in rows:
-            self.db.execute(delete(OpenStackProjectCredential).where(OpenStackProjectCredential.session_id == row.id))
-            row.token = None
+        erase_openstack_connection_sessions(self.db, connection.id, auth_id)
 
     def disconnect(self, user: User, auth_id: str, connection_id: str, *, forget: bool = False) -> None:
         self.require_enabled()

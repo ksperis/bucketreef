@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from app.services.openstack_sessions import erase_openstack_sessions
+from app.services.openstack_sessions import erase_expired_openstack_secrets, erase_openstack_sessions
 
 import secrets
 import uuid
@@ -767,12 +767,7 @@ class AuthSessionService:
             self.db.add(row)
         self.db.flush()
         erase_openstack_sessions(self.db, auth_ids)
-        from app.db.openstack import OpenStackSession, OpenStackProjectCredential
-        stale = select(OpenStackSession.id).where(OpenStackSession.expires_at <= now)
-        self.db.execute(delete(OpenStackProjectCredential).where(or_(
-            OpenStackProjectCredential.session_id.in_(stale), OpenStackProjectCredential.expires_at <= now,
-        )))
-        self.db.execute(update(OpenStackSession).where(OpenStackSession.expires_at <= now).values(token=None))
+        erase_expired_openstack_secrets(self.db, now)
         if auth_ids:
             self.db.execute(
                 update(RefreshToken)

@@ -1380,6 +1380,39 @@ def test_cloud_expiration_erases_secrets_on_access(db_session, setup_cloud):
     assert db_session.scalar(select(OpenStackSession.token)) is None
 
 
+@pytest.mark.parametrize("cleanup", ["disconnect", "revocation", "access", "scheduled"])
+def test_session_secret_erasure_preserves_other_ui_sessions(db_session, setup_cloud, cleanup):
+    service, user, auth, connection, ctx = connect(db_session, setup_cloud)
+    _, _, other_auth, other_connection, other_ctx = connect(db_session, setup_cloud)
+    assert other_connection.id == connection.id
+    assert other_ctx == ctx
+    sessions = {
+        row.auth_session_id: row
+        for row in db_session.scalars(select(OpenStackSession))
+    }
+    session_id = sessions[auth.id].id
+    other_session_id = sessions[other_auth.id].id
+    if cleanup in {"access", "scheduled"}:
+        sessions[auth.id].expires_at = utcnow() - timedelta(seconds=1)
+        db_session.commit()
+        if cleanup == "access":
+            with pytest.raises(OpenStackError, match="Reconnect"):
+                service.resolve(user, auth.id, ctx)
+        else:
+            AuthSessionService(db_session).cleanup_expired()
+    elif cleanup == "disconnect":
+        service.disconnect(user, auth.id, connection.id)
+    else:
+        AuthSessionService(db_session).revoke_session(auth.id, "test")
+
+    assert db_session.get(OpenStackSession, session_id, populate_existing=True).token is None
+    assert db_session.scalar(select(OpenStackProjectCredential.id).where(
+        OpenStackProjectCredential.session_id == session_id
+    )) is None
+    assert db_session.get(OpenStackSession, other_session_id, populate_existing=True).token is not None
+    assert service.resolve(user, other_auth.id, other_ctx).secret_key == "PRIVATE-EC2-SECRET"
+
+
 def test_cloud_expiration_cleanup_retries_sqlite_busy(db_session, setup_cloud):
     service, user, auth, _, ctx = connect(db_session, setup_cloud)
     session = db_session.scalar(select(OpenStackSession))
