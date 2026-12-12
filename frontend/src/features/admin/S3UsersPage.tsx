@@ -25,7 +25,7 @@ import { SettingsButton, SettingsDialog, SettingsPersistentEditActions } from ".
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import AdminRgwEndpointField from "./AdminRgwEndpointField";
 import AdminRgwCreateFields from "./AdminRgwCreateFields";
-import { adminLimitErrors, useAdminRgwFormValidation, rgwCreateErrors, rgwImportEntries } from "./useAdminRgwFormValidation";
+import { adminLimitErrors, adminQuotaErrors, useAdminRgwFormValidation, rgwCreateErrors, rgwImportEntries } from "./useAdminRgwFormValidation";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 import UiCheckboxField from "../../components/ui/UiCheckboxField";
 import WorkflowPage, {
@@ -488,6 +488,7 @@ export default function S3UsersPage() {
     void loadEditDetail(user.id);
   };
 
+  const editQuotaErrors = allowUserQuotaUpdates ? adminQuotaErrors(editForm) : {};
   const editLimitErrors = adminLimitErrors(editForm, [["max_buckets", "Max buckets"]] as const);
 
   const submitEdit = async (e: FormEvent<HTMLFormElement>) => {
@@ -498,6 +499,13 @@ export default function S3UsersPage() {
       setEditTab("settings");
       window.requestAnimationFrame(() => {
         editFormRef.current?.querySelector<HTMLElement>('[data-rgw-limits] [aria-invalid="true"]:not(:disabled)')?.focus();
+      });
+      return;
+    }
+    if (Object.values(editQuotaErrors).some(Boolean)) {
+      setEditTab("general");
+      window.requestAnimationFrame(() => {
+        editFormRef.current?.querySelector<HTMLElement>('[data-rgw-quotas] [aria-invalid="true"]:not(:disabled)')?.focus();
       });
       return;
     }
@@ -934,22 +942,25 @@ export default function S3UsersPage() {
                             ]} />}
                           </>}
                     </SettingsSection>
-                <AdminQuotaFields
-                  compact
-                  storageValue={editForm.quota_max_size_value}
-                  storageUnit={editForm.quota_max_size_unit}
-                  objectValue={editForm.quota_max_objects}
-                  disabled={!allowUserQuotaUpdates}
-                  onStorageValueChange={(value) =>
-                    setEditForm((prev) => ({ ...prev, quota_max_size_value: value }))
-                  }
-                  onStorageUnitChange={(value) =>
-                    setEditForm((prev) => ({ ...prev, quota_max_size_unit: value }))
-                  }
-                  onObjectValueChange={(value) =>
+                <div data-rgw-quotas>
+                  <AdminQuotaFields
+                    compact
+                    storageValue={editForm.quota_max_size_value}
+                    storageUnit={editForm.quota_max_size_unit}
+                    objectValue={editForm.quota_max_objects}
+                    disabled={!allowUserQuotaUpdates}
+                    errors={editAttempted ? editQuotaErrors : {}}
+                    onStorageValueChange={(value) =>
+                      setEditForm((prev) => ({ ...prev, quota_max_size_value: value }))
+                    }
+                    onStorageUnitChange={(value) =>
+                      setEditForm((prev) => ({ ...prev, quota_max_size_unit: value }))
+                    }
+                    onObjectValueChange={(value) =>
                       setEditForm((prev) => ({ ...prev, quota_max_objects: value }))
-                  }
-                />
+                    }
+                  />
+                </div>
                     {editPermissionLoading ? <p role="status">{adminText("Checking endpoint permissions...")}</p>
                       : editPermissionError ? <UiInlineMessage tone="error" role="alert">
                         {editPermissionError} <SettingsButton variant="secondary" onClick={() => editingEndpointId && void loadEndpointPermissions(editingEndpointId)}>{adminText("Retry permissions")}</SettingsButton>

@@ -501,6 +501,34 @@ describe("S3UsersPage modal tabs", () => {
     expect(screen.getByLabelText("Max buckets")).toHaveValue(null);
   });
 
+  it("validates edited RGW user quotas across tabs and preserves zero values", async () => {
+    render(<MemoryRouter><S3UsersPage /></MemoryRouter>);
+    await screen.findByText("rgw-user-1");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    const storageQuota = await screen.findByLabelText("Storage quota");
+    const objectQuota = screen.getByLabelText("Object quota");
+    await waitFor(() => expect(objectQuota).toBeEnabled());
+    fireEvent.change(storageQuota, { target: { value: "-1" } });
+    fireEvent.change(objectQuota, { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true"));
+    const visibleStorageQuota = screen.getByLabelText("Storage quota");
+    await waitFor(() => expect(visibleStorageQuota).toHaveFocus());
+    expect(visibleStorageQuota).toHaveAccessibleDescription("Enter a non-negative storage quota within the supported range.");
+    expect(screen.getByLabelText("Object quota")).toHaveAccessibleDescription("Enter a non-negative whole number within the supported range.");
+    expect(updateS3UserMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Storage quota"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Object quota"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(updateS3UserMock).toHaveBeenCalledOnce());
+    expect(updateS3UserMock).toHaveBeenCalledWith(5, expect.objectContaining({ quota_max_size_bytes: 0, quota_max_objects: 0 }));
+  });
+
   it("switches to Settings and focuses an invalid RGW user limit", async () => {
     render(<MemoryRouter><S3UsersPage /></MemoryRouter>);
     await screen.findByText("rgw-user-1");
