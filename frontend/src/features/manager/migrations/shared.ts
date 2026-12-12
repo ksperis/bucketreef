@@ -31,10 +31,6 @@ export function formatDateTime(value?: string | null): string {
   return date.toLocaleString();
 }
 
-export function normalizeEndpointUrl(value?: string | null): string {
-  return (value || "").trim().replace(/\/+$/, "").toLowerCase();
-}
-
 function hasSampleContent(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.some(hasSampleContent);

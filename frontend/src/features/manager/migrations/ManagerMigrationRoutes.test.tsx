@@ -17,7 +17,7 @@ const streamManagerMigrationMock = vi.fn();
 vi.mock("../../../api/executionContexts", () => ({
   listExecutionContexts: (...args: unknown[]) => listExecutionContextsMock(...args),
   listExecutionContextOptions: async () => ({
-    items: [{ id: "tgt-ctx", display_name: "Target", endpoint_id: 2 }],
+    items: [{ id: "tgt-ctx", display_name: "Target", endpoint_id: 2, endpoint_url: "https://target.example.test" }],
     total: 1,
     page: 1,
     page_size: 25,
@@ -62,8 +62,8 @@ vi.mock("../ExecutionContextProvider", () => ({
     selectedContextId: "src-ctx",
     requiresContextSelection: true,
     contexts: [
-      { id: "src-ctx", display_name: "Source", endpoint_id: 1 },
-      { id: "tgt-ctx", display_name: "Target", endpoint_id: 2 },
+      { id: "src-ctx", display_name: "Source", endpoint_id: 1, endpoint_url: "https://source.example.test" },
+      { id: "tgt-ctx", display_name: "Target", endpoint_id: 2, endpoint_url: "https://target.example.test" },
     ],
   }),
 }));
@@ -128,8 +128,8 @@ describe("Manager migration routing", () => {
   beforeEach(() => {
     const detail = buildDraftDetail();
     listExecutionContextsMock.mockResolvedValue([
-      { id: "src-ctx", display_name: "Source", endpoint_id: 1 },
-      { id: "tgt-ctx", display_name: "Target", endpoint_id: 2 },
+      { id: "src-ctx", display_name: "Source", endpoint_id: 1, endpoint_url: "https://source.example.test" },
+      { id: "tgt-ctx", display_name: "Target", endpoint_id: 2, endpoint_url: "https://target.example.test" },
     ]);
     listBucketsMock.mockResolvedValue([{ name: "bucket-a" }]);
     listManagerMigrationsMock.mockResolvedValue([detail]);

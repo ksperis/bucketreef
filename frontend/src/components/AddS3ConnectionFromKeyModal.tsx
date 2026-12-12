@@ -12,6 +12,7 @@ import type { StorageEndpointPublic } from "../api/storageEndpoints";
 import { notifyExecutionContextsRefresh } from "../utils/executionContextRefresh";
 import { extractApiError } from "../utils/apiError";
 import { stableSignature } from "../utils/stableSignature";
+import { normalizeS3Endpoint } from "../utils/s3Endpoint";
 import S3ConnectionAccessFields from "../features/shared/S3ConnectionAccessFields";
 import S3ConnectionEndpointFields from "../features/shared/S3ConnectionEndpointFields";
 import type { S3ConnectionEndpointMode } from "../features/shared/s3ConnectionFormModel";
@@ -50,8 +51,6 @@ const normalizeProviderHint = (value?: string | null): string => {
   }
   return "";
 };
-
-const normalizeEndpointUrl = (value?: string | null): string => (value || "").trim().replace(/\/+$/, "");
 
 const INITIAL_CONNECTION_FORM = {
   name: "",
@@ -104,7 +103,7 @@ function ConnectionFromKeyForm({
   onClose,
   onCreated,
 }: Omit<Props, "isOpen">) {
-  const normalizedDefaultEndpointUrl = normalizeEndpointUrl(defaultEndpointUrl);
+  const normalizedDefaultEndpointUrl = normalizeS3Endpoint(defaultEndpointUrl);
   const hasFixedEndpoint = defaultEndpointId != null || Boolean(normalizedDefaultEndpointUrl);
   const endpointLocked = Boolean(lockEndpoint && hasFixedEndpoint);
 
@@ -166,7 +165,7 @@ function ConnectionFromKeyForm({
     setFieldErrors((current) => ({ ...current, endpointId: undefined, endpointUrl: undefined }));
     if (mode !== "preset" || endpoints.some((endpoint) => String(endpoint.id) === selectedEndpointId)) return;
     const preferred = endpoints.find((endpoint) => endpoint.id === defaultEndpointId)
-      ?? endpoints.find((endpoint) => normalizeEndpointUrl(endpoint.endpoint_url) === normalizedDefaultEndpointUrl)
+      ?? endpoints.find((endpoint) => normalizeS3Endpoint(endpoint.endpoint_url) === normalizedDefaultEndpointUrl)
       ?? endpoints.find((endpoint) => endpoint.is_default)
       ?? endpoints[0];
     setSelectedEndpointId(preferred ? String(preferred.id) : "");

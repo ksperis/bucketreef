@@ -113,10 +113,12 @@ for history replay even when configuration copy is disabled.
 
 **Copy via BucketReef** streams objects through the worker. **Copy within storage**
 uses storage-side copy on the same endpoint and requires the destination identity
-to read the source. An empty source cannot validate that method: select streaming
-copy instead. Permission probes use representative objects and temporary bucket
-names; object-specific policies, quotas, connectivity and later permission changes
-can still cause execution failures. Protections are bucket policies, not a lock
+to read the source. Endpoint equality uses the URL after trimming surrounding
+whitespace and trailing slashes, with case preserved. An empty source cannot
+validate that method: select streaming copy instead. Permission probes use
+representative objects and temporary bucket names; object-specific policies,
+quotas, connectivity and later permission changes can still cause execution
+failures. Protections are bucket policies, not a lock
 against administrators changing policies or independent storage lifecycle actions.
 
 ## Related pages

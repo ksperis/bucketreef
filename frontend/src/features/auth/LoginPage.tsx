@@ -31,6 +31,7 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import { PRODUCT_NAME } from "../../constants/product";
 import { CLIENT_STORAGE_KEYS, removeClientStorage, writeClientStorage } from "../../utils/clientStorage";
 import { classifyApiError } from "../../utils/apiError";
+import { normalizeS3Endpoint } from "../../utils/s3Endpoint";
 import { useSession } from "../../auth/SessionProvider";
 import { authenticatePasskey, createPasskey } from "../../auth/webauthn";
 import { prefetchWorkspaceBranch } from "../../utils/routePrefetch";
@@ -293,10 +294,9 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const normalizedCustom = customEndpoint.trim().replace(/\/+$/, "");
-      const normalizedSelected = selectedEndpoint.trim().replace(/\/+$/, "");
-      const normalizedDefault =
-        loginSettings?.default_endpoint_url?.trim().replace(/\/+$/, "") ?? "";
+      const normalizedCustom = normalizeS3Endpoint(customEndpoint);
+      const normalizedSelected = normalizeS3Endpoint(selectedEndpoint);
+      const normalizedDefault = normalizeS3Endpoint(loginSettings?.default_endpoint_url);
       const shouldSendEndpoint = allowEndpointList || allowCustomEndpoint;
       const endpointUrl = shouldSendEndpoint
         ? normalizedCustom || normalizedSelected || normalizedDefault || undefined

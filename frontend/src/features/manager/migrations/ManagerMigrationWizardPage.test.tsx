@@ -85,6 +85,7 @@ describe("ManagerMigrationWizardPage", () => {
         manager_role: "account_administrator",
         display_name: "Source",
         endpoint_id: 1,
+        endpoint_url: "https://source.example.test",
       },
       {
         id: "tgt-ctx",
@@ -92,6 +93,7 @@ describe("ManagerMigrationWizardPage", () => {
         manager_role: "account_administrator",
         display_name: "Target",
         endpoint_id: 2,
+        endpoint_url: "https://target.example.test",
       },
     ];
     listExecutionContextOptionsMock.mockImplementation(async (
@@ -237,7 +239,7 @@ describe("ManagerMigrationWizardPage", () => {
     ).toBeDisabled();
   });
 
-  it("does not implicitly enable grants when selecting storage copy", async () => {
+  it("recognizes the same normalized endpoint across different endpoint IDs without granting source access implicitly", async () => {
     executionContexts = [
       {
         id: "src-ctx",
@@ -245,18 +247,26 @@ describe("ManagerMigrationWizardPage", () => {
         manager_role: "account_administrator",
         display_name: "Source",
         endpoint_id: 1,
+        endpoint_url: "https://storage.example.test/S3/",
       },
       {
         id: "tgt-ctx",
         kind: "account",
         manager_role: "account_administrator",
         display_name: "Target",
-        endpoint_id: 1,
+        endpoint_id: 2,
+        endpoint_url: " https://storage.example.test/S3// ",
       },
     ];
     const user = userEvent.setup();
     setup();
     await selectBucket(user);
+    expect(screen.getByText("Source and destination names must differ on the same storage.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Check migration" }));
+    expect(createManagerMigrationMock).not.toHaveBeenCalled();
+    const field = screen.getByRole("textbox", { name: "Destination name for bucket-a" });
+    await user.clear(field);
+    await user.type(field, "new-bucket");
     await user.click(screen.getByText("Advanced options"));
     await user.click(
       screen.getByRole("radio", { name: /Copy within storage/ }),
@@ -266,6 +276,27 @@ describe("ManagerMigrationWizardPage", () => {
         name: "Allow temporary source read grants for the destination identity",
       }),
     ).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Check migration" }));
+    expect(createManagerMigrationMock).toHaveBeenCalledWith(expect.objectContaining({
+      use_same_endpoint_copy: true,
+      auto_grant_source_read_for_copy: false,
+    }));
+  });
+
+  it.each([1, null])("preserves endpoint path case when the target endpoint ID is %s", async (targetEndpointId) => {
+    executionContexts[0] = { ...executionContexts[0], endpoint_url: "https://storage.example.test/S3" };
+    executionContexts[1] = { ...executionContexts[1], endpoint_id: targetEndpointId, endpoint_url: "https://storage.example.test/s3" };
+    const user = userEvent.setup();
+    setup();
+    await selectBucket(user);
+    await user.click(screen.getByText("Advanced options"));
+    expect(screen.getByRole("radio", { name: /Copy within storage/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Check migration" }));
+    expect(createManagerMigrationMock).toHaveBeenCalledWith(expect.objectContaining({
+      buckets: [{ source_bucket: "bucket-a", target_bucket: "bucket-a" }],
+      use_same_endpoint_copy: false,
+      auto_grant_source_read_for_copy: false,
+    }));
   });
 
   it("protects an edited draft when canceling", async () => {
@@ -285,6 +316,7 @@ describe("ManagerMigrationWizardPage", () => {
         manager_role: "account_administrator",
         display_name: "Source",
         endpoint_id: 1,
+        endpoint_url: "https://source.example.test",
       },
       {
         id: "no-admin",
@@ -292,12 +324,14 @@ describe("ManagerMigrationWizardPage", () => {
         manager_role: null,
         display_name: "Forbidden",
         endpoint_id: 2,
+        endpoint_url: "https://target.example.test",
       },
       {
         id: "conn-7",
         kind: "connection",
         display_name: "Shared connection",
         endpoint_id: 2,
+        endpoint_url: "https://target.example.test",
       },
     ];
     setup();

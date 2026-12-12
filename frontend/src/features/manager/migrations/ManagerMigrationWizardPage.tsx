@@ -25,7 +25,8 @@ import { listExecutionContextOptions } from "../../../api/executionContexts";
 import usePaginatedOptions from "../../../hooks/usePaginatedOptions";
 import { useExecutionContext } from "../ExecutionContextProvider";
 import { managerPageBreadcrumbs } from "../managerBreadcrumbs";
-import { useCrossEndpointSelection, useManagerSourceBuckets } from "./hooks";
+import { useManagerSourceBuckets } from "./hooks";
+import { isSameS3Endpoint } from "../../../utils/s3Endpoint";
 import { extractError } from "./shared";
 import { MigrationStages, targetNameError } from "./MigrationWorkflow";
 import { useManagerI18n } from "../managerI18n";
@@ -88,7 +89,7 @@ export default function ManagerMigrationWizardPage() {
     }
     return items;
   }, [target, targetContextCatalog.items]);
-  const crossEndpoint = useCrossEndpointSelection(source, target);
+  const sameEndpoint = isSameS3Endpoint(source?.endpoint_url, target?.endpoint_url);
   const contextChanged = Boolean(sourceId && selectedContextId !== sourceId);
   const translatedTargetNameError = (name: string) => {
     const validationError = targetNameError(name);
@@ -106,7 +107,7 @@ export default function ManagerMigrationWizardPage() {
           .length > 1
           ? text("Each destination name must be unique.")
           : null) ||
-        (!crossEndpoint && target && target_bucket === source_bucket
+        (sameEndpoint && target_bucket === source_bucket
           ? text("Source and destination names must differ on the same storage.")
           : null),
     ]),
@@ -201,9 +202,9 @@ export default function ManagerMigrationWizardPage() {
         mode,
         copy_bucket_settings: copySettings,
         lock_target_writes: lockTarget,
-        use_same_endpoint_copy: storageCopy && !crossEndpoint,
+        use_same_endpoint_copy: storageCopy && sameEndpoint,
         auto_grant_source_read_for_copy:
-          storageCopy && !crossEndpoint && temporaryGrant,
+          storageCopy && sameEndpoint && temporaryGrant,
         strong_integrity_check: true,
       };
       let detail;
@@ -488,7 +489,7 @@ export default function ManagerMigrationWizardPage() {
                   name="copy"
                   value="stream"
                   title={text("Copy via BucketReef")}
-                  checked={!storageCopy || crossEndpoint}
+                  checked={!storageCopy || !sameEndpoint}
                   onChange={() => setStorageCopy(false)}
                 />
                 <SettingsChoiceRow
@@ -497,8 +498,8 @@ export default function ManagerMigrationWizardPage() {
                   value="storage"
                   title={text("Copy within storage")}
                   description={text("Requires the same endpoint and destination identity access to the source.")}
-                  disabled={!target || crossEndpoint}
-                  checked={storageCopy && !crossEndpoint}
+                  disabled={!sameEndpoint}
+                  checked={storageCopy && sameEndpoint}
                   onChange={() => setStorageCopy(true)}
                 />
               </fieldset>
@@ -519,7 +520,7 @@ export default function ManagerMigrationWizardPage() {
               </UiCheckboxField>
               <UiCheckboxField
                 checked={temporaryGrant}
-                disabled={!storageCopy || crossEndpoint}
+                disabled={!storageCopy || !sameEndpoint}
                 onChange={(event) => setTemporaryGrant(event.target.checked)}
               >
                 {text("Allow temporary source read grants for the destination identity")}

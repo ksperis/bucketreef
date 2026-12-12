@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { listBucketOptions } from "../../../api/managerBuckets";
 import type { Bucket } from "../../../api/bucketContracts";
-import { type ExecutionContext } from "../../../api/executionContexts";
 import usePaginatedOptions from "../../../hooks/usePaginatedOptions";
 import {
   getManagerMigration,
@@ -15,7 +14,7 @@ import {
   type BucketMigrationDetail,
   type BucketMigrationListItem,
 } from "../../../api/managerMigrations";
-import { extractError, normalizeEndpointUrl } from "./shared";
+import { extractError } from "./shared";
 
 export function useManagerSourceBuckets(sourceContextId: string) {
   const loadBucketOptions = useCallback(
@@ -201,19 +200,4 @@ export function useManagerMigrationDetail(migrationId: number | null) {
     setDetailError,
     refresh,
   };
-}
-
-export function useCrossEndpointSelection(source: ExecutionContext | null, target: ExecutionContext | null): boolean {
-  return useMemo(() => {
-    if (!source || !target) return false;
-    if (source.endpoint_id != null && target.endpoint_id != null) {
-      return source.endpoint_id !== target.endpoint_id;
-    }
-    const sourceEndpointUrl = normalizeEndpointUrl(source.endpoint_url);
-    const targetEndpointUrl = normalizeEndpointUrl(target.endpoint_url);
-    if (sourceEndpointUrl && targetEndpointUrl) {
-      return sourceEndpointUrl !== targetEndpointUrl;
-    }
-    return false;
-  }, [source, target]);
 }
