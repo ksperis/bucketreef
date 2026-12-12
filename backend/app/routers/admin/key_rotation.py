@@ -14,20 +14,14 @@ from app.utils.http_errors import raise_bad_request_from_value_error
 router = APIRouter(prefix="/admin/key-rotation", tags=["admin-key-rotation"])
 
 
-def get_service(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_ui_admin),
-) -> KeyRotationService:
-    return KeyRotationService(db, actor=current_user)
-
-
 @router.post("", response_model=KeyRotationResponse)
 def rotate_keys(
     payload: KeyRotationRequest,
-    service: KeyRotationService = Depends(get_service),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
     audit: AuditService = Depends(get_audit_service),
 ) -> KeyRotationResponse:
+    service = KeyRotationService(db, actor=current_user)
     try:
         result = service.rotate_keys(payload)
     except ValueError as exc:
