@@ -138,7 +138,9 @@ def update_s3_connection(
     try:
         plan = service.prepare_admin_shared_update(conn, payload)
         if admin_s3_connection_update_requires_step_up(
-            db, conn, payload, endpoint_plan=plan.endpoint,
+            db, conn, payload,
+            endpoint_plan=plan.endpoint,
+            rgw_identity_plan=plan.rgw_identity,
         ):
             require_admin_sensitive_action(request, db, current_user)
         conn = service.update_admin_shared(conn, payload, plan=plan)

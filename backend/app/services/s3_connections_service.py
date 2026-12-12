@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 
-from collections.abc import Collection, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -40,7 +40,11 @@ from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
 from app.services.tags_service import TagsService
-from app.utils.connection_rgw_identity import normalize_connection_rgw_identity
+from app.utils.connection_rgw_identity import (
+    RGW_IDENTITY_FIELDS,
+    S3ConnectionRgwIdentityPlan,
+    normalize_connection_rgw_identity,
+)
 from app.utils.s3_connection_capabilities import DEFAULT_S3_CONNECTION_CAPABILITIES
 from app.utils.time import utcnow
 
@@ -55,13 +59,9 @@ ACTIVE_MANAGED_SOURCE_CREDENTIALS_ERROR = (
     "Connection credentials are locked while managed private accesses depend on this source"
 )
 S3_CONNECTION_NAME_CONFLICT_ERROR = "An S3 connection with this name already exists"
-_ADMIN_SHARED_SOURCE_IMMUTABLE_FIELDS = S3_CONNECTION_ENDPOINT_FIELDS | {
-    "is_active",
-    "rgw_user_uid",
-    "rgw_tenant",
-    "rgw_account_id",
-}
-_RGW_IDENTITY_FIELDS = {"rgw_user_uid", "rgw_tenant", "rgw_account_id"}
+_ADMIN_SHARED_SOURCE_IMMUTABLE_FIELDS = (
+    S3_CONNECTION_ENDPOINT_FIELDS | RGW_IDENTITY_FIELDS | {"is_active"}
+)
 _CONNECTION_CREDENTIAL_FIELDS = {"access_key_id", "secret_access_key"}
 _CAPABILITY_PROBE_FIELDS = {
     "storage_endpoint_id",
@@ -71,7 +71,7 @@ _CAPABILITY_PROBE_FIELDS = {
 }
 _PRIVATE_SERVER_MANAGED_IMMUTABLE_FIELDS = (
     S3_CONNECTION_ENDPOINT_FIELDS
-    | _RGW_IDENTITY_FIELDS
+    | RGW_IDENTITY_FIELDS
     | _CONNECTION_CREDENTIAL_FIELDS
 )
 _PRIVATE_MANAGED_SOURCE_IMMUTABLE_FIELDS = (
@@ -89,9 +89,10 @@ class S3ConnectionCreatePlan:
 
 @dataclass(frozen=True)
 class S3ConnectionAdminUpdatePlan:
-    """Validated endpoint and association changes for one shared update."""
+    """Validated endpoint, RGW identity, and association changes for one shared update."""
 
     endpoint: S3ConnectionEndpointPlan | None
+    rgw_identity: S3ConnectionRgwIdentityPlan | None
     group_ids: list[int] | None
     user_ids: list[int] | None
     browser_group_ids: list[int] | None
@@ -186,7 +187,8 @@ class S3ConnectionsService:
                 fields_set=fields_set,
                 endpoint_plan=plan.endpoint,
             )
-            self._apply_rgw_identity_update(row, payload, fields_set)
+            if plan.rgw_identity is not None:
+                plan.rgw_identity.apply(row)
             access_key_changed = self._apply_admin_shared_credentials(row, payload)
             self._clear_rgw_identity_after_source_change(
                 row,
@@ -253,7 +255,7 @@ class S3ConnectionsService:
         fields_set: set[str],
         source_changed: bool,
     ) -> None:
-        if not source_changed or _RGW_IDENTITY_FIELDS.intersection(fields_set):
+        if not source_changed or RGW_IDENTITY_FIELDS.intersection(fields_set):
             return
         row.rgw_user_uid = None
         row.rgw_tenant = None
@@ -569,7 +571,9 @@ class S3ConnectionsService:
             )
         )
         self._apply_private_access_flags(row, payload, payload_data)
-        self._apply_rgw_identity_update(row, payload, payload_data)
+        rgw_identity = S3ConnectionRgwIdentityPlan.from_update(row, payload)
+        if rgw_identity is not None:
+            rgw_identity.apply(row)
         self._clear_rgw_identity_after_source_change(
             row,
             fields_set=payload_data,
@@ -677,6 +681,7 @@ class S3ConnectionsService:
         )
         return S3ConnectionAdminUpdatePlan(
             endpoint=endpoint_plan,
+            rgw_identity=S3ConnectionRgwIdentityPlan.from_update(row, payload),
             group_ids=group_ids,
             user_ids=user_ids,
             browser_group_ids=browser_group_ids,
@@ -706,23 +711,6 @@ class S3ConnectionsService:
 
     def _refresh_detected_capabilities(self, row: DBS3Connection) -> None:
         refresh_connection_detected_capabilities(row)
-
-    @staticmethod
-    def _apply_rgw_identity_update(
-        row: DBS3Connection,
-        payload: S3ConnectionUpdate | S3ConnectionAdminUpdate,
-        fields_set: Collection[str],
-    ) -> None:
-        if not _RGW_IDENTITY_FIELDS.intersection(fields_set):
-            return
-        user_uid, tenant, account_id = normalize_connection_rgw_identity(
-            payload.rgw_user_uid if "rgw_user_uid" in fields_set else row.rgw_user_uid,
-            payload.rgw_tenant if "rgw_tenant" in fields_set else row.rgw_tenant,
-            payload.rgw_account_id if "rgw_account_id" in fields_set else row.rgw_account_id,
-        )
-        row.rgw_user_uid = user_uid
-        row.rgw_tenant = tenant
-        row.rgw_account_id = account_id
 
     def touch_usage(self, row: DBS3Connection) -> None:
         now = utcnow()

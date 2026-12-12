@@ -29,6 +29,7 @@ from app.services.association_sync import WorkspaceAccessLink, workspace_access_
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
 from app.services.s3_connection_endpoint_planner import S3ConnectionEndpointPlan
 from app.services.ui_principal_access import principal_access_column_values
+from app.utils.connection_rgw_identity import S3ConnectionRgwIdentityPlan
 
 
 def _workspace_links_changed(
@@ -180,11 +181,14 @@ def admin_s3_connection_update_requires_step_up(
     payload: S3ConnectionAdminUpdate,
     *,
     endpoint_plan: S3ConnectionEndpointPlan | None,
+    rgw_identity_plan: S3ConnectionRgwIdentityPlan | None,
 ) -> bool:
     """Return whether a shared-connection update expands or changes sensitive access state."""
     if payload.remediation_action is not None or payload.credentials is not None:
         return True
     if payload.is_active is True and not connection.is_active:
+        return True
+    if rgw_identity_plan is not None and not rgw_identity_plan.matches(connection):
         return True
     return _s3_connection_assignments_changed(
         db,

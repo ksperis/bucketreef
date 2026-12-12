@@ -898,6 +898,74 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
     assert updated_endpoint.json()["rgw_user_uid"] is None
 
 
+@pytest.mark.parametrize(
+    ("unchanged", "changed", "field", "expected"),
+    [
+        ({"rgw_user_uid": " alice "}, {"rgw_user_uid": "bob"}, "rgw_user_uid", "bob"),
+        ({"rgw_tenant": " tenant_a "}, {"rgw_tenant": "tenant_b"}, "rgw_tenant", "tenant_b"),
+        (
+            {"rgw_account_id": " rgw00000000000000001 "},
+            {"rgw_account_id": "rgw00000000000000002"},
+            "rgw_account_id",
+            "RGW00000000000000002",
+        ),
+        (
+            {"rgw_account_id": "RGW00000000000000001"},
+            {"rgw_account_id": None},
+            "rgw_account_id",
+            None,
+        ),
+    ],
+)
+def test_shared_connection_rgw_identity_change_requires_recent_webauthn(
+    auth_client, db_session, unchanged, changed, field, expected,
+):
+    _set_admin_passkey_policy(db_session, True)
+    admin = _user(db_session, email="identity-guard-admin@example.com", role=UserRole.UI_SUPERADMIN.value)
+    connection = S3Connection(
+        created_by_user_id=admin.id,
+        name="identity-guarded",
+        is_shared=True,
+        is_active=True,
+        access_manager=True,
+        access_browser=False,
+        access_key_id="GUARDED-AK",
+        secret_access_key="GUARDED-SK",
+        rgw_user_uid="alice",
+        rgw_tenant="tenant_a",
+        rgw_account_id="RGW00000000000000001",
+        **custom_endpoint_fields("https://guarded-shared.example.test"),
+    )
+    db_session.add(connection)
+    db_session.commit()
+    connection_id = connection.id
+    original = getattr(connection, field)
+    credentials = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=False)
+    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    url = f"/api/admin/s3-connections/{connection_id}"
+
+    same = auth_client.patch(url, json=unchanged, headers=headers)
+    assert same.status_code == 200
+    assert same.json()[field] == original
+
+    denied = auth_client.patch(url, json=changed, headers=headers)
+    assert denied.status_code == 403
+    assert denied.json()["detail"] == "Recent WebAuthn verification required"
+    db_session.refresh(connection)
+    assert getattr(connection, field) == original
+
+    clear_ui_client(auth_client)
+    verified = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=True)
+    updated = auth_client.patch(
+        url, json=changed,
+        headers=trusted_origin_headers(csrf_token=verified.csrf_token),
+    )
+    assert updated.status_code == 200
+    assert updated.json()[field] == expected
+    db_session.refresh(connection)
+    assert getattr(connection, field) == expected
+
+
 @pytest.mark.parametrize("tool", list(ManagerToolAccess.model_fields))
 @pytest.mark.parametrize("current", [False, True])
 def test_each_manager_tool_mutation_requires_recent_mfa(auth_client, db_session, tool, current):
