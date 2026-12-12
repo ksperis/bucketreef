@@ -37,7 +37,6 @@ from app.services.user_query_service import UserQueryService
 from app.services.s3_connection_associations_service import sync_connection_access
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
-from app.utils.time import utcnow
 
 
 class UserAssociationsService:
@@ -187,33 +186,29 @@ class UserAssociationsService:
             require_portal_for_promotion(self.db, allow_portal_setup=allow_portal_setup)
         if user.role == UserRole.UI_NONE.value:
             user.role = UserRole.UI_USER.value
-        if manager_role is None and portal_role is None:
-            if link is not None and link.browser_mode is None:
+        browser_mode = link.browser_mode if link is not None else None
+        if manager_role is None and portal_role is None and browser_mode is None:
+            if link is not None:
                 self.db.delete(link)
-            elif link is not None:
-                link.manager_role = None
-                link.portal_role = None
-                link.allow_manager_browser_data_access = False
-                link.updated_at = utcnow()
             self.db.flush()
             return
         membership = AccountMembership(
             account_id=account.id,
             manager_role=manager_role,
             portal_role=portal_role,
-            allow_manager_browser_data_access=False,
+            browser_mode=browser_mode,
+            allow_manager_browser_data_access=bool(
+                manager_role is not None and link is not None
+                and link.manager_role is not None and link.allow_manager_browser_data_access
+            ),
         )
-        if not link:
+        if link is None:
             link = UserS3Account(
                 user_id=user.id,
                 account_id=account.id,
-                manager_role=membership.manager_role,
-                portal_role=membership.portal_role,
             )
             self.db.add(link)
-        link.manager_role = membership.manager_role
-        link.portal_role = membership.portal_role
-        link.updated_at = utcnow()
+        update_account_access_link(link, membership)
         self.db.flush()
 
     def set_s3_user_links(

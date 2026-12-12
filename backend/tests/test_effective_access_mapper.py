@@ -86,7 +86,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
         "portal_role": "portal_user",
         "allow_manager_browser_data_access": True,
         "account_id": 42,
-        "browser_mode": None,
         "provenance": {
             "direct_manager_role": None,
             "direct_portal_role": "portal_user",

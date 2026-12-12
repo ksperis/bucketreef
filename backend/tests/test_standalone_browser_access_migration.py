@@ -13,9 +13,9 @@ import pytest
 import sqlalchemy as sa
 
 
-def _migration():
-    path = Path(__file__).parents[1] / "alembic/versions/0276_standalone_browser_access.py"
-    spec = importlib.util.spec_from_file_location("standalone_browser_migration", path)
+def _migration(revision="0276_standalone_browser_access"):
+    path = Path(__file__).parents[1] / "alembic" / "versions" / f"{revision}.py"
+    spec = importlib.util.spec_from_file_location(revision, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -130,3 +130,57 @@ def test_offline_browser_migration_converts_effective_settings_and_native_self_s
         assert list(bind.scalars(sa.select(favorites.c.context).order_by(favorites.c.user_id))) == ["30", "conn-10"]
         rotation = sa.Table("key_rotation_intents", sa.MetaData(), autoload_with=bind)
         bind.execute(rotation.insert(), {"key_type": "managed_private_access"})
+
+
+def test_manager_browser_grant_requires_manager_role(previous_database, monkeypatch):
+    revision = _migration("0277_account_browser_role_check")
+    metadata = sa.MetaData()
+    links = [
+        sa.Table(
+            name,
+            metadata,
+            sa.Column("id", sa.Integer, primary_key=True),
+            sa.Column("manager_role", sa.String),
+            sa.Column("portal_role", sa.String),
+            sa.Column("browser_mode", sa.String),
+            sa.Column("allow_manager_browser_data_access", sa.Boolean, nullable=False),
+            sa.CheckConstraint(
+                "allow_manager_browser_data_access IS FALSE OR manager_role = 'account_administrator'",
+                name=f"ck_{name}_manager_browser_role",
+            ),
+            sa.CheckConstraint(
+                "manager_role IS NOT NULL OR portal_role IS NOT NULL OR browser_mode IS NOT NULL",
+                name=f"ck_{name}_has_role",
+            ),
+        )
+        for name in ("user_s3_accounts", "ui_group_s3_accounts")
+    ]
+    records = [
+        dict(id=1, manager_role=None, portal_role="portal_user", browser_mode=None,
+             allow_manager_browser_data_access=True),
+        dict(id=2, manager_role=None, portal_role=None, browser_mode="personal_iam",
+             allow_manager_browser_data_access=True),
+        dict(id=3, manager_role="account_administrator", portal_role="portal_user", browser_mode="portal",
+             allow_manager_browser_data_access=True),
+        dict(id=4, manager_role="account_administrator", portal_role=None, browser_mode=None,
+             allow_manager_browser_data_access=False),
+    ]
+    with previous_database.begin() as bind:
+        metadata.create_all(bind)
+        for table in links:
+            bind.execute(table.insert(), records)
+
+        monkeypatch.setattr(revision, "op", Operations(MigrationContext.configure(bind)))
+        revision.upgrade()
+
+        expected = [dict(record) for record in records]
+        for record in expected[:2]:
+            record["allow_manager_browser_data_access"] = False
+        for table in links:
+            assert list(bind.execute(sa.select(table).order_by(table.c.id)).mappings()) == expected
+            with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+                bind.execute(table.update().where(table.c.id == 1).values(allow_manager_browser_data_access=True))
+            with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+                bind.execute(table.update().where(table.c.id == 3).values(manager_role=None))
+            with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+                bind.execute(table.insert(), dict(records[1], id=5))

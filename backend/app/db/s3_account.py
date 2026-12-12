@@ -199,7 +199,7 @@ class UserS3Account(Base):
         ),
         CheckConstraint(
             "allow_manager_browser_data_access IS FALSE "
-            "OR manager_role = 'account_administrator'",
+            "OR (manager_role IS NOT NULL AND manager_role = 'account_administrator')",
             name="ck_user_s3_accounts_manager_browser_role",
         ),
     )

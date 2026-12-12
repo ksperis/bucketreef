@@ -1,5 +1,13 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager Browser grant consistency
+
+Revision `0277_account_browser_role_check` clears inactive embedded Manager
+Browser grants on direct and group account associations without a Manager role.
+It also enforces that requirement in the database. Existing effective Manager,
+Portal, and standalone Browser grants are preserved. Reassigning a Manager role
+does not reactivate an invalid historical embedded grant.
+
 ## Effective RGW Account role projection
 
 The `effective_access.account_links` response contains Manager and Portal roles,

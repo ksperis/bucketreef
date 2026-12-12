@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0277_account_browser_role_check",
     "0276_standalone_browser_access",
     "0275_rgw_resource_descriptions",
     "0274_manager_browser_resource_access",

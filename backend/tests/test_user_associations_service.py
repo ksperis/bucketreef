@@ -74,13 +74,25 @@ def test_assign_account_updates_existing_link_without_widening_browser_access(
         account_id=account.id,
         manager_role=ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
         portal_role=None,
+        browser_mode="personal_iam",
         allow_manager_browser_data_access=True,
     )
     db_session.add(link)
     db_session.commit()
     link_id = link.id
 
-    UserAssociationsService(db_session).assign_account(
+    service = UserAssociationsService(db_session)
+    service.assign_account(
+        user.id,
+        account.id,
+        manager_role=ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
+        portal_role=PortalAccountRole.PORTAL_USER.value,
+    )
+    db_session.refresh(link)
+    assert link.allow_manager_browser_data_access is True
+    assert link.browser_mode == "personal_iam"
+
+    service.assign_account(
         user.id,
         account.id,
         manager_role=None,
@@ -91,7 +103,27 @@ def test_assign_account_updates_existing_link_without_widening_browser_access(
     assert link.id == link_id
     assert link.manager_role is None
     assert link.portal_role == PortalAccountRole.PORTAL_USER.value
-    assert link.allow_manager_browser_data_access is True
+    assert link.allow_manager_browser_data_access is False
+    assert link.browser_mode == "personal_iam"
+
+    service.assign_account(user.id, account.id, manager_role=None, portal_role=None)
+    db_session.refresh(link)
+    assert link.id == link_id
+    assert link.portal_role is None
+    assert link.browser_mode == "personal_iam"
+    assert link.allow_manager_browser_data_access is False
+
+    service.assign_account(
+        user.id,
+        account.id,
+        manager_role=ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
+        portal_role=None,
+    )
+    db_session.refresh(link)
+    assert link.id == link_id
+    assert link.manager_role == ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value
+    assert link.allow_manager_browser_data_access is False
+    assert link.browser_mode == "personal_iam"
 
 
 def test_assign_account_retries_sqlite_write_intent_before_mutation(db_session):
