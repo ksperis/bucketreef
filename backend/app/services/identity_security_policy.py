@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,7 +15,6 @@ from app.core.domain_errors import (
 from app.db import (
     S3Connection,
     UiGroup,
-    UiGroupS3Connection,
     User,
 )
 from app.core.domain_enums import UserRole, is_superadmin_ui_role
@@ -32,9 +31,10 @@ from app.services.association_sync import (
     workspace_access_removal_changes,
 )
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
-from app.services.s3_connection_endpoint_planner import S3ConnectionEndpointPlan
 from app.services.ui_principal_access import principal_access_column_values
-from app.utils.connection_rgw_identity import S3ConnectionRgwIdentityPlan
+
+if TYPE_CHECKING:
+    from app.services.s3_connections_service import S3ConnectionAdminUpdatePlan
 
 
 def _workspace_links_changed(
@@ -199,53 +199,22 @@ def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) 
     )
 
 
-def _s3_connection_assignments_changed(
-    db: Session,
-    connection: S3Connection,
-    payload: S3ConnectionAdminUpdate,
-) -> bool:
-    if _requested_ids_changed(
-        payload.user_ids,
-        (link.user_id for link in connection.user_links if link.manager_access),
-    ) or _requested_ids_changed(
-        payload.browser_user_ids,
-        (link.user_id for link in connection.user_links if link.browser_access),
-    ):
-        return True
-    if payload.group_ids is None and payload.browser_group_ids is None:
-        return False
-    persisted_group_ids = db.scalars(
-        select(UiGroupS3Connection).where(
-            UiGroupS3Connection.s3_connection_id == connection.id
-        )
-    ).all()
-    return _requested_ids_changed(
-        payload.group_ids, (link.group_id for link in persisted_group_ids if link.manager_access),
-    ) or _requested_ids_changed(
-        payload.browser_group_ids, (link.group_id for link in persisted_group_ids if link.browser_access),
-    )
-
-
 def admin_s3_connection_update_requires_step_up(
-    db: Session,
     connection: S3Connection,
     payload: S3ConnectionAdminUpdate,
     *,
-    endpoint_plan: S3ConnectionEndpointPlan | None,
-    rgw_identity_plan: S3ConnectionRgwIdentityPlan | None,
+    plan: S3ConnectionAdminUpdatePlan,
 ) -> bool:
     """Return whether a shared-connection update expands or changes sensitive access state."""
     if payload.remediation_action is not None or payload.credentials is not None:
         return True
     if payload.is_active is True and not connection.is_active:
         return True
-    if rgw_identity_plan is not None and not rgw_identity_plan.matches(connection):
+    if plan.rgw_identity is not None and not plan.rgw_identity.matches(connection):
         return True
-    return _s3_connection_assignments_changed(
-        db,
-        connection,
-        payload,
-    ) or (endpoint_plan is not None and not endpoint_plan.matches(connection))
+    return plan.associations.has_changes or (
+        plan.endpoint is not None and not plan.endpoint.matches(connection)
+    )
 
 
 def ensure_actor_can_manage_user(actor: User, target: User, *, allow_self: bool = False) -> None:

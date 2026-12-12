@@ -1077,6 +1077,57 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
     assert updated_endpoint.json()["rgw_user_uid"] is None
 
 
+@pytest.mark.parametrize("principal_type", ["user", "group"])
+@pytest.mark.parametrize("axis", ["manager", "browser"])
+def test_shared_connection_assignment_changes_require_recent_webauthn(
+    auth_client, db_session, principal_type, axis,
+):
+    _set_admin_passkey_policy(db_session, True)
+    admin = _user(db_session, email="assignment-admin@example.test", role=UserRole.UI_SUPERADMIN.value)
+    if principal_type == "user":
+        principal = _user(db_session, email="assignment-user@example.test", role=UserRole.UI_USER.value)
+    else:
+        principal = UiGroup(name="Assignment guard group")
+        db_session.add(principal)
+        db_session.flush()
+    connection = S3Connection(
+        created_by_user_id=admin.id,
+        name="assignment-guarded",
+        is_shared=True,
+        is_active=True,
+        access_manager=True,
+        access_browser=True,
+        access_key_id="GUARDED-AK",
+        secret_access_key="GUARDED-SK",
+        **custom_endpoint_fields("https://assignment.example.test"),
+    )
+    db_session.add(connection)
+    db_session.commit()
+    principal_id = principal.id
+    field = f"{principal_type}_ids" if axis == "manager" else f"browser_{principal_type}_ids"
+    url = f"/api/admin/s3-connections/{connection.id}"
+
+    def update(ids, expected_status, *, verified=False):
+        clear_ui_client(auth_client)
+        session = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=verified)
+        response = auth_client.patch(
+            url, json={field: ids}, headers=trusted_origin_headers(csrf_token=session.csrf_token),
+        )
+        assert response.status_code == expected_status, response.text
+        if expected_status == 200:
+            details = response.json()[f"{principal_type}_details"]
+            assert {detail["id"] for detail in details if detail[f"{axis}_access"]} == set(ids)
+        elif expected_status == 403:
+            assert response.json()["detail"] == "Recent WebAuthn verification required"
+
+    update([], 200)
+    update([principal_id], 403)
+    update([principal_id], 200, verified=True)
+    update([principal_id, principal_id], 200)
+    update([], 403)
+    update([], 200, verified=True)
+
+
 @pytest.mark.parametrize(
     ("unchanged", "changed", "field", "expected"),
     [

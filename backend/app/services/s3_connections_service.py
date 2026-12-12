@@ -26,6 +26,7 @@ from app.models.s3_connection_admin import (
 )
 from app.services.resource_deletion_purge_service import ResourceDeletionPurgeService
 from app.services.s3_connection_associations_service import (
+    S3ConnectionAssociationPlan,
     S3ConnectionAssociationsService,
 )
 from app.services.s3_connection_capabilities_service import refresh_connection_detected_capabilities
@@ -93,10 +94,7 @@ class S3ConnectionAdminUpdatePlan:
 
     endpoint: S3ConnectionEndpointPlan | None
     rgw_identity: S3ConnectionRgwIdentityPlan | None
-    group_ids: list[int] | None
-    user_ids: list[int] | None
-    browser_group_ids: list[int] | None
-    browser_user_ids: list[int] | None
+    associations: S3ConnectionAssociationPlan
 
 
 class S3ConnectionsService:
@@ -199,10 +197,7 @@ class S3ConnectionsService:
                 self.tags.replace_connection_tags(row, payload.tags)
             self.associations.replace_links(
                 row.id,
-                group_ids=plan.group_ids,
-                user_ids=plan.user_ids,
-                browser_group_ids=plan.browser_group_ids,
-                browser_user_ids=plan.browser_user_ids,
+                plan.associations,
             )
             if _CAPABILITY_PROBE_FIELDS & fields_set or "credentials" in fields_set:
                 self._refresh_detected_capabilities(row)
@@ -671,21 +666,10 @@ class S3ConnectionsService:
                 payload,
                 enforce_manual_endpoint_policy=False,
             )
-        group_ids, user_ids = self.associations.validate_updates(
-            group_ids=payload.group_ids,
-            user_ids=payload.user_ids,
-        )
-        browser_group_ids, browser_user_ids = self.associations.validate_updates(
-            group_ids=payload.browser_group_ids,
-            user_ids=payload.browser_user_ids,
-        )
         return S3ConnectionAdminUpdatePlan(
             endpoint=endpoint_plan,
             rgw_identity=S3ConnectionRgwIdentityPlan.from_update(row, payload),
-            group_ids=group_ids,
-            user_ids=user_ids,
-            browser_group_ids=browser_group_ids,
-            browser_user_ids=browser_user_ids,
+            associations=self.associations.prepare_update(row.id, payload),
         )
 
     def _delete_entry(self, row: DBS3Connection) -> None:

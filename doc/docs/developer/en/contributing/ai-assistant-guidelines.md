@@ -268,6 +268,10 @@ flows unless the pathway is explicit, authorized, and audited.
   that leaves all persisted grants unchanged is omitted from the administrative
   update before persistence, unless it also changes the user's UI role.
   Actual grant changes still require step-up.
+  Administrative shared-connection updates validate each requested association
+  axis and use the same prepared changes for step-up and persistence. Omit
+  unchanged axes independently, and resolve omitted axes from the current
+  locked association rows during the write.
 - Embedded Manager Browser data access has two additive authorization paths.
   `allow_manager_browser_data_access = true` is an explicit per-association
   grant that remains effective independently of

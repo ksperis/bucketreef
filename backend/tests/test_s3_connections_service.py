@@ -109,6 +109,48 @@ def _update_admin_shared(
     return service.update_admin_shared(row, payload, plan=plan)
 
 
+@pytest.mark.parametrize("principal_type", ["user", "group"])
+@pytest.mark.parametrize("unchanged_axis", ["manager", "browser"])
+def test_admin_shared_update_does_not_replay_unchanged_association_axis(
+    db_session, principal_type, unchanged_axis,
+):
+    owner = _user(db_session, "association-owner@example.test")
+    if principal_type == "user":
+        principal = _user(db_session, "association-user@example.test")
+        model = UserS3Connection
+    else:
+        principal = UiGroup(name="Association group")
+        db_session.add(principal)
+        db_session.flush()
+        model = UiGroupS3Connection
+    row = _create_row(db_session, created_by_user_id=owner.id, is_shared=True)
+    link = model(
+        **{f"{principal_type}_id": principal.id},
+        s3_connection_id=row.id,
+        manager_access=True,
+        browser_access=True,
+    )
+    db_session.add(link)
+    db_session.commit()
+    principal_id = principal.id
+    manager_ids = [principal_id, principal_id] if unchanged_axis == "manager" else []
+    browser_ids = [principal_id, principal_id] if unchanged_axis == "browser" else []
+    payload = S3ConnectionAdminUpdate(**{
+        f"{principal_type}_ids": manager_ids,
+        f"browser_{principal_type}_ids": browser_ids,
+    })
+    service = S3ConnectionsService(db_session)
+    plan = service.prepare_admin_shared_update(row, payload)
+
+    # A grant was revoked after authorization, while the other axis still
+    # requires the requested update. The unchanged axis must not be replayed.
+    setattr(link, f"{unchanged_axis}_access", False)
+    db_session.commit()
+    service.update_admin_shared(row, payload, plan=plan)
+
+    assert db_session.scalar(select(model).where(model.s3_connection_id == row.id)) is None
+
+
 def test_list_for_user_and_list_owned_private_filters_scopes(db_session):
     owner = _user(db_session, "owner@example.test")
     shared_user = _user(db_session, "shared@example.test")
