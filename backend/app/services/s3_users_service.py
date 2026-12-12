@@ -66,7 +66,7 @@ class S3UsersService:
             quota_max_size_gb=provisioned.quota_max_size_gb,
             quota_max_objects=provisioned.quota_max_objects,
             storage_endpoint=provisioned.endpoint,
-            tags=self.tags.get_s3_user_tags(s3_user),
+            tags=self.tags.get_tags(s3_user),
         )
 
     def import_users(self, items: list[S3UserImport]) -> list[S3UserSchema]:

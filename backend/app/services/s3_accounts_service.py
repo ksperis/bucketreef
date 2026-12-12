@@ -75,7 +75,7 @@ class S3AccountsService:
             group_links=[],
             storage_endpoint=endpoint,
             storage_endpoint_capabilities=self.rgw_context.endpoint_capabilities(endpoint),
-            tags=self.tags.get_account_tags(account),
+            tags=self.tags.get_tags(account),
         )
 
     def delete_account(self, account_id: int, delete_rgw: bool = False) -> None:

@@ -87,7 +87,7 @@ class S3UserQueryService:
             max_buckets=max_buckets,
             storage_endpoint=endpoint,
             bucket_count=bucket_count,
-            tags=self.tags.get_s3_user_tags(row),
+            tags=self.tags.get_tags(row),
         )
 
     def list_users(self, include_quota: bool = False) -> list[S3UserSchema]:

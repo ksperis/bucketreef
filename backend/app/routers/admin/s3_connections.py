@@ -114,7 +114,7 @@ def create_s3_connection(
                 "access_browser": conn.access_browser,
                 "can_manage_iam": s3_connection_can_manage_iam(conn.capabilities),
                 "access_key_id": mask_access_key_id(conn.access_key_id),
-                "tags": serialize_tag_summaries(tags_service.get_connection_tags(conn)),
+                "tags": serialize_tag_summaries(tags_service.get_tags(conn)),
             },
         )
     return AdminS3ConnectionsReadService(db).item(

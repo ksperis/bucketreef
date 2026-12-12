@@ -1098,7 +1098,7 @@ def test_update_endpoint_tags_normalizes_and_serializes_tags(db_session):
     persisted = db_session.get(StorageEndpoint, endpoint.id)
     assert persisted is not None
     assert [
-        tag.label for tag in service.tags.get_storage_endpoint_tags(persisted)
+        tag.label for tag in service.tags.get_tags(persisted)
     ] == ["prod", "rgw-a"]
 
 
@@ -1116,7 +1116,7 @@ def test_update_endpoint_tags_rolls_back_when_commit_fails(db_session, monkeypat
     db_session.expire_all()
     persisted = db_session.get(StorageEndpoint, endpoint.id)
     assert persisted is not None
-    assert service.tags.get_storage_endpoint_tags(persisted) == []
+    assert service.tags.get_tags(persisted) == []
 
 
 def test_update_endpoint_tags_retries_busy_snapshot_without_duplicates(db_session):
@@ -1138,7 +1138,7 @@ def test_update_endpoint_tags_retries_busy_snapshot_without_duplicates(db_sessio
     persisted = db_session.get(StorageEndpoint, endpoint.id)
     assert persisted is not None
     assert [
-        tag.label for tag in service.tags.get_storage_endpoint_tags(persisted)
+        tag.label for tag in service.tags.get_tags(persisted)
     ] == ["prod", "rgw-a"]
 
 

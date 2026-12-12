@@ -141,7 +141,7 @@ class AdminS3ConnectionsReadService:
             user_count=len(user_details),
             user_details=user_details,
             group_details=group_details,
-            tags=self.tags.get_connection_tags(conn),
+            tags=self.tags.get_tags(conn),
             last_used_at=conn.last_used_at,
             created_at=conn.created_at,
             updated_at=conn.updated_at,

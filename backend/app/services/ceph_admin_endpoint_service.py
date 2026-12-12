@@ -58,7 +58,7 @@ class CephAdminEndpointService:
                 continue
             payload = build_ceph_admin_endpoint_payload(endpoint)
             payload["tags"] = self.tags.filter_selector_visible(
-                self.tags.get_storage_endpoint_tags(endpoint)
+                self.tags.get_tags(endpoint)
             )
             results.append(CephAdminEndpoint(**payload))
         return results

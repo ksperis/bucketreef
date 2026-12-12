@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import get_settings as get_runtime_settings
 from app.core.runtime_surfaces import runtime_surface_enabled
-from app.db import ManagedPrivateAccess, S3Account, S3User, User
+from app.db import ManagedPrivateAccess, S3Account, S3AccountTag, S3User, S3UserTag, StorageEndpoint, StorageEndpointTag, User
 from app.core.domain_enums import is_admin_ui_role
 from app.models.execution_context import (
     ExecutionContext,
@@ -51,6 +51,21 @@ class ExecutionContextCatalogService:
         self.db = db
         self.access_service = EffectiveAccessService(db)
         self.tags_service = TagsService(db)
+
+    def _load_native_resources(self, model, tag_model, ids):
+        if not ids:
+            return []
+        return self.db.scalars(
+            select(model)
+            .options(
+                selectinload(model.tag_links).joinedload(tag_model.tag_definition),
+                joinedload(model.storage_endpoint)
+                .selectinload(StorageEndpoint.tag_links)
+                .joinedload(StorageEndpointTag.tag_definition),
+            )
+            .where(model.id.in_(ids))
+            .order_by(model.id)
+        ).all()
 
     def _execution_destinations(
         self,
@@ -99,14 +114,12 @@ class ExecutionContextCatalogService:
             if (kind, resource_id) in permitted:
                 previous.setdefault((kind, resource_id), []).append(f"conn-{connection_id}")
 
-        for kind, model, projector in (
-            ("account", S3Account, account_execution_context_from_db),
-            ("s3_user", S3User, s3_user_execution_context_from_db),
+        for kind, model, tag_model, projector in (
+            ("account", S3Account, S3AccountTag, account_execution_context_from_db),
+            ("s3_user", S3User, S3UserTag, s3_user_execution_context_from_db),
         ):
             ids = [resource_id for resource_kind, resource_id in permitted if resource_kind == kind]
-            if not ids:
-                continue
-            for resource in self.db.scalars(select(model).where(model.id.in_(ids)).order_by(model.id)).all():
+            for resource in self._load_native_resources(model, tag_model, ids):
                 mode = permitted[(kind, resource.id)]
                 if mode == "portal":
                     link = effective.account_link_for(resource.id)
@@ -140,11 +153,7 @@ class ExecutionContextCatalogService:
         ).general.managed_rgw_accounts_enabled:
             return []
         account_ids = {link.account_id for link in effective.account_links}
-        accounts = (
-            self.db.scalars(select(S3Account).where(S3Account.id.in_(account_ids))).all()
-            if account_ids
-            else []
-        )
+        accounts = self._load_native_resources(S3Account, S3AccountTag, account_ids)
         if workspace != "manager":
             return [
                 account_execution_context_from_db(
@@ -183,11 +192,7 @@ class ExecutionContextCatalogService:
         ).general.managed_rgw_users_enabled:
             return []
         s3_user_ids = set(effective.s3_user_ids)
-        s3_users = (
-            self.db.scalars(select(S3User).where(S3User.id.in_(s3_user_ids))).all()
-            if s3_user_ids
-            else []
-        )
+        s3_users = self._load_native_resources(S3User, S3UserTag, s3_user_ids)
         results: list[ExecutionContext] = []
         for s3_user in s3_users:
             destinations, allowed = self._execution_destinations(
@@ -219,6 +224,7 @@ class ExecutionContextCatalogService:
             user,
             workspace=connection_workspace,
             resolved=effective,
+            include_tags=True,
         ):
             # Session credentials can carry endpoint-scoped authorization. Keep
             # those connections pinned to the endpoint that issued the token.

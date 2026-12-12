@@ -12,15 +12,20 @@ from app.db import (
     TagDefinition,
     User,
     UserS3Account,
+    UserS3Connection,
+    UserS3User,
 )
 from app.core.domain_enums import ManagerAccountRole, StorageProvider, UserRole
 from app.main import app
+from app.models.app_settings import AppSettings, GeneralSettings
 from app.models.s3_account import S3AccountListingRequest
 from app.models.s3_connection_admin import S3ConnectionAdminListingRequest
 from app.models.s3_user import S3UserListingRequest
 from app.routers import dependencies
 from app.services.admin_s3_connections_read_service import AdminS3ConnectionsReadService
+from app.services import app_settings_service
 from app.services.ceph_admin_endpoint_service import CephAdminEndpointService
+from app.services.execution_context_catalog_service import ExecutionContextCatalogService
 from app.services.s3_account_query_service import S3AccountQueryService
 from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.s3_user_query_service import S3UserQueryService
@@ -116,11 +121,11 @@ def test_tags_service_propagates_admin_managed_color_updates_across_entities(db_
     service.replace_account_tags(account, [{"label": "prod", "color_key": "amber"}])
     service.replace_s3_user_tags(s3_user, [{"label": "prod", "color_key": "blue"}])
 
-    assert [tag.label for tag in service.get_account_tags(account)] == ["prod"]
-    assert [tag.color_key for tag in service.get_account_tags(account)] == ["blue"]
-    assert [tag.scope for tag in service.get_account_tags(account)] == ["standard"]
-    assert [tag.color_key for tag in service.get_s3_user_tags(s3_user)] == ["blue"]
-    assert [tag.scope for tag in service.get_s3_user_tags(s3_user)] == ["standard"]
+    assert [tag.label for tag in service.get_tags(account)] == ["prod"]
+    assert [tag.color_key for tag in service.get_tags(account)] == ["blue"]
+    assert [tag.scope for tag in service.get_tags(account)] == ["standard"]
+    assert [tag.color_key for tag in service.get_tags(s3_user)] == ["blue"]
+    assert [tag.scope for tag in service.get_tags(s3_user)] == ["standard"]
 
     definitions = service.list_definitions(domain_kind=TAG_DOMAIN_ADMIN_MANAGED, owner_user_id=None)
     assert len(definitions) == 1
@@ -142,8 +147,8 @@ def test_tags_service_isolates_private_tag_colors_per_owner(db_session):
     service.replace_connection_tags(connection_a, [{"label": "prod", "color_key": "amber"}])
     service.replace_connection_tags(connection_b, [{"label": "prod", "color_key": "blue"}])
 
-    assert [tag.color_key for tag in service.get_connection_tags(connection_a)] == ["amber"]
-    assert [tag.color_key for tag in service.get_connection_tags(connection_b)] == ["blue"]
+    assert [tag.color_key for tag in service.get_tags(connection_a)] == ["amber"]
+    assert [tag.color_key for tag in service.get_tags(connection_b)] == ["blue"]
 
     owner_a_catalog = service.list_definitions(domain_kind=TAG_DOMAIN_PRIVATE_CONNECTION_USER, owner_user_id=owner_a.id)
     owner_b_catalog = service.list_definitions(domain_kind=TAG_DOMAIN_PRIVATE_CONNECTION_USER, owner_user_id=owner_b.id)
@@ -325,6 +330,105 @@ def test_execution_contexts_selector_hides_administrative_tags(client: TestClien
     assert len(payload) == 1
     assert [(item["label"], item["scope"]) for item in payload[0]["tags"]] == [("finance", "standard")]
     assert [(item["label"], item["scope"]) for item in payload[0]["endpoint_tags"]] == [("ceph", "standard")]
+
+
+def test_execution_context_catalogue_batches_resource_and_endpoint_tags(db_session, monkeypatch):
+    settings = AppSettings(general=GeneralSettings(
+        managed_rgw_users_enabled=True,
+        shared_s3_connections_enabled=True,
+        private_s3_connections_enabled=True,
+        allow_shared_identity_access=True,
+    ))
+    monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
+    user = _ui_admin(7301, "catalogue-owner@example.test")
+    other_owner = _ui_admin(7302, "catalogue-other@example.test")
+    db_session.add_all([user, other_owner])
+    db_session.commit()
+    user_id = user.id
+    tags_service = TagsService(db_session)
+    expected = {}
+
+    def add_tags(parent, replace_tags, context_id, endpoint=None):
+        replace_tags(parent, [
+            {"label": "z-visible"},
+            {"label": "hidden", "scope": "administrative"},
+            {"label": "a-visible"},
+        ])
+        endpoint_labels = []
+        if endpoint is not None:
+            endpoint_labels = [f"{endpoint.name}-visible"]
+            tags_service.replace_storage_endpoint_tags(endpoint, [
+                {"label": endpoint_labels[0]},
+                {"label": "endpoint-hidden", "scope": "administrative"},
+            ])
+        expected[context_id] = (["z-visible", "a-visible"], endpoint_labels)
+
+    for index in range(3):
+        endpoint = _endpoint(db_session, f"account-endpoint-{index}")
+        account = _account(db_session, endpoint.id, f"catalogue-account-{index}")
+        db_session.add(UserS3Account(
+            user_id=user_id, account_id=account.id,
+            manager_role=ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
+            browser_mode="account_root",
+        ))
+        add_tags(account, tags_service.replace_account_tags, str(account.id), endpoint)
+
+        endpoint = _endpoint(db_session, f"user-endpoint-{index}")
+        s3_user = _s3_user(db_session, endpoint.id, f"catalogue-user-{index}")
+        db_session.add(UserS3User(
+            user_id=user_id, s3_user_id=s3_user.id,
+            manager_access=True, browser_mode="shared_key",
+        ))
+        add_tags(s3_user, tags_service.replace_s3_user_tags, f"s3u-{s3_user.id}", endpoint)
+
+        endpoint = _endpoint(db_session, f"connection-endpoint-{index}")
+        connection = S3Connection(
+            created_by_user_id=other_owner.id, name=f"catalogue-shared-{index}",
+            storage_endpoint_id=endpoint.id, is_shared=True, access_manager=True,
+            access_key_id="AK", secret_access_key="SK",
+        )
+        db_session.add(connection)
+        db_session.flush()
+        db_session.add(UserS3Connection(
+            user_id=user_id, s3_connection_id=connection.id,
+            manager_access=True, browser_access=True,
+        ))
+        add_tags(connection, tags_service.replace_connection_tags, f"conn-{connection.id}", endpoint)
+
+    private = _private_connection(db_session, user_id, "catalogue-private")
+    private.access_manager = True
+    # Private tags belong to their owner and custom endpoints have no endpoint tags.
+    tags_service.replace_connection_tags(private, [{"label": "private-visible"}])
+    expected[f"conn-{private.id}"] = (["private-visible"], [])
+    hidden = _private_connection(db_session, other_owner.id, "catalogue-hidden")
+    hidden.access_manager = True
+    tags_service.replace_connection_tags(hidden, [{"label": "private-hidden"}])
+    db_session.commit()
+
+    tag_tables = ("s3_account_tags", "s3_user_tags", "s3_connection_tags", "storage_endpoint_tags")
+    tag_queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT") and any(
+            table in statement for table in (*tag_tables, "tag_definitions")
+        ):
+            tag_queries.append(statement)
+
+    sa.event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        for workspace in ("manager", "browser"):
+            db_session.expunge_all()
+            actor = db_session.get(User, user_id)
+            tag_queries.clear()
+            contexts = ExecutionContextCatalogService(db_session).list_contexts(actor, workspace=workspace)
+            assert {
+                context.id: ([tag.label for tag in context.tags], [tag.label for tag in context.endpoint_tags])
+                for context in contexts
+            } == expected
+            assert len(tag_queries) == 6, tag_queries
+            assert [sum(table in query for query in tag_queries) for table in tag_tables] == [1, 1, 1, 3]
+    finally:
+        sa.event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
 
 def test_ceph_admin_endpoint_selector_hides_administrative_tags(client: TestClient, db_session):

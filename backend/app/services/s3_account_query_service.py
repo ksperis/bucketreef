@@ -154,7 +154,7 @@ class S3AccountQueryService:
             group_links=group_links,
             storage_endpoint=endpoint,
             storage_endpoint_capabilities=endpoint_capabilities,
-            tags=self.tags.get_account_tags(account),
+            tags=self.tags.get_tags(account),
         )
 
     @staticmethod
@@ -266,5 +266,5 @@ class S3AccountQueryService:
             group_links=group_links,
             storage_endpoint=endpoint,
             storage_endpoint_capabilities=endpoint_capabilities,
-            tags=self.tags.get_account_tags(account),
+            tags=self.tags.get_tags(account),
         )

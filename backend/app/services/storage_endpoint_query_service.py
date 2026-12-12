@@ -70,7 +70,7 @@ class StorageEndpointQueryService:
             features=features,
             capabilities=capabilities,
             admin_ops_permissions=admin_ops_permissions,
-            tags=self.tags.get_storage_endpoint_tags(endpoint),
+            tags=self.tags.get_tags(endpoint),
             ceph_admin_enabled=self._ceph_admin_enabled(),
         )
 

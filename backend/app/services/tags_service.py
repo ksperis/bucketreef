@@ -55,18 +55,6 @@ class TagsService:
             return (TAG_DOMAIN_ADMIN_MANAGED, None)
         return (TAG_DOMAIN_PRIVATE_CONNECTION_USER, int(connection.created_by_user_id))
 
-    def get_storage_endpoint_tags(self, endpoint: StorageEndpoint) -> list[TagDefinitionSummary]:
-        return self._serialize_for_parent(endpoint)
-
-    def get_account_tags(self, account: S3Account) -> list[TagDefinitionSummary]:
-        return self._serialize_for_parent(account)
-
-    def get_s3_user_tags(self, s3_user: S3User) -> list[TagDefinitionSummary]:
-        return self._serialize_for_parent(s3_user)
-
-    def get_connection_tags(self, connection: S3Connection) -> list[TagDefinitionSummary]:
-        return self._serialize_for_parent(connection)
-
     def replace_storage_endpoint_tags(self, endpoint: StorageEndpoint, tags: object) -> list[TagDefinitionSummary]:
         return self._replace_for_parent(
             endpoint,
@@ -157,7 +145,7 @@ class TagsService:
                     .execution_options(synchronize_session="fetch")
                 )
 
-    def _serialize_for_parent(
+    def get_tags(
         self,
         parent: TaggableParent,
     ) -> list[TagDefinitionSummary]:

@@ -668,7 +668,7 @@ def test_create_and_update_connection_normalize_tags(db_session, monkeypatch):
     persisted = db_session.get(S3Connection, created.id)
     assert persisted is not None
     assert [
-        tag.label for tag in service.tags.get_connection_tags(persisted)
+        tag.label for tag in service.tags.get_tags(persisted)
     ] == ["finance", "archive", "prod"]
 
 

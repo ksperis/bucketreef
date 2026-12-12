@@ -77,5 +77,5 @@ class S3ConnectionQueryService:
         return s3_connection_from_db(
             row,
             capabilities=validate_s3_connection_capabilities(row.capabilities),
-            tags=self.tags.get_connection_tags(row),
+            tags=self.tags.get_tags(row),
         )

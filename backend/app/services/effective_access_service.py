@@ -9,12 +9,12 @@ from app.services import app_settings_service
 
 from dataclasses import dataclass, replace
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import get_settings
 from app.core.domain_enums import BrowserAccessMode, ManagerAccountRole, StorageProvider, is_admin_ui_role
 from app.core.runtime_surfaces import runtime_surface_enabled
-from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3User, UiGroup, User
+from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3ConnectionTag, S3User, StorageEndpoint, StorageEndpointTag, UiGroup, User
 from app.models.app_settings import GeneralSettings
 from app.models.user import EffectiveUserAccess, LinkedUiGroup, ManagerToolAccess
 from app.services.access_context_contracts import BucketMigrationAccessScope, EffectiveAccountLink
@@ -450,6 +450,7 @@ class EffectiveAccessService:
         *,
         workspace: str,
         resolved: ResolvedUserAccess | None = None,
+        include_tags: bool = False,
     ) -> list[S3Connection]:
         if workspace not in {"manager", "browser"}:
             raise ValueError("Unsupported workspace")
@@ -468,6 +469,13 @@ class EffectiveAccessService:
             S3Connection.is_active.is_(True),
             (S3Connection.expires_at.is_(None)) | (S3Connection.expires_at > now),
         )
+        if include_tags:
+            statement = statement.options(
+                selectinload(S3Connection.tag_links).joinedload(S3ConnectionTag.tag_definition),
+                joinedload(S3Connection.storage_endpoint)
+                .selectinload(StorageEndpoint.tag_links)
+                .joinedload(StorageEndpointTag.tag_definition),
+            )
         if workspace == "browser":
             allowed = []
             if general.private_s3_connections_enabled:

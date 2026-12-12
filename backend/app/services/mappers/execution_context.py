@@ -82,8 +82,8 @@ def account_execution_context_from_db(
         **endpoint_projection,
         destination_switching_allowed=destination_switching_allowed,
         execution_destinations=execution_destinations or [],
-        tags=tags_service.filter_selector_visible(tags_service.get_account_tags(account)),
-        endpoint_tags=tags_service.filter_selector_visible(tags_service.get_storage_endpoint_tags(endpoint)),
+        tags=tags_service.filter_selector_visible(tags_service.get_tags(account)),
+        endpoint_tags=tags_service.filter_selector_visible(tags_service.get_tags(endpoint)),
         capabilities=ExecutionContextCapabilities(
             can_manage_iam=True,
             sts_capable=bool(endpoint_projection["storage_endpoint_capabilities"].get("sts")),
@@ -111,8 +111,8 @@ def portal_account_execution_context_from_db(
         **_storage_endpoint_projection(endpoint),
         destination_switching_allowed=False,
         execution_destinations=[],
-        tags=tags_service.filter_selector_visible(tags_service.get_account_tags(account)),
-        endpoint_tags=tags_service.filter_selector_visible(tags_service.get_storage_endpoint_tags(endpoint)),
+        tags=tags_service.filter_selector_visible(tags_service.get_tags(account)),
+        endpoint_tags=tags_service.filter_selector_visible(tags_service.get_tags(endpoint)),
         capabilities=ExecutionContextCapabilities(
             can_manage_iam=False,
             sts_capable=False,
@@ -140,8 +140,8 @@ def s3_user_execution_context_from_db(
         **_storage_endpoint_projection(endpoint),
         destination_switching_allowed=destination_switching_allowed,
         execution_destinations=execution_destinations or [],
-        tags=tags_service.filter_selector_visible(tags_service.get_s3_user_tags(s3_user)),
-        endpoint_tags=tags_service.filter_selector_visible(tags_service.get_storage_endpoint_tags(endpoint)),
+        tags=tags_service.filter_selector_visible(tags_service.get_tags(s3_user)),
+        endpoint_tags=tags_service.filter_selector_visible(tags_service.get_tags(endpoint)),
         capabilities=ExecutionContextCapabilities(
             can_manage_iam=False,
             sts_capable=False,
@@ -166,7 +166,7 @@ def connection_execution_context_from_db(
             endpoint_url=details.endpoint_url,
             capability_overrides={"iam": can_manage_iam},
         )
-        endpoint_tags = tags_service.filter_selector_visible(tags_service.get_storage_endpoint_tags(endpoint))
+        endpoint_tags = tags_service.filter_selector_visible(tags_service.get_tags(endpoint))
     else:
         endpoint_projection: _EndpointProjection = {
             "endpoint_id": None,
@@ -199,7 +199,7 @@ def connection_execution_context_from_db(
         **endpoint_projection,
         destination_switching_allowed=destination_switching_allowed,
         execution_destinations=execution_destinations or [],
-        tags=tags_service.filter_selector_visible(tags_service.get_connection_tags(connection)),
+        tags=tags_service.filter_selector_visible(tags_service.get_tags(connection)),
         endpoint_tags=endpoint_tags,
         capabilities=ExecutionContextCapabilities(
             can_manage_iam=can_manage_iam,
