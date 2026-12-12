@@ -141,4 +141,16 @@ def test_managed_personal_access_connection_preserves_identity_and_metrics(
         "/manager/context",
         params={"context_id": account_id},
     )
-    assert after_delete["manager_private_access_state"] is None
+    assert after_delete["manager_private_access_state"] == "active"
+
+    managed_access = super_admin_session.get(
+        f"/admin/access-audit/managed-access/{manager_user_id}",
+    )
+    retained = next(
+        item for item in managed_access
+        if int(item["id"]) == int(created["provisioning_id"])
+    )
+    assert retained["resource_kind"] == "account"
+    assert int(retained["resource_id"]) == account_id
+    assert retained["state"] == "retained"
+    assert retained["self_service"] is False
