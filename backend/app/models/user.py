@@ -67,22 +67,44 @@ class S3UserMembership(S3UserAccessGrant):
     s3_user_id: int
 
 
-class UserAssociationsPayload(ApiModel):
+class UiPrincipalStorageAssociationsPayload(ApiModel):
     account_links: Optional[list[AccountMembership]] = None
     s3_user_links: Optional[list[S3UserMembership]] = None
     s3_connection_ids: Optional[list[int]] = None
     browser_s3_connection_ids: Optional[list[int]] = None
-    group_ids: Optional[list[int]] = None
     openstack_cloud_ids: Optional[list[int]] = None
 
+    @model_validator(mode="after")
+    def reject_null_storage_associations(self) -> Self:
+        reject_explicit_null_fields(
+            self,
+            (
+                "account_links",
+                "s3_user_links",
+                "s3_connection_ids",
+                "browser_s3_connection_ids",
+                "openstack_cloud_ids",
+            ),
+        )
+        return self
 
-class UserCreateAssociationsPayload(UserAssociationsPayload):
+
+class UiPrincipalCreateStorageAssociationsPayload(UiPrincipalStorageAssociationsPayload):
     account_links: list[AccountMembership] = Field(default_factory=list)
     s3_user_links: list[S3UserMembership] = Field(default_factory=list)
     s3_connection_ids: list[int] = Field(default_factory=list)
     browser_s3_connection_ids: list[int] = Field(default_factory=list)
-    group_ids: list[int] = Field(default_factory=list)
     openstack_cloud_ids: list[int] = Field(default_factory=list)
+
+
+class UserAssociationsPayload(UiPrincipalStorageAssociationsPayload):
+    group_ids: Optional[list[int]] = None
+
+
+class UserCreateAssociationsPayload(
+    UiPrincipalCreateStorageAssociationsPayload, UserAssociationsPayload
+):
+    group_ids: list[int] = Field(default_factory=list)
 
 
 class EffectiveAccountGroupSource(ApiModel):
@@ -205,12 +227,7 @@ class UserUpdate(
                 "role",
                 "is_active",
                 *UI_PRINCIPAL_ACCESS_FIELD_NAMES,
-                "account_links",
-                "s3_user_links",
-                "s3_connection_ids",
-                "browser_s3_connection_ids",
                 "group_ids",
-                "openstack_cloud_ids",
             ),
         )
         return self

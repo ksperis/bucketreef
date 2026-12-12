@@ -24,6 +24,14 @@ export type S3UserMembership = S3UserAccessGrant & {
   s3_user_id: number;
 };
 
+export type UiPrincipalStorageAssociationsPayload = {
+  account_links?: AccountMembership[];
+  s3_user_links?: S3UserMembership[];
+  s3_connection_ids?: number[];
+  browser_s3_connection_ids?: number[];
+  openstack_cloud_ids?: number[];
+};
+
 export type EffectiveAccountMembership = AccountRoleGrant & {
   account_id: number;
   provenance: {
@@ -133,17 +141,12 @@ export type UserSummary = {
   role: UiRole;
 };
 
-export type CreateUserPayload = PlatformAccessFields & {
+export type CreateUserPayload = PlatformAccessFields & UiPrincipalStorageAssociationsPayload & {
   email: string;
   full_name?: string | null;
   password: string;
   role: UiRole;
-  account_links?: AccountMembership[];
-  s3_user_links?: S3UserMembership[];
-  s3_connection_ids?: number[];
-  browser_s3_connection_ids?: number[];
   group_ids?: number[];
-  openstack_cloud_ids?: number[];
 };
 
 export type LdapImportMatchedUser = {
@@ -183,7 +186,7 @@ type LdapImportUserPayload =
       target_user_id: number;
     };
 
-export type UpdateUserPayload = Partial<PlatformAccessFields> & {
+export type UpdateUserPayload = Partial<PlatformAccessFields> & UiPrincipalStorageAssociationsPayload & {
   email?: string;
   full_name?: string | null;
   avatar_preference?: UserAvatarPreference;
@@ -193,12 +196,7 @@ export type UpdateUserPayload = Partial<PlatformAccessFields> & {
   password?: string;
   role?: UiRole;
   is_active?: boolean;
-  account_links?: AccountMembership[];
-  s3_user_links?: S3UserMembership[];
-  s3_connection_ids?: number[];
-  browser_s3_connection_ids?: number[];
   group_ids?: number[];
-  openstack_cloud_ids?: number[];
 };
 
 type UpdateCurrentUserPayload = {

@@ -4,27 +4,65 @@
 import pytest
 from pydantic import ValidationError
 
-from app.models.ui_group import UiGroupUpdate
+from app.models.ui_group import UiGroupCreate, UiGroupUpdate
 from app.models.user import UserCreate, UserSelfUpdate, UserUpdate
 
 
-def test_user_create_rejects_null_openstack_associations() -> None:
-    with pytest.raises(ValidationError):
-        UserCreate.model_validate(
+_STORAGE_ASSOCIATION_FIELDS = (
+    "account_links",
+    "s3_user_links",
+    "s3_connection_ids",
+    "browser_s3_connection_ids",
+    "openstack_cloud_ids",
+)
+
+_CREATE_ACCESS = {
+    "can_access_ceph_admin": False,
+    "can_access_storage_ops": False,
+    "can_create_manual_private_connections": False,
+    "can_provision_managed_private_connections": False,
+    "allow_multisite_endpoint_switching": False,
+    "manager_tool_access": {},
+    "browser_advanced_features_enabled": False,
+}
+
+
+@pytest.mark.parametrize(
+    ("model", "required"),
+    [
+        (
+            UserCreate,
             {
-                "email": "create-contract@example.test",
+                "email": "create-contract@example.com",
                 "password": "valid-test-password",
                 "role": "ui_user",
-                "can_access_ceph_admin": False,
-                "can_access_storage_ops": False,
-                "can_create_manual_private_connections": False,
-                "can_provision_managed_private_connections": False,
-                "allow_multisite_endpoint_switching": False,
-                "manager_tool_access": {},
-                "browser_advanced_features_enabled": False,
-                "openstack_cloud_ids": None,
-            }
-        )
+            },
+        ),
+        (UiGroupCreate, {"name": "create-contract"}),
+    ],
+)
+def test_principal_create_defaults_storage_associations_to_empty(model, required) -> None:
+    payload = {**required, **_CREATE_ACCESS}
+    created = model.model_validate(payload)
+    for field in _STORAGE_ASSOCIATION_FIELDS:
+        assert getattr(created, field) == []
+        assert field not in created.model_fields_set
+        with pytest.raises(ValidationError):
+            model.model_validate({**payload, field: None})
+
+
+@pytest.mark.parametrize("model", [UserUpdate, UiGroupUpdate])
+@pytest.mark.parametrize("field", _STORAGE_ASSOCIATION_FIELDS)
+def test_principal_patch_distinguishes_omitted_and_empty_storage_associations(model, field) -> None:
+    omitted = model.model_validate({})
+    assert getattr(omitted, field) is None
+    assert field not in omitted.model_fields_set
+
+    updated = model.model_validate({field: []})
+    assert getattr(updated, field) == []
+    assert updated.model_fields_set == {field}
+    with pytest.raises(ValidationError, match=rf"{field} cannot be null"):
+        model.model_validate({field: None})
 
 
 @pytest.mark.parametrize(
@@ -44,11 +82,7 @@ def test_user_create_rejects_null_openstack_associations() -> None:
         "allow_multisite_endpoint_switching",
         "manager_tool_access",
         "browser_advanced_features_enabled",
-        "account_links",
-        "s3_user_links",
-        "s3_connection_ids",
         "group_ids",
-        "openstack_cloud_ids",
     ],
 )
 def test_user_update_rejects_null_for_concrete_mutations(field: str) -> None:
@@ -101,10 +135,6 @@ def test_self_update_preserves_explicit_nullable_resets(field: str) -> None:
         "manager_tool_access",
         "browser_advanced_features_enabled",
         "user_ids",
-        "account_links",
-        "s3_user_links",
-        "s3_connection_ids",
-        "openstack_cloud_ids",
     ],
 )
 def test_group_update_rejects_null_for_concrete_mutations(field: str) -> None:

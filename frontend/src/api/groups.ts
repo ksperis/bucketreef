@@ -8,6 +8,7 @@ import type {
   AccountMembership,
   PlatformAccessFields,
   S3UserMembership,
+  UiPrincipalStorageAssociationsPayload,
   UiRole,
 } from "./users";
 import type { UserAvatarDescriptor } from "./users";
@@ -63,17 +64,12 @@ export type UiGroup = PlatformAccessFields & {
   updated_at: string | null;
 };
 
-export type UiGroupPayload = Partial<PlatformAccessFields> & {
+export type UiGroupPayload = Partial<PlatformAccessFields> & UiPrincipalStorageAssociationsPayload & {
   name?: string;
   description?: string | null;
   avatar_source?: UiGroupAvatarSource;
   avatar_icon?: UiGroupAvatarIcon | null;
   user_ids?: number[];
-  account_links?: AccountMembership[];
-  s3_user_links?: S3UserMembership[];
-  s3_connection_ids?: number[];
-  browser_s3_connection_ids?: number[];
-  openstack_cloud_ids?: number[];
 };
 
 export type UiGroupCreatePayload = UiGroupPayload & PlatformAccessFields & {

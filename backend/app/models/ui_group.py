@@ -20,6 +20,8 @@ from app.models.user import (
     LinkedS3ConnectionGrant,
     LinkedS3User,
     S3UserMembership,
+    UiPrincipalCreateStorageAssociationsPayload,
+    UiPrincipalStorageAssociationsPayload,
     UserSummary,
 )
 from app.models.openstack import LinkedOpenStackCloud
@@ -41,30 +43,20 @@ class UiGroupAvatar(ApiModel):
     updated_at: Optional[datetime]
 
 
-class UiGroupCreate(UiPrincipalAccessFields, ApiModel):
+class UiGroupCreate(UiPrincipalAccessFields, UiPrincipalCreateStorageAssociationsPayload):
     name: str
     description: Optional[str] = None
     avatar_source: UiGroupAvatarSource = "initials"
     avatar_icon: Optional[UiGroupAvatarIcon] = None
     user_ids: list[int] = Field(default_factory=list)
-    account_links: list[AccountMembership] = Field(default_factory=list)
-    s3_user_links: list[S3UserMembership] = Field(default_factory=list)
-    s3_connection_ids: list[int] = Field(default_factory=list)
-    browser_s3_connection_ids: list[int] = Field(default_factory=list)
-    openstack_cloud_ids: list[int] = Field(default_factory=list)
 
 
-class UiGroupUpdate(UiPrincipalAccessPatchFields, ApiModel):
+class UiGroupUpdate(UiPrincipalAccessPatchFields, UiPrincipalStorageAssociationsPayload):
     name: Optional[str] = None
     description: Optional[str] = None
     avatar_source: Optional[UiGroupAvatarSource] = None
     avatar_icon: Optional[UiGroupAvatarIcon] = None
     user_ids: Optional[list[int]] = None
-    account_links: Optional[list[AccountMembership]] = None
-    s3_user_links: Optional[list[S3UserMembership]] = None
-    s3_connection_ids: Optional[list[int]] = None
-    browser_s3_connection_ids: Optional[list[int]] = None
-    openstack_cloud_ids: Optional[list[int]] = None
 
     @model_validator(mode="after")
     def reject_non_nullable_nulls(self) -> Self:
@@ -75,11 +67,6 @@ class UiGroupUpdate(UiPrincipalAccessPatchFields, ApiModel):
                 "avatar_source",
                 *UI_PRINCIPAL_ACCESS_FIELD_NAMES,
                 "user_ids",
-                "account_links",
-                "s3_user_links",
-                "s3_connection_ids",
-                "browser_s3_connection_ids",
-                "openstack_cloud_ids",
             ),
         )
         return self
