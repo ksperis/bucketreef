@@ -452,11 +452,3 @@ class StorageEndpointsService:
         if endpoint_identity_management_enabled(settings) and entry.admin_access_key and entry.admin_secret_key:
             self.reconcile_identities(entry.id)
         return self.query.serialize_endpoint(entry)
-
-
-def get_storage_endpoints_service(
-    db: Session,
-    *,
-    actor: User | None = None,
-) -> StorageEndpointsService:
-    return StorageEndpointsService(db, actor=actor)

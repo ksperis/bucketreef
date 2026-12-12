@@ -34,7 +34,7 @@ from app.services.onboarding_contracts import (
     OnboardingError,
     required_onboarding_feature_fields,
 )
-from app.services.storage_endpoints_service import get_storage_endpoints_service
+from app.services.storage_endpoints_service import StorageEndpointsService
 from app.utils.storage_endpoint_features import EndpointFeatureFlags, resolve_feature_flags
 from app.utils.time import utcnow
 
@@ -43,7 +43,7 @@ class OnboardingService:
     def __init__(self, db):
         self.db = db
         self.access = EffectiveAccessService(db)
-        self.endpoints = get_storage_endpoints_service(db)
+        self.endpoints = StorageEndpointsService(db)
 
     def _require_admin(self, actor, *, write=False):
         allowed = is_superadmin_ui_role(actor.role) if write else is_admin_ui_role(actor.role)

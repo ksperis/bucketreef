@@ -25,7 +25,7 @@ from app.routers.identity_security_policy import (
 from app.services.audit_service import AuditService
 from app.services.healthcheck_background_service import run_initial_healthchecks
 from app.services.storage_endpoint_query_service import StorageEndpointQueryService
-from app.services.storage_endpoints_service import StorageEndpointsService, get_storage_endpoints_service
+from app.services.storage_endpoints_service import StorageEndpointsService
 from app.services.tags_service import serialize_tag_summaries
 from app.utils.http_errors import raise_http_error_from_value_error
 
@@ -37,7 +37,7 @@ def get_service(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_ui_admin),
 ) -> StorageEndpointsService:
-    return get_storage_endpoints_service(db, actor=current_user)
+    return StorageEndpointsService(db, actor=current_user)
 
 
 def get_query_service(
