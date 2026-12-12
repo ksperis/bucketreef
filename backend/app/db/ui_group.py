@@ -7,13 +7,14 @@ from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Inte
 from sqlalchemy.orm import relationship
 
 from .base import Base
+from .ui_principal_access import UiPrincipalAccessMixin
 
 ALL_USERS_SYSTEM_KEY = "all_users"
 ALL_USERS_NAME = "All users"
 ALL_USERS_DESCRIPTION = "Built-in group containing every active BucketReef UI user."
 
 
-class UiGroup(Base):
+class UiGroup(UiPrincipalAccessMixin, Base):
     __tablename__ = "ui_groups"
     __table_args__ = (
         UniqueConstraint("name", name="uq_ui_groups_name"),
@@ -29,17 +30,6 @@ class UiGroup(Base):
     avatar_image = Column(LargeBinary, nullable=True)
     avatar_content_type = Column(String, nullable=True)
     avatar_updated_at = Column(UTCDateTime(), nullable=True)
-    can_access_ceph_admin = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_storage_ops = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_compare = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_integrity_check = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_migration = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_feature_rules = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_purge = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_create_manual_private_connections = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_provision_managed_private_connections = Column(Boolean, default=False, nullable=False, server_default="0")
-    allow_multisite_endpoint_switching = Column(Boolean, default=False, nullable=False, server_default="0")
-    browser_advanced_features_enabled = Column(Boolean, default=False, nullable=False, server_default="0")
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
 

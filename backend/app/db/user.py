@@ -7,10 +7,11 @@ from sqlalchemy import Boolean, CheckConstraint, Column, Integer, JSON, LargeBin
 from sqlalchemy.orm import relationship
 
 from .base import Base
+from .ui_principal_access import UiPrincipalAccessMixin
 from app.core.domain_enums import UserRole
 
 
-class User(Base):
+class User(UiPrincipalAccessMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         UniqueConstraint("email", name="uq_users_email"),
@@ -41,17 +42,6 @@ class User(Base):
         default=UserRole.UI_USER.value,
         server_default=UserRole.UI_USER.value,
     )
-    can_access_ceph_admin = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_storage_ops = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_compare = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_integrity_check = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_migration = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_feature_rules = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_access_manager_bucket_purge = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_create_manual_private_connections = Column(Boolean, default=False, nullable=False, server_default="0")
-    can_provision_managed_private_connections = Column(Boolean, default=False, nullable=False, server_default="0")
-    allow_multisite_endpoint_switching = Column(Boolean, default=False, nullable=False, server_default="0")
-    browser_advanced_features_enabled = Column(Boolean, default=False, nullable=False, server_default="0")
     created_at = Column(UTCDateTime(), default=utcnow)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
     last_login_at = Column(UTCDateTime(), nullable=True)
