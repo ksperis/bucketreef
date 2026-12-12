@@ -226,10 +226,18 @@ class S3AccountQueryService:
             used_bytes, used_objects, bucket_count = self.metrics.get_usage(execution_context)
         admin = self.rgw_context.admin_for_account(account, allow_missing=True)
         rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
-        quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(execution_context, admin)
         max_buckets = max_users = max_roles = max_groups = None
-        if admin is not None:
-            _, _, max_buckets, max_users, max_roles, max_groups = self.metrics.get_limits(
+        if admin is None:
+            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(execution_context)
+        else:
+            (
+                quota_max_size_bytes,
+                quota_max_objects,
+                max_buckets,
+                max_users,
+                max_roles,
+                max_groups,
+            ) = self.metrics.get_limits(
                 execution_context,
                 admin,
             )

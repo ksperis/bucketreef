@@ -886,7 +886,8 @@ def test_get_user_uses_typed_not_found_error(db_session):
         service.get_user(999_999)
 
 
-def test_get_user_detail_reads_effective_rgw_max_buckets(db_session, monkeypatch):
+@pytest.mark.parametrize("include_quota", [False, True])
+def test_get_user_detail_reads_effective_rgw_max_buckets(db_session, monkeypatch, include_quota):
     endpoint = _seed_ceph_endpoint(db_session)
     row = S3User(
         name="Limit detail",
@@ -901,17 +902,33 @@ def test_get_user_detail_reads_effective_rgw_max_buckets(db_session, monkeypatch
     db_session.refresh(row)
 
     class LimitDetailAdmin(FakeRGWAdmin):
+        reads = 0
+
         def get_user(self, uid: str, tenant: Optional[str] = None, allow_not_found: bool = False):
             assert uid == "limit-detail"
             assert tenant == "team-a"
             assert allow_not_found is True
-            return {"uid": uid, "tenant": tenant, "max_buckets": 23, "keys": []}
+            self.reads += 1
+            return {
+                "uid": uid,
+                "tenant": tenant,
+                "max_buckets": 23,
+                "keys": [],
+                "user_quota": {"enabled": True, "max_size": 4 * 1024**3, "max_objects": 500},
+            }
 
-    _patch_rgw_clients(monkeypatch, LimitDetailAdmin())
+        def get_user_quota(self, *args, **kwargs):
+            pytest.fail("quota must use the user payload")
 
-    result = S3UserQueryService(db_session).get_user(row.id)
+    admin = LimitDetailAdmin()
+    _patch_rgw_clients(monkeypatch, admin)
+
+    result = S3UserQueryService(db_session).get_user(row.id, include_quota=include_quota)
 
     assert result.max_buckets == 23
+    assert result.quota_max_size_gb == (4 if include_quota else None)
+    assert result.quota_max_objects == (500 if include_quota else None)
+    assert admin.reads == 1
 
 
 def _seed_s3_user_derived_rows(db_session, *, endpoint: StorageEndpoint, s3_user: S3User) -> None:

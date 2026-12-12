@@ -218,16 +218,19 @@ class S3AccountUpdateService:
         )
         endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
         admin = self.rgw_context.admin_for_account(account, allow_missing=True)
-        quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(
-            S3ExecutionContext.from_account(account),
-            admin,
-        )
+        context = S3ExecutionContext.from_account(account)
         max_buckets = max_users = max_roles = max_groups = None
-        if admin is not None:
-            _, _, max_buckets, max_users, max_roles, max_groups = self.metrics.get_limits(
-                S3ExecutionContext.from_account(account),
-                admin,
-            )
+        if admin is None:
+            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(context)
+        else:
+            (
+                quota_max_size_bytes,
+                quota_max_objects,
+                max_buckets,
+                max_users,
+                max_roles,
+                max_groups,
+            ) = self.metrics.get_limits(context, admin)
 
         return s3_account_from_db(
             account,

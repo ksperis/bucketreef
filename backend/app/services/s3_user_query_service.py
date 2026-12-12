@@ -72,13 +72,17 @@ class S3UserQueryService:
         quota_max_size_bytes = None
         quota_max_objects = None
         max_buckets = None
-        if include_quota:
+        if include_limits:
+            quota_max_size_bytes, quota_max_objects, max_buckets = self.metrics.get_limits(
+                context, quota_admin
+            )
+            if not include_quota:
+                quota_max_size_bytes = quota_max_objects = None
+        elif include_quota:
             quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(
                 context,
                 quota_admin,
             )
-        if include_limits:
-            _, _, max_buckets = self.metrics.get_limits(context, quota_admin)
         return s3_user_from_db(
             row,
             user_links=user_links_map.get(row.id, []),

@@ -393,7 +393,13 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
 
     quota_calls: list[tuple] = []
     monkeypatch.setattr(service.quota, "update", lambda *args, **kwargs: quota_calls.append(args))
-    monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (12 * 1024**3 + 512 * 1024**2, 42))
+    admin = _FakeRGWAdmin()
+    admin.account_payload = {
+        "quota": {"enabled": True, "max_size": 12 * 1024**3 + 512 * 1024**2, "max_objects": 42},
+        "max_buckets": 23,
+    }
+    monkeypatch.setattr(service.rgw_context, "admin_for_account", lambda *args, **kwargs: admin)
+    monkeypatch.setattr(admin, "get_account_quota", lambda *args, **kwargs: pytest.fail("quota must use the account payload"))
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
@@ -423,6 +429,8 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
     assert len(statements) == 2
     assert updated.quota_max_size_gb == 12.5
     assert updated.quota_max_objects == 42
+    assert updated.max_buckets == 23
+    assert admin.get_account_calls == 1
     assert len(quota_calls) == 1
     assert sorted(link.user_id for link in updated.user_links) == sorted([keep_user.id, add_user.id])
     # Non-admin UI role should be normalized to UI_USER on assignment
@@ -605,6 +613,7 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     admin = _FakeRGWAdmin()
     admin.account_payload = {
         "user_list": [],
+        "quota": {"enabled": True, "max_size": 12 * 1024**3, "max_objects": 200},
         "max_buckets": 101,
         "max_users": 22,
         "max_roles": 33,
@@ -614,6 +623,7 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     monkeypatch.setattr(service.rgw_context, "admin_for_account", lambda *args, **kwargs: admin)
     monkeypatch.setattr(service.rgw_users, "resolve", lambda *args, **kwargs: (None, None))
     monkeypatch.setattr(service.account_topics, "resolve", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(admin, "get_account_quota", lambda *args, **kwargs: pytest.fail("quota must use the account payload"))
 
     result = service.get_account_detail(account.id)
 
@@ -621,6 +631,9 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     assert result.max_users == 22
     assert result.max_roles == 33
     assert result.max_groups == 44
+    assert result.quota_max_size_gb == 12
+    assert result.quota_max_objects == 200
+    assert admin.get_account_calls == 1
 
 
 def test_update_account_explicit_null_clears_email(db_session, monkeypatch):
