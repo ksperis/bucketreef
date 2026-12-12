@@ -1,4 +1,5 @@
 import type { TrafficSeriesPoint, TrafficWindow } from "../api/stats";
+import { backendTimestamp } from "../utils/dateTime";
 
 type TrafficTimelinePoint = TrafficSeriesPoint & { timestampMs: number };
 
@@ -38,14 +39,14 @@ export function buildTrafficTimeline(
   end?: string | null,
 ): TrafficTimelinePoint[] {
   const raw = series
-    .map((point) => ({ ...point, timestampMs: new Date(point.timestamp).getTime() }))
+    .map((point) => ({ ...point, timestampMs: backendTimestamp(point.timestamp) }))
     .filter((point) => Number.isFinite(point.timestampMs))
     .sort((left, right) => left.timestampMs - right.timestampMs);
 
   if (!start || !end) return raw;
 
-  const startMs = new Date(start).getTime();
-  const endMs = new Date(end).getTime();
+  const startMs = backendTimestamp(start);
+  const endMs = backendTimestamp(end);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return raw;
 
   const step = inferTrafficStepMs(window, raw);

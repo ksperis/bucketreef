@@ -40,6 +40,16 @@ describe("workspaceDashboardKpis", () => {
     expect(selection).toEqual({ totalBytes: 2048, label: "last 30 days" });
   });
 
+  it("uses UTC when comparing a traffic window with timezone-less points", () => {
+    expect(selectWorkspaceTrafficTrend({
+      month: trafficStats("month", 1024, 1024, ["2026-05-13T00:30:00Z", "2026-06-10T00:00:00"]),
+      week: trafficStats("week", 512, 256, ["2026-06-04T00:00:00", "2026-06-10T00:00:00Z"]),
+    })).toEqual({ totalBytes: 768, label: "last week" });
+    expect(selectWorkspaceTrafficTrend({
+      month: trafficStats("month", 1024, 1024, ["2026-05-13T00:00:00Z", "2026-06-10T00:00:00"]),
+    })).toEqual({ totalBytes: 2048, label: "last 30 days" });
+  });
+
   it("builds the four shared KPI cards with storage, count, object and transfer trends", () => {
     const transferTrend = selectWorkspaceTrafficTrend({
       month: trafficStats("month", 1024, 1024, ["2026-05-10T00:00:00Z", "2026-06-10T00:00:00Z"]),
@@ -244,6 +254,7 @@ describe("workspaceDashboardKpis", () => {
     const stablePoints = buildWorkspaceStorageEvolutionPoints(512, null, "2026-06-10T00:00:00Z");
     expect(stablePoints).toHaveLength(10);
     expect(new Set(stablePoints.map((point) => point.usedBytes))).toEqual(new Set([512]));
+    expect(buildWorkspaceStorageEvolutionPoints(512, null, "2026-06-10T00:00:00")).toEqual(stablePoints);
   });
 
   it("formats shared storage overview growth and projected-full signals", () => {

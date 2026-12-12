@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import type { HealthCheckStatus } from "../api/healthchecks";
 import type { ManagerUsageTrendBaseline } from "../api/stats";
 import type { DemoStorageTrendBaseline } from "../demo/readModels";
+import { backendTimestamp } from "../utils/dateTime";
 import { formatBytes } from "../utils/format";
 import { clampPercentage } from "../utils/numbers";
 import UiBadge from "./ui/UiBadge";
@@ -81,9 +82,7 @@ export function workspaceTrendWindowDays(baseline?: ManagerUsageTrendBaseline | 
 }
 
 function workspaceTimestampMs(value: string | Date | null | undefined): number | null {
-  if (!value) return null;
-  const parsed = value instanceof Date ? value : new Date(value);
-  const ms = parsed.getTime();
+  const ms = value instanceof Date ? value.getTime() : backendTimestamp(value);
   return Number.isFinite(ms) ? ms : null;
 }
 
@@ -96,7 +95,7 @@ export function buildWorkspaceStorageEvolutionPoints(
   if (import.meta.env.MODE === "demo") {
     const samples = (baseline as DemoStorageTrendBaseline | null | undefined)?.demo_storage_points;
     if (samples?.length) {
-      const points = samples.map(point => ({ timestampMs: Date.parse(point.period_start), usedBytes: point.used_bytes }));
+      const points = samples.map(point => ({ timestampMs: backendTimestamp(point.period_start), usedBytes: point.used_bytes }));
       const endMs = workspaceTimestampMs(referenceDate) ?? points[points.length - 1].timestampMs;
       return [...points.filter(point => point.timestampMs < endMs), { timestampMs: endMs, usedBytes: Math.max(0, currentValue) }];
     }

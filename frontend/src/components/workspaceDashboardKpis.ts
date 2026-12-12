@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from "react";
 import type { ManagerTrafficStats, ManagerUsageTrendBaseline, TrafficWindow } from "../api/stats";
+import { backendTimestamp } from "../utils/dateTime";
 import { formatBytes, formatNumber, formatPercentage, formatSpacedCompactNumber } from "../utils/format";
 import { clampedPercentageOf } from "../utils/numbers";
 import {
@@ -93,11 +94,11 @@ export function workspaceTrafficTotalBytes(stats?: ManagerTrafficStats | null): 
 
 function hasTrafficPointAtLeast(stats: ManagerTrafficStats, minAgeDays: number): boolean {
   if (minAgeDays <= 0) return true;
-  const endMs = new Date(stats.end).getTime();
+  const endMs = backendTimestamp(stats.end);
   if (!Number.isFinite(endMs)) return false;
   const threshold = endMs - minAgeDays * DAY_MS;
   return (stats.series ?? []).some((point) => {
-    const pointMs = new Date(point.timestamp).getTime();
+    const pointMs = backendTimestamp(point.timestamp);
     return Number.isFinite(pointMs) && pointMs <= threshold;
   });
 }

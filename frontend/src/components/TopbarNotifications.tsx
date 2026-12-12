@@ -11,7 +11,8 @@ import {
   markUserNotificationsRead,
   type UserNotification,
 } from "../api/userNotifications";
-import { useI18n } from "../i18n";
+import { intlLocale, useI18n } from "../i18n";
+import { parseBackendDateTime } from "../utils/dateTime";
 import { BellIcon } from "./topbarIcons";
 import AnchoredPortalMenu from "./ui/AnchoredPortalMenu";
 import { useDismissibleLayer } from "./ui/useDismissibleLayer";
@@ -45,9 +46,8 @@ function formatCount(value: unknown): string | null {
 }
 
 function formatDateTime(value: string | null | undefined, locale: string): string | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
+  const parsed = parseBackendDateTime(value);
+  if (!parsed) return null;
   return parsed.toLocaleString(locale, {
     month: "short",
     day: "numeric",
@@ -58,7 +58,7 @@ function formatDateTime(value: string | null | undefined, locale: string): strin
 
 export default function TopbarNotifications({ enabled }: TopbarNotificationsProps) {
   const { locale, t } = useI18n();
-  const intlLocale = locale === "fr" ? "fr-FR" : locale === "de" ? "de-DE" : locale === "zh" ? "zh-CN" : "en-US";
+  const dateLocale = intlLocale(locale);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -180,8 +180,8 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
     const payload = item.payload;
     const isOperationalCheck = item.type === "quota_alert" || item.type === "endpoint_health";
     const occurredAt = formatDateTime(
-      (isOperationalCheck ? payload.checked_at as string | undefined : undefined) ?? item.created_at,
-      intlLocale,
+      isOperationalCheck && typeof payload.checked_at === "string" ? payload.checked_at : item.created_at,
+      dateLocale,
     );
     const ratio = formatPercent(payload.usage_ratio_pct);
     const usedBytes = formatBytes(payload.used_bytes);
@@ -197,7 +197,7 @@ export default function TopbarNotifications({ enabled }: TopbarNotificationsProp
     const currentStatus = typeof payload.current_status === "string" ? payload.current_status : null;
     const checkMode = typeof payload.check_mode === "string" ? payload.check_mode : null;
     const latency = typeof payload.latency_ms === "number" ? `${Math.round(payload.latency_ms)} ms` : null;
-    const expiresAt = formatDateTime(typeof payload.expires_at === "string" ? payload.expires_at : null, intlLocale);
+    const expiresAt = formatDateTime(typeof payload.expires_at === "string" ? payload.expires_at : null, dateLocale);
     const severityLabel = item.severity === "error"
       ? t({ en: "Error", fr: "Erreur", de: "Fehler", zh: "错误" })
       : item.severity === "warning"

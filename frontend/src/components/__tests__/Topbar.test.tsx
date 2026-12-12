@@ -329,6 +329,9 @@ describe("Topbar account menu", () => {
     expect(screen.getByText("Warning")).toBeInTheDocument();
     expect(screen.getByText("90.0%")).toBeInTheDocument();
     expect(screen.getByText("Lab endpoint")).toBeInTheDocument();
+    expect(screen.getByText(new Date("2026-01-11T09:00:00Z").toLocaleString("en-US", {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    }), { selector: "dd" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Mark all as read" }));
 

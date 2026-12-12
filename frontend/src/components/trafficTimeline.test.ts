@@ -52,6 +52,20 @@ describe("trafficTimeline", () => {
     ]);
   });
 
+  it("uses UTC slots for backend timestamps with or without a timezone", () => {
+    const timeline = buildTrafficTimeline(
+      "week",
+      [point("2026-10-01T00:00:00"), point("2026-10-01T02:00:00+02:00")],
+      "2026-10-01T00:00:00",
+      "2026-10-02T00:00:00Z",
+    );
+    expect(timeline.map((entry) => entry.timestamp)).toEqual([
+      "2026-10-01T00:00:00.000Z",
+      "2026-10-02T00:00:00.000Z",
+    ]);
+    expect(timeline.map((entry) => entry.ops)).toEqual([2, 0]);
+  });
+
   it("drops invalid timestamps and keeps sorted raw data for an invalid range", () => {
     const timeline = buildTrafficTimeline(
       "day",
