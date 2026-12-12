@@ -95,7 +95,8 @@ test("iam: policies, membership and fictitious keys share Ceph inventory", async
   const rgw = (await api(page, "/ceph-admin/endpoints/11/users/101%3Ademo-service/detail")).data;
   expect(rgw.keys[0].access_key).toBe(user.data.access_key.access_key_id);
   const account = (await api(page, "/ceph-admin/endpoints/11/accounts")).data.items.find((a: { account_name: string }) => a.account_name === "Helios Retail");
-  await api(page, `/ceph-admin/endpoints/11/accounts/${account.account_id}/config`, "PATCH", { quota_enabled: true, quota_max_size_bytes: 700 * 1024 ** 3, max_users: 150 });
+  const accountQuotaBytes = 700 * 1024 ** 3 + 1024;
+  await api(page, `/ceph-admin/endpoints/11/accounts/${account.account_id}/config`, "PATCH", { quota_enabled: true, quota_max_size_bytes: accountQuotaBytes, max_users: 150 });
   const created = await api(page, "/ceph-admin/endpoints/11/users", "POST", { uid: "new-rgw-user", account_id: account.account_id, display_name: "Demo RGW", generate_key: true, quota_enabled: true, quota_max_size_bytes: 2 * 1024 ** 3 });
   expect(created.data.generated_key.secret_key).toContain("DEMO-ONLY"); expect(created.data.detail.quota.max_size_bytes).toBe(2 * 1024 ** 3);
   const keyId = encodeURIComponent(created.data.generated_key.access_key);
@@ -104,7 +105,7 @@ test("iam: policies, membership and fictitious keys share Ceph inventory", async
   expect(updatedRgwUser.data.display_name).toBe("Updated demo RGW");
   await open(page, "/manager/users");
   await expect(page.getByText("new-rgw-user", { exact: true }).first()).toBeVisible();
-  expect((await api(page, "/manager/context?context_id=101&include_limits=true")).data.quota_max_size_gb).toBe(700);
+  expect((await api(page, "/manager/context?context_id=101&include_limits=true")).data.quota_max_size_bytes).toBe(accountQuotaBytes);
   expect((await api(page, "/manager/iam/users/demo-service/inline-policies?context_id=101")).data[0].document).toEqual(document);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });

@@ -328,7 +328,7 @@ describe("BucketDetailPage replication state", () => {
     putCephAdminBucketCorsMock.mockImplementation((_endpoint, _bucket, rules) => Promise.resolve({ rules }));
     fetchManagerContextMock.mockResolvedValue({
       access_mode: "admin",
-      quota_max_size_gb: null,
+      quota_max_size_bytes: null,
       quota_max_objects: null,
     });
     fetchManagerStatsMock.mockResolvedValue({
@@ -905,7 +905,7 @@ describe("BucketDetailPage replication state", () => {
     });
     fetchManagerContextMock.mockResolvedValueOnce({
       access_mode: "admin",
-      quota_max_size_gb: 10,
+      quota_max_size_bytes: 10 * 1024 ** 3,
       quota_max_objects: 1000,
     });
     fetchManagerStatsMock.mockResolvedValueOnce({
@@ -938,6 +938,47 @@ describe("BucketDetailPage replication state", () => {
     expect(within(usageSection as HTMLElement).getByText("1,000")).toBeInTheDocument();
     expect(within(usageSection as HTMLElement).getByRole("meter", { name: "Storage quota usage" })).toHaveAttribute("aria-valuetext", "33%");
     expect(within(usageSection as HTMLElement).getByRole("meter", { name: "Objects quota usage" })).toHaveAttribute("aria-valuetext", "33%");
+  });
+
+  it("preserves byte-level account headroom when calculating Manager bucket usage", async () => {
+    const gib = 1024 ** 3;
+    useExecutionContextMock.mockReturnValue(managerCephAccountContext("acc-1"));
+    getBucketStatsMock.mockResolvedValueOnce({
+      name: "demo-bucket",
+      used_bytes: 1024,
+      object_count: 100,
+      quota_max_size_bytes: 5 * gib,
+      quota_max_objects: 500,
+    });
+    fetchManagerContextMock.mockResolvedValueOnce({
+      access_mode: "admin",
+      quota_max_size_bytes: 8 * gib + 1024,
+      quota_max_objects: 1000,
+    });
+    fetchManagerStatsMock.mockResolvedValueOnce({
+      total_buckets: 4,
+      total_bytes: 8 * gib,
+      total_objects: 800,
+      bucket_usage: [],
+      bucket_overview: {
+        bucket_count: 4,
+        non_empty_buckets: 4,
+        empty_buckets: 0,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <BucketDetailPage bucketNameOverride="demo-bucket" embedded />
+      </MemoryRouter>
+    );
+
+    const usageHeading = await screen.findByRole("heading", { name: "Usage" });
+    const usageSection = within(usageHeading.closest("section") as HTMLElement);
+    await waitFor(() => {
+      expect(usageSection.getByRole("meter", { name: "Storage quota usage" }))
+        .toHaveAttribute("aria-valuetext", "50%");
+    });
   });
 
   it("uses Ceph Admin owner quota metadata for the effective bucket limit", async () => {
@@ -1015,7 +1056,7 @@ describe("BucketDetailPage replication state", () => {
     });
     fetchManagerContextMock.mockResolvedValueOnce({
       access_mode: accessMode,
-      quota_max_size_gb: 10,
+      quota_max_size_bytes: 10 * 1024 ** 3,
       quota_max_objects: 1000,
     });
     fetchManagerStatsMock.mockResolvedValueOnce({
@@ -1081,7 +1122,7 @@ describe("BucketDetailPage replication state", () => {
     });
     fetchManagerContextMock.mockResolvedValueOnce({
       access_mode: "s3_user",
-      quota_max_size_gb: 10,
+      quota_max_size_bytes: 10 * 1024 ** 3,
       quota_max_objects: 1000,
     });
     fetchManagerStatsMock.mockResolvedValueOnce({

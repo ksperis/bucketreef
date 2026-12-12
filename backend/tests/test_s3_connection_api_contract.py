@@ -871,6 +871,7 @@ def test_execution_contexts_api_exposes_can_manage_iam_key(contract_client):
     assert payload
     removed_limit_fields = {
         "quota_max_size_gb",
+        "quota_max_size_bytes",
         "quota_max_objects",
         "max_buckets",
         "max_users",

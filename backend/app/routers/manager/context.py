@@ -44,7 +44,6 @@ from app.services.managed_private_access_policy_service import (
 from app.services.managed_private_access_query_service import ManagedPrivateAccessQueryService
 from app.services.rgw_supervision import has_supervision_credentials
 from app.services.s3_execution_context import S3ExecutionContext
-from app.utils.quota_stats import bytes_to_gb
 from app.utils.storage_endpoint_features import resolve_feature_flags
 
 router = APIRouter(prefix="/manager", tags=["manager-context"])
@@ -58,7 +57,7 @@ class _ManagerBrowserState:
 
 @dataclass(frozen=True)
 class _ManagerLimits:
-    quota_max_size_gb: Optional[float] = None
+    quota_max_size_bytes: Optional[int] = None
     quota_max_objects: Optional[int] = None
     max_buckets: Optional[int] = None
     max_users: Optional[int] = None
@@ -308,7 +307,7 @@ def _manager_limits(
             context
         )
         return _ManagerLimits(
-            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
+            quota_max_size_bytes=quota_max_size_bytes,
             quota_max_objects=quota_max_objects,
             max_buckets=max_buckets,
         )
@@ -322,7 +321,7 @@ def _manager_limits(
         max_groups,
     ) = S3AccountMetricsService().get_limits(context)
     return _ManagerLimits(
-        quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
+        quota_max_size_bytes=quota_max_size_bytes,
         quota_max_objects=quota_max_objects,
         max_buckets=max_buckets,
         max_users=max_users,
@@ -464,7 +463,7 @@ def get_manager_context(
         manager_access_key_expiration_enabled=availability.access_key_expiration,
         manager_private_access_enabled=availability.managed_private_connection_provisioning,
         manager_private_access_state=availability.private_access_state,
-        quota_max_size_gb=limits.quota_max_size_gb,
+        quota_max_size_bytes=limits.quota_max_size_bytes,
         quota_max_objects=limits.quota_max_objects,
         max_buckets=limits.max_buckets,
         max_users=limits.max_users,

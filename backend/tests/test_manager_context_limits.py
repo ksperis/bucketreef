@@ -47,7 +47,7 @@ def test_manager_context_schema_requires_complete_canonical_payload():
         "manager_access_key_expiration_enabled",
         "manager_private_access_enabled",
         "manager_private_access_state",
-        "quota_max_size_gb",
+        "quota_max_size_bytes",
         "quota_max_objects",
         "max_buckets",
         "max_users",
@@ -78,14 +78,14 @@ def test_manager_context_keeps_limits_deferred_by_default(db_session, monkeypatc
         db=db_session,
     )
 
-    assert payload.quota_max_size_gb is None
+    assert payload.quota_max_size_bytes is None
     assert payload.max_buckets is None
     assert "manager_browser_data_access" in payload.feature_states
 
 
 def test_manager_context_loads_limits_on_explicit_request(db_session, monkeypatch):
     account, actor = _prepare_context(db_session, monkeypatch)
-    service = SimpleNamespace(get_limits=lambda _account: (10 * 1024**3 + 512 * 1024**2, 2_000, 8, 20, 12, 6))
+    service = SimpleNamespace(get_limits=lambda _account: (10 * 1024**3 + 1024, 2_000, 8, 20, 12, 6))
     monkeypatch.setattr(context_router, "S3AccountMetricsService", lambda: service)
 
     payload = context_router.get_manager_context(
@@ -95,7 +95,7 @@ def test_manager_context_loads_limits_on_explicit_request(db_session, monkeypatc
         include_limits=True,
     )
 
-    assert payload.quota_max_size_gb == 10.5
+    assert payload.quota_max_size_bytes == 10 * 1024**3 + 1024
     assert payload.quota_max_objects == 2_000
     assert payload.max_buckets == 8
     assert payload.max_users == 20
@@ -113,13 +113,13 @@ def test_manager_context_loads_s3_user_limits_through_focused_services(db_sessio
         s3_user_id=17,
     )
     metrics = SimpleNamespace(
-        get_limits=lambda source: (4 * 1024**3 + 512 * 1024**2, 900, 5) if source is context else (None, None, None)
+        get_limits=lambda source: (4 * 1024**3 + 2048, 900, 5) if source is context else (None, None, None)
     )
     monkeypatch.setattr(context_router, "S3UserMetricsService", lambda: metrics)
 
     limits = context_router._manager_limits(context, include_limits=True)
 
-    assert limits.quota_max_size_gb == 4.5
+    assert limits.quota_max_size_bytes == 4 * 1024**3 + 2048
     assert limits.quota_max_objects == 900
     assert limits.max_buckets == 5
 
@@ -156,7 +156,7 @@ def test_manager_context_limits_http_contract(db_session, monkeypatch, params, s
 
     def get_limits(source):
         loaded.append(source.id)
-        return (10 * 1024**3 + 512 * 1024**2, 2_000, 8, 20, 12, 6)
+        return (10 * 1024**3 + 1024, 2_000, 8, 20, 12, 6)
 
     monkeypatch.setattr(
         context_router,
@@ -179,3 +179,4 @@ def test_manager_context_limits_http_contract(db_session, monkeypatch, params, s
         assert response.json()["access_mode"] == "admin"
         assert "context_kind" not in response.json()
         assert response.json()["max_buckets"] == (8 if calls else None)
+        assert response.json()["quota_max_size_bytes"] == (10 * 1024**3 + 1024 if calls else None)

@@ -59,9 +59,9 @@ export function useBucketUsageLimits({
 
     fetchManagerContext(managerContextId, { includeLimits: true })
       .then(async (managerContext) => {
-        const quotaSizeGb = managerContext.quota_max_size_gb;
-        const quotaSizeBytes = quotaSizeGb != null && quotaSizeGb > 0
-          ? quotaSizeGb * 1024 ** 3
+        const quotaSize = managerContext.quota_max_size_bytes;
+        const quotaSizeBytes = quotaSize != null && quotaSize > 0
+          ? quotaSize
           : null;
         const quotaObjects = managerContext.quota_max_objects != null && managerContext.quota_max_objects > 0
           ? managerContext.quota_max_objects

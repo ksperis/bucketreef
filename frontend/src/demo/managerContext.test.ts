@@ -47,7 +47,7 @@ describe("demo manager context", () => {
       manager_browser_message: null,
       manager_access_key_metadata_enabled: false,
       manager_access_key_expiration_enabled: false,
-      quota_max_size_gb: null,
+      quota_max_size_bytes: null,
       quota_max_objects: null,
       max_buckets: null,
       max_users: null,
@@ -59,7 +59,7 @@ describe("demo manager context", () => {
   it("loads limits only when explicitly requested", async () => {
     const context = await managerContext({ includeLimits: true });
 
-    expect(context.quota_max_size_gb).not.toBeNull();
+    expect(context.quota_max_size_bytes).toBe(500 * 1024 ** 3);
     expect(context.max_buckets).toBe(100);
     expect(context.max_users).toBe(100);
     expect(context.max_roles).toBe(100);

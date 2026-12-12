@@ -335,7 +335,9 @@ export function readModels(c: DemoRequest): Response | undefined {
         manager_access_key_expiration_enabled: false,
         manager_private_access_enabled: false,
         manager_private_access_state: null,
-        quota_max_size_gb: includeLimits ? selectedS3User.quota_max_size_gb : null,
+        quota_max_size_bytes: includeLimits && selectedS3User.quota_max_size_gb != null
+          ? Math.round(selectedS3User.quota_max_size_gb * GiB)
+          : null,
         quota_max_objects: includeLimits ? selectedS3User.quota_max_objects : null,
         max_buckets: includeLimits ? selectedS3User.max_buckets : null,
         max_users: null,
@@ -360,7 +362,9 @@ export function readModels(c: DemoRequest): Response | undefined {
       manager_access_key_expiration_enabled: false,
       manager_private_access_enabled: false,
       manager_private_access_state: null,
-      quota_max_size_gb: includeLimits ? account.quota_max_size_gb : null,
+      quota_max_size_bytes: includeLimits && account.quota_max_size_gb != null
+        ? Math.round(account.quota_max_size_gb * GiB)
+        : null,
       quota_max_objects: includeLimits ? account.quota_max_objects : null,
       max_buckets: includeLimits ? 100 : null,
       max_users: includeLimits ? 100 : null,

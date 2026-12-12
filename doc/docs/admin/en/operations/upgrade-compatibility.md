@@ -60,8 +60,11 @@ database migration is required.
 ## Manager context contract
 
 `GET /manager/context` uses `access_mode` as the sole access-mode discriminator.
-The redundant `context_kind` field has been removed. Upgrade the backend and
-bundled frontend together. No database migration is required.
+The redundant `context_kind` field has been removed. Storage quota limits are
+returned as exact integer `quota_max_size_bytes` instead of rounded
+`quota_max_size_gb`; null still indicates that no finite limit is available.
+Upgrade the backend and bundled frontend together. No database migration is
+required.
 
 ## Standalone Browser access
 

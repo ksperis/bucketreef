@@ -26,7 +26,7 @@ export type ManagerContext = {
   manager_access_key_expiration_enabled: boolean;
   manager_private_access_enabled: boolean;
   manager_private_access_state: ManagerPrivateAccessState | null;
-  quota_max_size_gb: number | null;
+  quota_max_size_bytes: number | null;
   quota_max_objects: number | null;
   max_buckets: number | null;
   max_users: number | null;

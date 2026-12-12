@@ -647,11 +647,7 @@ export default function ManagerDashboard() {
   const activityUnavailableReason = activityError;
   const trafficUnavailableReason = noContextReason || (!trafficFeatureEnabled ? text("Traffic usage is not available for this context.") : trafficError);
   const storageUsedBytes = metricsUnavailableReason ? null : stats?.total_bytes ?? null;
-  const storageQuotaSizeGb = managerLimits?.quota_max_size_gb ?? null;
-  const storageQuotaBytes =
-    storageQuotaSizeGb != null
-      ? storageQuotaSizeGb * 1024 ** 3
-      : null;
+  const storageQuotaBytes = managerLimits?.quota_max_size_bytes ?? null;
   const objectCount = metricsUnavailableReason ? null : stats?.total_objects ?? null;
   const objectQuota = managerLimits?.quota_max_objects ?? null;
   const visibleBucketCount = bucketUnavailableReason ? null : bucketCount;

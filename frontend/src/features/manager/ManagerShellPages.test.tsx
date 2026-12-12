@@ -1002,7 +1002,7 @@ describe("manager shell pages", () => {
       max_users: 1_000_000,
       max_roles: 1_000,
       max_groups: 1_000,
-      quota_max_size_gb: 10,
+      quota_max_size_bytes: 10 * 1024 ** 3,
       quota_max_objects: 24,
     });
     fetchManagerUsageTrendsMock.mockResolvedValue({
