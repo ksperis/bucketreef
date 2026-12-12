@@ -673,7 +673,7 @@ class BucketMigrationItemRunnerMixin:
             target_client.head_object(**head_kwargs)
             return "validated"
         except (ClientError, BotoCoreError) as exc:
-            if not self._is_access_denied_error(exc):
+            if not is_s3_access_denied(exc):
                 raise MigrationPrecheckError(
                     f"Unable to validate target access to sample source object '{sample_key}' in bucket "
                     f"'{source_bucket}' for x-amz-copy-source: {exc}"
@@ -768,6 +768,3 @@ class BucketMigrationItemRunnerMixin:
         if migration.mode == "pre_sync" and not item.pre_sync_done:
             return "pre_sync"
         return "apply_read_only"
-
-    def _is_access_denied_error(self, exc: Exception) -> bool:
-        return is_s3_access_denied(exc)

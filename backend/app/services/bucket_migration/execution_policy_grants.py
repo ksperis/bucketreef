@@ -15,6 +15,7 @@ from app.services.rgw_principal_scope import resolve_target_admin_uid
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.normalize import normalize_optional_string
+from app.utils.s3_errors import is_s3_access_denied
 
 from .diagnostics import (
     MigrationCopyGrantError,
@@ -142,7 +143,7 @@ class BucketMigrationPolicyGrantsMixin:
                 source_execution_context,
             )
         except S3OperationError as exc:
-            if self._is_access_denied_error(exc):
+            if is_s3_access_denied(exc):
                 raise MigrationCopyGrantError(
                     "Unable to read source bucket policy for temporary source-read grant. "
                     f"Required permissions on '{source_bucket}': s3:GetBucketPolicy and s3:PutBucketPolicy."
@@ -178,7 +179,7 @@ class BucketMigrationPolicyGrantsMixin:
                     policy_doc,
                 )
             except S3OperationError as exc:
-                if self._is_access_denied_error(exc):
+                if is_s3_access_denied(exc):
                     raise MigrationCopyGrantError(
                         "Unable to apply temporary source-read grant: access denied on source bucket policy update. "
                         f"Required permissions on '{source_bucket}': s3:GetBucketPolicy and s3:PutBucketPolicy."
@@ -199,7 +200,7 @@ class BucketMigrationPolicyGrantsMixin:
                 target_client.head_object(**head_kwargs)
                 return candidate, None
             except (ClientError, BotoCoreError) as exc:
-                if self._is_access_denied_error(exc):
+                if is_s3_access_denied(exc):
                     last_access_error = exc
                     continue
                 raise MigrationCopyGrantError(
@@ -426,7 +427,7 @@ class BucketMigrationPolicyGrantsMixin:
                 policy_doc,
             )
         except S3OperationError as exc:
-            if self._is_access_denied_error(exc):
+            if is_s3_access_denied(exc):
                 mode = "read-only" if deny_delete else "write-block"
                 raise MigrationPolicyApplyError(
                     f"Unable to set source bucket to {mode}: access denied on bucket policy update. "
@@ -448,7 +449,7 @@ class BucketMigrationPolicyGrantsMixin:
                 source_execution_context,
             )
         except S3OperationError as exc:
-            if self._is_access_denied_error(exc):
+            if is_s3_access_denied(exc):
                 raise MigrationPrecheckError(
                     "Unable to read source bucket policy during precheck. "
                     f"Required permissions on '{source_bucket}': s3:GetBucketPolicy and s3:PutBucketPolicy."
@@ -550,7 +551,7 @@ class BucketMigrationPolicyGrantsMixin:
                 policy_doc,
             )
         except S3OperationError as exc:
-            if self._is_access_denied_error(exc):
+            if is_s3_access_denied(exc):
                 raise MigrationPolicyApplyError(
                     "Unable to set source bucket to read-only: access denied on PutBucketPolicy. "
                     f"Required permissions on '{source_bucket}': s3:GetBucketPolicy and s3:PutBucketPolicy."
@@ -606,7 +607,7 @@ class BucketMigrationPolicyGrantsMixin:
         try:
             self._configuration.put_policy(target_bucket, target_ctx.execution_context, lock_policy_doc)
         except S3OperationError as exc:
-            if self._is_access_denied_error(exc):
+            if is_s3_access_denied(exc):
                 raise MigrationPolicyApplyError(
                     "Unable to set destination bucket write-lock: access denied on PutBucketPolicy. "
                     f"Required permissions on '{target_bucket}': s3:GetBucketPolicy and s3:PutBucketPolicy."

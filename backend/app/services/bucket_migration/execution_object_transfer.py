@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.sensitive_data import sanitized_error_log_detail
+from app.utils.s3_errors import is_s3_access_denied
 
 from .diagnostics import MigrationObjectTransferError
 from .execution_runtime import ResolvedContext
@@ -64,7 +65,7 @@ class BucketMigrationObjectTransferMixin:
                 resolved_target_client.copy_object(**kwargs)
                 return
             except (ClientError, BotoCoreError) as exc:
-                if not self._is_access_denied_error(exc):
+                if not is_s3_access_denied(exc):
                     object_label = (
                         f"object version '{version_id}' for '{key}'"
                         if version_id
