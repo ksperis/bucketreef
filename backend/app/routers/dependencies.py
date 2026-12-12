@@ -56,17 +56,9 @@ from app.routers.dependencies_internal.portal_access import (
 )
 from app.routers.dependencies_internal.sse_c import get_optional_sse_customer_context
 from app.services.audit_service import AuditService
-from app.services.manager_activity_service import ManagerActivityService
 
 
 def get_audit_service(
     db: Session = Depends(get_db),
 ) -> AuditService:
     return AuditService(db)
-
-
-def get_manager_activity_service(
-    db: Session = Depends(get_db),
-    audit_service: AuditService = Depends(get_audit_service),
-) -> ManagerActivityService:
-    return ManagerActivityService(db, audit_service)

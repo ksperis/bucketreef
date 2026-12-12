@@ -5,9 +5,12 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
+from app.core.database import get_db
 from app.models.manager_activity import ManagerActivityEntry, ManagerActivityListingRequest
-from app.routers.dependencies import get_manager_activity_service, get_s3_execution_context
+from app.routers.dependencies import get_audit_service, get_s3_execution_context
+from app.services.audit_service import AuditService
 from app.services.manager_activity_service import (
     ManagerActivityDisabledError,
     ManagerActivityService,
@@ -22,8 +25,10 @@ router = APIRouter(prefix="/manager/activity", tags=["manager-activity"])
 def list_manager_activity(
     query: Annotated[ManagerActivityListingRequest, Depends()],
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: ManagerActivityService = Depends(get_manager_activity_service),
+    db: Session = Depends(get_db),
+    audit_service: AuditService = Depends(get_audit_service),
 ) -> list[ManagerActivityEntry]:
+    service = ManagerActivityService(db, audit_service)
     try:
         return service.list_activity(context, query)
     except ManagerActivityUnavailableError:

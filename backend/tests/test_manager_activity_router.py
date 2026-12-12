@@ -8,6 +8,7 @@ from app.db import AuditLog, S3Account, S3Connection, S3User, User
 from app.core.domain_enums import UserRole
 from app.main import app
 from app.routers.manager import activity as manager_activity_router
+from app.services.audit_service import AuditService
 from app.services.s3_execution_context import S3ExecutionContext
 from tests.s3_account_factory import make_s3_account
 
@@ -178,20 +179,22 @@ def test_manager_activity_rejects_limits_above_twenty(client, db_session):
     assert response.status_code == 422, response.text
 
 
-def test_manager_activity_router_delegates_flat_listing_request(client):
+def test_manager_activity_router_delegates_flat_listing_request(client, monkeypatch, db_session):
     context = _context(_account("delegated-account"))
     captured = {}
 
     class StubManagerActivityService:
+        def __init__(self, db, audit_service):
+            captured["db"] = db
+            captured["audit_service"] = audit_service
+
         def list_activity(self, received_context, request):
             captured["context"] = received_context
             captured["request"] = request
             return []
 
     app.dependency_overrides[manager_activity_router.get_s3_execution_context] = lambda: context
-    app.dependency_overrides[manager_activity_router.get_manager_activity_service] = (
-        lambda: StubManagerActivityService()
-    )
+    monkeypatch.setattr(manager_activity_router, "ManagerActivityService", StubManagerActivityService)
 
     response = client.get(
         "/api/manager/activity?limit=7&cursor=42&search=policy&status=partial"
@@ -199,6 +202,9 @@ def test_manager_activity_router_delegates_flat_listing_request(client):
 
     assert response.status_code == 200, response.text
     assert response.json() == []
+    assert captured["db"] is db_session
+    assert isinstance(captured["audit_service"], AuditService)
+    assert captured["audit_service"].db is db_session
     assert captured["context"] is context
     assert captured["request"].model_dump() == {
         "limit": 7,
