@@ -20,14 +20,10 @@ from app.services.topics_service import TopicsService
 router = APIRouter(prefix="/manager/topics", tags=["manager-topics"])
 
 
-def get_topics_service() -> TopicsService:
-    return TopicsService()
-
-
 @router.get("", response_model=list[Topic])
 def list_topics(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _sns_guard: ManagerActor = Depends(require_sns_capable_manager),
     _actor: ManagerActor = Depends(get_current_account_admin),
 ) -> list[Topic]:
@@ -41,7 +37,7 @@ def list_topics(
 def create_topic(
     payload: TopicCreate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _: ManagerActor = Depends(require_sns_capable_manager),
     current_user: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
@@ -76,7 +72,7 @@ def create_topic(
 def delete_topic(
     topic_arn: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _: ManagerActor = Depends(require_sns_capable_manager),
     current_user: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
@@ -99,7 +95,7 @@ def delete_topic(
 def get_topic_policy(
     topic_arn: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _sns_guard: ManagerActor = Depends(require_sns_capable_manager),
     _actor: ManagerActor = Depends(get_current_account_admin),
 ) -> TopicPolicy:
@@ -115,7 +111,7 @@ def put_topic_policy(
     topic_arn: str,
     payload: TopicPolicy,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _: ManagerActor = Depends(require_sns_capable_manager),
     current_user: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
@@ -142,7 +138,7 @@ def put_topic_policy(
 def get_topic_configuration(
     topic_arn: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _sns_guard: ManagerActor = Depends(require_sns_capable_manager),
     _actor: ManagerActor = Depends(get_current_account_admin),
 ) -> TopicConfiguration:
@@ -158,7 +154,7 @@ def put_topic_configuration(
     topic_arn: str,
     payload: TopicConfiguration,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: TopicsService = Depends(get_topics_service),
+    service: TopicsService = Depends(TopicsService),
     _: ManagerActor = Depends(require_sns_capable_manager),
     current_user: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),

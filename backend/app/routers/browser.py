@@ -90,10 +90,6 @@ def get_browser_settings(
     return settings.browser
 
 
-def get_browser_usage_service() -> BrowserUsageSummaryService:
-    return BrowserUsageSummaryService()
-
-
 @router.get(
     "/buckets/search",
     response_model=PaginatedBrowserBucketsResponse,
@@ -117,7 +113,7 @@ def search_buckets(
 )
 def get_usage_summary(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BrowserUsageSummaryService = Depends(get_browser_usage_service),
+    service: BrowserUsageSummaryService = Depends(BrowserUsageSummaryService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> BrowserUsageSummary:
     return service.build(context)
