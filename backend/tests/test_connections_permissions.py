@@ -136,7 +136,7 @@ def test_revocation_keeps_owned_connection_lifecycle_but_rejects_sensitive_forge
     db_session.commit()
     db_session.refresh(connection)
 
-    effective = EffectiveAccessService(db_session).to_user_effective_access(user)
+    effective = EffectiveAccessService(db_session).to_users_effective_access([user])[user.id]
     assert effective.has_owned_private_connections is True
 
     with _client_for(db_session, user) as client:

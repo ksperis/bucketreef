@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.domain_enums import is_admin_ui_role
 from app.db import UiGroup, User, UserUiGroup
 from app.models.user import (
+    EffectiveUserAccess,
     LinkedUiGroup,
     UiPreferences,
     UiPrincipalStorageAssociationsOut,
@@ -24,6 +25,7 @@ from app.services.user_avatar_service import UserAvatarService
 class UserOutputPreload:
     storage_by_user: dict[int, UiPrincipalStorageAssociationsOut]
     groups_by_user: dict[int, list[LinkedUiGroup]]
+    effective_access_by_user: dict[int, EffectiveUserAccess]
 
 
 class UserOutputService:
@@ -49,7 +51,8 @@ class UserOutputService:
                 groups_by_user[user_id].append(
                     LinkedUiGroup(id=group_id, name=name or f"Group #{group_id}")
                 )
-        return UserOutputPreload(storage_by_user, groups_by_user)
+        effective_access_by_user = EffectiveAccessService(self.db).to_users_effective_access(users)
+        return UserOutputPreload(storage_by_user, groups_by_user, effective_access_by_user)
 
     def to_out(
         self,
@@ -77,8 +80,6 @@ class UserOutputService:
             ui_preferences=UiPreferences.model_validate(user.ui_preferences),
             **dict(projection.storage_by_user[user_id]),
             group_details=projection.groups_by_user[user_id],
-            effective_access=EffectiveAccessService(
-                self.db
-            ).to_user_effective_access(user),
+            effective_access=projection.effective_access_by_user[user_id],
             last_login_at=user.last_login_at,
         )

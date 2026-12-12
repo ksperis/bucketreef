@@ -29,13 +29,13 @@ def _load_names(
     return {int(item_id): str(name) for item_id, name in rows}
 
 
-def load_s3_user_names(db: Session, ids: list[int]) -> dict[int, str]:
+def load_s3_user_names(db: Session, ids: Iterable[int]) -> dict[int, str]:
     return _load_names(db, S3User.id, S3User.name, ids)
 
 
 def load_shared_s3_connection_names(
     db: Session,
-    ids: list[int],
+    ids: Iterable[int],
 ) -> dict[int, str]:
     return _load_names(
         db,

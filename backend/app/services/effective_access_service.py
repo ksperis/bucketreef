@@ -608,12 +608,30 @@ class EffectiveAccessService:
     def manager_account_allowed(link: EffectiveAccountLink) -> bool:
         return link.manager_role == ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value
 
-    def to_user_effective_access(self, user: User) -> EffectiveUserAccess:
-        resolved = self.resolve_user(user)
-        s3_user_names = load_s3_user_names(self.db, resolved.s3_user_ids)
-        shared_connection_names = load_shared_s3_connection_names(self.db, resolved.s3_connection_ids)
-        return effective_user_access_from_resolved(
-            resolved,
-            s3_user_names=s3_user_names,
-            shared_connection_names=shared_connection_names,
+    def to_users_effective_access(self, users: list[User]) -> dict[int, EffectiveUserAccess]:
+        """Project effective access and associated names for all requested users."""
+        resolved_by_user = self.resolve_users(users)
+        s3_user_names = load_s3_user_names(
+            self.db,
+            (
+                s3_user_id
+                for resolved in resolved_by_user.values()
+                for s3_user_id in resolved.s3_user_ids
+            ),
         )
+        shared_connection_names = load_shared_s3_connection_names(
+            self.db,
+            (
+                connection_id
+                for resolved in resolved_by_user.values()
+                for connection_id in resolved.s3_connection_ids
+            ),
+        )
+        return {
+            user_id: effective_user_access_from_resolved(
+                resolved,
+                s3_user_names=s3_user_names,
+                shared_connection_names=shared_connection_names,
+            )
+            for user_id, resolved in resolved_by_user.items()
+        }

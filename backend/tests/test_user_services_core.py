@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 
 from app.services.app_settings_service import enable_onboarding_features
@@ -22,6 +22,8 @@ from app.db import (
     StorageEndpoint,
     UiGroup,
     UiGroupS3Account,
+    UiGroupS3Connection,
+    UiGroupS3User,
     User,
     UserS3Account,
     UserS3Connection,
@@ -1027,6 +1029,70 @@ def test_paginate_users_and_detached_user_use_canonical_preload(db_session, monk
     connection_ids = {connection.id for connection in out.s3_connection_details}
     assert shared_conn.id in connection_ids
     assert owned_conn.id not in connection_ids
+
+
+def test_paginate_users_batches_effective_access_without_mixing_grants(db_session):
+    alice = _seed_user(db_session, "batch-alice@example.com")
+    bob = _seed_user(db_session, "batch-bob@example.com")
+    account_a = _seed_account(db_session, "batch-account-a", "RGW-BATCH-A")
+    account_b = _seed_account(db_session, "batch-account-b", "RGW-BATCH-B")
+    s3_user_a = _seed_s3_user(db_session, "batch-s3-a")
+    s3_user_b = _seed_s3_user(db_session, "batch-s3-b")
+    connection_a = _seed_connection(db_session, created_by_user_id=alice.id, name="batch-shared-a", is_shared=True)
+    connection_b = _seed_connection(db_session, created_by_user_id=bob.id, name="batch-shared-b", is_shared=True)
+    private_connection = _seed_connection(db_session, created_by_user_id=alice.id, name="batch-private", is_shared=False)
+    group = UiGroup(name="Batch operators", can_access_storage_ops=True)
+    db_session.add(group)
+    db_session.flush()
+    db_session.add_all([
+        UserUiGroup(user_id=alice.id, group_id=group.id),
+        UiGroupS3Account(group_id=group.id, account_id=account_a.id, manager_role="account_administrator"),
+        UiGroupS3User(group_id=group.id, s3_user_id=s3_user_a.id),
+        UiGroupS3Connection(group_id=group.id, s3_connection_id=connection_a.id),
+        UserS3Account(user_id=alice.id, account_id=account_a.id, manager_role="account_administrator"),
+        UserS3Account(user_id=bob.id, account_id=account_b.id, manager_role="account_administrator"),
+        UserS3User(user_id=bob.id, s3_user_id=s3_user_b.id),
+        UserS3Connection(user_id=bob.id, s3_connection_id=connection_b.id),
+        UserS3Connection(user_id=bob.id, s3_connection_id=private_connection.id),
+    ])
+    db_session.commit()
+
+    output = UserOutputService(db_session)
+    individual = [output.to_out(user) for user in (alice, bob)]
+    queries = []
+
+    def capture_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
+
+    service = UserQueryService(db_session)
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        single = service.list_users_page(AdminUserListingRequest(search="batch-", page_size=1))
+        single_query_count = len(queries)
+        queries.clear()
+        page = service.list_users_page(AdminUserListingRequest(search="batch-", page_size=10))
+        page_query_count = len(queries)
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert single.total == page.total == 2
+    assert single_query_count == page_query_count
+    assert page.items == individual
+    assert single.items == individual[:1]
+    alice_access, bob_access = [item.effective_access for item in page.items]
+    assert alice_access.group_can_access_storage_ops
+    assert not bob_access.group_can_access_storage_ops
+    assert alice_access.has_owned_private_connections
+    assert not bob_access.has_owned_private_connections
+    assert [link.account_id for link in alice_access.account_links] == [account_a.id]
+    assert [link.account_id for link in bob_access.account_links] == [account_b.id]
+    assert alice_access.account_links[0].provenance.groups[0].group_id == group.id
+    assert alice_access.account_links[0].provenance.direct_manager_role == "account_administrator"
+    assert [item.name for item in alice_access.s3_user_details] == [s3_user_a.name]
+    assert [item.name for item in bob_access.s3_user_details] == [s3_user_b.name]
+    assert [item.name for item in alice_access.s3_connection_details] == [connection_a.name]
+    assert [item.name for item in bob_access.s3_connection_details] == [connection_b.name]
 
 
 def test_paginate_users_searches_and_sorts_by_canonical_name(db_session):
