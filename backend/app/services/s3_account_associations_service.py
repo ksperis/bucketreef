@@ -14,10 +14,7 @@ from app.models.s3_account import (
     AccountUserLinkInput,
     S3AccountUpdate,
 )
-from app.services.association_sync import (
-    sync_workspace_association_links,
-    update_account_access_link,
-)
+from app.services.association_sync import sync_workspace_association_links
 from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
@@ -177,7 +174,6 @@ class S3AccountAssociationsService:
             owner_id=account.id,
             target_column=UserS3Account.user_id,
             desired_by_id=cleaned,
-            update_link=update_account_access_link,
             on_create=promote_user_for_new_link,
         )
 
@@ -201,5 +197,4 @@ class S3AccountAssociationsService:
             owner_id=account.id,
             target_column=UiGroupS3Account.group_id,
             desired_by_id=cleaned,
-            update_link=update_account_access_link,
         )

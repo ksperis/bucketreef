@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from typing import TypeVar
 
 from sqlalchemy import Column, Table, delete, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
@@ -14,37 +13,35 @@ from app.utils.account_roles import portal_account_role_rank
 from app.utils.time import utcnow
 
 
-LinkT = TypeVar("LinkT")
-MetadataT = TypeVar("MetadataT", bound=AccountAccessGrant | S3UserAccessGrant)
+WorkspaceAccessLink = UserS3Account | UiGroupS3Account | UserS3User | UiGroupS3User
+WorkspaceAccessGrant = AccountAccessGrant | S3UserAccessGrant
 
 
-def update_account_access_link(
-    row: UserS3Account | UiGroupS3Account,
-    grant: AccountAccessGrant,
-) -> None:
-    """Apply the mutable metadata shared by direct and group account links."""
+def workspace_access_changes(
+    row: WorkspaceAccessLink,
+    grant: WorkspaceAccessGrant,
+) -> dict[str, str | bool | None]:
+    """Return the persisted column changes for an explicitly submitted grant."""
 
-    browser_mode = grant.browser_mode if "browser_mode" in grant.model_fields_set else row.browser_mode
-    if (
-        row.manager_role == grant.manager_role
-        and row.portal_role == grant.portal_role
-        and row.browser_mode == browser_mode
-        and row.allow_manager_browser_data_access
-        == grant.allow_manager_browser_data_access
-    ):
-        return
-    row.manager_role = grant.manager_role
-    row.portal_role = grant.portal_role
-    row.browser_mode = browser_mode
-    row.allow_manager_browser_data_access = grant.allow_manager_browser_data_access
-    row.updated_at = utcnow()
-
-
-def update_s3_user_access_link(row: UserS3User | UiGroupS3User, grant: S3UserAccessGrant) -> None:
-    row.manager_access = grant.manager_access
-    row.allow_manager_browser_data_access = grant.allow_manager_browser_data_access
+    values: dict[str, str | bool | None] = {
+        "allow_manager_browser_data_access": grant.allow_manager_browser_data_access,
+    }
+    if isinstance(grant, AccountAccessGrant):
+        values["manager_role"] = grant.manager_role
+        values["portal_role"] = grant.portal_role
+    else:
+        values["manager_access"] = grant.manager_access
     if "browser_mode" in grant.model_fields_set:
-        row.browser_mode = grant.browser_mode
+        values["browser_mode"] = grant.browser_mode
+    return {field: value for field, value in values.items() if getattr(row, field) != value}
+
+
+def update_workspace_access_link(row: WorkspaceAccessLink, grant: WorkspaceAccessGrant) -> None:
+    changes = workspace_access_changes(row, grant)
+    for field, value in changes.items():
+        setattr(row, field, value)
+    if changes and isinstance(row, (UserS3Account, UiGroupS3Account)):
+        row.updated_at = utcnow()
 
 
 def sync_simple_association_links(
@@ -125,8 +122,7 @@ def sync_workspace_association_links(
     owner_column: InstrumentedAttribute[int],
     owner_id: int,
     target_column: InstrumentedAttribute[int],
-    desired_by_id: Mapping[int, MetadataT],
-    update_link: Callable[[LinkT, MetadataT], None],
+    desired_by_id: Mapping[int, WorkspaceAccessGrant],
     before_create: Callable[[set[int]], None] | None = None,
     on_create: Callable[[int], None] | None = None,
 ) -> None:
@@ -185,5 +181,5 @@ def sync_workspace_association_links(
             if on_create is not None:
                 on_create(target_id)
             row = link_model(**{owner_column.key: owner_id, target_column.key: target_id})
-        update_link(row, metadata)
+        update_workspace_access_link(row, metadata)
         db.add(row)

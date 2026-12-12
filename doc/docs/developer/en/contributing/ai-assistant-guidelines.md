@@ -260,6 +260,9 @@ flows unless the pathway is explicit, authorized, and audited.
   `manager_access` and `browser_access`. Delete a link when all its workspace
   grants are absent. Never convert an association grant into a grant for
   another workspace.
+  For an existing Account or RGW User link, an omitted `browser_mode` preserves
+  its standalone Browser grant and an explicit `null` removes it. Administrative
+  step-up checks and association writes use the same column-change mapping.
 - Embedded Manager Browser data access has two additive authorization paths.
   `allow_manager_browser_data_access = true` is an explicit per-association
   grant that remains effective independently of

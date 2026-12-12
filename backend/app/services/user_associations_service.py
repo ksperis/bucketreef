@@ -22,8 +22,7 @@ from app.services.association_sync import (
     sync_simple_association_links,
     sync_table_association_links,
     sync_workspace_association_links,
-    update_account_access_link,
-    update_s3_user_access_link,
+    update_workspace_access_link,
 )
 from app.services.association_validation import ensure_association_ids_exist, ensure_shared_s3_connections
 from app.services.portal_role_sync import (
@@ -118,7 +117,6 @@ class UserAssociationsService:
             owner_id=user.id,
             target_column=UserS3Account.account_id,
             desired_by_id=cleaned,
-            update_link=update_account_access_link,
         )
         if desired_ids and user.role == UserRole.UI_NONE.value:
             user.role = UserRole.UI_USER.value
@@ -208,7 +206,7 @@ class UserAssociationsService:
                 account_id=account.id,
             )
             self.db.add(link)
-        update_account_access_link(link, membership)
+        update_workspace_access_link(link, membership)
         self.db.flush()
 
     def set_s3_user_links(
@@ -223,7 +221,6 @@ class UserAssociationsService:
             owner_id=user.id,
             target_column=UserS3User.s3_user_id,
             desired_by_id=cleaned,
-            update_link=update_s3_user_access_link,
             before_create=lambda new_ids: ensure_association_ids_exist(
                 self.db,
                 S3User.id,

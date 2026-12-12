@@ -14,12 +14,8 @@ from app.core.domain_errors import (
 from app.db import (
     S3Connection,
     UiGroup,
-    UiGroupS3Account,
     UiGroupS3Connection,
-    UiGroupS3User,
     User,
-    UserS3Account,
-    UserS3User,
 )
 from app.core.domain_enums import UserRole, is_superadmin_ui_role
 from app.models.s3_connection_admin import S3ConnectionAdminUpdate
@@ -29,38 +25,25 @@ from app.models.user import (
     S3UserMembership,
     UserUpdate,
 )
+from app.services.association_sync import WorkspaceAccessLink, workspace_access_changes
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
 from app.services.ui_principal_access import principal_access_column_values
 from app.utils.normalize import normalize_optional_string
 from app.utils.s3_connection_endpoint import resolve_connection_details
 
 
-_AccountLink = UserS3Account | UiGroupS3Account | AccountMembership
-_S3UserLink = UserS3User | UiGroupS3User | S3UserMembership
-
-
-def _account_link_values(
-    links: Iterable[_AccountLink],
-) -> set[tuple[int, str | None, str | None, bool, str | None]]:
-    return {
-        (
-            int(link.account_id),
-            link.manager_role,
-            link.portal_role,
-            link.allow_manager_browser_data_access,
-            link.browser_mode,
-        )
-        for link in links
-    }
-
-
-def _s3_user_link_values(
-    links: Iterable[_S3UserLink],
-) -> set[tuple[int, bool, bool, str | None]]:
-    return {
-        (int(link.s3_user_id), link.allow_manager_browser_data_access, link.manager_access, link.browser_mode)
-        for link in links
-    }
+def _workspace_links_changed(
+    persisted: Iterable[WorkspaceAccessLink],
+    requested: list[AccountMembership] | list[S3UserMembership],
+    target_field: str,
+) -> bool:
+    by_id = {int(getattr(link, target_field)): link for link in persisted}
+    if set(by_id) != {int(getattr(grant, target_field)) for grant in requested}:
+        return True
+    return any(
+        workspace_access_changes(by_id[int(getattr(grant, target_field))], grant)
+        for grant in requested
+    )
 
 
 def _principal_access_changed(entity: User | UiGroup, payload: UserUpdate | UiGroupUpdate) -> bool:
@@ -102,23 +85,24 @@ def _admin_user_memberships_changed(user: User, payload: UserUpdate) -> bool:
     )
 
 
-def _account_links_changed(user: User, payload: UserUpdate) -> bool:
-    if payload.account_links is None:
-        return False
-    if payload.account_links and user.role == UserRole.UI_NONE.value:
+def _principal_workspace_links_changed(
+    principal: User | UiGroup,
+    payload: UserUpdate | UiGroupUpdate,
+) -> bool:
+    if (
+        isinstance(principal, User)
+        and payload.account_links
+        and principal.role == UserRole.UI_NONE.value
+    ):
         # The association service promotes ui_none to ui_user when account
         # access is persisted, even when the submitted links are unchanged.
         return True
-    return _account_link_values(user.account_links) != _account_link_values(
-        payload.account_links
-    )
-
-
-def _s3_user_links_changed(user: User, payload: UserUpdate) -> bool:
-    if payload.s3_user_links is None:
-        return False
-    return _s3_user_link_values(user.s3_user_links) != _s3_user_link_values(
-        payload.s3_user_links
+    return (
+        payload.account_links is not None
+        and _workspace_links_changed(principal.account_links, payload.account_links, "account_id")
+    ) or (
+        payload.s3_user_links is not None
+        and _workspace_links_changed(principal.s3_user_links, payload.s3_user_links, "s3_user_id")
     )
 
 
@@ -128,8 +112,7 @@ def admin_user_update_requires_step_up(user: User, payload: UserUpdate) -> bool:
         (
             _admin_user_scalar_security_changed(user, payload),
             _principal_access_changed(user, payload),
-            _account_links_changed(user, payload),
-            _s3_user_links_changed(user, payload),
+            _principal_workspace_links_changed(user, payload),
             _admin_user_memberships_changed(user, payload),
             payload.openstack_cloud_ids is not None,
         )
@@ -143,22 +126,6 @@ def admin_group_create_requires_step_up(payload: UiGroupCreate) -> bool:
     return any(principal_access_column_values(payload).values())
 
 
-def _group_account_links_changed(group: UiGroup, payload: UiGroupUpdate) -> bool:
-    if payload.account_links is None:
-        return False
-    return _account_link_values(group.account_links) != _account_link_values(
-        payload.account_links
-    )
-
-
-def _group_s3_user_links_changed(group: UiGroup, payload: UiGroupUpdate) -> bool:
-    if payload.s3_user_links is None:
-        return False
-    return _s3_user_link_values(group.s3_user_links) != _s3_user_link_values(
-        payload.s3_user_links
-    )
-
-
 def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) -> bool:
     """Return whether a group update changes effective access or security state."""
     if _principal_access_changed(group, payload):
@@ -168,7 +135,7 @@ def admin_group_update_requires_step_up(group: UiGroup, payload: UiGroupUpdate) 
         (link.user_id for link in group.user_links),
     ):
         return True
-    if _group_account_links_changed(group, payload) or _group_s3_user_links_changed(group, payload):
+    if _principal_workspace_links_changed(group, payload):
         return True
     if payload.openstack_cloud_ids is not None:
         return True

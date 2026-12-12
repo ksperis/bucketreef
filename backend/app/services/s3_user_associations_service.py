@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import S3User, UiGroup, UiGroupS3User, User, UserS3User
 from app.core.domain_enums import UserRole, is_admin_ui_role
 from app.models.s3_user import S3UserGroupLink, S3UserGroupLinkInput, S3UserUserLink, S3UserUserLinkInput
-from app.services.association_sync import sync_workspace_association_links, update_s3_user_access_link
+from app.services.association_sync import sync_workspace_association_links
 from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
@@ -87,7 +87,6 @@ class S3UserAssociationsService:
             owner_id=s3_user.id,
             target_column=UserS3User.user_id,
             desired_by_id=desired,
-            update_link=update_s3_user_access_link,
             on_create=promote_user_for_new_link,
         )
 
@@ -102,7 +101,6 @@ class S3UserAssociationsService:
             owner_id=s3_user.id,
             target_column=UiGroupS3User.group_id,
             desired_by_id=desired,
-            update_link=update_s3_user_access_link,
         )
 
     def load_links(

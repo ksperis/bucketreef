@@ -31,8 +31,6 @@ from app.services.association_sync import (
     sync_simple_association_links,
     sync_table_association_links,
     sync_workspace_association_links,
-    update_account_access_link,
-    update_s3_user_access_link,
 )
 from app.services.association_validation import (
     ensure_association_ids_exist,
@@ -252,7 +250,6 @@ class UiGroupsService:
             owner_id=group.id,
             target_column=UiGroupS3Account.account_id,
             desired_by_id=cleaned,
-            update_link=update_account_access_link,
         )
 
     def _set_s3_user_links(self, group: UiGroup, links: list[S3UserMembership]) -> None:
@@ -270,7 +267,6 @@ class UiGroupsService:
             owner_id=group.id,
             target_column=UiGroupS3User.s3_user_id,
             desired_by_id=cleaned,
-            update_link=update_s3_user_access_link,
         )
 
     def _set_s3_connection_links(
