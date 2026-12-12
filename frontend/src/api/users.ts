@@ -7,8 +7,10 @@ import { PaginatedResponse } from "./types";
 import type {
   AccountAccessGrant,
   AccountRoleGrant,
+  ConnectionAccessGrant,
   ManagerAccountRole,
   PortalAccountRole,
+  S3UserAccessGrant,
 } from "./accountAccess";
 
 export type UiRole = "ui_superadmin" | "ui_admin" | "ui_user" | "ui_none";
@@ -107,7 +109,7 @@ export type User = PlatformAccessFields & {
   quota_alerts_global_watch: boolean;
   ui_preferences: UiPreferences;
   account_links: AccountMembership[];
-  account_details?: { id: number; name: string; rgw_account_id: string }[];
+  account_details: { id: number; name: string; rgw_account_id: string }[];
   group_details: { id: number; name: string }[];
   s3_user_links: S3UserMembership[];
   s3_user_details: { id: number; name: string }[];
@@ -293,4 +295,3 @@ export async function deleteCurrentUserAvatar(): Promise<User> {
   const { data } = await client.delete<User>("/users/me/avatar");
   return data;
 }
-import type { ConnectionAccessGrant, S3UserAccessGrant } from "./accountAccess";

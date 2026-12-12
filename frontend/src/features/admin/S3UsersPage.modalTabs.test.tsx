@@ -606,6 +606,7 @@ describe("S3UsersPage modal tabs", () => {
           group_links: [{
             group_id: 31,
             group_name: "Storage Group",
+            group_description: null,
             group_avatar: null,
             manager_access: true,
             allow_manager_browser_data_access: false,

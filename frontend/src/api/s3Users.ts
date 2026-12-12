@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import client from "./client";
+import type { S3UserAccessGrant } from "./accountAccess";
 import { PaginatedResponse } from "./types";
 import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
@@ -54,7 +55,7 @@ export type S3UserUserLinkInput = S3UserAccessGrant & Pick<S3UserUserLink, "user
 export type S3UserGroupLink = S3UserAccessGrant & {
   group_id: number;
   group_name: string | null;
-  group_description?: string | null;
+  group_description: string | null;
   group_avatar: UiGroupAvatarDescriptor | null;
 };
 
@@ -232,4 +233,3 @@ export async function deleteS3User(userId: number, options?: { deleteRgw?: boole
   const params = options?.deleteRgw ? { delete_rgw: options.deleteRgw } : undefined;
   await client.delete(`/admin/s3-users/${userId}`, { params });
 }
-import type { S3UserAccessGrant } from "./accountAccess";

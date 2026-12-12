@@ -14,7 +14,7 @@ function synchronizeLinks(c: DemoRequest, source: "users" | "accounts" | "groups
     for (const u of state.users) u.account_links = state.accounts.flatMap(a => a.user_links.filter(l => l.user_id === u.id).map(l => ({ ...l, account_id: a.id })));
     for (const g of state.groups) g.account_links = state.accounts.flatMap(a => a.group_links.filter(l => l.group_id === g.id).map(l => ({ ...l, account_id: a.id })));
   }
-  if (source === "groups") for (const a of state.accounts) a.group_links = state.groups.flatMap(g => g.account_links.filter(l => l.account_id === a.id).map(l => ({ ...l, group_id: g.id, group_name: g.name, group_avatar: g.avatar })));
+  if (source === "groups") for (const a of state.accounts) a.group_links = state.groups.flatMap(g => g.account_links.filter(l => l.account_id === a.id).map(l => ({ ...l, group_id: g.id, group_name: g.name, group_description: g.description, group_avatar: g.avatar })));
   for (const u of state.users) u.group_details = state.groups.filter(g => g.user_details.some(m => m.id === u.id)).map(g => ({ id: g.id, name: g.name }));
   for (const g of state.groups) g.account_details = state.accounts.filter(a => g.account_links.some(l => l.account_id === a.id)).map(a => ({ id: a.id, name: a.name, rgw_account_id: a.rgw_account_id }));
 }
@@ -39,9 +39,15 @@ function userConnections(c: DemoRequest) {
   );
 }
 
-function connectionView(connection: DemoConnection) {
+function connectionView(state: DemoState, connection: DemoConnection) {
   const { demo_backing_account_id: _demoBackingAccountId, ...view } = connection;
-  return view;
+  return {
+    ...view,
+    group_details: view.group_details.flatMap(link => {
+      const group = state.groups.find(item => item.id === link.id);
+      return group ? [{ ...link, name: group.name, description: group.description, avatar: group.avatar }] : [];
+    }),
+  };
 }
 
 function updatePrincipalConnections(state: DemoState, principal: DemoUser | UiGroup, body: Record<string, unknown>) {
@@ -62,7 +68,7 @@ function updatePrincipalConnections(state: DemoState, principal: DemoUser | UiGr
       const current = connection.group_details.filter((item) => item.id === principal.id);
       connection.group_details = [
         ...connection.group_details.filter((item) => item.id !== principal.id),
-        ...delegatedConnectionLinks(current, [{ id: principal.id, name: principal.name, avatar: principal.avatar }], manager, browser),
+        ...delegatedConnectionLinks(current, [{ id: principal.id, name: principal.name, description: principal.description, avatar: principal.avatar }], manager, browser),
       ];
     }
   }
@@ -74,6 +80,14 @@ export function accountView(c: DemoRequest, a: S3Account): S3Account {
   const rgwUsers = c.state.s3Users.filter(user => user.accountId === a.id);
   const endpoint = required(c.state.endpoints.find(e => e.id === a.storage_endpoint_id));
   return { ...a, storage_endpoint_name: endpoint.name, storage_endpoint_url: endpoint.endpoint_url,
+    user_links: a.user_links.flatMap(link => {
+      const user = c.state.users.find(item => item.id === link.user_id);
+      return user ? [{ ...link, user_email: user.email, user_full_name: user.full_name, user_avatar: user.avatar }] : [];
+    }),
+    group_links: a.group_links.flatMap(link => {
+      const group = c.state.groups.find(item => item.id === link.group_id);
+      return group ? [{ ...link, group_name: group.name, group_description: group.description, group_avatar: group.avatar }] : [];
+    }),
     bucket_count: buckets.length, used_bytes: buckets.reduce((n, b) => n + (b.used_bytes ?? 0), 0),
     rgw_user_count: rgwUsers.length, rgw_user_uids: rgwUsers.map(user => user.rgw_user_uid), rgw_topics: [], rgw_topic_count: 0 };
 }
@@ -219,10 +233,10 @@ export function governance(c: DemoRequest): Response | undefined {
     const visibleConnections = path.startsWith("/admin/") ? adminConnections : userConnections(c);
     const connection = visibleConnections.find(v => v.id === Number(connectionMatch[1]));
     if (method === "GET") {
-      if (path === "/connections") return json(visibleConnections.map(connectionView));
-      if (connectionMatch[1]) return json(connectionView(required(connection)));
+      if (path === "/connections") return json(visibleConnections.map(item => connectionView(state, item)));
+      if (connectionMatch[1]) return json(connectionView(state, required(connection)));
       const result = page(visibleConnections, c.url);
-      return json({ ...result, items: result.items.map(connectionView) });
+      return json({ ...result, items: result.items.map(item => connectionView(state, item)) });
     }
     if (method === "POST" && !connectionMatch[1]) {
       const endpoint = state.endpoints.find(e => e.id === Number(body.storage_endpoint_id));
@@ -265,18 +279,18 @@ export function governance(c: DemoRequest): Response | undefined {
         managed_access_state: null,
         demo_backing_account_id: null,
       };
-      state.connections.push(created); return json(connectionView(created), 201);
+      state.connections.push(created); return json(connectionView(state, created), 201);
     }
     if (method === "PATCH" && connection) {
       Object.assign(connection, body, { access_key_id: "DEMO_NOT_A_REAL_KEY" });
       connection.user_details = delegatedConnectionLinks(connection.user_details, state.users.map(demoConnectionUser),
         body.user_ids, body.browser_user_ids);
-      connection.group_details = delegatedConnectionLinks(connection.group_details, state.groups.map(({ id, name, avatar }) => ({ id, name, avatar })),
+      connection.group_details = delegatedConnectionLinks(connection.group_details, state.groups.map(({ id, name, description, avatar }) => ({ id, name, description, avatar })),
         body.group_ids, body.browser_group_ids);
       connection.user_count = connection.user_details.length;
       connection.updated_at = new Date().toISOString();
       refreshConnectionDetails(state);
-      return json(connectionView(connection));
+      return json(connectionView(state, connection));
     }
     if (method === "DELETE" && connection) {
       state.connections = state.connections.filter(v => v !== connection);

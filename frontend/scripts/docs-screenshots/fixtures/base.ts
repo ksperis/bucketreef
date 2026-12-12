@@ -66,6 +66,7 @@ const ADMIN_UI_USERS: User[] = [
       ...adminUser.account_links,
       { account_id: 102, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: false },
     ],
+    account_details: [...adminUser.account_details, { id: 102, name: "Northwind Ops", rgw_account_id: "RGW-NORTHWIND" }],
     effective_access: {
       ...adminUser.effective_access,
       can_access_storage_ops: true,

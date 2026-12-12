@@ -218,7 +218,7 @@ describe("S3ConnectionsPage modal tabs", () => {
             full_name: null,
             avatar: null,
           }],
-          group_details: [{ id: 31, name: "Storage Operators", avatar: null, manager_access: true, browser_access: false }],
+          group_details: [{ id: 31, name: "Storage Operators", description: null, avatar: null, manager_access: true, browser_access: false }],
         }),
       ],
       total: 1,

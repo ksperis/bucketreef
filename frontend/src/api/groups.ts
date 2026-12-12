@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import client from "./client";
+import type { ConnectionAccessGrant } from "./accountAccess";
 import type {
   AccountMembership,
   PlatformAccessFields,
@@ -128,4 +129,3 @@ export async function deleteGroupAvatar(groupId: number): Promise<UiGroup> {
   const { data } = await client.delete<UiGroup>(`/admin/groups/${groupId}/avatar`);
   return data;
 }
-import type { ConnectionAccessGrant } from "./accountAccess";

@@ -70,7 +70,7 @@ export type DemoIam = {
   })[]; groups: IAMGroup[]; roles: IAMRole[]; policies: IamPolicy[];
   keys: Record<string, AccessKey[]>; attachments: Record<string, IamPolicy[]>; inline: Record<string, InlinePolicy[]>;
 };
-export type DemoUser = Omit<User, "effective_access">;
+export type DemoUser = Omit<User, "effective_access" | "account_details">;
 export type DemoConnection = S3Connection & S3ConnectionAdminItem & { demo_backing_account_id: number | null };
 
 export function refreshConnectionDetails(state: Pick<DemoState, "connections" | "users" | "groups">): void {
@@ -159,7 +159,6 @@ export function createDemoUser(input: Pick<DemoUser, "id" | "email"> & Partial<D
     quota_alerts_global_watch: input.quota_alerts_global_watch ?? false,
     ui_preferences: input.ui_preferences ?? { theme: null, selected_portal_account_id: null },
     account_links: input.account_links ?? [],
-    account_details: input.account_details ?? [],
     group_details: input.group_details ?? [],
     s3_user_links: input.s3_user_links ?? [],
     s3_user_details: input.s3_user_details ?? [],
@@ -412,7 +411,7 @@ export function createSeed(): DemoState {
   const designGroupGrant = { account_id: accounts[0].id, manager_role: "account_administrator" as const, portal_role: null, allow_manager_browser_data_access: true };
   groups[2].account_links = [designGroupGrant];
   groups[2].account_details = [{ id: accounts[0].id, name: accounts[0].name, rgw_account_id: accounts[0].rgw_account_id }];
-  accounts[0].group_links = [{ ...designGroupGrant, group_id: groups[2].id, group_name: groups[2].name, group_avatar: groups[2].avatar }];
+  accounts[0].group_links = [{ ...designGroupGrant, group_id: groups[2].id, group_name: groups[2].name, group_description: groups[2].description, group_avatar: groups[2].avatar }];
   const buckets: DemoBucket[] = [];
   // Different account workloads, ordered as documents/media/reports/backups/logs/datasets.
   const objectCounts = [

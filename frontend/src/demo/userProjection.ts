@@ -175,6 +175,9 @@ function demoEffectiveAccess(state: DemoState, user: DemoUser): EffectiveUserAcc
 export function demoUserView(state: DemoState, user: DemoUser): User {
   return {
     ...user,
+    account_details: state.accounts
+      .filter(account => user.account_links.some(link => link.account_id === account.id))
+      .map(({ id, name, rgw_account_id }) => ({ id, name, rgw_account_id })),
     effective_access: demoEffectiveAccess(state, user),
   };
 }

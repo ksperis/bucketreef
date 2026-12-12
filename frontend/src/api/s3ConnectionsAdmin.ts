@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import client from "./client";
+import type { ConnectionAccessGrant } from "./accountAccess";
 import type {
   S3CredentialsValidationPayload,
   S3CredentialsValidationResult,
@@ -22,7 +23,7 @@ export type S3ConnectionUserDetail = ConnectionAccessGrant & {
 export type S3ConnectionGroupDetail = ConnectionAccessGrant & {
   id: number;
   name: string;
-  description?: string | null;
+  description: string | null;
   avatar: UiGroupAvatarDescriptor | null;
 };
 
@@ -144,4 +145,3 @@ export async function validateAdminS3ConnectionCredentials(
   );
   return data;
 }
-import type { ConnectionAccessGrant } from "./accountAccess";

@@ -64,7 +64,6 @@ export function updateAdministratorGrants(state: Pick<DemoState, "users" | "acco
   for (const user of state.users.filter(user => administratorIds.includes(user.id))) {
     user.can_access_ceph_admin = user.id === personaIds["ceph-admin"];
     user.account_links = [];
-    user.account_details = [];
     user.s3_user_links = [];
     user.s3_user_details = [];
 

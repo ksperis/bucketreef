@@ -45,6 +45,7 @@ function testUser(id: number, email: string, role: AuthUser["role"]): AuthUser {
     quota_alerts_global_watch: false,
     ui_preferences: { theme: null, selected_portal_account_id: null },
     account_links: [],
+    account_details: [],
     group_details: [],
     s3_user_links: [],
     s3_user_details: [],

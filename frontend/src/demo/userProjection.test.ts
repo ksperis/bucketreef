@@ -71,6 +71,62 @@ describe("demo user projection", () => {
     ]);
   });
 
+  it("projects current account details from direct grants only", () => {
+    const state = createSeed();
+    const user = state.users[7];
+    const account = state.accounts[0];
+    user.account_links = [];
+    expect(demoUserView(state, user).account_details).toEqual([]);
+
+    user.account_links = [{
+      account_id: account.id,
+      manager_role: null,
+      portal_role: null,
+      allow_manager_browser_data_access: false,
+      browser_mode: "account_root",
+    }];
+    account.name = "Renamed account";
+    expect(demoUserView(state, user).account_details).toEqual([{
+      id: account.id,
+      name: "Renamed account",
+      rgw_account_id: account.rgw_account_id,
+    }]);
+
+    user.account_links = [];
+    expect(demoUserView(state, user).account_details).toEqual([]);
+  });
+
+  it("returns account association metadata after updates with grant-only payloads", async () => {
+    const state = createSeed();
+    const account = state.accounts[0];
+    const group = state.groups[2];
+    const user = state.users[7];
+    const update = request(state, `/admin/accounts/${account.id}`);
+    update.method = "PATCH";
+    const grant = {
+      manager_role: "account_administrator",
+      portal_role: null,
+      allow_manager_browser_data_access: false,
+    };
+    update.body = {
+      group_links: [{ group_id: group.id, ...grant }],
+      user_links: [{ user_id: user.id, ...grant }],
+    };
+    const projected = await governance(update)!.json();
+    expect(projected.group_links).toEqual([expect.objectContaining({
+      group_id: group.id,
+      group_name: group.name,
+      group_description: group.description,
+      group_avatar: group.avatar,
+    })]);
+    expect(projected.user_links).toEqual([expect.objectContaining({
+      user_id: user.id,
+      user_email: user.email,
+      user_full_name: user.full_name,
+      user_avatar: user.avatar,
+    })]);
+  });
+
   it("serves canonical user DTOs while keeping the options endpoint summarized", async () => {
     const state = createSeed();
     const listResponse = governance(request(state, "/admin/users"));

@@ -268,7 +268,7 @@ export default function UsersPage() {
   const accountOptions = useMemo(() => accounts.map((a) => ({ id: a.id, label: a.name })), [accounts]);
   const accountOptionsById = useMemo(() => {
     const map = new Map<number, { name: string }>();
-    users.forEach((user) => user.account_details?.forEach((account) => map.set(account.id, account)));
+    users.forEach((user) => user.account_details.forEach((account) => map.set(account.id, account)));
     accounts.forEach((account) => map.set(account.id, account));
     return map;
   }, [accounts, users]);
