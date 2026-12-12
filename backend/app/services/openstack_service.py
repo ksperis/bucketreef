@@ -613,15 +613,6 @@ class OpenStackService:
             ),
         )
 
-    @staticmethod
-    def _is_catalog_context(context: OpenStackProjectContext) -> bool:
-        return bool(
-            context.target_id
-            and context.region_id
-            and context.endpoint_url
-            and context.endpoint_interface in {"public", "internal"}
-        )
-
     def _active_project_contexts(
         self, sessions: list[OpenStackSession],
     ) -> list[_ActiveOpenStackProject]:
@@ -644,7 +635,6 @@ class OpenStackService:
             for credential, context in rows
             if credential.secret_key
             and credential.expires_at > now
-            and self._is_catalog_context(context)
         ]
         endpoints = self._managed_endpoints({
             context.endpoint_url for _, context, _ in candidates
@@ -918,11 +908,6 @@ class OpenStackService:
         context = self.db.get(OpenStackProjectContext, context_id, populate_existing=True)
         if context is None or context.connection.user_id != user.id:
             raise OpenStackError("context_not_found", "OpenStack context not found", 404)
-        if not self._is_catalog_context(context):
-            raise OpenStackError(
-                "reauthentication_required",
-                "Reactivate this OpenStack project to discover its S3 region",
-            )
         cloud = context.connection.cloud
         endpoint = self._managed_endpoint(context.endpoint_url) if cloud.managed_endpoints_only else None
         if not self._endpoint_allowed(cloud, endpoint):

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Table, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, String, Table, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.security import EncryptedString
@@ -90,7 +90,14 @@ class OpenStackSession(Base):
 
 class OpenStackProjectContext(Base):
     __tablename__ = "openstack_project_contexts"
-    __table_args__ = (UniqueConstraint("connection_id", "project_id", "target_id", name="uq_openstack_project_target"),)
+    __table_args__ = (
+        UniqueConstraint("connection_id", "project_id", "target_id", name="uq_openstack_project_target"),
+        CheckConstraint(
+            "target_id != '' AND region_id != '' AND endpoint_url != '' "
+            "AND endpoint_interface IN ('public', 'internal')",
+            name="ck_openstack_project_catalog_target",
+        ),
+    )
     id = Column(String, primary_key=True, default=new_id)
     connection_id = Column(String, ForeignKey("openstack_connections.id", ondelete="CASCADE"), nullable=False, index=True)
     project_id = Column(String, nullable=False)

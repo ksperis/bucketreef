@@ -1,5 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
+## OpenStack catalog context consistency
+
+Revision `0279_openstack_catalog_checks` enforces the Keystone catalog target
+requirements for persisted OpenStack project contexts. It removes only contexts
+already rejected by the previous runtime checks and their session credentials.
+Valid public and internal catalog contexts and credentials are preserved.
+Users with an invalid historical context can activate their project again.
+Downgrading removes the constraint without restoring invalid contexts.
+
 ## Direct UI grants and user roles
 
 Back up the database before applying revision `0278_user_access_role_checks`.

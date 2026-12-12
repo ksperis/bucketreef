@@ -9664,7 +9664,13 @@
           "comments": "SQLAlchemy UniqueConstraint"
         }
       ],
-      "checkConstraints": [],
+      "checkConstraints": [
+        {
+          "id": "check:openstack_project_contexts:ck_openstack_project_catalog_target",
+          "expression": "target_id != '' AND region_id != '' AND endpoint_url != '' AND endpoint_interface IN ('public', 'internal')",
+          "createdAt": 0
+        }
+      ],
       "color": "#0F766E",
       "isView": false,
       "isMaterializedView": false,
