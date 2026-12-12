@@ -49,7 +49,7 @@ const makeAccountDetail = (overrides: Record<string, unknown> = {}) => ({
   storage_endpoint_url: "https://ceph.example.test",
   storage_endpoint_is_default: true,
   storage_endpoint_capabilities: { account: true, admin: true, usage: true, metrics: true },
-  quota_max_size_gb: null,
+  quota_max_size_bytes: null,
   quota_max_objects: null,
   max_buckets: null,
   max_users: null,
@@ -426,7 +426,7 @@ describe("AccountsPage modal tabs", () => {
 
   it("keeps usage and quotas in General and exposes account-specific settings separately", async () => {
     const account = await getS3AccountMock();
-    getS3AccountMock.mockResolvedValue({ ...account, rgw_tenant: "customer01", quota_max_size_gb: 2, quota_max_objects: 200 });
+    getS3AccountMock.mockResolvedValue({ ...account, rgw_tenant: "customer01", quota_max_size_bytes: 2 * 1024 ** 3, quota_max_objects: 200 });
     adminAccountStatsMock.mockReturnValue({
       stats: {
         total_bytes: 1024 ** 3,
@@ -599,8 +599,8 @@ describe("AccountsPage modal tabs", () => {
 
   it("refreshes account usage gauges from the saved quota response", async () => {
     const account = await getS3AccountMock();
-    getS3AccountMock.mockResolvedValue({ ...account, quota_max_size_gb: 2, quota_max_objects: 200 });
-    updateS3AccountMock.mockResolvedValue({ ...account, quota_max_size_gb: 4, quota_max_objects: 200 });
+    getS3AccountMock.mockResolvedValue({ ...account, quota_max_size_bytes: 2 * 1024 ** 3, quota_max_objects: 200 });
+    updateS3AccountMock.mockResolvedValue({ ...account, quota_max_size_bytes: 4 * 1024 ** 3, quota_max_objects: 200 });
     adminAccountStatsMock.mockReturnValue({
       stats: { total_bytes: 1024 ** 3, total_objects: 50, bucket_overview: null },
       loading: false,
@@ -910,7 +910,7 @@ describe("AccountsPage modal tabs", () => {
         admin: true,
         usage: true,
       },
-      quota_max_size_gb: null,
+      quota_max_size_bytes: null,
       quota_max_objects: null,
       user_links: [{
         user_id: 7,
@@ -977,7 +977,7 @@ describe("AccountsPage modal tabs", () => {
       storage_endpoint_id: 10,
       storage_endpoint_name: "ceph-main",
       storage_endpoint_url: "https://ceph.example.test",
-      quota_max_size_gb: null,
+      quota_max_size_bytes: null,
       quota_max_objects: null,
       user_links: [
         {
@@ -1327,8 +1327,7 @@ describe("AccountsPage modal tabs", () => {
       expect.objectContaining({
         name: "account-with-tags",
         rgw_tenant: "",
-        quota_max_size_gb: 2,
-        quota_max_size_unit: "TiB",
+        quota_max_size_bytes: 2 * 1024 ** 4,
         quota_max_objects: 1000,
         tags: [expect.objectContaining({ label: "finance", color_key: "neutral" })],
       })
@@ -1684,7 +1683,7 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.submit(form);
     await waitFor(() => expect(createS3AccountMock).toHaveBeenCalledTimes(2));
     expect(createS3AccountMock.mock.calls[1]).toEqual(createS3AccountMock.mock.calls[0]);
-    expect(createS3AccountMock).toHaveBeenLastCalledWith(expect.objectContaining({name: "Test RGW identity", quota_max_size_gb: 0.5, quota_max_size_unit: "TiB", quota_max_objects: 0, storage_endpoint_id: 10}));
+    expect(createS3AccountMock).toHaveBeenLastCalledWith(expect.objectContaining({name: "Test RGW identity", quota_max_size_bytes: 0.5 * 1024 ** 4, quota_max_objects: 0, storage_endpoint_id: 10}));
     await waitFor(() => expect(screen.queryByRole("form", {name: "Create RGW account"})).not.toBeInTheDocument());
   });
 
@@ -1834,7 +1833,7 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateS3AccountMock).toHaveBeenCalledOnce());
-    expect(updateS3AccountMock.mock.calls[0][1]).not.toHaveProperty("quota_max_size_gb");
+    expect(updateS3AccountMock.mock.calls[0][1]).not.toHaveProperty("quota_max_size_bytes");
     expect(updateS3AccountMock.mock.calls[0][1]).not.toHaveProperty("quota_max_objects");
   });
 
@@ -1855,22 +1854,22 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.change(screen.getByLabelText("Storage quota unit"), { target: { value: "TiB" } });
     fireEvent.submit(screen.getByRole("form", { name: "Edit RGW account" }));
     await waitFor(() => expect(updateS3AccountMock).toHaveBeenCalledOnce());
-    expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_size_gb: 0.5, quota_max_size_unit: "TiB", quota_max_objects: 0 }));
+    expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_size_bytes: 0.5 * 1024 ** 4, quota_max_objects: 0 }));
   });
 
   it("keeps a fractional storage quota exact when changing only the object limit", async () => {
     const account = await getS3AccountMock();
-    getS3AccountMock.mockResolvedValue({ ...account, quota_max_size_gb: 0.5001, quota_max_objects: 100 });
+    getS3AccountMock.mockResolvedValue({ ...account, quota_max_size_bytes: 512 * 1024 ** 2 + 1024, quota_max_objects: 100 });
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     const objects = await screen.findByLabelText("Object quota");
     await waitFor(() => expect(objects).toBeEnabled());
-    expect(screen.getByLabelText("Storage quota")).toHaveValue(0.5001);
+    expect(screen.getByLabelText("Storage quota")).toHaveValue((512 * 1024 ** 2 + 1024) / 1024 ** 3);
     expect(screen.getByLabelText("Storage quota unit")).toHaveValue("GiB");
     fireEvent.change(objects, { target: { value: "" } });
     fireEvent.submit(screen.getByRole("form", { name: "Edit RGW account" }));
     await waitFor(() => expect(updateS3AccountMock).toHaveBeenCalledOnce());
-    expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_size_gb: 0.5001, quota_max_size_unit: "GiB", quota_max_objects: null }));
+    expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_size_bytes: 512 * 1024 ** 2 + 1024, quota_max_objects: null }));
   });
 
   it("keeps endpoint-permission failures retryable without authorizing quota edits", async () => {

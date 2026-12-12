@@ -6,9 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Mapping
 
-from app.core.sensitive_data import sanitized_error_log_detail
 from app.services.rgw_admin import RGWAdminError
-from app.utils.size_units import size_to_bytes
 
 
 @dataclass(frozen=True)
@@ -19,14 +17,11 @@ class RgwQuotaUpdate:
 
 
 def prepare_rgw_quota_update(
-    max_size_gb: float | None,
+    max_size_bytes: int | None,
     max_objects: int | None,
-    max_size_unit: str | None = None,
 ) -> RgwQuotaUpdate:
-    try:
-        max_size_bytes = size_to_bytes(max_size_gb, max_size_unit)
-    except ValueError as exc:
-        raise ValueError(sanitized_error_log_detail(exc)) from exc
+    if max_size_bytes is not None and max_size_bytes < 0:
+        raise ValueError("Quota size must be non-negative")
     return RgwQuotaUpdate(
         max_size_bytes=max_size_bytes,
         max_objects=max_objects,

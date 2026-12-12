@@ -44,8 +44,8 @@ export default function AdminQuotaFields({
         <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-2">
           <UiInput
             label={adminText("Storage quota")}
-            name="quota_max_size_gb"
-            error={errors.quota_max_size_gb}
+            name="quota_max_size_value"
+            error={errors.quota_max_size_value}
             type="number"
             min={0}
             step="any"

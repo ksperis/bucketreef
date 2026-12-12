@@ -29,7 +29,6 @@ from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
-from app.utils.quota_stats import bytes_to_gb
 from app.utils.sql_search import text_search_predicate
 
 
@@ -87,7 +86,7 @@ class S3UserQueryService:
             row,
             user_links=user_links_map.get(row.id, []),
             group_links=group_links_map.get(row.id, []),
-            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
+            quota_max_size_bytes=quota_max_size_bytes,
             quota_max_objects=quota_max_objects,
             max_buckets=max_buckets,
             storage_endpoint=endpoint,

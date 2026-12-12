@@ -134,7 +134,7 @@ class S3AccountImportService:
             created.append(
                 s3_account_from_db(
                     account,
-                    quota_max_size_gb=None,
+                    quota_max_size_bytes=None,
                     quota_max_objects=None,
                     user_links=[],
                     group_links=[],

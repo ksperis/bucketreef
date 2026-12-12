@@ -151,8 +151,8 @@ def test_ensure_account_updates_existing_quota_through_provisioning_dependency()
             return account
 
     class _Quota:
-        def update(self, account_arg, max_size_gb, max_objects):  # noqa: ANN001
-            quota_updates.append((account_arg, max_size_gb, max_objects))
+        def update(self, account_arg, max_size_bytes, max_objects):  # noqa: ANN001
+            quota_updates.append((account_arg, max_size_bytes, max_objects))
 
     provisioning = SimpleNamespace(
         db=_Db(),
@@ -171,7 +171,7 @@ def test_ensure_account_updates_existing_quota_through_provisioning_dependency()
     )
 
     assert resolved is account
-    assert quota_updates == [(account, 12, None)]
+    assert quota_updates == [(account, 12 * 1024**3, None)]
 
 
 def test_ensure_account_returns_provisioned_account_directly():

@@ -335,9 +335,7 @@ export function readModels(c: DemoRequest): Response | undefined {
         manager_access_key_expiration_enabled: false,
         manager_private_access_enabled: false,
         manager_private_access_state: null,
-        quota_max_size_bytes: includeLimits && selectedS3User.quota_max_size_gb != null
-          ? Math.round(selectedS3User.quota_max_size_gb * GiB)
-          : null,
+        quota_max_size_bytes: includeLimits ? selectedS3User.quota_max_size_bytes : null,
         quota_max_objects: includeLimits ? selectedS3User.quota_max_objects : null,
         max_buckets: includeLimits ? selectedS3User.max_buckets : null,
         max_users: null,
@@ -362,9 +360,7 @@ export function readModels(c: DemoRequest): Response | undefined {
       manager_access_key_expiration_enabled: false,
       manager_private_access_enabled: false,
       manager_private_access_state: null,
-      quota_max_size_bytes: includeLimits && account.quota_max_size_gb != null
-        ? Math.round(account.quota_max_size_gb * GiB)
-        : null,
+      quota_max_size_bytes: includeLimits ? account.quota_max_size_bytes : null,
       quota_max_objects: includeLimits ? account.quota_max_objects : null,
       max_buckets: includeLimits ? 100 : null,
       max_users: includeLimits ? 100 : null,
@@ -542,8 +538,8 @@ export function readModels(c: DemoRequest): Response | undefined {
     }
     if (path === "/admin/usage-history") { const records: UsageHistoryRecord[] = state.history.flatMap((p, i) => state.accounts.map(a => ({ id: i * 10000 + a.id, granularity: "daily", period_start: p.timestamp, storage_endpoint_id: a.storage_endpoint_id, endpoint_name: a.storage_endpoint_name, subject_type: "account", subject_id: a.id, subject_name: a.name, subject_identifier: a.rgw_account_id, ...historicalUsage(state.snapshotInventory.filter(b => b.accountId === a.id), i), quota_size_bytes: 500 * GiB, quota_objects: a.quota_max_objects ?? null, usage_ratio_pct: null, samples_count: 24, collected_at: p.timestamp })));
       return json({ ...page(records, c.url), summary: { total_records: records.length, subjects_count: 5, latest_collected_at: state.initializedAt, max_usage_ratio_pct: null } } satisfies UsageHistoryResponse); }
-    if (path.endsWith("usage-summary")) return json({ available: true, source: "portal", label: account?.name ?? null, used_bytes: bytes, object_count: count, quota_max_size_bytes: (account?.quota_max_size_gb ?? 500) * GiB, quota_max_objects: account?.quota_max_objects ?? null } satisfies BrowserUsageSummary);
-    if (path.endsWith("/usage")) return json({ available: true, source: "portal", label: account?.name, used_bytes: bytes, used_objects: count, object_count: count, quota_max_size_bytes: (account?.quota_max_size_gb ?? 500) * GiB, quota_max_objects: account?.quota_max_objects });
+    if (path.endsWith("usage-summary")) return json({ available: true, source: "portal", label: account?.name ?? null, used_bytes: bytes, object_count: count, quota_max_size_bytes: account ? account.quota_max_size_bytes : 500 * GiB, quota_max_objects: account?.quota_max_objects ?? null } satisfies BrowserUsageSummary);
+    if (path.endsWith("/usage")) return json({ available: true, source: "portal", label: account?.name, used_bytes: bytes, used_objects: count, object_count: count, quota_max_size_bytes: account ? account.quota_max_size_bytes : 500 * GiB, quota_max_objects: account?.quota_max_objects });
     if (path.includes("usage-stats")) {
       const aggregate = { scope_kind: "account", scope_id: String(account?.id ?? eid), scope_name: account?.name ?? "Demo Ceph", bucket_count: selected.length, buckets_with_snapshot: selected.length, missing_bucket_count: 0, partial_scan_count: 0, object_version_count: count + selected.length, current_version_count: count, noncurrent_version_count: selected.length, delete_marker_count: 0, total_bytes: bytes, current_bytes: bytes, noncurrent_bytes: 0, data_type_distribution: [{ key: "json", label: "JSON datasets", count: Math.max(0, count - selected.length * 3), bytes: bytes * .995, ratio_count: .975, ratio_bytes: .995 }, { key: "documents", label: "Documents and media", count: selected.length * 3, bytes: bytes * .005, ratio_count: .025, ratio_bytes: .005 }], storage_class_distribution: [{ key: "STANDARD", label: "Standard", count, bytes, ratio_count: 1, ratio_bytes: 1 }], size_distribution: [{ key: "large", label: "1 MiB – 1 GiB", count: count - selected.length * 4, bytes: bytes * .99, ratio_count: .967, ratio_bytes: .99 }], age_distribution: [{ key: "recent", label: "0 – 90 days", count, bytes, ratio_count: 1, ratio_bytes: 1 }], current_vs_noncurrent: [{ key: "current", label: "Current", count, bytes, ratio_count: .992, ratio_bytes: .999 }, { key: "noncurrent", label: "Previous", count: selected.length, bytes: 100 * selected.length, ratio_count: .008, ratio_bytes: .001 }], warnings: ["Historical demo snapshot; no scan is executed."], oldest_snapshot_at: state.initializedAt, newest_snapshot_at: state.initializedAt };
       return json(path.includes("/buckets/") || path.includes("/storage-spaces/") ? { snapshot: { ...aggregate, bucket_name: path.split("/").at(-2), scan_mode: "versions", version_listing_available: true, calculated_at: state.initializedAt } } : { aggregate });

@@ -30,7 +30,17 @@ class FakeRGWAdmin:
         return {"keys": [{"access_key": "AKIA", "secret_key": "SECRET"}]}
 
     def get_user(self, uid, tenant=None, allow_not_found=False):
-        return {"uid": uid, "tenant": tenant or "", "keys": [{"access_key": "AKIA", "secret_key": "SECRET"}]}
+        max_size_bytes, max_objects = self.get_user_quota(uid, tenant)
+        return {
+            "uid": uid,
+            "tenant": tenant or "",
+            "keys": [{"access_key": "AKIA", "secret_key": "SECRET"}],
+            "user_quota": {
+                "enabled": max_size_bytes is not None or max_objects is not None,
+                "max_size": max_size_bytes,
+                "max_objects": max_objects,
+            },
+        }
 
     def create_access_key(
         self,
@@ -121,7 +131,7 @@ def test_admin_s3_user_create_maps_missing_storage_endpoint_to_not_found(client:
     assert response.json()["detail"] == "Storage endpoint not found."
 
 
-def test_admin_create_s3_user_with_quota_unit(monkeypatch, client: TestClient, db_session):
+def test_admin_create_s3_user_with_exact_quota_bytes(monkeypatch, client: TestClient, db_session):
     endpoint = _seed_ceph_endpoint(db_session)
     fake_rgw = FakeRGWAdmin()
     monkeypatch.setattr(
@@ -137,19 +147,18 @@ def test_admin_create_s3_user_with_quota_unit(monkeypatch, client: TestClient, d
         "rgw_tenant": "",
         "email": "quota-user@example.com",
         "storage_endpoint_id": endpoint.id,
-        "quota_max_size_gb": 1,
-        "quota_max_size_unit": "TiB",
+        "quota_max_size_bytes": 1024**4 + 1024,
         "quota_max_objects": 1000,
     }
     resp = client.post("/api/admin/s3-users", json=payload)
     assert resp.status_code == 201, resp.text
     data = resp.json()
-    assert data["quota_max_size_gb"] == 1024
+    assert data["quota_max_size_bytes"] == 1024**4 + 1024
     assert data["quota_max_objects"] == 1000
     assert fake_rgw.quota_calls == [
         {
             "uid": data["rgw_user_uid"],
-            "max_size_bytes": 1024 ** 4,
+            "max_size_bytes": 1024**4 + 1024,
             "max_size_gb": None,
             "max_objects": 1000,
             "quota_type": "user",
@@ -178,9 +187,9 @@ def test_admin_update_s3_user_quota(monkeypatch, client: TestClient, db_session)
 
     resp = client.patch(
         f"/api/admin/s3-users/{created['id']}",
-        json={"quota_max_size_gb": 50, "quota_max_size_unit": "GiB", "quota_max_objects": 500},
+        json={"quota_max_size_bytes": 50 * 1024**3 + 1024, "quota_max_objects": 500},
     )
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert data["quota_max_size_gb"] == 50
+    assert data["quota_max_size_bytes"] == 50 * 1024**3 + 1024
     assert data["quota_max_objects"] == 500

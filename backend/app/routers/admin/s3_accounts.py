@@ -150,7 +150,7 @@ def create_account(
             entity_id=str(created.id),
             account=created,
             metadata={
-                "quota_max_size_gb": created.quota_max_size_gb,
+                "quota_max_size_bytes": created.quota_max_size_bytes,
                 "quota_max_objects": created.quota_max_objects,
                 "tags": serialize_tag_summaries(created.tags),
             },

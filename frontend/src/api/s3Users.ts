@@ -9,7 +9,6 @@ import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { UserAvatarDescriptor } from "./users";
 import type { AccessKeyMetadata } from "./accessKeyContracts";
-import type { QuotaSizeUnit } from "../utils/quotaUnits";
 
 export type S3User = {
   id: number;
@@ -22,7 +21,7 @@ export type S3User = {
   created_at: string | null;
   user_links: S3UserUserLink[];
   group_links: S3UserGroupLink[];
-  quota_max_size_gb: number | null;
+  quota_max_size_bytes: number | null;
   quota_max_objects: number | null;
   max_buckets: number | null;
   storage_endpoint_id: number;
@@ -91,8 +90,7 @@ type CreateS3UserPayload = {
   uid?: string | null;
   rgw_tenant: string;
   email?: string | null;
-  quota_max_size_gb?: number | null;
-  quota_max_size_unit?: QuotaSizeUnit | null;
+  quota_max_size_bytes?: number | null;
   quota_max_objects?: number | null;
   max_buckets?: number | null;
   storage_endpoint_id: number;
@@ -121,8 +119,7 @@ export type UpdateS3UserPayload = {
   email?: string | null;
   user_links?: S3UserUserLinkInput[];
   group_links?: S3UserGroupLinkInput[];
-  quota_max_size_gb?: number | null;
-  quota_max_size_unit?: QuotaSizeUnit | null;
+  quota_max_size_bytes?: number | null;
   quota_max_objects?: number | null;
   max_buckets?: number | null;
   tags?: TagDefinitionInput[];

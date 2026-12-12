@@ -12,7 +12,6 @@ from app.models.managed_resource_features import (
     ManagedS3ResourceFeatures,
 )
 from app.models.pagination import PaginatedResponse
-from app.models.quota import QuotaSizeUnit
 from app.models.tagging import (
     OptionalTagDefinitionList,
     RequiredTagDefinitionList,
@@ -79,7 +78,7 @@ class S3AccountSummary(ManagedS3ResourceFeatures):
 
 
 class S3Account(S3AccountSummary):
-    quota_max_size_gb: Optional[float]
+    quota_max_size_bytes: Optional[int]
     quota_max_objects: Optional[int]
     max_buckets: Optional[int]
     max_users: Optional[int]
@@ -100,8 +99,7 @@ class S3AccountCreate(ApiModel):
     description: Optional[str] = Field(default=None, max_length=2000)
     rgw_tenant: str
     email: Optional[str] = None
-    quota_max_size_gb: Optional[float] = None
-    quota_max_size_unit: Optional[QuotaSizeUnit] = None
+    quota_max_size_bytes: Optional[int] = Field(default=None, ge=0, strict=True)
     quota_max_objects: Optional[int] = None
     storage_endpoint_id: int
     tags: RequiredTagDefinitionList = Field(default_factory=list)
@@ -147,8 +145,7 @@ class S3AccountImport(ApiModel):
 
 
 class S3AccountUpdate(ManagedS3ResourceFeatureOverrides):
-    quota_max_size_gb: Optional[float] = None
-    quota_max_size_unit: Optional[QuotaSizeUnit] = None
+    quota_max_size_bytes: Optional[int] = Field(default=None, ge=0, strict=True)
     quota_max_objects: Optional[int] = None
     max_buckets: Optional[int] = Field(default=None, ge=0)
     max_users: Optional[int] = Field(default=None, ge=0)

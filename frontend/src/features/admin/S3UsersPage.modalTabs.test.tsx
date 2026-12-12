@@ -52,7 +52,7 @@ function makeS3User(overrides: Partial<S3User> = {}): S3User {
     created_at: null,
     user_links: [],
     group_links: [],
-    quota_max_size_gb: null,
+    quota_max_size_bytes: null,
     quota_max_objects: null,
     max_buckets: null,
     storage_endpoint_id: 10,
@@ -139,7 +139,7 @@ describe("S3UsersPage modal tabs", () => {
         makeS3User({
           tags: [makeTag(601, "legacy")],
           email: "rgw-user-1@example.com",
-          quota_max_size_gb: 1,
+          quota_max_size_bytes: 1 * 1024 ** 3,
           quota_max_objects: 100,
           bucket_count: 0,
         }),
@@ -195,7 +195,7 @@ describe("S3UsersPage modal tabs", () => {
     getS3UserMock.mockResolvedValue(makeS3User({
       tags: [makeTag(601, "legacy")],
       email: "rgw-user-1@example.com",
-      quota_max_size_gb: 1,
+      quota_max_size_bytes: 1 * 1024 ** 3,
       quota_max_objects: 100,
       bucket_count: 0,
     }));
@@ -204,7 +204,7 @@ describe("S3UsersPage modal tabs", () => {
     updateS3UserMock.mockResolvedValue(makeS3User({
       tags: [makeTag(601, "legacy")],
       email: "rgw-user-1@example.com",
-      quota_max_size_gb: 1,
+      quota_max_size_bytes: 1 * 1024 ** 3,
       quota_max_objects: 100,
       bucket_count: 0,
     }));
@@ -258,7 +258,7 @@ describe("S3UsersPage modal tabs", () => {
         makeS3User({
           name: "default-user",
           rgw_user_uid: "default-user",
-          quota_max_size_gb: 1,
+          quota_max_size_bytes: 1 * 1024 ** 3,
           quota_max_objects: 100,
           bucket_count: 0,
         }),
@@ -267,7 +267,7 @@ describe("S3UsersPage modal tabs", () => {
           name: "tenant-user",
           rgw_user_uid: "tenant-user-uid",
           rgw_tenant: "customer01",
-          quota_max_size_gb: 1,
+          quota_max_size_bytes: 1 * 1024 ** 3,
           quota_max_objects: 100,
           bucket_count: 0,
         }),
@@ -444,7 +444,7 @@ describe("S3UsersPage modal tabs", () => {
         makeS3User({
           tags: [makeTag(601, "legacy")],
           email: "rgw-user-1@example.com",
-          quota_max_size_gb: null,
+          quota_max_size_bytes: null,
           quota_max_objects: null,
           bucket_count: 0,
         }),
@@ -455,7 +455,7 @@ describe("S3UsersPage modal tabs", () => {
       has_next: false,
     });
     getS3UserMock.mockResolvedValueOnce(makeS3User({
-      quota_max_size_gb: 2,
+      quota_max_size_bytes: 2 * 1024 ** 3,
       quota_max_objects: 200,
     }));
 
@@ -611,7 +611,7 @@ describe("S3UsersPage modal tabs", () => {
             manager_access: true,
             allow_manager_browser_data_access: false,
           }],
-          quota_max_size_gb: 1,
+          quota_max_size_bytes: 1 * 1024 ** 3,
           quota_max_objects: 100,
           bucket_count: 0,
         }),
@@ -653,7 +653,7 @@ describe("S3UsersPage modal tabs", () => {
       items: [
         makeS3User({
           email: "rgw-user-1@example.com",
-          quota_max_size_gb: 1,
+          quota_max_size_bytes: 1 * 1024 ** 3,
           quota_max_objects: 100,
           bucket_count: 0,
         }),
@@ -1048,7 +1048,7 @@ describe("S3UsersPage modal tabs", () => {
       const taggedUser = makeS3User({
         tags: [makeTag(601, "legacy")],
         email: "rgw-user-1@example.com",
-        quota_max_size_gb: 1,
+        quota_max_size_bytes: 1 * 1024 ** 3,
         quota_max_objects: 100,
         bucket_count: 0,
       });
@@ -1057,7 +1057,7 @@ describe("S3UsersPage modal tabs", () => {
         name: "rgw-user-2",
         rgw_user_uid: "rgw-uid-2",
         email: "rgw-user-2@example.com",
-        quota_max_size_gb: 1,
+        quota_max_size_bytes: 1 * 1024 ** 3,
         quota_max_objects: 100,
         bucket_count: 0,
       });
@@ -1189,7 +1189,7 @@ describe("S3UsersPage modal tabs", () => {
     fireEvent.submit(form);
     await waitFor(() => expect(createS3UserMock).toHaveBeenCalledTimes(2));
     expect(createS3UserMock.mock.calls[1]).toEqual(createS3UserMock.mock.calls[0]);
-    expect(createS3UserMock).toHaveBeenLastCalledWith(expect.objectContaining({name: "Test RGW identity", quota_max_size_gb: 0.5, quota_max_size_unit: "TiB", quota_max_objects: 0, storage_endpoint_id: 10}));
+    expect(createS3UserMock).toHaveBeenLastCalledWith(expect.objectContaining({name: "Test RGW identity", quota_max_size_bytes: 0.5 * 1024 ** 4, quota_max_objects: 0, storage_endpoint_id: 10}));
     await waitFor(() => expect(screen.queryByRole("form", {name: "Create RGW user"})).not.toBeInTheDocument());
   });
 

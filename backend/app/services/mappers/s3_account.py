@@ -16,7 +16,7 @@ from app.models.tagging import TagDefinitionSummary
 def s3_account_from_db(
     account: DBS3Account,
     *,
-    quota_max_size_gb: float | None = None,
+    quota_max_size_bytes: int | None = None,
     quota_max_objects: int | None = None,
     max_buckets: int | None = None,
     max_users: int | None = None,
@@ -41,7 +41,7 @@ def s3_account_from_db(
         description=account.description,
         rgw_account_id=account.rgw_account_id,
         rgw_tenant=account.rgw_tenant,
-        quota_max_size_gb=quota_max_size_gb,
+        quota_max_size_bytes=quota_max_size_bytes,
         quota_max_objects=quota_max_objects,
         max_buckets=max_buckets,
         max_users=max_users,

@@ -69,7 +69,7 @@ class S3AccountsService:
         endpoint = provisioned.endpoint
         return s3_account_from_db(
             account,
-            quota_max_size_gb=provisioned.quota_max_size_gb,
+            quota_max_size_bytes=provisioned.quota_max_size_bytes,
             quota_max_objects=provisioned.quota_max_objects,
             user_links=[],
             group_links=[],

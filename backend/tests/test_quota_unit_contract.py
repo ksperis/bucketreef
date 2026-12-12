@@ -13,22 +13,6 @@ VALID_QUOTA_UNITS = ("MiB", "GiB", "TiB")
 
 
 def _validate_all_quota_writes(unit: str) -> None:
-    S3AccountCreate(
-        name="quota-account",
-        rgw_tenant="",
-        quota_max_size_gb=1,
-        quota_max_size_unit=unit,
-        storage_endpoint_id=1,
-    )
-    S3AccountUpdate(quota_max_size_gb=1, quota_max_size_unit=unit)
-    S3UserCreate(
-        name="quota-user",
-        rgw_tenant="",
-        quota_max_size_gb=1,
-        quota_max_size_unit=unit,
-        storage_endpoint_id=1,
-    )
-    S3UserUpdate(quota_max_size_gb=1, quota_max_size_unit=unit)
     BucketQuotaUpdate(enabled=True, max_size_gb=1, max_size_unit=unit)
     PortalAccountQuotaChangeRequestCreate(
         request_type="account_quota_change",
@@ -46,22 +30,6 @@ def test_quota_write_models_accept_canonical_size_units(unit: str) -> None:
 @pytest.mark.parametrize("unit", ("B", "GB", "gib"))
 def test_quota_write_models_reject_noncanonical_size_units(unit: str) -> None:
     validators = (
-        lambda: S3AccountCreate(
-            name="quota-account",
-            rgw_tenant="",
-            quota_max_size_gb=1,
-            quota_max_size_unit=unit,
-            storage_endpoint_id=1,
-        ),
-        lambda: S3AccountUpdate(quota_max_size_gb=1, quota_max_size_unit=unit),
-        lambda: S3UserCreate(
-            name="quota-user",
-            rgw_tenant="",
-            quota_max_size_gb=1,
-            quota_max_size_unit=unit,
-            storage_endpoint_id=1,
-        ),
-        lambda: S3UserUpdate(quota_max_size_gb=1, quota_max_size_unit=unit),
         lambda: BucketQuotaUpdate(enabled=True, max_size_gb=1, max_size_unit=unit),
         lambda: PortalAccountQuotaChangeRequestCreate(
             request_type="account_quota_change",
@@ -74,3 +42,30 @@ def test_quota_write_models_reject_noncanonical_size_units(unit: str) -> None:
     for validate in validators:
         with pytest.raises(ValidationError):
             validate()
+
+
+@pytest.fixture(params=[
+    lambda **kwargs: S3AccountCreate(name="quota-account", rgw_tenant="", storage_endpoint_id=1, **kwargs),
+    S3AccountUpdate,
+    lambda **kwargs: S3UserCreate(name="quota-user", rgw_tenant="", storage_endpoint_id=1, **kwargs),
+    S3UserUpdate,
+])
+def resource_quota_model(request):
+    return request.param
+
+
+@pytest.mark.parametrize("value", [None, 0, 1024**4 + 1024])
+def test_resource_quota_accepts_exact_bytes(resource_quota_model, value):
+    assert resource_quota_model(quota_max_size_bytes=value).quota_max_size_bytes == value
+
+
+@pytest.mark.parametrize("value", [-1, 0.5, "1024", True])
+def test_resource_quota_rejects_non_integer_or_negative_bytes(resource_quota_model, value):
+    with pytest.raises(ValidationError):
+        resource_quota_model(quota_max_size_bytes=value)
+
+
+@pytest.mark.parametrize("field", ["quota_max_size_gb", "quota_max_size_unit"])
+def test_resource_quota_rejects_legacy_fields(resource_quota_model, field):
+    with pytest.raises(ValidationError):
+        resource_quota_model(**{field: 1})

@@ -453,7 +453,7 @@ def test_create_account_with_root(db_session, monkeypatch):
     payload = S3AccountCreate(
         name="TestS3Account",
         email=None,
-        quota_max_size_gb=None,
+        quota_max_size_bytes=None,
         quota_max_objects=None,
         rgw_tenant="",
         storage_endpoint_id=endpoint.id,
@@ -1061,7 +1061,7 @@ def test_create_account_requires_account_api_feature(db_session, monkeypatch):
     payload = S3AccountCreate(
         name="BlockedByFeature",
         email=None,
-        quota_max_size_gb=None,
+        quota_max_size_bytes=None,
         quota_max_objects=None,
         rgw_tenant="",
         storage_endpoint_id=endpoint.id,

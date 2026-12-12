@@ -13,7 +13,6 @@ from app.models.managed_resource_features import (
     ManagedS3UserFeatureOverrides,
     ManagedS3UserFeatures,
 )
-from app.models.quota import QuotaSizeUnit
 from app.utils.rgw_identifiers import validate_rgw_user_uid, validate_rgw_tenant
 from app.models.pagination import PaginatedResponse
 from app.models.tagging import (
@@ -72,7 +71,7 @@ class S3User(S3UserSummary):
     created_at: Optional[datetime]
     user_links: list[S3UserUserLink]
     group_links: list[S3UserGroupLink]
-    quota_max_size_gb: Optional[float]
+    quota_max_size_bytes: Optional[int]
     quota_max_objects: Optional[int]
     max_buckets: Optional[int]
     bucket_count: Optional[int]
@@ -84,8 +83,7 @@ class S3UserCreate(ApiModel):
     uid: Optional[str] = None
     rgw_tenant: str
     email: Optional[str] = None
-    quota_max_size_gb: Optional[float] = None
-    quota_max_size_unit: Optional[QuotaSizeUnit] = None
+    quota_max_size_bytes: Optional[int] = Field(default=None, ge=0, strict=True)
     quota_max_objects: Optional[int] = None
     storage_endpoint_id: int
     tags: RequiredTagDefinitionList = Field(default_factory=list)
@@ -121,8 +119,7 @@ class S3UserUpdate(ManagedS3UserFeatureOverrides):
     email: Optional[str] = None
     user_links: Optional[list[S3UserUserLinkInput]] = None
     group_links: Optional[list[S3UserGroupLinkInput]] = None
-    quota_max_size_gb: Optional[float] = None
-    quota_max_size_unit: Optional[QuotaSizeUnit] = None
+    quota_max_size_bytes: Optional[int] = Field(default=None, ge=0, strict=True)
     quota_max_objects: Optional[int] = None
     max_buckets: Optional[int] = Field(default=None, ge=0)
     tags: OptionalTagDefinitionList = None

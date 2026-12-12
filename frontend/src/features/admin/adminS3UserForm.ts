@@ -7,7 +7,7 @@ import type {
 } from "../../api/s3Users";
 import type { QuotaSizeUnit } from "../../utils/quotaUnits";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { buildAdminQuotaSizeEditorValue, adminQuotaSizeBytes } from "./adminQuotaForm";
 import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
 
 export function emptyAdminS3UserForm() {
@@ -18,7 +18,7 @@ export function emptyAdminS3UserForm() {
     tags: [] as UiTagDefinition[],
     user_links: [] as S3UserUserLinkInput[],
     group_links: [] as S3UserGroupLinkInput[],
-    quota_max_size_gb: "",
+    quota_max_size_value: "",
     quota_max_size_unit: "GiB" as QuotaSizeUnit,
     quota_max_objects: "",
     max_buckets: "",
@@ -74,7 +74,7 @@ export function buildEditS3UserDraft<T extends { tags: UiTagDefinition[] }>(form
 }
 
 export function adminS3UserForm(user: S3User): AdminS3UserForm {
-  const quota = buildAdminQuotaSizeEditorValue(user.quota_max_size_gb);
+  const quota = buildAdminQuotaSizeEditorValue(user.quota_max_size_bytes);
   return {
     name: user.name,
     description: user.description ?? "",
@@ -92,7 +92,7 @@ export function adminS3UserForm(user: S3User): AdminS3UserForm {
       manager_access: link.manager_access,
       browser_mode: link.browser_mode,
     })),
-    quota_max_size_gb: quota.value,
+    quota_max_size_value: quota.value,
     quota_max_size_unit: quota.unit,
     quota_max_objects: user.quota_max_objects == null ? "" : String(user.quota_max_objects),
     max_buckets: user.max_buckets == null ? "" : String(user.max_buckets),
@@ -141,8 +141,7 @@ export function adminS3UserPayload(
       allow_managed_private_connection_provisioning: form.allow_managed_private_connection_provisioning,
     } : {}),
     ...(allowQuotaUpdates ? {
-      quota_max_size_gb: form.quota_max_size_gb !== "" ? Number(form.quota_max_size_gb) : null,
-      quota_max_size_unit: form.quota_max_size_gb !== "" ? form.quota_max_size_unit : null,
+      quota_max_size_bytes: form.quota_max_size_value !== "" ? adminQuotaSizeBytes(form.quota_max_size_value, form.quota_max_size_unit) : null,
       quota_max_objects: form.quota_max_objects !== "" ? Number(form.quota_max_objects) : null,
     } : {}),
     ...(allowLimitUpdates && form.max_buckets !== baseline.max_buckets ? {

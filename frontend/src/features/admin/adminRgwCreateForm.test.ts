@@ -14,7 +14,7 @@ describe("adminRgwCreateForm", () => {
       rgw_tenant: " tenant-a ",
       email: " account@example.test ",
       tags: [{ label: " Team ", color_key: "sky" as const, scope: "standard" as const }],
-      quota_max_size_gb: "2",
+      quota_max_size_value: "2",
       quota_max_objects: "100",
     };
 
@@ -24,8 +24,7 @@ describe("adminRgwCreateForm", () => {
       rgw_tenant: "tenant-a",
       email: "account@example.test",
       tags: [{ id: undefined, label: "Team", color_key: "sky", scope: "standard" }],
-      quota_max_size_gb: 2,
-      quota_max_size_unit: "GiB",
+      quota_max_size_bytes: 2 * 1024 ** 3,
       quota_max_objects: 100,
       storage_endpoint_id: 10,
     });
@@ -46,8 +45,7 @@ describe("adminRgwCreateForm", () => {
       rgw_tenant: "",
       email: undefined,
       tags: [],
-      quota_max_size_gb: undefined,
-      quota_max_size_unit: undefined,
+      quota_max_size_bytes: undefined,
       quota_max_objects: undefined,
       storage_endpoint_id: 10,
     });

@@ -41,7 +41,7 @@ def test_s3_account_responses_require_complete_canonical_payloads() -> None:
         "description",
         "rgw_account_id",
         "rgw_tenant",
-        "quota_max_size_gb",
+        "quota_max_size_bytes",
         "quota_max_objects",
         "max_buckets",
         "max_users",

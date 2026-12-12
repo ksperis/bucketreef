@@ -49,8 +49,8 @@ class FakeAccountQuotaOperations:
     def get_quota_bytes(self, account):  # noqa: ANN001
         return self.quota
 
-    def update(self, account, max_size_gb, max_objects, max_size_unit=None):  # noqa: ANN001
-        self.updates.append((account.id, max_size_gb, max_objects, max_size_unit))
+    def update(self, account, max_size_bytes, max_objects):  # noqa: ANN001
+        self.updates.append((account.id, max_size_bytes, max_objects))
 
 
 class FakeAccountRepository:
@@ -1099,7 +1099,7 @@ def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(
 
     assert approved.status == "approved"
     assert fake_repository.checked_account_ids == [account.id]
-    assert fake_quota.updates == [(account.id, target_gib, 123, "GiB")]
+    assert fake_quota.updates == [(account.id, target_gib * 1024**3, 123)]
     assert result["previous_quota_size_gb"] == 10
     assert result["target_quota_bytes"] == target_gib * 1024**3
 

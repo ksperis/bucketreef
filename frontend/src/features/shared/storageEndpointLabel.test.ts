@@ -29,7 +29,7 @@ function account(overrides: Partial<S3Account>): S3Account {
     id: 1,
     name: "Primary",
     tags: [],
-    quota_max_size_gb: null,
+    quota_max_size_bytes: null,
     quota_max_objects: null,
     max_buckets: null,
     max_users: null,

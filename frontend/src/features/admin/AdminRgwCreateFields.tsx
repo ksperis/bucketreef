@@ -50,9 +50,9 @@ export default function AdminRgwCreateFields({kind, value, onChange, errors, bus
           hint={tags.loading ? "Loading existing tag catalog..." : undefined} />
       </div>
     </SettingsSection>
-    <AdminQuotaFields compact errors={errors} storageValue={value.quota_max_size_gb} storageUnit={value.quota_max_size_unit}
+    <AdminQuotaFields compact errors={errors} storageValue={value.quota_max_size_value} storageUnit={value.quota_max_size_unit}
       objectValue={value.quota_max_objects} disabled={busy}
-      onStorageValueChange={quota_max_size_gb => onChange({quota_max_size_gb})}
+      onStorageValueChange={quota_max_size_value => onChange({quota_max_size_value})}
       onStorageUnitChange={quota_max_size_unit => onChange({quota_max_size_unit})}
       onObjectValueChange={quota_max_objects => onChange({quota_max_objects})} />
   </>;

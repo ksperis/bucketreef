@@ -322,7 +322,7 @@ def _provision_account(
         "name": f"{ceph_test_settings.test_prefix}-acct-{_rand_suffix()}",
         "rgw_tenant": "",
         "email": f"{_rand_suffix()}@example.com",
-        "quota_max_size_gb": 5,
+        "quota_max_size_bytes": 5 * 1024**3,
         "quota_max_objects": 5000,
         "storage_endpoint_id": storage_endpoint_id,
     }

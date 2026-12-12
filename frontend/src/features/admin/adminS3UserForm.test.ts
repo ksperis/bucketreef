@@ -20,7 +20,7 @@ function makeUser(overrides: Partial<S3User> = {}): S3User {
     created_at: null,
     user_links: [],
     group_links: [],
-    quota_max_size_gb: null,
+    quota_max_size_bytes: null,
     quota_max_objects: null,
     max_buckets: null,
     storage_endpoint_id: 10,
@@ -48,7 +48,7 @@ describe("adminS3UserForm", () => {
     const form = adminS3UserForm(makeUser({
       email: "user@example.test",
       description: "Analytics ingest user",
-      quota_max_size_gb: 0.5,
+      quota_max_size_bytes: 0.5 * 1024 ** 3,
       quota_max_objects: 42,
       allow_access_key_management: true,
       user_links: [{
@@ -64,7 +64,7 @@ describe("adminS3UserForm", () => {
     expect(form).toEqual(expect.objectContaining({
       email: "user@example.test",
       description: "Analytics ingest user",
-      quota_max_size_gb: "512",
+      quota_max_size_value: "512",
       quota_max_size_unit: "MiB",
       quota_max_objects: "42",
       allow_access_key_management: true,
@@ -78,7 +78,7 @@ describe("adminS3UserForm", () => {
     const form: ReturnType<typeof emptyAdminS3UserForm> = {
       ...emptyAdminS3UserForm(),
       name: "Updated",
-      quota_max_size_gb: "2",
+      quota_max_size_value: "2",
       quota_max_size_unit: "GiB",
       quota_max_objects: "100",
       allow_bucket_quota_management: true,
@@ -102,8 +102,7 @@ describe("adminS3UserForm", () => {
       group_links: [],
       allow_bucket_usage_stats: true,
       allow_bucket_usage_stats_collection: false,
-      quota_max_size_gb: 2,
-      quota_max_size_unit: "GiB",
+      quota_max_size_bytes: 2 * 1024 ** 3,
       quota_max_objects: 100,
     });
 
@@ -111,7 +110,7 @@ describe("adminS3UserForm", () => {
       allow_bucket_quota_management: true,
       allow_access_key_management: null,
     }));
-    expect(adminS3UserPayload(form, baseline, false, false, true)).not.toHaveProperty("quota_max_size_gb");
+    expect(adminS3UserPayload(form, baseline, false, false, true)).not.toHaveProperty("quota_max_size_bytes");
   });
 
   it("uses null to clear an existing email address", () => {

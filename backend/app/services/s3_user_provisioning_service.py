@@ -23,7 +23,6 @@ from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.services.tags_service import TagsService
-from app.utils.quota_stats import bytes_to_gb
 from app.utils.rgw_payloads import split_rgw_tenant_uid
 
 
@@ -34,7 +33,7 @@ logger = logging.getLogger(__name__)
 class S3UserProvisioningResult:
     s3_user: S3User
     endpoint: StorageEndpoint
-    quota_max_size_gb: float | None
+    quota_max_size_bytes: int | None
     quota_max_objects: int | None
 
 
@@ -123,7 +122,7 @@ class S3UserProvisioningService:
         return S3UserProvisioningResult(
             s3_user=s3_user,
             endpoint=endpoint,
-            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
+            quota_max_size_bytes=quota_max_size_bytes,
             quota_max_objects=quota_max_objects,
         )
 
@@ -190,7 +189,7 @@ class S3UserProvisioningService:
         access_key: str,
         secret_key: str,
     ) -> None:
-        if payload.quota_max_size_gb is not None or payload.quota_max_objects is not None:
+        if payload.quota_max_size_bytes is not None or payload.quota_max_objects is not None:
             context = S3ExecutionContext(
                 context_id=f"s3u-pending-{uid}",
                 context_kind="s3_user",
@@ -205,9 +204,8 @@ class S3UserProvisioningService:
             )
             self.quota.update(
                 context,
-                payload.quota_max_size_gb,
+                payload.quota_max_size_bytes,
                 payload.quota_max_objects,
-                payload.quota_max_size_unit,
                 admin=admin,
             )
 

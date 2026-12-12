@@ -234,7 +234,7 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
                           <UsageTile
                             label={adminText("Storage")}
                             used={usage.stats?.total_bytes ?? null}
-                            quota={savedAccount.quota_max_size_gb != null ? savedAccount.quota_max_size_gb * 1024 ** 3 : null}
+                            quota={savedAccount.quota_max_size_bytes}
                             formatter={formatBytes}
                             quotaFormatter={formatBytes}
                             emptyHint={adminText("No storage quota defined.")}
@@ -257,9 +257,9 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
                         ]} />}
                       </>}
               </SettingsSection>
-              <AdminQuotaFields compact storageValue={form.draft.quota_max_size_gb} storageUnit={form.draft.quota_max_size_unit}
+              <AdminQuotaFields compact storageValue={form.draft.quota_max_size_value} storageUnit={form.draft.quota_max_size_unit}
                 objectValue={form.draft.quota_max_objects} disabled={!allowQuotaUpdates} errors={attempted ? quotaErrors : {}}
-                onStorageValueChange={value => update("quota_max_size_gb", value)} onStorageUnitChange={value => update("quota_max_size_unit", value)}
+                onStorageValueChange={value => update("quota_max_size_value", value)} onStorageUnitChange={value => update("quota_max_size_unit", value)}
                 onObjectValueChange={value => update("quota_max_objects", value)} />
               {permissionLoading ? <p role="status">{adminText("Checking endpoint permissions...")}</p> : permissionError ? <UiInlineMessage tone="error" role="alert">
                 {permissionError} <SettingsButton variant="secondary" onClick={() => void loadPermissions(account.storage_endpoint_id)}>{adminText("Retry permissions")}</SettingsButton>

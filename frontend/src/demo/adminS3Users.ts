@@ -97,16 +97,15 @@ function updateTags(c: DemoRequest, user: DemoS3User): void {
 }
 
 function updateQuota(user: DemoS3User, body: Record<string, unknown>): void {
-  if (!("quota_max_size_gb" in body)) return;
-  if (body.quota_max_size_gb === null) {
-    user.quota_max_size_gb = null;
+  if (!("quota_max_size_bytes" in body)) return;
+  if (body.quota_max_size_bytes === null) {
+    user.quota_max_size_bytes = null;
     return;
   }
-  if (typeof body.quota_max_size_gb !== "number" || !Number.isFinite(body.quota_max_size_gb)) {
+  if (typeof body.quota_max_size_bytes !== "number" || !Number.isInteger(body.quota_max_size_bytes) || body.quota_max_size_bytes < 0) {
     throw new DemoError(422, "Invalid RGW user quota");
   }
-  const factor = body.quota_max_size_unit === "MiB" ? 1 / 1024 : body.quota_max_size_unit === "TiB" ? 1024 : 1;
-  user.quota_max_size_gb = body.quota_max_size_gb * factor;
+  user.quota_max_size_bytes = body.quota_max_size_bytes;
 }
 
 function updateUser(c: DemoRequest, user: DemoS3User): Response {

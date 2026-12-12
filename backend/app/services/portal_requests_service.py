@@ -664,9 +664,8 @@ class PortalRequestsService:
         self.account_repository.ensure_not_pending_deletion(int(row.account_id))
         self.account_quota.update(
             row.account,
-            target_value,
+            target_bytes,
             current_objects,
-            target_unit,
         )
         return {
             "previous_quota_size_gb": bytes_to_gb(current_bytes),

@@ -6,7 +6,7 @@ import type {
   updateS3Account,
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { buildAdminQuotaSizeEditorValue, adminQuotaSizeBytes } from "./adminQuotaForm";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
 
 export const ADMIN_ACCOUNT_LIMIT_FIELDS = [
@@ -42,11 +42,11 @@ export function buildImportAccountDraft(
 }
 
 export function adminAccountForm(account: S3Account) {
-  const quota = buildAdminQuotaSizeEditorValue(account.quota_max_size_gb);
+  const quota = buildAdminQuotaSizeEditorValue(account.quota_max_size_bytes);
   return {
     description: account.description ?? "",
     tags: normalizeUiTags(account.tags),
-    quota_max_size_gb: quota.value,
+    quota_max_size_value: quota.value,
     quota_max_size_unit: quota.unit,
     quota_max_objects: account.quota_max_objects == null ? "" : String(account.quota_max_objects),
     max_buckets: account.max_buckets == null ? "" : String(account.max_buckets),
@@ -71,7 +71,7 @@ export function adminAccountForm(account: S3Account) {
 export type AdminAccountForm = ReturnType<typeof adminAccountForm>;
 
 export function accountQuotaChanged(draft: AdminAccountForm, baseline: AdminAccountForm) {
-  return draft.quota_max_size_gb !== baseline.quota_max_size_gb
+  return draft.quota_max_size_value !== baseline.quota_max_size_value
     || draft.quota_max_size_unit !== baseline.quota_max_size_unit
     || draft.quota_max_objects !== baseline.quota_max_objects;
 }
@@ -131,8 +131,7 @@ export function adminAccountPayload(
       allow_manager_browser_data_access_for_all_admins: draft.allow_manager_browser_data_access_for_all_admins,
     } : {}),
     ...(allowQuotaUpdates && accountQuotaChanged(draft, baseline) ? {
-      quota_max_size_gb: draft.quota_max_size_gb !== "" ? Number(draft.quota_max_size_gb) : null,
-      quota_max_size_unit: draft.quota_max_size_gb !== "" ? draft.quota_max_size_unit : null,
+      quota_max_size_bytes: draft.quota_max_size_value !== "" ? adminQuotaSizeBytes(draft.quota_max_size_value, draft.quota_max_size_unit) : null,
       quota_max_objects: draft.quota_max_objects !== "" ? Number(draft.quota_max_objects) : null,
     } : {}),
     ...(allowLimitUpdates && accountLimitsChanged(draft, baseline) ? Object.fromEntries(

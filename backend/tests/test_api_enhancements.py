@@ -27,7 +27,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
         def create_account_with_manager(self, payload):  # noqa: ANN001
             captured["name"] = payload.name
             captured["email"] = payload.email
-            captured["quota_max_size_gb"] = payload.quota_max_size_gb
+            captured["quota_max_size_bytes"] = payload.quota_max_size_bytes
             captured["quota_max_objects"] = payload.quota_max_objects
             return S3AccountSchema(
                 id=101,
@@ -36,7 +36,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
                 email=payload.email,
                 rgw_account_id="RGW00000000000000101",
                 rgw_tenant="",
-                quota_max_size_gb=payload.quota_max_size_gb,
+                quota_max_size_bytes=payload.quota_max_size_bytes,
                 quota_max_objects=payload.quota_max_objects,
                 max_buckets=None,
                 max_users=None,
@@ -78,7 +78,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
             "name": "quota-acc",
             "rgw_tenant": "",
             "email": "quota@example.com",
-            "quota_max_size_gb": 500,
+            "quota_max_size_bytes": 500 * 1024**3 + 1024,
             "quota_max_objects": 1000000,
             "storage_endpoint_id": 1,
         },
@@ -87,7 +87,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["name"] == "quota-acc"
-    assert body["quota_max_size_gb"] == 500
+    assert body["quota_max_size_bytes"] == 500 * 1024**3 + 1024
     assert body["quota_max_objects"] == 1000000
     assert body["storage_endpoint_id"] == 1
     assert body["storage_endpoint_name"] == "Ceph"
@@ -95,7 +95,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient):
     assert captured == {
         "name": "quota-acc",
         "email": "quota@example.com",
-        "quota_max_size_gb": 500,
+        "quota_max_size_bytes": 500 * 1024**3 + 1024,
         "quota_max_objects": 1000000,
     }
 

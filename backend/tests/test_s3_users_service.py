@@ -926,7 +926,7 @@ def test_get_user_detail_reads_effective_rgw_max_buckets(db_session, monkeypatch
     result = S3UserQueryService(db_session).get_user(row.id, include_quota=include_quota)
 
     assert result.max_buckets == 23
-    assert result.quota_max_size_gb == (4 if include_quota else None)
+    assert result.quota_max_size_bytes == (4 * 1024**3 if include_quota else None)
     assert result.quota_max_objects == (500 if include_quota else None)
     assert admin.reads == 1
 
@@ -1616,7 +1616,7 @@ def test_update_user_commit_failure_restores_remote_quota_and_local_fields(
                 created.id,
                 S3UserUpdate(
                     name="Changed locally",
-                    quota_max_size_gb=12,
+                    quota_max_size_bytes=12 * 1024**3,
                     quota_max_objects=900,
                 ),
             )
@@ -1728,7 +1728,7 @@ def test_update_user_quota_failure_after_remote_mutation_restores_snapshot(
             created.id,
             S3UserUpdate(
                 name="Must roll back",
-                quota_max_size_gb=8,
+                quota_max_size_bytes=8 * 1024**3,
                 quota_max_objects=500,
             ),
         )
@@ -1780,7 +1780,7 @@ def test_update_user_sqlite_retry_does_not_repeat_remote_quota_update(
             created.id,
             S3UserUpdate(
                 name="Quota retry persisted",
-                quota_max_size_gb=9,
+                quota_max_size_bytes=9 * 1024**3,
                 quota_max_objects=600,
             ),
         )
@@ -1833,7 +1833,7 @@ def test_update_user_reports_quota_compensation_failure(db_session, monkeypatch)
             S3UserUpdateService(db_session).update_user(
                 created.id,
                 S3UserUpdate(
-                    quota_max_size_gb=7,
+                    quota_max_size_bytes=7 * 1024**3,
                     quota_max_objects=700,
                 ),
             )

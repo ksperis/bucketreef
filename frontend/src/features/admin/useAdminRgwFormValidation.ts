@@ -1,5 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { useState } from "react";
+import type { QuotaSizeUnit } from "../../utils/quotaUnits";
+import { adminQuotaSizeBytes } from "./adminQuotaForm";
 import { focusFirstInvalidField } from "../../utils/focusFirstInvalidField";
 import { rgwUserUidFormatError, rgwTenantFormatError } from "../../utils/resourceNames";
 import { rgwAccountNameFormatError } from "../../utils/rgwAccountName";
@@ -30,7 +32,7 @@ export function useAdminRgwFormValidation(values: Record<string, unknown>, field
   };
 }
 
-export function rgwCreateErrors(value: {name: string; storage_endpoint_id: string; quota_max_size_gb: string; quota_max_objects: string; uid?: string; rgw_tenant?: string}, kind: "account" | "user" = "account"): Record<string, string> {
+export function rgwCreateErrors(value: {name: string; storage_endpoint_id: string; quota_max_size_value: string; quota_max_size_unit: QuotaSizeUnit; quota_max_objects: string; uid?: string; rgw_tenant?: string}, kind: "account" | "user" = "account"): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!value.name.trim()) errors.name = "Enter a name.";
   else if (kind === "account") {
@@ -52,9 +54,9 @@ export function rgwCreateErrors(value: {name: string; storage_endpoint_id: strin
   return { ...errors, ...adminQuotaErrors(value) };
 }
 
-export function adminQuotaErrors(value: { quota_max_size_gb: string; quota_max_objects: string }): Record<string, string> {
+export function adminQuotaErrors(value: { quota_max_size_value: string; quota_max_size_unit: QuotaSizeUnit; quota_max_objects: string }): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (value.quota_max_size_gb && (!Number.isFinite(Number(value.quota_max_size_gb)) || Number(value.quota_max_size_gb) < 0)) errors.quota_max_size_gb = "Enter a non-negative storage quota.";
+  if (value.quota_max_size_value && (!Number.isInteger(adminQuotaSizeBytes(value.quota_max_size_value, value.quota_max_size_unit)) || Number(value.quota_max_size_value) < 0)) errors.quota_max_size_value = "Enter a non-negative storage quota within the supported range.";
   if (value.quota_max_objects && (!Number.isSafeInteger(Number(value.quota_max_objects)) || Number(value.quota_max_objects) < 0)) errors.quota_max_objects = "Enter a non-negative whole number within the supported range.";
   return errors;
 }

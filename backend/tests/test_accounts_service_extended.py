@@ -408,7 +408,7 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
         updated = service.update_account(
             account.id,
             S3AccountUpdate(
-                quota_max_size_gb=1.0,
+                quota_max_size_bytes=1024**3,
                 quota_max_objects=100,
                 user_links=[
                     AccountUserLinkInput(
@@ -427,7 +427,7 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
             ),
         )
     assert len(statements) == 2
-    assert updated.quota_max_size_gb == 12.5
+    assert updated.quota_max_size_bytes == 25 * 1024**3 // 2
     assert updated.quota_max_objects == 42
     assert updated.max_buckets == 23
     assert admin.get_account_calls == 1
@@ -613,7 +613,7 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     admin = _FakeRGWAdmin()
     admin.account_payload = {
         "user_list": [],
-        "quota": {"enabled": True, "max_size": 12 * 1024**3, "max_objects": 200},
+        "quota": {"enabled": True, "max_size": 12 * 1024**3 + 1024, "max_objects": 200},
         "max_buckets": 101,
         "max_users": 22,
         "max_roles": 33,
@@ -631,7 +631,7 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     assert result.max_users == 22
     assert result.max_roles == 33
     assert result.max_groups == 44
-    assert result.quota_max_size_gb == 12
+    assert result.quota_max_size_bytes == 12 * 1024**3 + 1024
     assert result.quota_max_objects == 200
     assert admin.get_account_calls == 1
 

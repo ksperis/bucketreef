@@ -167,10 +167,10 @@ export function portal(c: DemoRequest): Response | undefined {
         if (request.status !== "pending") throw new DemoError(409, "This request has already been processed");
         if (requestMatch[3] === "approve") {
           if (request.request_type === "account_quota_change") {
-            const units: Record<string, number> = { MiB: 1 / 1024, GiB: 1, TiB: 1024 };
-            const quota = Number(request.payload.target_quota_value) * units[String(request.payload.target_quota_unit)];
-            if (!Number.isFinite(quota) || quota <= 0) throw new DemoError(422, "Quota must be positive");
-            account.quota_max_size_gb = quota;
+            const units: Record<string, number> = { MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
+            const quota = Math.trunc(Number(request.payload.target_quota_value) * units[String(request.payload.target_quota_unit)]);
+            if (!Number.isInteger(quota) || quota <= 0) throw new DemoError(422, "Quota must be positive");
+            account.quota_max_size_bytes = quota;
           } else if (request.request_type === "portal_user_access") {
             const { intent, portalRole } = portalAccessRequest(request.payload);
             if (intent === "role_change") {

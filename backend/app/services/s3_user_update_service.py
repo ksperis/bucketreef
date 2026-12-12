@@ -64,7 +64,7 @@ class S3UserUpdateService:
         self._validate_update(s3_user, payload)
 
         quota_requested = bool(
-            {"quota_max_size_gb", "quota_max_objects"} & payload.model_fields_set
+            {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set
         )
         limits_requested = self.limits.requested(payload)
         remote_requested = quota_requested or limits_requested
@@ -84,9 +84,8 @@ class S3UserUpdateService:
                 assert quota_context is not None
                 self.quota.update(
                     quota_context,
-                    payload.quota_max_size_gb,
+                    payload.quota_max_size_bytes,
                     payload.quota_max_objects,
-                    payload.quota_max_size_unit,
                 )
             if limits_before is not None:
                 limits_update_attempted = True

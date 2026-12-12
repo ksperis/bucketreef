@@ -66,6 +66,16 @@ returned as exact integer `quota_max_size_bytes` instead of rounded
 Upgrade the backend and bundled frontend together. No database migration is
 required.
 
+## RGW Account and S3 User quota contract
+
+The Admin account and S3 user create, update and detail API now uses
+`quota_max_size_bytes` as a nullable integer. Storage quota values are
+returned directly from RGW without rounding to GiB. The frontend converts
+the selected MiB, GiB or TiB unit to bytes when writing; the former
+`quota_max_size_gb` and `quota_max_size_unit` fields are removed.
+Upgrade the backend and bundled frontend together. No database migration
+is required because these quotas are stored in RGW.
+
 ## Standalone Browser access
 
 Back up the BucketReef database before applying revision

@@ -360,7 +360,7 @@ export function createSeed(): DemoState {
   const names = ["Helios Retail", "Northwind Research", "BlueHarbor Media", "Alpine Analytics", "Orion Operations"];
   const accounts: S3Account[] = names.map((name, i) => ({
     id: 101 + i, name, rgw_account_id: `RGW${58084876167649330n + BigInt(i)}`, rgw_tenant: "", email: `team-${i}@example.com`,
-    tags: [], user_links: [], group_links: [], quota_max_size_gb: 500, quota_max_objects: 500000,
+    tags: [], user_links: [], group_links: [], quota_max_size_bytes: 500 * GiB, quota_max_objects: 500000,
     max_buckets: null, max_users: null, max_roles: null, max_groups: null,
     used_bytes: null, used_objects: null, bucket_count: null, rgw_user_count: null, rgw_user_uids: null, rgw_topic_count: null, rgw_topics: null,
     storage_endpoint_id: endpoints[i % 2].id, storage_endpoint_name: endpoints[i % 2].name,
@@ -472,7 +472,7 @@ export function createSeed(): DemoState {
     tags: [],
     email: `${seed.uid}@example.com`,
     created_at: at(75 - index * 4),
-    quota_max_size_gb: index === 0 ? 250 : null,
+    quota_max_size_bytes: index === 0 ? 250 * GiB : null,
     quota_max_objects: index === 0 ? 250000 : null,
     max_buckets: 100,
     allow_bucket_quota_management: null,

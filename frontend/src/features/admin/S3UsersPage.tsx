@@ -561,7 +561,7 @@ export default function S3UsersPage() {
         rgw_tenant: "",
         email: "",
         tags: [],
-        quota_max_size_gb: "",
+        quota_max_size_value: "",
         quota_max_objects: "",
       }));
       setActionMessage(adminText("User created."));
@@ -911,7 +911,7 @@ export default function S3UsersPage() {
                               <UsageTile
                                 label={adminText("Storage")}
                                 used={editingUsageStats?.total_bytes ?? null}
-                                quota={editingUser.quota_max_size_gb != null ? editingUser.quota_max_size_gb * 1024 ** 3 : null}
+                                quota={editingUser.quota_max_size_bytes}
                                 formatter={formatBytes}
                                 quotaFormatter={formatBytes}
                                 emptyHint={adminText("No storage quota defined.")}
@@ -936,12 +936,12 @@ export default function S3UsersPage() {
                     </SettingsSection>
                 <AdminQuotaFields
                   compact
-                  storageValue={editForm.quota_max_size_gb}
+                  storageValue={editForm.quota_max_size_value}
                   storageUnit={editForm.quota_max_size_unit}
                   objectValue={editForm.quota_max_objects}
                   disabled={!allowUserQuotaUpdates}
                   onStorageValueChange={(value) =>
-                    setEditForm((prev) => ({ ...prev, quota_max_size_gb: value }))
+                    setEditForm((prev) => ({ ...prev, quota_max_size_value: value }))
                   }
                   onStorageUnitChange={(value) =>
                     setEditForm((prev) => ({ ...prev, quota_max_size_unit: value }))

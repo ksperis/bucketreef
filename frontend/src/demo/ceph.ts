@@ -2,7 +2,6 @@ import type { CephAdminRgwAccountDetail } from "../api/cephAdminAccounts";
 import type { CephAdminEndpoint, CephAdminEndpointAccess } from "../api/cephAdminEndpoints";
 import type { CephAdminRgwUserDetail } from "../api/cephAdminUsers";
 import type { MultisiteObservation, MultisiteOverview, MultisiteTopology } from "../api/cephMultisite";
-import { GiB } from "./state";
 import { governance } from "./governance";
 import { generatedKey, keyActions } from "./iam";
 import { DemoError, json, listing, required, textField, type DemoRequest } from "./http";
@@ -153,7 +152,7 @@ export function ceph(c: DemoRequest): Response | undefined {
       ...a.rgw,
       quota: {
         enabled: a.rgw?.quota?.enabled ?? true,
-        max_size_bytes: (a.quota_max_size_gb ?? 0) * GiB,
+        max_size_bytes: a.quota_max_size_bytes ?? 0,
         max_objects: a.quota_max_objects ?? -1,
       },
     });
@@ -162,7 +161,7 @@ export function ceph(c: DemoRequest): Response | undefined {
       for (const field of ["max_users", "max_buckets", "max_roles", "max_groups", "max_access_keys"]) if (field in body) account.rgw = { ...account.rgw, [field]: body[field] };
       if ("account_name" in body) account.name = String(body.account_name);
       if ("email" in body) account.email = String(body.email ?? "");
-      if ("quota_max_size_bytes" in body) account.quota_max_size_gb = Number(body.quota_max_size_bytes) / GiB;
+      if ("quota_max_size_bytes" in body) account.quota_max_size_bytes = body.quota_max_size_bytes === null ? null : Number(body.quota_max_size_bytes);
       if ("quota_max_objects" in body) account.quota_max_objects = Number(body.quota_max_objects);
       if ("quota_enabled" in body) {
         const quota = view(account).quota;
@@ -179,7 +178,7 @@ export function ceph(c: DemoRequest): Response | undefined {
     };
     if (c.method === "GET") return id && id !== "stream" ? json(view(required(accounts.find(a => a.rgw_account_id === id)))) : listing(accounts.map(a => ({
       ...view(a),
-      quota_max_size_bytes: (a.quota_max_size_gb ?? 0) * GiB,
+      quota_max_size_bytes: a.quota_max_size_bytes ?? 0,
       quota_max_objects: a.quota_max_objects,
       used_bytes: a.used_bytes,
       object_count: a.used_objects,

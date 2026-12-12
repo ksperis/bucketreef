@@ -10,7 +10,6 @@ import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { UserAvatarDescriptor } from "./users";
 import type { AccountAccessGrant } from "./accountAccess";
-import type { QuotaSizeUnit } from "../utils/quotaUnits";
 
 export type AccountUserLink = AccountAccessGrant & {
   user_id: number;
@@ -41,7 +40,7 @@ export type S3Account = {
   name: string;
   description?: string | null;
   tags: TagDefinitionSummary[];
-  quota_max_size_gb: number | null;
+  quota_max_size_bytes: number | null;
   quota_max_objects: number | null;
   max_buckets: number | null;
   max_users: number | null;
@@ -137,8 +136,7 @@ type CreateS3AccountPayload = {
   description?: string | null;
   rgw_tenant: string;
   email?: string | null;
-  quota_max_size_gb?: number | null;
-  quota_max_size_unit?: QuotaSizeUnit | null;
+  quota_max_size_bytes?: number | null;
   quota_max_objects?: number | null;
   storage_endpoint_id: number;
   tags?: TagDefinitionInput[];
@@ -150,8 +148,7 @@ export async function createS3Account(payload: CreateS3AccountPayload): Promise<
 }
 
 type UpdateS3AccountPayload = {
-  quota_max_size_gb?: number | null;
-  quota_max_size_unit?: QuotaSizeUnit | null;
+  quota_max_size_bytes?: number | null;
   quota_max_objects?: number | null;
   max_buckets?: number | null;
   max_users?: number | null;

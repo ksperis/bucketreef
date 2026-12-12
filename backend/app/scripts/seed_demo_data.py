@@ -474,7 +474,7 @@ def ensure_account(
             try:
                 account_provisioning.quota.update(
                     existing,
-                    quota_gb,
+                    quota_gb * 1024**3,
                     None,
                 )
             except Exception as exc:
@@ -484,7 +484,7 @@ def ensure_account(
         name=name,
         rgw_tenant="",
         email=email,
-        quota_max_size_gb=quota_gb,
+        quota_max_size_bytes=quota_gb * 1024**3 if quota_gb is not None else None,
         quota_max_objects=None,
         storage_endpoint_id=storage_endpoint_id,
     )

@@ -26,7 +26,6 @@ from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.services.tags_service import TagsService
-from app.utils.quota_stats import bytes_to_gb
 from app.utils.rgw_identifiers import generate_rgw_account_id
 from app.utils.rgw_payloads import (
     extract_rgw_account_ids,
@@ -43,7 +42,7 @@ class S3AccountProvisioningResult:
     account: S3Account
     endpoint: StorageEndpoint
     admin: RGWAdminClient
-    quota_max_size_gb: float | None
+    quota_max_size_bytes: int | None
     quota_max_objects: int | None
 
 
@@ -196,7 +195,7 @@ class S3AccountProvisioningService:
             account=account,
             endpoint=endpoint,
             admin=admin,
-            quota_max_size_gb=bytes_to_gb(quota_max_size_bytes),
+            quota_max_size_bytes=quota_max_size_bytes,
             quota_max_objects=quota_max_objects,
         )
 
@@ -377,10 +376,9 @@ class S3AccountProvisioningService:
         payload: S3AccountCreate,
         account: S3Account,
     ) -> None:
-        if payload.quota_max_size_gb is not None or payload.quota_max_objects is not None:
+        if payload.quota_max_size_bytes is not None or payload.quota_max_objects is not None:
             self.quota.update(
                 account,
-                payload.quota_max_size_gb,
+                payload.quota_max_size_bytes,
                 payload.quota_max_objects,
-                payload.quota_max_size_unit,
             )

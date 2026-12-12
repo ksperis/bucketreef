@@ -107,6 +107,18 @@ test("iam: policies, membership and fictitious keys share Ceph inventory", async
   await expect(page.getByText("new-rgw-user", { exact: true }).first()).toBeVisible();
   expect((await api(page, "/manager/context?context_id=101&include_limits=true")).data.quota_max_size_bytes).toBe(accountQuotaBytes);
   expect((await api(page, "/manager/iam/users/demo-service/inline-policies?context_id=101")).data[0].document).toEqual(document);
+  await open(page, "/admin/accounts");
+  const adminAccount = await api(page, "/admin/accounts/101");
+  expect(adminAccount.status).toBe(200);
+  expect(adminAccount.data.quota_max_size_bytes).toBe(accountQuotaBytes);
+  const updatedAccountQuotaBytes = accountQuotaBytes + 1024;
+  const updatedAccount = await api(page, "/admin/accounts/101", "PATCH", { quota_max_size_bytes: updatedAccountQuotaBytes });
+  expect(updatedAccount.status).toBe(200);
+  expect(updatedAccount.data.quota_max_size_bytes).toBe(updatedAccountQuotaBytes);
+  await open(page, "/ceph-admin/accounts");
+  expect((await api(page, `/ceph-admin/endpoints/11/accounts/${account.account_id}/detail`)).data.quota.max_size_bytes).toBe(updatedAccountQuotaBytes);
+  await open(page, "/manager/users");
+  expect((await api(page, "/manager/context?context_id=101&include_limits=true")).data.quota_max_size_bytes).toBe(updatedAccountQuotaBytes);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 

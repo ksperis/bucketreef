@@ -22,15 +22,14 @@ class S3AccountQuotaService:
     def update(
         self,
         account: S3Account,
-        max_size_gb: Optional[float],
+        max_size_bytes: Optional[int],
         max_objects: Optional[int],
-        max_size_unit: Optional[str] = None,
     ) -> None:
         require_endpoint_permissions(account.storage_endpoint, "accounts_write")
         admin = self.rgw_context.admin_for_account(account)
         if admin is None:
             raise ValueError("RGW administrative credentials are required")
-        quota = prepare_rgw_quota_update(max_size_gb, max_objects, max_size_unit)
+        quota = prepare_rgw_quota_update(max_size_bytes, max_objects)
         execute_rgw_quota_update(
             lambda: admin.set_account_quota(
                 account_id=account.rgw_account_id,

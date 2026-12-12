@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import type { QuotaSizeUnit } from "../../utils/quotaUnits";
+import { QUOTA_SIZE_UNIT_BYTES, type QuotaSizeUnit } from "../../utils/quotaUnits";
 
 type AdminQuotaSizeEditorValue = {
   value: string;
@@ -10,13 +10,17 @@ type AdminQuotaSizeEditorValue = {
 };
 
 export function buildAdminQuotaSizeEditorValue(
-  quotaGb?: number | null,
+  quotaBytes?: number | null,
 ): AdminQuotaSizeEditorValue {
-  if (quotaGb == null) {
+  if (quotaBytes == null) {
     return { value: "", unit: "GiB" };
   }
-  if (quotaGb > 0 && quotaGb < 1 && Number.isInteger(quotaGb * 1024)) {
-    return { value: String(quotaGb * 1024), unit: "MiB" };
+  if (quotaBytes > 0 && quotaBytes < QUOTA_SIZE_UNIT_BYTES.GiB && quotaBytes % QUOTA_SIZE_UNIT_BYTES.MiB === 0) {
+    return { value: String(quotaBytes / QUOTA_SIZE_UNIT_BYTES.MiB), unit: "MiB" };
   }
-  return { value: String(quotaGb), unit: "GiB" };
+  return { value: String(quotaBytes / QUOTA_SIZE_UNIT_BYTES.GiB), unit: "GiB" };
+}
+
+export function adminQuotaSizeBytes(value: string, unit: QuotaSizeUnit): number {
+  return Math.trunc(Number(value) * QUOTA_SIZE_UNIT_BYTES[unit]);
 }

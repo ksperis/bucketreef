@@ -51,14 +51,13 @@ class S3UserQuotaService:
     def update(
         self,
         context: S3ExecutionContext,
-        max_size_gb: Optional[float],
+        max_size_bytes: Optional[int],
         max_objects: Optional[int],
-        max_size_unit: Optional[str] = None,
         *,
         admin: RGWAdminClient | None = None,
     ) -> None:
         rgw_admin, uid, tenant = self._resolve_quota_context(context, admin=admin)
-        quota = prepare_rgw_quota_update(max_size_gb, max_objects, max_size_unit)
+        quota = prepare_rgw_quota_update(max_size_bytes, max_objects)
         self._apply(
             rgw_admin,
             uid=uid,

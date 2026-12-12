@@ -43,7 +43,7 @@ def test_s3_user_responses_require_complete_canonical_payloads() -> None:
         "created_at",
         "user_links",
         "group_links",
-        "quota_max_size_gb",
+        "quota_max_size_bytes",
         "quota_max_objects",
         "max_buckets",
         "storage_endpoint_id",
