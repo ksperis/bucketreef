@@ -43,7 +43,6 @@ describe("demo manager context", () => {
       feature_states: {},
       naming_validation_profile: "ceph",
       access_mode: "admin",
-      context_kind: "account",
       manager_stats_message: null,
       manager_browser_message: null,
       manager_access_key_metadata_enabled: false,
@@ -103,7 +102,6 @@ describe("demo manager context", () => {
       const context = await managerContext({ state, contextId: `s3u-${rgwUserId}` });
       expect(context).toMatchObject({
         access_mode: "s3_user",
-        context_kind: "s3_user",
         manager_browser_enabled: true,
       });
 

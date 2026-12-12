@@ -7,7 +7,6 @@ export function buildManagerContext(
     feature_states: {},
     naming_validation_profile: "standard",
     access_mode: "admin",
-    context_kind: "account",
     iam_identity: null,
     manager_stats_enabled: false,
     manager_stats_message: null,

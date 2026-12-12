@@ -9,14 +9,12 @@ import type { S3ExecutionContextSelector } from "./accountParams";
 import { buildS3ContextRequestConfig } from "./accountParams";
 
 export type ManagerAccessMode = "admin" | "session" | "s3_user" | "connection" | "openstack_project";
-export type ManagerContextKind = "account" | "connection" | "s3_user" | "openstack_project";
 export type ManagerPrivateAccessState = "provisioning" | "active" | "deleting" | "cleanup_pending";
 
 export type ManagerContext = {
   feature_states: Record<string, FeatureState>;
   naming_validation_profile: NamingValidationProfile;
   access_mode: ManagerAccessMode;
-  context_kind: ManagerContextKind;
   iam_identity: string | null;
   manager_stats_enabled: boolean;
   manager_stats_message: string | null;

@@ -1253,7 +1253,7 @@ def test_routes_return_metadata_only_and_resolve_both_workspaces(client, db_sess
         assert "PRIVATE-" not in response.text
     response = client.get("/api/manager/context", params={"context_id": ctx})
     assert response.status_code == 200, response.text
-    assert response.json()["context_kind"] == "openstack_project"
+    assert response.json()["access_mode"] == "openstack_project"
     assert not response.json()["manager_private_access_enabled"]
     assert not response.json()["manager_stats_enabled"]
     assert not response.json()["manager_bucket_quota_enabled"]

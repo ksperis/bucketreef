@@ -1,5 +1,11 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager context contract
+
+`GET /manager/context` uses `access_mode` as the sole access-mode discriminator.
+The redundant `context_kind` field has been removed. Upgrade the backend and
+bundled frontend together. No database migration is required.
+
 ## Standalone Browser access
 
 Back up the BucketReef database before applying revision

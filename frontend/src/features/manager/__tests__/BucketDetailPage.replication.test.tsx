@@ -328,7 +328,6 @@ describe("BucketDetailPage replication state", () => {
     putCephAdminBucketCorsMock.mockImplementation((_endpoint, _bucket, rules) => Promise.resolve({ rules }));
     fetchManagerContextMock.mockResolvedValue({
       access_mode: "admin",
-      context_kind: "account",
       quota_max_size_gb: null,
       quota_max_objects: null,
     });
@@ -906,7 +905,6 @@ describe("BucketDetailPage replication state", () => {
     });
     fetchManagerContextMock.mockResolvedValueOnce({
       access_mode: "admin",
-      context_kind: "account",
       quota_max_size_gb: 10,
       quota_max_objects: 1000,
     });
@@ -1007,7 +1005,7 @@ describe("BucketDetailPage replication state", () => {
     expect(within(usageSection as HTMLElement).getByRole("meter", { name: "Objects quota usage" })).toHaveAttribute("aria-valuetext", "20%");
   });
 
-  it("shows only account quota lines when no bucket quota is configured", async () => {
+  it.each(["admin", "session"] as const)("shows account quota lines in %s mode when no bucket quota is configured", async (accessMode) => {
     const gib = 1024 ** 3;
     useExecutionContextMock.mockReturnValue(managerCephAccountContext("acc-1"));
     getBucketStatsMock.mockResolvedValueOnce({
@@ -1016,8 +1014,7 @@ describe("BucketDetailPage replication state", () => {
       object_count: 100,
     });
     fetchManagerContextMock.mockResolvedValueOnce({
-      access_mode: "admin",
-      context_kind: "account",
+      access_mode: accessMode,
       quota_max_size_gb: 10,
       quota_max_objects: 1000,
     });
@@ -1084,7 +1081,6 @@ describe("BucketDetailPage replication state", () => {
     });
     fetchManagerContextMock.mockResolvedValueOnce({
       access_mode: "s3_user",
-      context_kind: "account",
       quota_max_size_gb: 10,
       quota_max_objects: 1000,
     });

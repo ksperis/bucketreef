@@ -10,7 +10,7 @@ from app.services.feature_policy_service import (
 )
 from app.services.app_settings_service import load_app_settings_for_db
 from dataclasses import dataclass
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -405,14 +405,6 @@ def _manager_feature_availability(
     )
 
 
-def _manager_context_kind(access_mode: ManagerAccessMode) -> Literal["account", "connection", "openstack_project"]:
-    if access_mode == "openstack_project":
-        return "openstack_project"
-    if access_mode == "connection":
-        return "connection"
-    return "account"
-
-
 @router.get("/context", response_model=ManagerContext)
 def get_manager_context(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
@@ -460,7 +452,6 @@ def get_manager_context(
         feature_states=feature_states,
         naming_validation_profile=naming_validation_profile(context),
         access_mode=access_mode,
-        context_kind=_manager_context_kind(access_mode),
         iam_identity=iam_identity,
         manager_stats_enabled=manager_stats_enabled,
         manager_stats_message=manager_stats_message,

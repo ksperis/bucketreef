@@ -68,7 +68,7 @@ export function useBucketUsageLimits({
           : null;
         const source = managerContext.access_mode === "s3_user"
           ? "user" as const
-          : managerContext.context_kind === "account"
+          : managerContext.access_mode === "admin" || managerContext.access_mode === "session"
             ? "account" as const
             : null;
 

@@ -13,7 +13,6 @@ from app.core.domain_enums import BrowserAccessMode
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 ManagerAccessMode = Literal["admin", "session", "s3_user", "connection", "openstack_project"]
-ManagerContextKind = Literal["account", "connection", "openstack_project"]
 
 
 class ExecutionContextCapabilities(ApiModel):
@@ -85,7 +84,6 @@ class ManagerContext(ApiModel):
     feature_states: dict[str, FeatureState]
     naming_validation_profile: Literal["ceph", "standard"]
     access_mode: ManagerAccessMode
-    context_kind: ManagerContextKind
     iam_identity: Optional[str]
     manager_stats_enabled: bool
     manager_stats_message: Optional[str]

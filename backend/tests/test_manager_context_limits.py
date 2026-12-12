@@ -36,7 +36,6 @@ def test_manager_context_schema_requires_complete_canonical_payload():
         "feature_states",
         "naming_validation_profile",
         "access_mode",
-        "context_kind",
         "iam_identity",
         "manager_stats_enabled",
         "manager_stats_message",
@@ -62,11 +61,7 @@ def test_manager_context_schema_requires_complete_canonical_payload():
         "connection",
         "openstack_project",
     }
-    assert set(schema["properties"]["context_kind"]["enum"]) == {
-        "account",
-        "connection",
-        "openstack_project",
-    }
+    assert "context_kind" not in schema["properties"]
 
 
 def test_manager_context_keeps_limits_deferred_by_default(db_session, monkeypatch):
@@ -182,5 +177,5 @@ def test_manager_context_limits_http_contract(db_session, monkeypatch, params, s
     assert loaded == [account.id] * calls
     if status_code == 200:
         assert response.json()["access_mode"] == "admin"
-        assert response.json()["context_kind"] == "account"
+        assert "context_kind" not in response.json()
         assert response.json()["max_buckets"] == (8 if calls else None)
