@@ -4,18 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.db import (
-    S3User as S3UserModel,
-    S3UserTag,
-    TagDefinition,
-    UiGroup,
-    UiGroupS3User,
-    User,
-    UserS3User as UserS3UserModel,
-)
+from app.db import S3User as S3UserModel
 from app.models.s3_user import (
     PaginatedS3UsersResponse,
     S3User as S3UserSchema,
@@ -33,6 +25,7 @@ from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.sqlalchemy_pagination import paginate_scalars
+from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
 from app.utils.sql_search import text_search_predicate
@@ -116,30 +109,14 @@ class S3UserQueryService:
     def _apply_user_search(query, search_value: str, *, exact: bool):
         if not search_value:
             return query
-        tag_match = (
-            exists()
-            .where(S3UserTag.s3_user_id == S3UserModel.id)
-            .where(TagDefinition.id == S3UserTag.tag_definition_id)
-            .where(text_search_predicate(TagDefinition.label, search_value, exact=exact))
-        )
-        return (
-            query.outerjoin(UserS3UserModel, S3UserModel.id == UserS3UserModel.s3_user_id)
-            .outerjoin(User, UserS3UserModel.user_id == User.id)
-            .outerjoin(UiGroupS3User, S3UserModel.id == UiGroupS3User.s3_user_id)
-            .outerjoin(UiGroup, UiGroupS3User.group_id == UiGroup.id)
-            .where(
-                or_(
-                    text_search_predicate(S3UserModel.name, search_value, exact=exact),
-                    text_search_predicate(S3UserModel.rgw_user_uid, search_value, exact=exact),
-                    text_search_predicate(S3UserModel.email, search_value, exact=exact),
-                    text_search_predicate(S3UserModel.description, search_value, exact=exact),
-                    text_search_predicate(User.email, search_value, exact=exact),
-                    text_search_predicate(User.full_name, search_value, exact=exact),
-                    text_search_predicate(UiGroup.name, search_value, exact=exact),
-                    tag_match,
-                )
+        return query.where(
+            or_(
+                text_search_predicate(S3UserModel.name, search_value, exact=exact),
+                text_search_predicate(S3UserModel.rgw_user_uid, search_value, exact=exact),
+                text_search_predicate(S3UserModel.email, search_value, exact=exact),
+                text_search_predicate(S3UserModel.description, search_value, exact=exact),
+                *storage_association_search_filters(S3UserModel, search_value, exact=exact),
             )
-            .distinct()
         )
 
     @staticmethod

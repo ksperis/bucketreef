@@ -21,7 +21,6 @@ def paginate_scalars(
     order_by: Sequence[Any],
     page: int,
     page_size: int,
-    unique: bool = False,
 ) -> tuple[list[_T], int, bool]:
     total = int(
         db.scalar(
@@ -35,24 +34,4 @@ def paginate_scalars(
         .offset(window.offset)
         .limit(page_size)
     )
-    if unique:
-        rows = rows.unique()
     return rows.all(), total, window.has_next
-
-
-def paginate_rows(
-    db: Session,
-    statement: Select[Any],
-    *,
-    page: int,
-    page_size: int,
-) -> tuple[list[Any], int, bool]:
-    total = int(
-        db.scalar(
-            select(func.count()).select_from(statement.order_by(None).subquery())
-        )
-        or 0
-    )
-    window = page_window(total=total, page=page, page_size=page_size)
-    rows = db.execute(statement.offset(window.offset).limit(page_size))
-    return list(rows.all()), total, window.has_next

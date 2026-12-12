@@ -211,22 +211,38 @@ def test_admin_s3_connections_search_matches_direct_group_links(client, db_sessi
 
 def test_admin_s3_connections_search_matches_linked_ui_user_email(client, db_session):
     linked = _seed_connection(db_session, name="email-linked-connection", is_shared=True)
+    private = _seed_connection(db_session, name="private-email-linked-connection", is_shared=False)
     user = User(
         email="connection.member@example.test",
         hashed_password="x",
         role=UserRole.UI_USER.value,
         is_active=True,
     )
-    db_session.add(user)
+    other_user = User(
+        email="other@example.test",
+        hashed_password="x",
+        role=UserRole.UI_USER.value,
+        is_active=True,
+    )
+    db_session.add_all([user, other_user])
     db_session.flush()
-    db_session.add(UserS3Connection(user_id=user.id, s3_connection_id=linked.id))
+    db_session.add_all([
+        UserS3Connection(user_id=user.id, s3_connection_id=linked.id),
+        UserS3Connection(user_id=other_user.id, s3_connection_id=linked.id),
+        UserS3Connection(user_id=user.id, s3_connection_id=private.id),
+    ])
     db_session.commit()
 
-    response = client.get("/api/admin/s3-connections", params={"search": "connection.member"})
+    response = client.get("/api/admin/s3-connections", params={"search": "connection.member", "page_size": 1})
     assert response.status_code == 200, response.text
-    items = response.json()["items"]
+    payload = response.json()
+    assert payload["total"] == 1
+    assert payload["has_next"] is False
+    items = payload["items"]
     assert [item["name"] for item in items] == ["email-linked-connection"]
     assert "user_ids" not in items[0]
+    assert items[0]["user_count"] == 2
+    assert {detail["id"] for detail in items[0]["user_details"]} == {user.id, other_user.id}
     assert items[0]["user_details"][0]["id"] == user.id
     assert items[0]["user_details"][0]["email"] == "connection.member@example.test"
     assert items[0]["user_details"][0]["avatar"]["initials"] == "CM"

@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import exists, func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
 from app.db import (
     S3Connection,
-    S3ConnectionTag,
     StorageEndpoint,
-    TagDefinition,
     UiGroup,
     UiGroupS3Connection,
     User,
@@ -25,7 +23,8 @@ from app.models.s3_connection_admin import (
     S3ConnectionUserDetail,
 )
 from app.services.s3_connection_query_service import S3ConnectionQueryService
-from app.services.sqlalchemy_pagination import paginate_rows
+from app.services.sqlalchemy_pagination import paginate_scalars
+from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.user_avatar_service import UserAvatarService
@@ -108,9 +107,7 @@ class AdminS3ConnectionsReadService:
         self,
         conn: S3Connection,
         *,
-        created_by_email: Optional[str],
         created_by_user: Optional[User],
-        user_count: int,
         user_details: list[S3ConnectionUserDetail],
         group_details: list[S3ConnectionGroupDetail],
     ) -> S3ConnectionAdminItem:
@@ -133,14 +130,14 @@ class AdminS3ConnectionsReadService:
             verify_tls=details.verify_tls,
             allow_activity_history=conn.allow_activity_history,
             created_by_user_id=conn.created_by_user_id,
-            created_by_email=created_by_email,
+            created_by_email=created_by_user.email if created_by_user else None,
             created_by_full_name=created_by_user.full_name if created_by_user else None,
             created_by_avatar=(
                 self.user_avatars.descriptor(created_by_user)
                 if created_by_user
                 else None
             ),
-            user_count=int(user_count),
+            user_count=len(user_details),
             user_details=user_details,
             group_details=group_details,
             tags=self.tags.get_connection_tags(conn),
@@ -151,49 +148,28 @@ class AdminS3ConnectionsReadService:
         )
 
     def _select(self, *, search: Optional[str], search_exact: bool):
-        linked_user = aliased(User)
         statement = (
-            select(
-                S3Connection,
-                func.count(UserS3Connection.id).label("user_count"),
-                func.max(User.email).label("created_by_email"),
-            )
+            select(S3Connection)
             .outerjoin(User, User.id == S3Connection.created_by_user_id)
             .outerjoin(StorageEndpoint, StorageEndpoint.id == S3Connection.storage_endpoint_id)
-            .outerjoin(UserS3Connection, UserS3Connection.s3_connection_id == S3Connection.id)
-            .outerjoin(linked_user, linked_user.id == UserS3Connection.user_id)
             .where(*S3ConnectionQueryService.admin_shared_predicates())
-            .group_by(S3Connection.id)
         )
-        if not search:
+        search_value = (search or "").strip()
+        if not search_value:
             return statement
 
-        search_value = search.strip()
-        tag_match = (
-            exists()
-            .where(S3ConnectionTag.s3_connection_id == S3Connection.id)
-            .where(TagDefinition.id == S3ConnectionTag.tag_definition_id)
-            .where(text_search_predicate(TagDefinition.label, search_value, exact=search_exact))
-        )
-        group_match = (
-            exists()
-            .where(UiGroupS3Connection.s3_connection_id == S3Connection.id)
-            .where(UiGroup.id == UiGroupS3Connection.group_id)
-            .where(text_search_predicate(UiGroup.name, search_value, exact=search_exact))
-        )
         return statement.where(
-            text_search_predicate(S3Connection.name, search_value, exact=search_exact)
-            | text_search_predicate(StorageEndpoint.endpoint_url, search_value, exact=search_exact)
-            | text_search_predicate(S3Connection.custom_endpoint_url, search_value, exact=search_exact)
-            | text_search_predicate(User.email, search_value, exact=search_exact)
-            | text_search_predicate(linked_user.email, search_value, exact=search_exact)
-            | text_search_predicate(linked_user.full_name, search_value, exact=search_exact)
-            | group_match
-            | tag_match
+            or_(
+                text_search_predicate(S3Connection.name, search_value, exact=search_exact),
+                text_search_predicate(StorageEndpoint.endpoint_url, search_value, exact=search_exact),
+                text_search_predicate(S3Connection.custom_endpoint_url, search_value, exact=search_exact),
+                text_search_predicate(User.email, search_value, exact=search_exact),
+                *storage_association_search_filters(S3Connection, search_value, exact=search_exact),
+            )
         )
 
     @staticmethod
-    def _order(query, request: S3ConnectionAdminListingRequest):
+    def _order_columns(request: S3ConnectionAdminListingRequest):
         sort_map = {
             "name": S3Connection.name,
             "endpoint": StorageEndpoint.endpoint_url,
@@ -203,16 +179,16 @@ class AdminS3ConnectionsReadService:
         }
         descending = request.sort_dir == "desc"
         if request.sort_by == "name":
-            return query.order_by(*name_order_by(S3Connection, descending=descending))
+            return name_order_by(S3Connection, descending=descending)
 
         sort_field = sort_map[request.sort_by]
         if descending:
-            return query.order_by(sort_field.desc(), S3Connection.id.desc())
-        return query.order_by(sort_field.asc(), S3Connection.id.asc())
+            return sort_field.desc(), S3Connection.id.desc()
+        return sort_field.asc(), S3Connection.id.asc()
 
-    def _items(self, rows) -> list[S3ConnectionAdminItem]:
-        connection_ids = [conn.id for conn, _, _ in rows]
-        creator_ids = {int(conn.created_by_user_id) for conn, _, _ in rows}
+    def _items(self, rows: list[S3Connection]) -> list[S3ConnectionAdminItem]:
+        connection_ids = [conn.id for conn in rows]
+        creator_ids = {int(conn.created_by_user_id) for conn in rows}
         creators_by_id = (
             {
                 int(creator.id): creator
@@ -228,29 +204,25 @@ class AdminS3ConnectionsReadService:
         return [
             self._to_admin_item(
                 conn,
-                created_by_email=created_by_email,
                 created_by_user=creators_by_id.get(int(conn.created_by_user_id)),
-                user_count=int(user_count or 0),
                 user_details=users_by_connection.get(conn.id, []),
                 group_details=groups_by_connection.get(conn.id, []),
             )
-            for conn, user_count, created_by_email in rows
+            for conn in rows
         ]
 
     def list(
         self,
         request: S3ConnectionAdminListingRequest,
     ) -> PaginatedS3ConnectionsResponse:
-        statement = self._order(
-            self._select(
-                search=request.search,
-                search_exact=request.search_exact,
-            ),
-            request,
+        statement = self._select(
+            search=request.search,
+            search_exact=request.search_exact,
         )
-        rows, total, has_next = paginate_rows(
+        rows, total, has_next = paginate_scalars(
             self.db,
             statement,
+            order_by=self._order_columns(request),
             page=request.page,
             page_size=request.page_size,
         )
@@ -284,9 +256,7 @@ class AdminS3ConnectionsReadService:
             group_details = []
         return self._to_admin_item(
             conn,
-            created_by_email=creator.email if creator else None,
             created_by_user=creator,
-            user_count=len(user_details),
             user_details=user_details,
             group_details=group_details,
         )

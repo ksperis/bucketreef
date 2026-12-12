@@ -4,18 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.db import (
-    S3Account,
-    S3AccountTag,
-    TagDefinition,
-    UiGroup,
-    UiGroupS3Account,
-    User,
-    UserS3Account,
-)
+from app.db import S3Account
 from app.models.s3_account import (
     AccountGroupLink,
     AccountUserLink,
@@ -35,6 +27,7 @@ from app.services.s3_account_rgw_context_service import S3AccountRgwContextServi
 from app.services.s3_account_rgw_users_service import S3AccountRgwUsersService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.sqlalchemy_pagination import paginate_scalars
+from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
 from app.utils.sql_search import text_search_predicate
@@ -166,37 +159,12 @@ class S3AccountQueryService:
     def _apply_account_search(query, search_value: str, *, exact: bool):
         if not search_value:
             return query
-        tag_match = (
-            exists()
-            .where(S3AccountTag.account_id == S3Account.id)
-            .where(TagDefinition.id == S3AccountTag.tag_definition_id)
-            .where(text_search_predicate(TagDefinition.label, search_value, exact=exact))
-        )
-        user_match = (
-            exists()
-            .where(UserS3Account.account_id == S3Account.id)
-            .where(User.id == UserS3Account.user_id)
-            .where(
-                or_(
-                    text_search_predicate(User.email, search_value, exact=exact),
-                    text_search_predicate(User.full_name, search_value, exact=exact),
-                )
-            )
-        )
-        group_match = (
-            exists()
-            .where(UiGroupS3Account.account_id == S3Account.id)
-            .where(UiGroup.id == UiGroupS3Account.group_id)
-            .where(text_search_predicate(UiGroup.name, search_value, exact=exact))
-        )
         return query.where(
             or_(
                 text_search_predicate(S3Account.name, search_value, exact=exact),
                 text_search_predicate(S3Account.rgw_account_id, search_value, exact=exact),
                 text_search_predicate(S3Account.description, search_value, exact=exact),
-                tag_match,
-                user_match,
-                group_match,
+                *storage_association_search_filters(S3Account, search_value, exact=exact),
             )
         )
 

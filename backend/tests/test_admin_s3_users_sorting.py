@@ -292,6 +292,37 @@ def test_admin_s3_users_search_matches_linked_ui_user_email(client, db_session):
     assert [item["name"] for item in full_name_response.json()["items"]] == ["email-linked-user"]
 
 
+def test_admin_s3_users_search_paginates_distinct_resources(client, db_session):
+    first = _seed_s3_user(db_session, name="alpha", uid="uid-alpha-search")
+    second = _seed_s3_user(db_session, name="bravo", uid="uid-bravo-search")
+    _seed_s3_user(db_session, name="charlie", uid="uid-charlie-search")
+    users = [
+        User(email=f"match-{index}@example.test", hashed_password="x", role=UserRole.UI_USER.value)
+        for index in range(2)
+    ]
+    group = UiGroup(name="match group")
+    db_session.add_all([*users, group])
+    db_session.flush()
+    db_session.add_all([
+        UserS3User(user_id=users[0].id, s3_user_id=first.id),
+        UserS3User(user_id=users[1].id, s3_user_id=first.id),
+        UiGroupS3User(group_id=group.id, s3_user_id=first.id),
+        UiGroupS3User(group_id=group.id, s3_user_id=second.id),
+    ])
+    db_session.commit()
+
+    for page, expected_id in enumerate((first.id, second.id), start=1):
+        response = client.get(
+            "/api/admin/s3-users",
+            params={"search": "match", "page_size": 1, "page": page},
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["total"] == 2
+        assert payload["has_next"] is (page == 1)
+        assert [item["id"] for item in payload["items"]] == [expected_id]
+
+
 def test_admin_s3_users_update_replaces_direct_group_links(client, db_session):
     s3_user = _seed_s3_user(db_session, name="group-edit-user", uid="uid-group-edit")
     old_group = UiGroup(name="Old User Group")
