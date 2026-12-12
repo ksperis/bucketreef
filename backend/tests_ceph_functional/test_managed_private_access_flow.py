@@ -107,8 +107,7 @@ def test_managed_personal_access_connection_preserves_identity_and_metrics(
         assert active_account_context["manager_private_access_state"] == "active"
 
         connections = manager_session.get("/connections")
-        matching = [item for item in connections if int(item["id"]) == connection_id]
-        assert len(matching) == 1
+        assert all(int(item["id"]) != connection_id for item in connections)
 
         connection_context = manager_session.get(
             "/manager/context",
