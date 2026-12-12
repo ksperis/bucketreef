@@ -7,6 +7,7 @@ import {
   deriveDailyStatusFromCounts,
   downsampleLatencySeries,
 } from "./endpointStatusLatencyChart";
+import { buildTimelineSegmentDetails } from "./endpointStatusShared";
 
 function buildSeries(overrides?: Partial<EndpointHealthSeries>): EndpointHealthSeries {
   return {
@@ -59,7 +60,25 @@ describe("endpointStatusLatencyChart", () => {
     expect(payload.points[0].status).toBe("down");
     expect(payload.points[0].latency_ms).toBe(830);
     expect(payload.points[0].p95_latency_ms).toBe(2200);
+    expect(payload.points[0].timestampMs).toBe(Date.parse("2026-03-01T00:00:00Z"));
     expect(payload.points[1].status).toBe("degraded");
+  });
+
+  it("uses UTC for rollups and timeline boundaries without an explicit timezone", () => {
+    const series = buildSeries();
+    series.series[0].timestamp = "2026-03-01T00:00:00";
+    const points = buildLatencyChartPoints(series, "week").points;
+    expect(points[0].timestampMs).toBe(Date.parse("2026-03-01T00:00:00Z"));
+
+    const segments = buildTimelineSegmentDetails(
+      [{ timestamp: "2026-03-01T00:00:00", end_timestamp: "2026-03-01T00:05:00Z", status: "down" }],
+      "2026-03-01T00:00:00Z",
+      "2026-03-01T00:10:00",
+    );
+    expect(segments.map(({ status, durationMs }) => ({ status, durationMs }))).toEqual([
+      { status: "down", durationMs: 300_000 },
+      { status: "unknown", durationMs: 300_000 },
+    ]);
   });
 
   it("merges contiguous bands by status and keeps boundaries between degraded/down", () => {

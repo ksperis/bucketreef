@@ -29,6 +29,7 @@ describe("formatLocalDateTime", () => {
     expect(parseBackendDateTime("not-a-date")).toBeNull();
     expect(backendTimestamp("2026-09-03T08:30:00")).toBe(Date.parse("2026-09-03T08:30:00Z"));
     expect(backendTimestamp("2026-09-03T10:30:00+02:00")).toBe(Date.parse("2026-09-03T08:30:00Z"));
+    expect(backendTimestamp("2026-09-03")).toBe(Date.parse("2026-09-03T00:00:00Z"));
     expect(backendTimestamp(null)).toBeNaN();
     expect(backendTimestamp("not-a-date")).toBeNaN();
   });

@@ -28,7 +28,8 @@ type BackendRelativeTime = {
 export function parseBackendDateTime(value?: string | null): Date | null {
   if (!value) return null;
   const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
-  const parsed = new Date(hasTimezone ? value : `${value}Z`);
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const parsed = new Date(hasTimezone || isDateOnly ? value : `${value}Z`);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 

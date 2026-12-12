@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { HealthCheckStatus } from "../../api/healthchecks";
 import type { UiLanguage } from "../../components/language";
 import { intlLocale } from "../../i18n";
-import { formatLocalDateTime } from "../../utils/dateTime";
+import { backendTimestamp, formatLocalDateTime } from "../../utils/dateTime";
 import { endpointStatusText, useEndpointStatusText } from "./endpointStatusMessages";
 
 export function formatStatusLabel(status: HealthCheckStatus, locale: UiLanguage = "en") {
@@ -36,7 +36,7 @@ export function formatChartTime(value: number, locale?: UiLanguage) {
   return new Intl.DateTimeFormat(intlLocale(locale ?? "en"), { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
-export function formatChartDay(value: number | string, locale?: UiLanguage) {
+export function formatChartDay(value: number, locale?: UiLanguage) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat(intlLocale(locale ?? "en"), { day: "2-digit", month: "2-digit" }).format(date);
@@ -47,8 +47,8 @@ export function formatPercent(value?: number | null) {
   return `${value.toFixed(1)}%`;
 }
 
-export function toTimestampMs(value: string) {
-  const parsed = new Date(value).getTime();
+export function toTimestampMs(value?: string | null) {
+  const parsed = backendTimestamp(value);
   if (Number.isNaN(parsed)) return null;
   return parsed;
 }
@@ -91,13 +91,6 @@ type TimelineSegmentDetail = TimelineSegment & {
   endTimestamp: string;
 };
 
-function parseTimestampMs(value?: string | null) {
-  if (!value) return null;
-  const parsed = new Date(value).getTime();
-  if (Number.isNaN(parsed)) return null;
-  return parsed;
-}
-
 export function formatDurationShort(durationMs: number, locale: UiLanguage = "en") {
   const minutes = Math.max(0, Math.round(durationMs / 60000));
   const minuteUnit = endpointStatusText("minuteUnit", locale);
@@ -123,12 +116,12 @@ function timelineSegmentCause(status: HealthCheckStatus, latencyMs?: number | nu
 }
 
 function buildTimelineSegments(points: TimelinePoint[], rangeStart?: string | null, rangeEnd?: string | null): TimelineSegment[] {
-  const rangeStartMs = parseTimestampMs(rangeStart);
-  const rangeEndMs = parseTimestampMs(rangeEnd);
+  const rangeStartMs = toTimestampMs(rangeStart);
+  const rangeEndMs = toTimestampMs(rangeEnd);
   if (rangeStartMs == null || rangeEndMs == null || rangeEndMs <= rangeStartMs) return [];
 
   const sorted = [...points]
-    .map((point) => ({ ...point, startMs: parseTimestampMs(point.timestamp) }))
+    .map((point) => ({ ...point, startMs: toTimestampMs(point.timestamp) }))
     .filter((point): point is TimelinePoint & { startMs: number } => point.startMs != null)
     .sort((a, b) => a.startMs - b.startMs);
   if (sorted.length === 0) return [];
@@ -137,7 +130,7 @@ function buildTimelineSegments(points: TimelinePoint[], rangeStart?: string | nu
   let cursor = rangeStartMs;
   sorted.forEach((point, index) => {
     const startMs = Math.max(point.startMs, rangeStartMs);
-    const pointEndMs = parseTimestampMs(point.end_timestamp);
+    const pointEndMs = toTimestampMs(point.end_timestamp);
     const nextStartMs = sorted[index + 1]?.startMs ?? rangeEndMs;
     const endMs = Math.min(pointEndMs ?? nextStartMs, rangeEndMs);
     if (startMs > cursor) {
@@ -219,8 +212,8 @@ export function EndpointTimelineBar({
   const { text, locale } = useEndpointStatusText();
   const [hoveredSegmentKey, setHoveredSegmentKey] = useState<string | null>(null);
   const segments = useMemo(() => buildTimelineSegmentDetails(points, rangeStart, rangeEnd, locale), [points, rangeStart, rangeEnd, locale]);
-  const rangeStartMs = parseTimestampMs(rangeStart);
-  const rangeEndMs = parseTimestampMs(rangeEnd);
+  const rangeStartMs = toTimestampMs(rangeStart);
+  const rangeEndMs = toTimestampMs(rangeEnd);
   const hasRange = rangeStartMs != null && rangeEndMs != null && rangeEndMs > rangeStartMs;
   if (!hasRange || segments.length === 0 || rangeStartMs == null || rangeEndMs == null) {
     return <div className={`${className} w-full rounded-md border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700`} />;
