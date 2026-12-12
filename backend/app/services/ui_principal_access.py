@@ -43,13 +43,18 @@ def user_access_column_values(
     payload: UiPrincipalAccessFields | UiPrincipalAccessPatchFields,
     *,
     role: str,
+    reset_role_scoped: bool = True,
 ) -> dict[str, bool]:
     values = principal_access_column_values(payload)
+    ineligible = set()
     if not is_admin_ui_role(role):
-        values["can_access_ceph_admin"] = False
+        ineligible.add("can_access_ceph_admin")
     if role not in MANAGER_TOOL_ROLES:
-        values.update(dict.fromkeys(_MANAGER_ROLE_SCOPED_FIELDS, False))
-        values.update(dict.fromkeys(MANAGER_TOOL_COLUMNS.values(), False))
+        ineligible.update(_MANAGER_ROLE_SCOPED_FIELDS)
+        ineligible.update(MANAGER_TOOL_COLUMNS.values())
+    if not reset_role_scoped:
+        ineligible.intersection_update(values)
+    values.update(dict.fromkeys(ineligible, False))
     return values
 
 

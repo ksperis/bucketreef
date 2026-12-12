@@ -96,7 +96,6 @@ def test_tool_gates_revalidate_group_revocation(db_session, principal, tool, gat
 def test_tool_gates_reject_unassigned_role_before_resolving_access(db_session, principal, tool, gate):
     user, group, _ = principal
     user.role = UserRole.UI_NONE.value
-    setattr(user, f"can_access_manager_{tool}", True)
     setattr(group, f"can_access_manager_{tool}", True)
     db_session.commit()
 

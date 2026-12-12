@@ -73,12 +73,12 @@ def _seed_access_graph(db_session):
         hashed_password="x",
         is_active=False,
         role=UserRole.UI_USER.value,
-        can_access_ceph_admin=True,
         can_access_storage_ops=True,
         can_access_manager_bucket_compare=True,
     )
     group = UiGroup(
         name="Storage Operators",
+        can_access_ceph_admin=True,
         can_access_storage_ops=True,
         can_access_manager_bucket_migration=True,
         browser_advanced_features_enabled=True,
@@ -210,7 +210,7 @@ def test_access_audit_aggregates_direct_and_group_rights_with_provenance(db_sess
 
     platform = _row(rows, "platform")
     platform_codes = {right.code for right in platform.rights}
-    assert "ceph_admin" not in platform_codes  # UI User role masks the persisted direct flag.
+    assert "ceph_admin" not in platform_codes  # UI User role masks the inherited flag.
     assert {"storage_ops", "manager_bucket_compare", "manager_bucket_migration", "browser_advanced_features"} <= platform_codes
     storage_sources = _right(platform, "storage_ops").sources
     assert [(source.kind, source.group_name) for source in storage_sources] == [

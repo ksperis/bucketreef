@@ -184,3 +184,62 @@ def test_manager_browser_grant_requires_manager_role(previous_database, monkeypa
                 bind.execute(table.update().where(table.c.id == 3).values(manager_role=None))
             with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
                 bind.execute(table.insert(), dict(records[1], id=5))
+
+
+def test_direct_user_grants_require_eligible_roles(previous_database, monkeypatch):
+    from app.db import User
+
+    revision = _migration("0278_user_access_role_checks")
+    manager_columns = (
+        "can_access_storage_ops",
+        "can_create_manual_private_connections",
+        "can_provision_managed_private_connections",
+        "allow_multisite_endpoint_switching",
+        "can_access_manager_bucket_compare",
+        "can_access_manager_bucket_integrity_check",
+        "can_access_manager_bucket_migration",
+        "can_access_manager_feature_rules",
+        "can_access_manager_bucket_purge",
+    )
+    direct_columns = ("can_access_ceph_admin", *manager_columns)
+    browser_column = "browser_advanced_features_enabled"
+    roles = ("ui_none", "ui_user", "ui_admin", "ui_superadmin")
+    metadata = sa.MetaData()
+    users = sa.Table(
+        "users", metadata,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("role", sa.String, nullable=False),
+        *(sa.Column(column, sa.Boolean, nullable=False) for column in (*direct_columns, browser_column)),
+    )
+    with previous_database.begin() as bind:
+        metadata.create_all(bind)
+        bind.execute(users.insert(), [
+            dict(id=index, role=role, **dict.fromkeys((*direct_columns, browser_column), True))
+            for index, role in enumerate(roles, start=1)
+        ])
+        monkeypatch.setattr(revision, "op", Operations(MigrationContext.configure(bind)))
+        revision.upgrade()
+
+        expected = [
+            dict(id=index, role=role, can_access_ceph_admin=role in ("ui_admin", "ui_superadmin"),
+                 **dict.fromkeys(manager_columns, role != "ui_none"), **{browser_column: True})
+            for index, role in enumerate(roles, start=1)
+        ]
+        assert list(bind.execute(sa.select(users).order_by(users.c.id)).mappings()) == expected
+        names = {"ck_users_ceph_admin_role", "ck_users_manager_access_role"}
+        assert {check["name"] for check in sa.inspect(bind).get_check_constraints("users")} == names
+        assert names <= {constraint.name for constraint in User.__table__.constraints}
+
+        for column in direct_columns:
+            with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+                bind.execute(users.update().where(users.c.id == 1).values({column: True}))
+        with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+            bind.execute(users.update().where(users.c.id == 2).values(can_access_ceph_admin=True))
+        with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+            bind.execute(users.update().where(users.c.id == 2).values(role="ui_none"))
+        with pytest.raises(sa.exc.IntegrityError), bind.begin_nested():
+            bind.execute(users.update().where(users.c.id == 3).values(role="ui_user"))
+
+        revision.downgrade()
+        assert not sa.inspect(bind).get_check_constraints("users")
+        assert list(bind.execute(sa.select(users).order_by(users.c.id)).mappings()) == expected

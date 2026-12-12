@@ -77,7 +77,9 @@ class UserUpdateService:
 
     @staticmethod
     def _apply_access_updates(user: User, payload: UserUpdate, *, role: str) -> None:
-        for column, value in user_access_column_values(payload, role=role).items():
+        for column, value in user_access_column_values(
+            payload, role=role, reset_role_scoped=payload.role is not None,
+        ).items():
             setattr(user, column, value)
         if not is_admin_ui_role(role):
             user.quota_alerts_global_watch = False

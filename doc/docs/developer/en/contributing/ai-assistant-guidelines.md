@@ -276,6 +276,11 @@ flows unless the pathway is explicit, authorized, and audited.
   For administrative UI principal updates, omit unchanged identity fields and
   explicit access grants before step-up and persistence. The Manager tool
   access object remains a single replacement field.
+  Direct Ceph Admin grants require an admin UI role; direct Manager tools,
+  Storage Ops, private connection and multisite grants require a UI role other
+  than `ui_none`. The database enforces these invariants and role changes clear
+  ineligible direct grants. Group grants and standalone Browser advanced
+  features remain independent of these persistence constraints.
 - Embedded Manager Browser data access has two additive authorization paths.
   `allow_manager_browser_data_access = true` is an explicit per-association
   grant that remains effective independently of

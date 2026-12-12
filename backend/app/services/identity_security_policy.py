@@ -43,7 +43,7 @@ from app.services.association_validation import (
 from app.services.s3_connection_associations_service import prepare_connection_access
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
 from app.services.manager_tool_access import MANAGER_TOOL_COLUMNS
-from app.services.ui_principal_access import principal_access_column_values
+from app.services.ui_principal_access import principal_access_column_values, user_access_column_values
 
 if TYPE_CHECKING:
     from app.services.s3_connections_service import S3ConnectionAdminUpdatePlan
@@ -110,9 +110,15 @@ def omit_unchanged_workspace_links(
 
 
 def _changed_principal_access_fields(entity: User | UiGroup, payload: UserUpdate | UiGroupUpdate) -> set[str]:
+    if isinstance(entity, User) and isinstance(payload, UserUpdate):
+        requested_values = user_access_column_values(
+            payload, role=payload.role or entity.role, reset_role_scoped=False,
+        )
+    else:
+        requested_values = principal_access_column_values(payload)
     changed = {
         field
-        for field, requested in principal_access_column_values(payload).items()
+        for field, requested in requested_values.items()
         if requested != bool(getattr(entity, field))
     }
     tool_columns = set(MANAGER_TOOL_COLUMNS.values())

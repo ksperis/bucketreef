@@ -195,6 +195,27 @@ def test_group_platform_grants_are_independent_and_preserve_omitted_fields(db_se
     assert {field: getattr(result, field) for field in expected} == expected
 
 
+@pytest.mark.parametrize("role", [UserRole.UI_USER.value, UserRole.UI_NONE.value])
+def test_ineligible_direct_grant_requests_are_noops(db_session, role):
+    from app.services.identity_security_policy import omit_unchanged_security_fields
+
+    subject = UserProvisioningService(db_session).create_user(_user_create(role=role))
+    grants = {"can_access_ceph_admin": True}
+    if role == UserRole.UI_NONE.value:
+        grants.update({field: True for field in _PLATFORM_GRANTS if field != "browser_advanced_features_enabled"})
+        grants["manager_tool_access"] = _access(_TOOLS)
+    payload = UserUpdate(**grants)
+
+    assert admin_user_update_requires_step_up(subject, payload) is False
+    assert omit_unchanged_security_fields(subject, payload).model_fields_set == set()
+    UserUpdateService(db_session).update_user(subject.id, payload)
+    db_session.refresh(subject)
+    assert subject.can_access_ceph_admin is False
+    if role == UserRole.UI_NONE.value:
+        assert not any(getattr(subject, field) for field in grants if field != "manager_tool_access")
+        assert not any(getattr(subject, column) for column in MANAGER_TOOL_COLUMNS.values())
+
+
 @pytest.mark.parametrize("tool", _TOOLS)
 def test_effective_tools_preserve_direct_and_group_provenance(db_session, tool):
     service = UserProvisioningService(db_session)

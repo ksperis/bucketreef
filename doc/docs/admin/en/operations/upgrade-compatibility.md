@@ -1,5 +1,15 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Direct UI grants and user roles
+
+Back up the database before applying revision `0278_user_access_role_checks`.
+It clears historical direct Ceph Admin grants for non-administrator roles and
+direct Manager grants for users with the `ui_none` role. Database constraints
+prevent these ineligible grants from being stored and reactivated by a later
+role promotion. Group grants, resource associations, and independent Browser
+grants are preserved. Downgrading removes the constraints without restoring
+the cleared grants.
+
 ## Manager Browser grant consistency
 
 Revision `0277_account_browser_role_check` clears inactive embedded Manager
