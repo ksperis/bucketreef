@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { isQuotaSizeUnit, QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes } from "../../utils/quotaUnits";
 import UiBadge from "../../components/ui/UiBadge";
 import type { UiTone } from "../../components/ui/styles";
 import type {
@@ -86,11 +87,13 @@ export function portalRequestPayloadSummary(request: PortalAdminRequest): string
   }
   if (request.request_type === "account_quota_change") {
     const direction = payload.direction === "decrease" ? "Lower" : "Raise";
-    const value = typeof payload.target_quota_value === "number" || typeof payload.target_quota_value === "string"
-      ? payload.target_quota_value
-      : "";
-    const unit = typeof payload.target_quota_unit === "string" ? payload.target_quota_unit : "";
-    return `${direction} to ${value} ${unit}`.trim();
+    const bytes = payload.target_quota_bytes;
+    const unit = payload.target_quota_unit;
+    if (typeof bytes !== "number" || !isQuotaSizeUnit(unit)) return direction;
+    const value = bytes / QUOTA_SIZE_UNIT_BYTES[unit];
+    const rounded = value.toFixed(2);
+    const display = quotaValueToBytes(rounded, unit) === bytes ? Number(rounded) : value;
+    return `${direction} to ${display} ${unit}`;
   }
   if (request.request_type === "portal_setting_change") {
     const setting = typeof payload.setting === "string" ? payload.setting : "";

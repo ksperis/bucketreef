@@ -40,8 +40,6 @@ from app.services.s3_account_rgw_context_service import S3AccountRgwContextServi
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.utils.normalize import normalize_whitespace
-from app.utils.quota_stats import bytes_to_gb
-from app.utils.size_units import size_to_bytes
 from app.utils.time import utcnow
 
 
@@ -650,13 +648,11 @@ class PortalRequestsService:
             strict=True,
         )
         direction = payload.direction
-        target_value = payload.target_quota_value
-        target_unit = payload.target_quota_unit
-        target_bytes = size_to_bytes(target_value, target_unit)
+        target_bytes = payload.target_quota_bytes
         current_bytes, current_objects = self.account_metrics.get_quota_bytes(
             S3ExecutionContext.from_account(row.account)
         )
-        if current_bytes is not None and target_bytes is not None:
+        if current_bytes is not None:
             if direction == "increase" and target_bytes <= current_bytes:
                 raise ValueError("Requested quota must be greater than the current quota")
             if direction == "decrease" and target_bytes >= current_bytes:
@@ -668,10 +664,9 @@ class PortalRequestsService:
             current_objects,
         )
         return {
-            "previous_quota_size_gb": bytes_to_gb(current_bytes),
+            "previous_quota_size_bytes": current_bytes,
             "previous_quota_objects": current_objects,
-            "target_quota_value": target_value,
-            "target_quota_unit": target_unit,
+            "target_quota_unit": payload.target_quota_unit,
             "target_quota_bytes": target_bytes,
         }
 
@@ -738,9 +733,7 @@ class PortalRequestsService:
         access: AccountAccess,
         payload: PortalAccountQuotaChangeRequestCreate,
     ) -> None:
-        target_bytes = size_to_bytes(payload.target_quota_value, payload.target_quota_unit)
-        if target_bytes is None:
-            return
+        target_bytes = payload.target_quota_bytes
         usage = PortalService(self.db).get_usage(actor, access)
         used_bytes = usage.used_bytes
         if used_bytes is not None and target_bytes < int(used_bytes):

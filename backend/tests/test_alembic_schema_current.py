@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0280_portal_quota_request_bytes",
     "0279_openstack_catalog_checks",
     "0278_user_access_role_checks",
     "0277_account_browser_role_check",

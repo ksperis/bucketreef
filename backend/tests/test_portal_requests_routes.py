@@ -141,7 +141,7 @@ def test_portal_quota_request_requires_explicit_unit(client: TestClient, db_sess
         json={
             "request_type": "account_quota_change",
             "direction": "increase",
-            "target_quota_value": 20,
+            "target_quota_bytes": 20 * 1024**3,
         },
     )
 
@@ -215,7 +215,7 @@ def test_portal_request_routes_use_effective_manager_role_for_creation(client: T
         json={
             "request_type": "account_quota_change",
             "direction": "increase",
-            "target_quota_value": 20,
+            "target_quota_bytes": 20 * 1024**3,
             "target_quota_unit": "GiB",
         },
     )
@@ -414,7 +414,7 @@ def test_admin_request_routes_reject_and_message(client: TestClient, db_session)
         json={
             "request_type": "account_quota_change",
             "direction": "increase",
-            "target_quota_value": 20,
+            "target_quota_bytes": 20 * 1024**3,
             "target_quota_unit": "GiB",
         },
     )

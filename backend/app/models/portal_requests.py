@@ -112,7 +112,7 @@ class PortalUserRemovalRequestCreate(ApiModel):
 class PortalAccountQuotaChangeRequestCreate(ApiModel):
     request_type: Literal["account_quota_change"]
     direction: PortalQuotaDirection
-    target_quota_value: float = Field(gt=0)
+    target_quota_bytes: int = Field(strict=True, gt=0)
     target_quota_unit: QuotaSizeUnit
     reason: Optional[str] = Field(default=None, max_length=2000)
 

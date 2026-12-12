@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { quotaSizeBytes } from "../../utils/quotaUnits";
 import type {
   S3Account,
   AccountUserLink,
@@ -6,7 +7,7 @@ import type {
   updateS3Account,
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { buildAdminQuotaSizeEditorValue, adminQuotaSizeBytes } from "./adminQuotaForm";
+import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
 
 export const ADMIN_ACCOUNT_LIMIT_FIELDS = [
@@ -131,7 +132,7 @@ export function adminAccountPayload(
       allow_manager_browser_data_access_for_all_admins: draft.allow_manager_browser_data_access_for_all_admins,
     } : {}),
     ...(allowQuotaUpdates && accountQuotaChanged(draft, baseline) ? {
-      quota_max_size_bytes: draft.quota_max_size_value !== "" ? adminQuotaSizeBytes(draft.quota_max_size_value, draft.quota_max_size_unit) : null,
+      quota_max_size_bytes: draft.quota_max_size_value !== "" ? quotaSizeBytes(draft.quota_max_size_value, draft.quota_max_size_unit) : null,
       quota_max_objects: draft.quota_max_objects !== "" ? Number(draft.quota_max_objects) : null,
     } : {}),
     ...(allowLimitUpdates && accountLimitsChanged(draft, baseline) ? Object.fromEntries(

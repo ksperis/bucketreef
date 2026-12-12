@@ -46,7 +46,7 @@ const pendingRequest: PortalAdminRequest = {
   status: "pending",
   payload: {
     direction: "increase",
-    target_quota_value: 20,
+    target_quota_bytes: 20 * 1024 ** 3,
     target_quota_unit: "GiB",
     reason: "New project",
   },
@@ -260,7 +260,7 @@ describe("PortalRequestsPage", () => {
       within(dialog).getByLabelText("Change"),
       "decrease",
     );
-    await user.type(within(dialog).getByLabelText("New limit"), "18");
+    await user.type(within(dialog).getByLabelText("New limit"), "18.01");
     await user.click(
       within(dialog).getByRole("button", { name: "Send request" }),
     );
@@ -269,7 +269,7 @@ describe("PortalRequestsPage", () => {
       expect(mocks.createPortalRequest).toHaveBeenCalledWith(101, {
         request_type: "account_quota_change",
         direction: "decrease",
-        target_quota_value: 18,
+        target_quota_bytes: 19338090250,
         target_quota_unit: "GiB",
         reason: null,
       });

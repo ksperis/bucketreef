@@ -1,3 +1,4 @@
+import { isQuotaSizeUnit } from "../utils/quotaUnits";
 import { resolvePortalSettings } from "../api/featurePolicies";
 import {
   PORTAL_STORAGE_SPACE_ROLES,
@@ -36,6 +37,19 @@ function portalAccessRequest(payload: Record<string, unknown>): {
     }
   }
   return { intent, portalRole };
+}
+
+function portalQuotaRequest(payload: Record<string, unknown>): number {
+  const bytes = payload.target_quota_bytes;
+  if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes <= 0) {
+    throw new DemoError(422, "Quota must be a positive integer in bytes");
+  }
+  if (!isQuotaSizeUnit(payload.target_quota_unit) ||
+      (payload.direction !== "increase" && payload.direction !== "decrease") ||
+      Object.keys(payload).some(key => !["direction", "target_quota_bytes", "target_quota_unit", "reason"].includes(key))) {
+    throw new DemoError(422, "Invalid quota request");
+  }
+  return bytes;
 }
 
 function queryChoice<T extends string>(
@@ -156,6 +170,7 @@ export function portal(c: DemoRequest): Response | undefined {
       if (!["portal_user_access", "portal_user_removal", "account_quota_change"].includes(type)) throw new DemoError(403, "Global and project settings stay locked in this demo. Try a membership or quota request.");
       const now = new Date().toISOString(); const { request_type: _type, ...payload } = body;
       if (type === "portal_user_access") portalAccessRequest(payload);
+      if (type === "account_quota_change") portalQuotaRequest(payload);
       const request: PortalAdminRequest = { id: state.nextId++, account_id: account!.id, account_name: account!.name, request_type: type, status: "pending", payload, error_message: null, requester_user_id: c.user.id, requester_email: c.user.email, decided_by_email: null, decided_at: null, created_at: now, updated_at: now, messages: [] };
       state.requests.push(request); return json(request, 201);
     }
@@ -167,10 +182,7 @@ export function portal(c: DemoRequest): Response | undefined {
         if (request.status !== "pending") throw new DemoError(409, "This request has already been processed");
         if (requestMatch[3] === "approve") {
           if (request.request_type === "account_quota_change") {
-            const units: Record<string, number> = { MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
-            const quota = Math.trunc(Number(request.payload.target_quota_value) * units[String(request.payload.target_quota_unit)]);
-            if (!Number.isInteger(quota) || quota <= 0) throw new DemoError(422, "Quota must be positive");
-            account.quota_max_size_bytes = quota;
+            account.quota_max_size_bytes = portalQuotaRequest(request.payload);
           } else if (request.request_type === "portal_user_access") {
             const { intent, portalRole } = portalAccessRequest(request.payload);
             if (intent === "role_change") {

@@ -170,12 +170,3 @@ def extract_rgw_user_quota_config(
 def extract_rgw_user_quota_limits(payload: Any) -> Tuple[Optional[int], Optional[int]]:
     _enabled, max_size_bytes, max_objects = extract_rgw_user_quota_config(payload)
     return max_size_bytes, max_objects
-
-
-def bytes_to_gb(value: Optional[int]) -> Optional[float]:
-    if value is None:
-        return None
-    if value <= 0:
-        return None
-    gb = value / (1024 ** 3)
-    return int(gb) if gb.is_integer() else round(gb, 3)

@@ -1,4 +1,5 @@
-import { buildAdminQuotaSizeEditorValue, adminQuotaSizeBytes } from "./adminQuotaForm";
+import { quotaSizeBytes } from "../../utils/quotaUnits";
+import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 
 describe("buildAdminQuotaSizeEditorValue", () => {
   it("keeps missing and whole GiB quota values in GiB", () => {
@@ -14,6 +15,6 @@ describe("buildAdminQuotaSizeEditorValue", () => {
   it.each([0, 512 * 1024 ** 2 + 1024, 1024, 1024 ** 4 + 1024])("keeps an exact GiB value when converting it to whole MiB would change the limit: %s", value => {
     const editor = buildAdminQuotaSizeEditorValue(value);
     expect(editor).toEqual({ value: String(value / 1024 ** 3), unit: "GiB" });
-    expect(adminQuotaSizeBytes(editor.value, editor.unit)).toBe(value);
+    expect(quotaSizeBytes(editor.value, editor.unit)).toBe(value);
   });
 });

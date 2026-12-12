@@ -1062,15 +1062,15 @@ def test_approve_user_access_marks_failed_for_inactive_existing_user(db_session)
 
 
 @pytest.mark.parametrize(
-    ("current_bytes", "direction", "target_gib"),
+    ("current_bytes", "direction", "target_bytes"),
     [
-        (10 * 1024**3, "increase", 12),
-        (10 * 1024**3 - 1024, "increase", 10),
-        (10 * 1024**3 + 1024, "decrease", 10),
+        (10 * 1024**3, "increase", 12 * 1024**3 + 1024),
+        (10 * 1024**3 - 1024, "increase", 10 * 1024**3),
+        (10 * 1024**3 + 1024, "decrease", 10 * 1024**3),
     ],
 )
 def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(
-    db_session, current_bytes, direction, target_gib
+    db_session, current_bytes, direction, target_bytes
 ):
     account = _seed_account(db_session)
     requester = _seed_user(db_session, email="requester@example.org")
@@ -1089,7 +1089,7 @@ def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(
         PortalAccountQuotaChangeRequestCreate(
             request_type="account_quota_change",
             direction=direction,
-            target_quota_value=target_gib,
+            target_quota_bytes=target_bytes,
             target_quota_unit="GiB",
         ),
     )
@@ -1099,9 +1099,9 @@ def test_approve_quota_change_applies_new_account_quota_and_keeps_object_quota(
 
     assert approved.status == "approved"
     assert fake_repository.checked_account_ids == [account.id]
-    assert fake_quota.updates == [(account.id, target_gib * 1024**3, 123)]
-    assert result["previous_quota_size_gb"] == 10
-    assert result["target_quota_bytes"] == target_gib * 1024**3
+    assert fake_quota.updates == [(account.id, target_bytes, 123)]
+    assert result["previous_quota_size_bytes"] == current_bytes
+    assert result["target_quota_bytes"] == target_bytes
 
 
 def test_setting_change_request_rejects_when_project_settings_are_delegated(db_session):
@@ -1266,7 +1266,7 @@ def test_create_quota_change_rejects_target_below_current_usage(db_session, monk
             PortalAccountQuotaChangeRequestCreate(
                 request_type="account_quota_change",
                 direction="decrease",
-                target_quota_value=10,
+                target_quota_bytes=10 * 1024**3,
                 target_quota_unit="GiB",
                 reason="Too low",
             ),
@@ -1299,7 +1299,7 @@ def test_create_quota_change_propagates_unexpected_usage_failures(db_session, mo
             PortalAccountQuotaChangeRequestCreate(
                 request_type="account_quota_change",
                 direction="decrease",
-                target_quota_value=10,
+                target_quota_bytes=10 * 1024**3,
                 target_quota_unit="GiB",
                 reason="Validate usage",
             ),
@@ -1324,7 +1324,7 @@ def test_quota_direction_mismatch_fails_request(db_session):
         PortalAccountQuotaChangeRequestCreate(
             request_type="account_quota_change",
             direction="decrease",
-            target_quota_value=12,
+            target_quota_bytes=12 * 1024**3,
             target_quota_unit="GiB",
             reason="Wrong direction",
         ),
@@ -1355,7 +1355,7 @@ def test_quota_approval_rejects_account_pending_deletion(db_session):
         PortalAccountQuotaChangeRequestCreate(
             request_type="account_quota_change",
             direction="increase",
-            target_quota_value=12,
+            target_quota_bytes=12 * 1024**3,
             target_quota_unit="GiB",
             reason="Need more capacity",
         ),

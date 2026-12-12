@@ -20,7 +20,3 @@ export function buildAdminQuotaSizeEditorValue(
   }
   return { value: String(quotaBytes / QUOTA_SIZE_UNIT_BYTES.GiB), unit: "GiB" };
 }
-
-export function adminQuotaSizeBytes(value: string, unit: QuotaSizeUnit): number {
-  return Math.trunc(Number(value) * QUOTA_SIZE_UNIT_BYTES[unit]);
-}

@@ -5,9 +5,9 @@ import type {
   S3UserUserLinkInput,
   UpdateS3UserPayload,
 } from "../../api/s3Users";
-import type { QuotaSizeUnit } from "../../utils/quotaUnits";
+import { quotaSizeBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { buildAdminQuotaSizeEditorValue, adminQuotaSizeBytes } from "./adminQuotaForm";
+import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
 
 export function emptyAdminS3UserForm() {
@@ -141,7 +141,7 @@ export function adminS3UserPayload(
       allow_managed_private_connection_provisioning: form.allow_managed_private_connection_provisioning,
     } : {}),
     ...(allowQuotaUpdates ? {
-      quota_max_size_bytes: form.quota_max_size_value !== "" ? adminQuotaSizeBytes(form.quota_max_size_value, form.quota_max_size_unit) : null,
+      quota_max_size_bytes: form.quota_max_size_value !== "" ? quotaSizeBytes(form.quota_max_size_value, form.quota_max_size_unit) : null,
       quota_max_objects: form.quota_max_objects !== "" ? Number(form.quota_max_objects) : null,
     } : {}),
     ...(allowLimitUpdates && form.max_buckets !== baseline.max_buckets ? {

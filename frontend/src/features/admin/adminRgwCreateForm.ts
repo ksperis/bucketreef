@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { adminQuotaSizeBytes } from "./adminQuotaForm";
-import type { QuotaSizeUnit } from "../../utils/quotaUnits";
+import { quotaSizeBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 
 export type AdminRgwCreateForm = {
   name: string;
@@ -50,7 +49,7 @@ export function adminRgwCreatePayload(
     rgw_tenant: managedTenantCreationEnabled ? form.rgw_tenant.trim() : "",
     email: form.email.trim() || undefined,
     tags: normalizeUiTags(form.tags),
-    quota_max_size_bytes: form.quota_max_size_value !== "" ? adminQuotaSizeBytes(form.quota_max_size_value, form.quota_max_size_unit) : undefined,
+    quota_max_size_bytes: form.quota_max_size_value !== "" ? quotaSizeBytes(form.quota_max_size_value, form.quota_max_size_unit) : undefined,
     quota_max_objects: form.quota_max_objects ? Number(form.quota_max_objects) : undefined,
     storage_endpoint_id: Number(form.storage_endpoint_id),
   };

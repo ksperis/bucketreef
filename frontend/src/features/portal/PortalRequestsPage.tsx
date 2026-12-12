@@ -27,7 +27,7 @@ import { useI18n } from "../../i18n";
 import { extractApiError } from "../../utils/apiError";
 import { formatBytes } from "../../utils/format";
 import {
-  QUOTA_SIZE_UNIT_BYTES,
+  quotaValueToBytes,
   QUOTA_SIZE_UNITS,
   type QuotaSizeUnit,
 } from "../../utils/quotaUnits";
@@ -46,15 +46,6 @@ type BusyAction = "collaborator" | "quota" | "setting" | null;
 type CollaboratorAction = "add" | "remove";
 type RequestDialog = "collaborator" | "storage-limit" | "setting" | null;
 type RequestsTab = "request-help" | "history";
-
-function quotaValueToBytes(
-  value: string,
-  unit: QuotaSizeUnit,
-): number | null {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  return parsed * QUOTA_SIZE_UNIT_BYTES[unit];
-}
 
 export default function PortalRequestsPage() {
   const { t } = useI18n();
@@ -272,8 +263,7 @@ export default function PortalRequestsPage() {
   const handleQuotaRequest = async (event: FormEvent) => {
     event.preventDefault();
     if (!accountIdForApi) return;
-    const parsedQuota = Number(quotaValue);
-    if (!Number.isFinite(parsedQuota) || parsedQuota <= 0) {
+    if (targetQuotaBytes === null) {
       setRequestError(
         t({
           en: "Storage limit must be greater than zero.",
@@ -320,7 +310,7 @@ export default function PortalRequestsPage() {
       await createPortalRequest(accountIdForApi, {
         request_type: "account_quota_change",
         direction: quotaDirection,
-        target_quota_value: parsedQuota,
+        target_quota_bytes: targetQuotaBytes,
         target_quota_unit: quotaUnit,
         reason: quotaReason.trim() || null,
       });

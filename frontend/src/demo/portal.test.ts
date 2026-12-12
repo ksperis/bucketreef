@@ -27,6 +27,45 @@ function request(
 }
 
 describe("demo Portal request contract", () => {
+  it("creates and approves an exact quota target in bytes", async () => {
+    const state = createSeed();
+    const bytes = 750 * 1024 ** 3 + 1024;
+    const created = await portal(request(state, "/portal/requests", "POST", {
+      request_type: "account_quota_change",
+      direction: "increase",
+      target_quota_bytes: bytes,
+      target_quota_unit: "GiB",
+    }))!.json();
+    expect(created.payload.target_quota_bytes).toBe(bytes);
+    const approved = await portal(request(state, `/admin/portal-requests/${created.id}/approve`, "POST", {}, "admin"))!.json();
+    expect(approved.status).toBe("approved");
+    expect(state.accounts[0].quota_max_size_bytes).toBe(bytes);
+  });
+
+  it.each([undefined, 0, 0.1, "1024", true, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid quota bytes %s",
+    (bytes) => {
+      const state = createSeed();
+      expect(() => portal(request(state, "/portal/requests", "POST", {
+        request_type: "account_quota_change",
+        direction: "increase",
+        target_quota_bytes: bytes,
+        target_quota_unit: "GiB",
+      }))).toThrow("positive integer");
+    },
+  );
+
+  it("rejects the legacy quota value even alongside canonical bytes", () => {
+    const state = createSeed();
+    expect(() => portal(request(state, "/portal/requests", "POST", {
+      request_type: "account_quota_change",
+      direction: "increase",
+      target_quota_bytes: 1024 ** 3,
+      target_quota_value: 1,
+      target_quota_unit: "GiB",
+    }))).toThrow("Invalid quota request");
+  });
+
   it.each(["intent", "portal_role"])(
     "rejects collaborator requests without canonical %s",
     (missingField) => {

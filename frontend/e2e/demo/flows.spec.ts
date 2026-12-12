@@ -76,6 +76,31 @@ test("portal-approval: request form to Admin approval to Portal collaborator", a
   expect(result.data.find((r: { payload: { target_email?: string } }) => r.payload.target_email === "reviewer@example.com").status).toBe("approved");
 });
 
+test("portal-approval: fractional storage limit keeps the same byte target", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await open(page, "/portal/requests?demoPersona=project-manager");
+  await page.getByRole("button", { name: "Change limit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change project storage limit" });
+  await dialog.getByLabel("New limit").fill("600.01");
+  await dialog.getByRole("button", { name: "Send request", exact: true }).click();
+  const bytes = Math.trunc(600.01 * 1024 ** 3);
+  await expect.poll(async () => (await api(page, "/portal/requests?account_id=101")).data.some(
+    (r: { payload: { target_quota_bytes?: number } }) => r.payload.target_quota_bytes === bytes,
+  )).toBe(true);
+  await page.getByRole("tab", { name: /History/ }).click();
+  await expect(page.getByText("Raise to 600.01 GiB", { exact: true })).toBeVisible();
+
+  await open(page, "/admin/portal-requests");
+  const row = page.getByRole("row").filter({ hasText: "Raise to 600.01 GiB" });
+  await row.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect.poll(async () => (await api(page, "/admin/portal-requests")).data.items.find(
+    (r: { payload: { target_quota_bytes?: number } }) => r.payload.target_quota_bytes === bytes,
+  )?.status).toBe("approved");
+  expect((await api(page, "/admin/accounts/101")).data.quota_max_size_bytes).toBe(bytes);
+  expect(errors).toEqual([]);
+});
+
 test("files: bytes, tags, versions, restore, deletion and reload", async ({ page }) => {
   await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
   const upload = (text: string) => page.evaluate(async text => {

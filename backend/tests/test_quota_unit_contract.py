@@ -17,7 +17,7 @@ def test_portal_quota_request_accepts_canonical_size_units(unit: str) -> None:
     PortalAccountQuotaChangeRequestCreate(
         request_type="account_quota_change",
         direction="increase",
-        target_quota_value=1,
+        target_quota_bytes=1,
         target_quota_unit=unit,
     )
 
@@ -28,8 +28,29 @@ def test_portal_quota_request_rejects_noncanonical_size_units(unit: str) -> None
         PortalAccountQuotaChangeRequestCreate(
             request_type="account_quota_change",
             direction="increase",
-            target_quota_value=1,
+            target_quota_bytes=1,
             target_quota_unit=unit,
+        )
+
+
+@pytest.mark.parametrize("value", [None, 0, -1, 0.5, "1024", True])
+def test_portal_quota_request_rejects_non_positive_integer_bytes(value):
+    with pytest.raises(ValidationError):
+        PortalAccountQuotaChangeRequestCreate(
+            request_type="account_quota_change",
+            direction="increase",
+            target_quota_bytes=value,
+            target_quota_unit="GiB",
+        )
+
+
+def test_portal_quota_request_rejects_legacy_value():
+    with pytest.raises(ValidationError):
+        PortalAccountQuotaChangeRequestCreate(
+            request_type="account_quota_change",
+            direction="increase",
+            target_quota_value=1,
+            target_quota_unit="GiB",
         )
 
 

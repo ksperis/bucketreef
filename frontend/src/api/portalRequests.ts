@@ -63,7 +63,7 @@ type PortalUserAccessRequestCreate =
 type PortalAccountQuotaChangeRequestCreate = {
   request_type: "account_quota_change";
   direction: PortalQuotaDirection;
-  target_quota_value: number;
+  target_quota_bytes: number;
   target_quota_unit: QuotaSizeUnit;
   reason?: string | null;
 };

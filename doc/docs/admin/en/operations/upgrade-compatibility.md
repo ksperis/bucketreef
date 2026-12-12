@@ -84,6 +84,17 @@ converts the selected unit to bytes at the input boundary. RGW Admin Ops still
 applies bucket storage limits at KiB granularity. Upgrade the backend and
 bundled frontend together. No database migration is required.
 
+## Portal storage limit requests
+
+Revision `0280_portal_quota_request_bytes` converts stored quota change request
+targets to integer `target_quota_bytes` with the same truncation used by earlier
+releases. The selected `target_quota_unit` is retained for presentation. Existing
+request statuses and approval results are preserved. New approval results record
+the exact previous storage limit in bytes. Legacy targets smaller than one byte
+are retained as zero-byte historical targets and cannot be approved.
+Upgrade the backend and bundled frontend together. Restore the pre-migration
+database backup to return to an earlier version.
+
 ## Standalone Browser access
 
 Back up the BucketReef database before applying revision
@@ -326,15 +337,10 @@ required.
 
 ## 2026-11 canonical quota size units
 
-Internal account, RGW user, bucket, and Portal quota write APIs now accept only
-the canonical `MiB`, `GiB`, and `TiB` size units. The bundled frontend uses the
-same shared contract for Admin, Manager, Portal, and bulk bucket operations.
-Inputs such as lowercase `gib`, `GB`, or raw bytes are rejected during request
-validation instead of reaching the later quota conversion step.
-
-Ceph Admin quota forms remain a separate RGW administration contract and still
-support raw bytes (`B`). Deploy the backend and bundled frontend together. No
-database migration is required because persisted quota values are unchanged.
+The November 2026 release standardized the former value-and-unit quota APIs on
+`MiB`, `GiB`, and `TiB`. That contract has since been superseded by integer byte
+targets for accounts, RGW users, buckets, and Portal storage limit requests.
+The current upgrade requirements are documented in the quota sections above.
 
 ## 2026-11 canonical onboarding progress resources
 

@@ -1028,7 +1028,7 @@ const PORTAL_REQUESTS = [
     status: "approved",
     payload: {
       direction: "increase",
-      target_quota_value: 25,
+      target_quota_bytes: 25 * 1024 ** 4,
       target_quota_unit: "TiB",
       reason: "New analysis campaign",
     },
