@@ -56,8 +56,6 @@ export const usageHistoryMessage = {
   collectionSubjectsSnapshot: m("Collection completed: {processed} subjects processed, {hourly} hourly and {daily} daily snapshot.", "采集完成：已处理 {processed} 个对象，保存 {hourly} 份每小时快照和 {daily} 份每日快照。"),
   collectionSubjectSnapshots: m("Collection completed: {processed} subject processed, {hourly} hourly and {daily} daily snapshots.", "采集完成：已处理 {processed} 个对象，保存 {hourly} 份每小时快照和 {daily} 份每日快照。"),
   collectionSubjectsSnapshots: m("Collection completed: {processed} subjects processed, {hourly} hourly and {daily} daily snapshots.", "采集完成：已处理 {processed} 个对象，保存 {hourly} 份每小时快照和 {daily} 份每日快照。"),
-  unknownError: m("Unknown error", "未知错误"),
-  unknownWarning: m("Unknown warning", "未知警告"),
   collectionOneError: m("Collection finished with {count} error. First error: {first}", "采集结束，出现 {count} 个错误。首个错误：{first}"),
   collectionErrors: m("Collection finished with {count} errors. First error: {first}", "采集结束，出现 {count} 个错误。首个错误：{first}"),
   collectionOneWarning: m("Collection finished with {count} warning. First warning: {first}", "采集结束，出现 {count} 个警告。首个警告：{first}"),

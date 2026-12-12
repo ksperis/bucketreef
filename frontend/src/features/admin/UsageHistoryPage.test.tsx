@@ -3,11 +3,11 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GeneralSettings } from "../../api/appSettings";
 import { DEFAULT_MANAGER_FEATURE_POLICIES, DEFAULT_PROJECT_COLLECTION_POLICIES, DEFAULT_PROJECT_FEATURE_POLICIES } from "../../api/featurePolicies";
-import type { UsageHistoryResponse } from "../../api/usageHistory";
+import type { collectUsageHistory, UsageHistoryResponse } from "../../api/usageHistory";
 import UsageHistoryPage from "./UsageHistoryPage";
 
 const mocks = vi.hoisted(() => ({
-  collectUsageHistory: vi.fn(),
+  collectUsageHistory: vi.fn<typeof collectUsageHistory>(),
   generalSettings: {} as GeneralSettings,
   listStorageEndpoints: vi.fn(),
   listUsageHistory: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("../../api/storageEndpoints", () => ({
 }));
 
 vi.mock("../../api/usageHistory", () => ({
-  collectUsageHistory: (...args: unknown[]) => mocks.collectUsageHistory(...args),
+  collectUsageHistory: () => mocks.collectUsageHistory(),
   listUsageHistory: (...args: unknown[]) => mocks.listUsageHistory(...args),
 }));
 
@@ -129,6 +129,9 @@ describe("UsageHistoryPage", () => {
       history_hourly_upserts: 1,
       history_daily_upserts: 1,
       errors: [],
+      warnings: [],
+      status: null,
+      reason: null,
     });
   });
 
@@ -246,7 +249,10 @@ describe("UsageHistoryPage", () => {
       subjects_processed: 0,
       history_hourly_upserts: 0,
       history_daily_upserts: 0,
-      errors: [{ error: "Usage collection failed: RGW admin error 403: AccessDenied" }],
+      errors: [{ subject_type: "account", subject_id: 12, error: "Usage collection failed: RGW admin error 403: AccessDenied" }],
+      warnings: [],
+      status: null,
+      reason: null,
     });
 
     renderPage();
@@ -264,7 +270,9 @@ describe("UsageHistoryPage", () => {
       history_hourly_upserts: 1,
       history_daily_upserts: 1,
       errors: [],
-      warnings: [{ warning: "Quota client unavailable for endpoint 'Ceph main'." }],
+      warnings: [{ subject_type: "account", subject_id: 12, warning: "Quota client unavailable for endpoint 'Ceph main'." }],
+      status: null,
+      reason: null,
     });
 
     renderPage();
@@ -274,6 +282,27 @@ describe("UsageHistoryPage", () => {
 
     expect(await screen.findByText(/Collection completed: 1 subject processed/)).toBeInTheDocument();
     expect(screen.getByText(/Collection finished with 1 warning/)).toBeInTheDocument();
+  });
+
+  it("reports the first warning and count for mixed warning payloads", async () => {
+    mocks.collectUsageHistory.mockResolvedValueOnce({
+      subjects_processed: 1,
+      history_hourly_upserts: 1,
+      history_daily_upserts: 1,
+      errors: [],
+      warnings: [
+        "Collection warning",
+        { subject_type: "s3_user", subject_id: 13, warning: "Quota unavailable" },
+      ],
+      status: null,
+      reason: null,
+    });
+
+    renderPage();
+    await screen.findByText("Tenant A");
+    fireEvent.click(screen.getByRole("button", { name: /collect usage/i }));
+
+    expect(await screen.findByText(/Collection finished with 2 warnings\. First warning: Collection warning/)).toBeInTheDocument();
   });
 
   it("uses the disabled feature page when usage history is off", () => {

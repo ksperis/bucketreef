@@ -77,24 +77,12 @@ function collectionMessage(result: Awaited<ReturnType<typeof collectUsageHistory
   return text(key, { processed, hourly, daily });
 }
 
-function describeCollectionIssue(issue: unknown, fallback: string): string {
-  if (typeof issue === "string") return issue;
-  if (issue && typeof issue === "object") {
-    const record = issue as Record<string, unknown>;
-    const detail = record.error ?? record.warning ?? record.message;
-    if (detail != null) return String(detail);
-  }
-  if (issue != null) return String(issue);
-  return fallback;
-}
-
-function collectionIssueMessage(kind: "error" | "warning", issues: unknown[] | undefined, text: UsageHistoryText): string | null {
-  if (!issues?.length) return null;
-  const first = describeCollectionIssue(issues[0], text(kind === "error" ? "unknownError" : "unknownWarning"));
+function collectionIssueMessage(kind: "error" | "warning", messages: string[] | undefined, text: UsageHistoryText): string | null {
+  if (!messages?.length) return null;
   const key = kind === "error"
-    ? issues.length === 1 ? "collectionOneError" : "collectionErrors"
-    : issues.length === 1 ? "collectionOneWarning" : "collectionWarnings";
-  return text(key, { count: issues.length, first });
+    ? messages.length === 1 ? "collectionOneError" : "collectionErrors"
+    : messages.length === 1 ? "collectionOneWarning" : "collectionWarnings";
+  return text(key, { count: messages.length, first: messages[0] });
 }
 
 function historyTableColumns(text: UsageHistoryText, locale: UiLanguage): Array<DataTableColumn<UsageHistoryRecord, UsageHistorySortBy>> {
@@ -245,9 +233,13 @@ export default function UsageHistoryPage() {
   const endpointsErrorMessage = endpointsError == null ? null : endpointsError || text("loadEndpointsError");
   const historyErrorMessage = historyError == null ? null : historyError || text("loadHistoryError");
   const collectedMessage = collectResult ? collectionMessage(collectResult, text) : null;
-  const collectionError = collectionIssueMessage("error", collectResult?.errors, text);
+  const collectionError = collectionIssueMessage("error", collectResult?.errors.map((issue) => issue.error), text);
   const collectSuccess = collectionError ? null : collectedMessage;
-  const collectWarning = collectionError ? null : collectionIssueMessage("warning", collectResult?.warnings, text);
+  const collectWarning = collectionError ? null : collectionIssueMessage(
+    "warning",
+    collectResult?.warnings.map((issue) => typeof issue === "string" ? issue : issue.warning),
+    text,
+  );
   const collectErrorMessage = collectError != null
     ? collectError || text("collectError")
     : collectionError ? `${collectedMessage} ${collectionError}` : null;
