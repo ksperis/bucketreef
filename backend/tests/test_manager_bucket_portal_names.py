@@ -57,7 +57,7 @@ def manager_inventory(client, db_session, monkeypatch):
     storage = Mock()
     storage.list_buckets.return_value = [Bucket(name="space-a1b2c3"), Bucket(name="plain-bucket")]
     overrides = app.dependency_overrides
-    monkeypatch.setitem(overrides, manager_buckets.get_buckets_service, lambda: storage)
+    monkeypatch.setitem(overrides, manager_buckets.BucketsService, lambda: storage)
     monkeypatch.setitem(overrides, dependencies.get_current_actor, lambda: owner)
     monkeypatch.setitem(overrides, dependencies.get_current_account_admin, lambda: owner)
     monkeypatch.setattr(PortalService, "_sync_storage_space_access_projection", Mock())

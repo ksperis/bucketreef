@@ -39,7 +39,7 @@ from app.routers.manager import bucket_config
 from app.services.audit_service import AuditService
 from app.services.bucket_comparison_service import BucketComparisonService
 from app.services.bucket_quota_service import BucketQuotaService
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.s3_execution_context import ResolvedS3BucketTarget, S3ExecutionContext
 from app.services import bucket_config_actions
 from app.services.bucket_purge_service import (
@@ -176,7 +176,7 @@ def list_buckets(
     include: list[str] = Query(default=[], description="Optional extra fields to include (e.g. tags, versioning, cors)"),
     with_stats: bool = Query(True, description="Include usage/quota stats from admin listing"),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
     actor: ManagerActor = Depends(get_current_account_admin),
     db: Session = Depends(get_db),
 ) -> list[ManagerBucketListItem]:
@@ -197,7 +197,7 @@ def list_buckets(
 def list_bucket_options(
     query: Annotated[OptionListingRequest, Depends()],
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> PaginatedBucketOptionsResponse:
     try:
@@ -218,7 +218,7 @@ def get_bucket_stats(
     bucket_name: str,
     with_stats: bool = Query(True, description="Include usage/quota stats when available"),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
     _: ManagerActor = Depends(get_current_account_admin),
 ) -> Bucket:
     try:
@@ -340,7 +340,7 @@ def run_compare_bucket_action(
 def create_bucket(
     payload: BucketCreate,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
     current_user: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> Response:
@@ -371,7 +371,7 @@ def create_bucket(
 def delete_bucket(
     bucket_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
     current_user: ManagerActor = Depends(get_current_account_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),

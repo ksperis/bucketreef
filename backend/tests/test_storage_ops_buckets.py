@@ -357,7 +357,7 @@ def test_storage_ops_listing_aggregates_contexts_and_exposes_context_fields(clie
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets")
         assert response.status_code == 200
@@ -384,7 +384,7 @@ def test_storage_ops_listing_aggregates_contexts_and_exposes_context_fields(clie
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_stream_emits_progress_and_result(client, monkeypatch):
@@ -545,7 +545,7 @@ def test_storage_ops_query_endpoint_matches_get(client, monkeypatch):
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         get_response = client.get(
             "/api/storage-ops/buckets",
@@ -566,7 +566,7 @@ def test_storage_ops_query_endpoint_matches_get(client, monkeypatch):
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_listing_fanout_runs_in_parallel(client, monkeypatch):
@@ -619,7 +619,7 @@ def test_storage_ops_listing_fanout_runs_in_parallel(client, monkeypatch):
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: service
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: service
     try:
         response = client.get("/api/storage-ops/buckets")
         assert response.status_code == 200
@@ -627,7 +627,7 @@ def test_storage_ops_listing_fanout_runs_in_parallel(client, monkeypatch):
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_listing_fanout_propagates_context_failures(monkeypatch):
@@ -1115,7 +1115,7 @@ def test_storage_ops_list_and_stream_apply_context_advanced_filters(client, monk
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets", params={"advanced_filter": advanced_filter})
         assert response.status_code == 200
@@ -1136,7 +1136,7 @@ def test_storage_ops_list_and_stream_apply_context_advanced_filters(client, monk
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_context_prefilter_skips_non_matching_contexts_for_match_all(client, monkeypatch):
@@ -1182,7 +1182,7 @@ def test_storage_ops_context_prefilter_skips_non_matching_contexts_for_match_all
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets", params={"advanced_filter": advanced_filter})
         assert response.status_code == 200
@@ -1193,7 +1193,7 @@ def test_storage_ops_context_prefilter_skips_non_matching_contexts_for_match_all
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_context_id_prefilter_skips_non_matching_contexts(client, monkeypatch):
@@ -1239,7 +1239,7 @@ def test_storage_ops_context_id_prefilter_skips_non_matching_contexts(client, mo
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets", params={"advanced_filter": advanced_filter})
         assert response.status_code == 200
@@ -1250,7 +1250,7 @@ def test_storage_ops_context_id_prefilter_skips_non_matching_contexts(client, mo
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_context_prefilter_applies_context_only_match_any():
@@ -1343,7 +1343,7 @@ def test_storage_ops_context_prefilter_keeps_other_contexts_for_match_any_mixed_
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets", params={"advanced_filter": advanced_filter})
         assert response.status_code == 200
@@ -1354,7 +1354,7 @@ def test_storage_ops_context_prefilter_keeps_other_contexts_for_match_any_mixed_
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_applies_cheap_field_prefilter_before_feature_enrichment(client, monkeypatch):
@@ -1408,7 +1408,7 @@ def test_storage_ops_applies_cheap_field_prefilter_before_feature_enrichment(cli
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets", params={"advanced_filter": advanced_filter})
         assert response.status_code == 200
@@ -1419,7 +1419,7 @@ def test_storage_ops_applies_cheap_field_prefilter_before_feature_enrichment(cli
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 @pytest.mark.parametrize(
@@ -1776,7 +1776,7 @@ def test_storage_ops_owner_quota_and_usage_use_context_principal_and_resolve_con
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get(
             "/api/storage-ops/buckets",
@@ -1806,7 +1806,7 @@ def test_storage_ops_owner_quota_and_usage_use_context_principal_and_resolve_con
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_bucket_quota_usage_percent_filter_forces_stats_and_filters_results(client, monkeypatch):
@@ -1846,7 +1846,7 @@ def test_storage_ops_bucket_quota_usage_percent_filter_forces_stats_and_filters_
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get(
             "/api/storage-ops/buckets",
@@ -1859,7 +1859,7 @@ def test_storage_ops_bucket_quota_usage_percent_filter_forces_stats_and_filters_
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_bucket_listing_does_not_expose_quota_write_availability(client, monkeypatch):
@@ -1894,7 +1894,7 @@ def test_storage_ops_bucket_listing_does_not_expose_quota_write_availability(cli
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get("/api/storage-ops/buckets")
         assert response.status_code == 200
@@ -1903,7 +1903,7 @@ def test_storage_ops_bucket_listing_does_not_expose_quota_write_availability(cli
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_bucket_quota_update_route_is_removed(client):
@@ -1978,7 +1978,7 @@ def test_storage_ops_bucket_listing_filters_by_owner_suspended_status(client, mo
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get(
             "/api/storage-ops/buckets",
@@ -1991,7 +1991,7 @@ def test_storage_ops_bucket_listing_filters_by_owner_suspended_status(client, mo
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
 
 
 def test_storage_ops_owner_identity_failures_leave_owner_quota_fields_null(client, monkeypatch):
@@ -2034,7 +2034,7 @@ def test_storage_ops_owner_identity_failures_leave_owner_quota_fields_null(clien
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_router.get_buckets_service] = lambda: FakeBucketsService()
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
     try:
         response = client.get(
             "/api/storage-ops/buckets",
@@ -2056,4 +2056,4 @@ def test_storage_ops_owner_identity_failures_leave_owner_quota_fields_null(clien
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)

@@ -21,7 +21,7 @@ from app.routers.dependencies import (
 )
 from app.services.access_context_contracts import ManagerActor
 from app.services.app_settings_service import load_app_settings_for_db
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.healthcheck_query_service import HealthCheckQueryService
 from app.services.rgw_admin import RGWAdminError
 from app.services.s3_client import S3OperationError
@@ -44,7 +44,7 @@ settings = get_settings()
 @router.get("/overview", response_model=StorageStats)
 def account_stats(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    bucket_service: BucketsService = Depends(get_buckets_service),
+    bucket_service: BucketsService = Depends(BucketsService),
     _: ManagerActor = Depends(require_storage_metrics_capable_manager),
 ) -> StorageStats:
     if not context.rgw_account_id and not context.rgw_user_uid:

@@ -18,7 +18,7 @@ from app.services.admin_usage_stats_scope_service import AdminUsageStatsScopeSer
 from app.services.bucket_usage_stats_service import (
     BucketUsageStatsService,
 )
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.utils.http_errors import raise_http_error_from_value_error
 
 router = APIRouter(tags=["admin-bucket-usage-stats"])
@@ -40,7 +40,7 @@ def get_admin_managed_usage_stats_aggregate(
     endpoint_id: int = Query(...),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_ui_admin),
-    bucket_service: BucketsService = Depends(get_buckets_service),
+    bucket_service: BucketsService = Depends(BucketsService),
 ) -> BucketUsageStatsAggregateResponse:
     scope_service = AdminUsageStatsScopeService(db, bucket_service)
     endpoint = _resolve_ceph_endpoint(scope_service, endpoint_id)
@@ -66,7 +66,7 @@ def stream_admin_managed_usage_stats_aggregate(
     endpoint_id: int = Query(...),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_ui_admin),
-    bucket_service: BucketsService = Depends(get_buckets_service),
+    bucket_service: BucketsService = Depends(BucketsService),
 ) -> StreamingResponse:
     scope_service = AdminUsageStatsScopeService(db, bucket_service)
     endpoint = _resolve_ceph_endpoint(scope_service, endpoint_id)

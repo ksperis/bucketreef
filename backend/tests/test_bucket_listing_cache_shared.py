@@ -89,7 +89,7 @@ def test_manager_bucket_listing_uses_shared_cache(client):
     service = _FakeBucketsService()
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: account
-    app.dependency_overrides[manager_buckets_router.get_buckets_service] = lambda: service
+    app.dependency_overrides[manager_buckets_router.BucketsService] = lambda: service
     app.dependency_overrides[manager_buckets_router.get_current_account_admin] = _manager_user
     try:
         first = client.get("/api/manager/buckets")
@@ -99,7 +99,7 @@ def test_manager_bucket_listing_uses_shared_cache(client):
         assert service.list_calls == 1
     finally:
         app.dependency_overrides.pop(manager_buckets_router.get_s3_execution_context, None)
-        app.dependency_overrides.pop(manager_buckets_router.get_buckets_service, None)
+        app.dependency_overrides.pop(manager_buckets_router.BucketsService, None)
         app.dependency_overrides.pop(manager_buckets_router.get_current_account_admin, None)
         invalidate_bucket_listing_cache()
 
@@ -128,9 +128,9 @@ def test_manager_mutation_invalidates_shared_cache_for_storage_ops(client, monke
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: account
-    app.dependency_overrides[manager_buckets_router.get_buckets_service] = lambda: service
+    app.dependency_overrides[manager_buckets_router.BucketsService] = lambda: service
     app.dependency_overrides[manager_bucket_config_core.BucketConfigurationService] = lambda: service
-    app.dependency_overrides[storage_ops_buckets_router.get_buckets_service] = lambda: service
+    app.dependency_overrides[storage_ops_buckets_router.BucketsService] = lambda: service
     app.dependency_overrides[manager_buckets_router.get_current_account_admin] = _manager_user
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
     try:
@@ -151,9 +151,9 @@ def test_manager_mutation_invalidates_shared_cache_for_storage_ops(client, monke
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
         app.dependency_overrides.pop(manager_buckets_router.get_s3_execution_context, None)
-        app.dependency_overrides.pop(manager_buckets_router.get_buckets_service, None)
+        app.dependency_overrides.pop(manager_buckets_router.BucketsService, None)
         app.dependency_overrides.pop(manager_bucket_config_core.BucketConfigurationService, None)
-        app.dependency_overrides.pop(storage_ops_buckets_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_buckets_router.BucketsService, None)
         app.dependency_overrides.pop(manager_buckets_router.get_current_account_admin, None)
         app.dependency_overrides.pop(manager_buckets_router.get_audit_service, None)
         invalidate_bucket_listing_cache()
@@ -182,7 +182,7 @@ def test_storage_ops_bucket_listing_cache_refresh_endpoint_invalidates_shared_ca
 
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
-    app.dependency_overrides[storage_ops_buckets_router.get_buckets_service] = lambda: service
+    app.dependency_overrides[storage_ops_buckets_router.BucketsService] = lambda: service
     try:
         first = client.get("/api/storage-ops/buckets")
         second = client.get("/api/storage-ops/buckets")
@@ -200,7 +200,7 @@ def test_storage_ops_bucket_listing_cache_refresh_endpoint_invalidates_shared_ca
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
-        app.dependency_overrides.pop(storage_ops_buckets_router.get_buckets_service, None)
+        app.dependency_overrides.pop(storage_ops_buckets_router.BucketsService, None)
         invalidate_bucket_listing_cache()
 
 

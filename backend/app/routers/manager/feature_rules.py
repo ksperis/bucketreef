@@ -10,7 +10,7 @@ from app.routers.dependencies import (
     get_current_account_admin,
     require_manager_feature_rules_enabled,
 )
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.feature_rule_inventory_service import FeatureRuleInventoryService
 from app.services.s3_client import S3OperationError
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/manager/feature-rules", tags=["manager-feature-rules
 def list_feature_rule_inventory(
     feature: FeatureRuleInventoryFeature = Query(..., description="Bucket feature to inventory."),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
-    buckets_service: BucketsService = Depends(get_buckets_service),
+    buckets_service: BucketsService = Depends(BucketsService),
     configuration_service: BucketConfigurationService = Depends(BucketConfigurationService),
     _tool_user: User = Depends(require_manager_feature_rules_enabled),
     _: ManagerActor = Depends(get_current_account_admin),

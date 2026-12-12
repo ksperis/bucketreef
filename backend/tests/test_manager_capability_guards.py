@@ -235,7 +235,7 @@ def test_http_routes_reject_missing_or_denied_capabilities_before_storage_work(c
     def unexpected_storage_work(*_args, **_kwargs):
         pytest.fail("Rejected contexts must not reach storage work")
 
-    app.dependency_overrides[stats.get_buckets_service] = lambda: SimpleNamespace(list_buckets=unexpected_storage_work)
+    app.dependency_overrides[stats.BucketsService] = lambda: SimpleNamespace(list_buckets=unexpected_storage_work)
     monkeypatch.setattr(stats, "TrafficService", unexpected_storage_work)
     monkeypatch.setattr(bucket_integrity_stream_router, "BucketIntegrityCheckService", unexpected_storage_work)
     monkeypatch.setattr(bucket_purge_stream_router, "BucketPurgeService", unexpected_storage_work)

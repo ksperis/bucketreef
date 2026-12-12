@@ -203,7 +203,7 @@ def test_manager_create_bucket_passes_versioning_and_location(client: TestClient
     account.id = 11
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: S3ExecutionContext.from_account(account)
-    app.dependency_overrides[manager_buckets_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[manager_buckets_router.BucketsService] = lambda: FakeBucketService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.post(
@@ -253,7 +253,7 @@ def test_manager_delete_bucket_returns_structured_not_empty_error(client: TestCl
     account.id = 11
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: S3ExecutionContext.from_account(account)
-    app.dependency_overrides[manager_buckets_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[manager_buckets_router.BucketsService] = lambda: FakeBucketService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.delete("/api/manager/buckets/demo-bucket")
@@ -281,7 +281,7 @@ def test_manager_delete_bucket_returns_no_content(client: TestClient):
     account.id = 11
 
     app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: S3ExecutionContext.from_account(account)
-    app.dependency_overrides[manager_buckets_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[manager_buckets_router.BucketsService] = lambda: FakeBucketService()
     app.dependency_overrides[manager_buckets_router.get_audit_service] = lambda: _FakeAuditService()
 
     response = client.delete("/api/manager/buckets/demo-bucket")

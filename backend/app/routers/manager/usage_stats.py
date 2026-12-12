@@ -29,7 +29,7 @@ from app.services.bucket_usage_stats_service import (
     BucketUsageStatsResolvedTarget,
     BucketUsageStatsService,
 )
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import ResolvedS3BucketTarget, S3ExecutionContext
 
@@ -65,7 +65,7 @@ def get_manager_usage_stats_aggregate(
     _feature_user: User = Depends(require_bucket_usage_stats_enabled),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     _: ManagerActor = Depends(get_current_account_admin),
-    bucket_service: BucketsService = Depends(get_buckets_service),
+    bucket_service: BucketsService = Depends(BucketsService),
 ) -> BucketUsageStatsAggregateResponse:
     require_bucket_management_context(context)
     context_id = context.context_id
@@ -87,7 +87,7 @@ def stream_manager_usage_stats_aggregate(
     _feature_user: User = Depends(require_bucket_usage_stats_enabled),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     _actor: ManagerActor = Depends(get_current_account_admin),
-    bucket_service: BucketsService = Depends(get_buckets_service),
+    bucket_service: BucketsService = Depends(BucketsService),
 ) -> StreamingResponse:
     require_bucket_management_context(context)
     bucket_names = _list_manager_bucket_names(context, bucket_service)

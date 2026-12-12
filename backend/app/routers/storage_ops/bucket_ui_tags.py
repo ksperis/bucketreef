@@ -16,7 +16,7 @@ from app.models.bucket_ui_tags import (
 from app.routers.dependencies import get_current_storage_ops_admin, get_s3_execution_context
 from app.routers.storage_ops.context import resolve_storage_ops_context
 from app.services.bucket_ui_tags_service import BucketUiTagsService
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.storage_ops_context_service import list_storage_ops_context_refs
 from app.services.storage_ops_bucket_ui_tags_service import (
     StorageOpsBucketUiTagAuthorizationError,
@@ -69,7 +69,7 @@ def patch_bucket_ui_tags(
     request: Request,
     user: User = Depends(get_current_storage_ops_admin),
     db: Session = Depends(get_db),
-    buckets: BucketsService = Depends(get_buckets_service),
+    buckets: BucketsService = Depends(BucketsService),
 ) -> BucketUiTagCatalogResponse:
     try:
         return _workflow(request=request, user=user, db=db).mutate(

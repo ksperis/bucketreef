@@ -26,7 +26,7 @@ from app.services.bucket_listing_cache import invalidate_bucket_listing_cache_fo
 from app.services.bucket_listing_shared import BucketListingFilterError
 from app.services.bucket_owner_enrichment import invalidate_bucket_owner_metadata_cache
 from app.services.bucket_ui_tags_service import BucketUiTagsService
-from app.services.buckets_service import BucketsService, get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.listing_progress import ListingProgressSnapshot
 from app.services.storage_ops_bucket_listing_service import compute_storage_ops_bucket_listing
 from app.services.storage_ops_context_resolution import (
@@ -115,7 +115,7 @@ def list_storage_ops_buckets(
     query: Annotated[BucketListingRequest, Query()],
     user: User = Depends(get_current_storage_ops_admin),
     db: Session = Depends(get_db),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
 ) -> PaginatedStorageOpsBucketsResponse:
     return _compute_storage_ops_listing(
         request=request,
@@ -132,7 +132,7 @@ def query_storage_ops_buckets(
     request: Request,
     user: User = Depends(get_current_storage_ops_admin),
     db: Session = Depends(get_db),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
 ) -> PaginatedStorageOpsBucketsResponse:
     return _compute_storage_ops_listing(
         request=request,
@@ -149,7 +149,7 @@ async def stream_storage_ops_buckets(
     query: Annotated[BucketListingRequest, Query()],
     user: User = Depends(get_current_storage_ops_admin),
     db: Session = Depends(get_db),
-    service: BucketsService = Depends(get_buckets_service),
+    service: BucketsService = Depends(BucketsService),
 ) -> StreamingResponse:
     require_advanced_filter_stream_payload(query.advanced_filter)
 

@@ -29,7 +29,7 @@ from app.services.storage_ops_bucket_listing_service import compute_storage_ops_
 from app.services.storage_ops_context_resolution import StorageOpsContextRef
 from app.services.user_deletion_service import UserDeletionService
 from app.services.audit_service import AuditService
-from app.services.buckets_service import get_buckets_service
+from app.services.buckets_service import BucketsService
 from app.services.storage_endpoints_service import StorageEndpointsService
 from app.services.tags_service import TagsService
 from app.main import app
@@ -735,7 +735,7 @@ def test_storage_ops_target_validation_returns_sanitized_bad_gateway(
 
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = lambda: owner
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
-    app.dependency_overrides[get_buckets_service] = FailingBucketsService
+    app.dependency_overrides[BucketsService] = FailingBucketsService
     monkeypatch.setattr(
         storage_bucket_ui_tags_router,
         "list_storage_ops_context_refs",
@@ -791,7 +791,7 @@ def test_storage_ops_target_validation_does_not_mask_unexpected_runtime_errors(
 
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = lambda: owner
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
-    app.dependency_overrides[get_buckets_service] = FailingBucketsService
+    app.dependency_overrides[BucketsService] = FailingBucketsService
     monkeypatch.setattr(
         storage_bucket_ui_tags_router,
         "list_storage_ops_context_refs",

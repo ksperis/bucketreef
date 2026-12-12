@@ -143,7 +143,7 @@ def test_manager_usage_stats_latest_aggregates_snapshots_and_coverage(client: Te
     monkeypatch.setattr(manager_usage_stats_router, "_list_manager_bucket_names", lambda account, service: ["bucket-a", "bucket-b"])
     app.dependency_overrides[manager_usage_stats_router.get_s3_execution_context] = lambda: account
     app.dependency_overrides[manager_usage_stats_router.require_bucket_usage_stats_enabled] = _tool_user
-    app.dependency_overrides[manager_usage_stats_router.get_buckets_service] = lambda: object()
+    app.dependency_overrides[manager_usage_stats_router.BucketsService] = lambda: object()
 
     response = client.get("/api/manager/usage-stats/latest", params={"context_id": 1})
 
@@ -180,7 +180,7 @@ def test_manager_usage_stats_stream_builds_scope_targets(client: TestClient, mon
     monkeypatch.setattr(manager_usage_stats_router, "stream_resolved_bucket_usage_stats", fake_stream)
     app.dependency_overrides[manager_usage_stats_router.get_s3_execution_context] = lambda: account
     app.dependency_overrides[manager_usage_stats_router.require_bucket_usage_stats_enabled] = _tool_user
-    app.dependency_overrides[manager_usage_stats_router.get_buckets_service] = lambda: object()
+    app.dependency_overrides[manager_usage_stats_router.BucketsService] = lambda: object()
 
     response = client.post("/api/manager/usage-stats/stream", params={"context_id": 1}, json={"parallelism": 3})
 
@@ -436,7 +436,7 @@ def test_manager_scan_persists_and_reads_resolved_scope(
     app.dependency_overrides[dependencies.get_current_account_admin] = lambda: actor
     app.dependency_overrides[dependencies.require_manager_enabled] = lambda: None
     app.dependency_overrides[manager_usage_stats_router.require_bucket_usage_stats_enabled] = lambda: user
-    app.dependency_overrides[manager_usage_stats_router.get_buckets_service] = lambda: object()
+    app.dependency_overrides[manager_usage_stats_router.BucketsService] = lambda: object()
     monkeypatch.setattr(manager_usage_stats_router, "_list_manager_bucket_names", lambda *_args: ["bucket-a"])
     monkeypatch.setattr(bucket_usage_stats_stream_router, "SessionLocal", sessionmaker(bind=test_engine))
     monkeypatch.setattr(BucketUsageStatsService, "_build_client", build_client)
@@ -484,7 +484,7 @@ def test_admin_usage_stats_latest_aggregates_managed_account_scopes(client: Test
                 return [type("Bucket", (), {"name": "bucket-a"})(), type("Bucket", (), {"name": "bucket-missing"})()]
             return [type("Bucket", (), {"name": "bucket-b"})()]
 
-    app.dependency_overrides[admin_usage_stats_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[admin_usage_stats_router.BucketsService] = lambda: FakeBucketService()
 
     response = client.get("/api/admin/usage-stats/latest", params={"endpoint_id": 7})
 
@@ -533,7 +533,7 @@ def test_admin_usage_stats_latest_warns_for_unlistable_managed_accounts(client: 
                 return [type("Bucket", (), {"name": "bucket-a"})()]
             raise S3OperationError("denied")
 
-    app.dependency_overrides[admin_usage_stats_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[admin_usage_stats_router.BucketsService] = lambda: FakeBucketService()
 
     response = client.get("/api/admin/usage-stats/latest", params={"endpoint_id": 7})
 
@@ -552,7 +552,7 @@ def test_admin_usage_stats_latest_does_not_hide_unexpected_bucket_listing_errors
         def list_buckets(self, _account, **_kwargs):
             raise RuntimeError("unexpected bucket listing bug")
 
-    app.dependency_overrides[admin_usage_stats_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[admin_usage_stats_router.BucketsService] = lambda: FakeBucketService()
 
     with pytest.raises(RuntimeError, match="unexpected bucket listing bug"):
         client.get("/api/admin/usage-stats/latest", params={"endpoint_id": 7})
@@ -571,7 +571,7 @@ def test_admin_usage_stats_stream_builds_manager_scope_targets(client: TestClien
         captured["parallelism"] = parallelism
         return JSONResponse({"ok": True})
 
-    app.dependency_overrides[admin_usage_stats_router.get_buckets_service] = lambda: FakeBucketService()
+    app.dependency_overrides[admin_usage_stats_router.BucketsService] = lambda: FakeBucketService()
     monkeypatch.setattr(admin_usage_stats_router, "stream_resolved_bucket_usage_stats", fake_stream)
 
     response = client.post("/api/admin/usage-stats/stream", params={"endpoint_id": 7}, json={"parallelism": 5})

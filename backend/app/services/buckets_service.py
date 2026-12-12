@@ -30,8 +30,8 @@ class BucketStatsUnavailableError(RuntimeError):
 
 
 class BucketsService:
-    def __init__(self, configuration: BucketConfigurationService | None = None) -> None:
-        self.configuration = configuration or BucketConfigurationService()
+    def __init__(self) -> None:
+        self.configuration = BucketConfigurationService()
 
     def _rgw_runtime_for_context(self, execution_context: S3ExecutionContext):
         if execution_context.context_kind == "openstack_project":
@@ -313,7 +313,3 @@ class BucketsService:
             name,
             force,
         )
-
-
-def get_buckets_service() -> BucketsService:
-    return BucketsService()

@@ -96,7 +96,7 @@ def test_manager_operations_use_resolved_context(client, monkeypatch, selected_c
         monkeypatch.setattr(module, "stream_resolved_bucket_usage_stats", fake_resolved_usage_stream)
         monkeypatch.setattr(module, "_list_manager_bucket_names", lambda *_args: ["bucket-a"])
         app.dependency_overrides[module.require_bucket_usage_stats_enabled] = lambda: actor
-        app.dependency_overrides[module.get_buckets_service] = lambda: object()
+        app.dependency_overrides[module.BucketsService] = lambda: object()
         path = "/api/manager/usage-stats/stream" if operation == "aggregate-usage" else "/api/manager/buckets/bucket-a/usage-stats/stream"
         payload = {}
     elif operation == "integrity":
