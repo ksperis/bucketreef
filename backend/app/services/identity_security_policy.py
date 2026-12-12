@@ -27,9 +27,8 @@ from app.models.user import (
 )
 from app.services.association_sync import WorkspaceAccessLink, workspace_access_changes
 from app.services.identity_security_requirements import STANDARD_UI_ROLES
+from app.services.s3_connection_endpoint_planner import S3ConnectionEndpointPlan
 from app.services.ui_principal_access import principal_access_column_values
-from app.utils.normalize import normalize_optional_string
-from app.utils.s3_connection_endpoint import resolve_connection_details
 
 
 def _workspace_links_changed(
@@ -175,44 +174,12 @@ def _s3_connection_assignments_changed(
     )
 
 
-def _s3_connection_target_changed(
-    connection: S3Connection,
-    payload: S3ConnectionAdminUpdate,
-) -> bool:
-    details = resolve_connection_details(connection)
-    fields_set = payload.model_fields_set
-    if (
-        "storage_endpoint_id" in fields_set
-        and payload.storage_endpoint_id != connection.storage_endpoint_id
-    ):
-        return True
-
-    text_fields = (
-        ("endpoint_url", payload.endpoint_url, details.endpoint_url),
-        ("region", payload.region, details.region),
-        ("provider_hint", payload.provider_hint, details.provider),
-    )
-    if any(
-        field in fields_set
-        and normalize_optional_string(requested) != normalize_optional_string(current)
-        for field, requested, current in text_fields
-    ):
-        return True
-
-    boolean_fields = (
-        ("force_path_style", payload.force_path_style, details.force_path_style),
-        ("verify_tls", payload.verify_tls, details.verify_tls),
-    )
-    return any(
-        field in fields_set and requested != current
-        for field, requested, current in boolean_fields
-    )
-
-
 def admin_s3_connection_update_requires_step_up(
     db: Session,
     connection: S3Connection,
     payload: S3ConnectionAdminUpdate,
+    *,
+    endpoint_plan: S3ConnectionEndpointPlan | None,
 ) -> bool:
     """Return whether a shared-connection update expands or changes sensitive access state."""
     if payload.remediation_action is not None or payload.credentials is not None:
@@ -223,7 +190,7 @@ def admin_s3_connection_update_requires_step_up(
         db,
         connection,
         payload,
-    ) or _s3_connection_target_changed(connection, payload)
+    ) or (endpoint_plan is not None and not endpoint_plan.matches(connection))
 
 
 def ensure_actor_can_manage_user(actor: User, target: User, *, allow_self: bool = False) -> None:

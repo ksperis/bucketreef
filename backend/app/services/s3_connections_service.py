@@ -87,6 +87,17 @@ class S3ConnectionCreatePlan:
     tags: tuple[dict[str, str], ...]
 
 
+@dataclass(frozen=True)
+class S3ConnectionAdminUpdatePlan:
+    """Validated endpoint and association changes for one shared update."""
+
+    endpoint: S3ConnectionEndpointPlan | None
+    group_ids: list[int] | None
+    user_ids: list[int] | None
+    browser_group_ids: list[int] | None
+    browser_user_ids: list[int] | None
+
+
 class S3ConnectionsService:
     """CRUD for S3 connections."""
 
@@ -155,21 +166,10 @@ class S3ConnectionsService:
         self,
         row: DBS3Connection,
         payload: S3ConnectionAdminUpdate,
+        *,
+        plan: S3ConnectionAdminUpdatePlan,
     ) -> DBS3Connection:
-        validate_manager_overrides(
-            payload,
-            load_app_settings_for_db(self.db).manager.feature_policies,
-            row,
-        )
         fields_set = payload.model_fields_set
-        endpoint_plan, group_ids, user_ids = self._prepare_admin_shared_update(
-            row,
-            payload,
-            update_credentials="credentials" in fields_set,
-        )
-        browser_group_ids, browser_user_ids = self.associations.validate_updates(
-            group_ids=payload.browser_group_ids, user_ids=payload.browser_user_ids,
-        )
         name_conflict_key = self._update_name_conflict_key(
             row,
             payload.name if "name" in fields_set else None,
@@ -184,7 +184,7 @@ class S3ConnectionsService:
                 row,
                 payload,
                 fields_set=fields_set,
-                endpoint_plan=endpoint_plan,
+                endpoint_plan=plan.endpoint,
             )
             self._apply_rgw_identity_update(row, payload, fields_set)
             access_key_changed = self._apply_admin_shared_credentials(row, payload)
@@ -197,10 +197,10 @@ class S3ConnectionsService:
                 self.tags.replace_connection_tags(row, payload.tags)
             self.associations.replace_links(
                 row.id,
-                group_ids=group_ids,
-                user_ids=user_ids,
-                browser_group_ids=browser_group_ids,
-                browser_user_ids=browser_user_ids,
+                group_ids=plan.group_ids,
+                user_ids=plan.user_ids,
+                browser_group_ids=plan.browser_group_ids,
+                browser_user_ids=plan.browser_user_ids,
             )
             if _CAPABILITY_PROBE_FIELDS & fields_set or "credentials" in fields_set:
                 self._refresh_detected_capabilities(row)
@@ -642,27 +642,23 @@ class S3ConnectionsService:
             raise S3ConnectionConflictError(ACTIVE_MANAGED_SOURCE_DELETE_ERROR)
         self._delete_entry(row)
 
-    def _prepare_admin_shared_update(
+    def prepare_admin_shared_update(
         self,
         row: DBS3Connection,
         payload: S3ConnectionAdminUpdate,
-        *,
-        update_credentials: bool,
-    ) -> tuple[
-        Optional[S3ConnectionEndpointPlan],
-        Optional[list[int]],
-        Optional[list[int]],
-    ]:
+    ) -> S3ConnectionAdminUpdatePlan:
+        validate_manager_overrides(
+            payload,
+            load_app_settings_for_db(self.db).manager.feature_policies,
+            row,
+        )
         fields_set = payload.model_fields_set
-        if (
-            self.managed_private_access_queries.has_active_source("connection", row.id)
-            and _ADMIN_SHARED_SOURCE_IMMUTABLE_FIELDS & fields_set
+        source_fields = _ADMIN_SHARED_SOURCE_IMMUTABLE_FIELDS | {"credentials"}
+        if source_fields & fields_set and self.managed_private_access_queries.has_active_source(
+            "connection", row.id,
         ):
-            raise S3ConnectionConflictError(ACTIVE_MANAGED_SOURCE_UPDATE_ERROR)
-        if update_credentials and self.managed_private_access_queries.has_active_source(
-            "connection",
-            row.id,
-        ):
+            if _ADMIN_SHARED_SOURCE_IMMUTABLE_FIELDS & fields_set:
+                raise S3ConnectionConflictError(ACTIVE_MANAGED_SOURCE_UPDATE_ERROR)
             raise S3ConnectionConflictError(ACTIVE_MANAGED_SOURCE_CREDENTIALS_ERROR)
         endpoint_plan = None
         if S3_CONNECTION_ENDPOINT_FIELDS & fields_set:
@@ -675,7 +671,17 @@ class S3ConnectionsService:
             group_ids=payload.group_ids,
             user_ids=payload.user_ids,
         )
-        return endpoint_plan, group_ids, user_ids
+        browser_group_ids, browser_user_ids = self.associations.validate_updates(
+            group_ids=payload.browser_group_ids,
+            user_ids=payload.browser_user_ids,
+        )
+        return S3ConnectionAdminUpdatePlan(
+            endpoint=endpoint_plan,
+            group_ids=group_ids,
+            user_ids=user_ids,
+            browser_group_ids=browser_group_ids,
+            browser_user_ids=browser_user_ids,
+        )
 
     def _delete_entry(self, row: DBS3Connection) -> None:
         context_id = f"conn-{row.id}"

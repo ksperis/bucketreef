@@ -785,7 +785,12 @@ def test_group_access_mutations_require_recent_webauthn_but_descriptive_changes_
 def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_does_not(
     auth_client,
     db_session,
+    monkeypatch,
 ):
+    monkeypatch.setattr(
+        "app.services.s3_connections_service.refresh_connection_detected_capabilities",
+        lambda row: None,
+    )
     _set_admin_passkey_policy(db_session, True)
     admin = _user(db_session, email="connection-guard-admin@example.com", role=UserRole.UI_SUPERADMIN.value)
     connection = S3Connection(
@@ -797,6 +802,8 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
         access_browser=False,
         access_key_id="GUARDED-AK",
         secret_access_key="GUARDED-SK",
+        rgw_user_uid="alice",
+        rgw_tenant="tenant-a",
         **custom_endpoint_fields("https://guarded-shared.example.test"),
     )
     removable = S3Connection(
@@ -820,6 +827,16 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
     name_only = auth_client.patch(
         f"/api/admin/s3-connections/{connection.id}",
         json={"name": "guarded-shared-renamed"},
+        headers=headers,
+    )
+    unchanged_endpoint = auth_client.patch(
+        f"/api/admin/s3-connections/{connection.id}",
+        json={"endpoint_url": "https://guarded-shared.example.test/"},
+        headers=headers,
+    )
+    changed_endpoint = auth_client.patch(
+        f"/api/admin/s3-connections/{connection.id}",
+        json={"endpoint_url": "https://guarded-replacement.example.test"},
         headers=headers,
     )
     deactivated = auth_client.patch(
@@ -848,6 +865,14 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
     )
 
     assert name_only.status_code == 200
+    assert unchanged_endpoint.status_code == 200
+    assert unchanged_endpoint.json()["endpoint_url"] == "https://guarded-shared.example.test"
+    assert unchanged_endpoint.json()["rgw_user_uid"] == "alice"
+    assert changed_endpoint.status_code == 403
+    assert changed_endpoint.json()["detail"] == "Recent WebAuthn verification required"
+    db_session.refresh(connection)
+    assert connection.custom_endpoint_url == "https://guarded-shared.example.test"
+    assert connection.rgw_user_uid == "alice"
     assert deactivated.status_code == 200
     assert deleted.status_code == 204
     assert blocked_reactivation.status_code == 403
@@ -863,6 +888,14 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
         headers=trusted_origin_headers(csrf_token=verified.csrf_token),
     )
     assert reactivated.status_code == 200
+    updated_endpoint = auth_client.patch(
+        f"/api/admin/s3-connections/{connection.id}",
+        json={"endpoint_url": "https://guarded-replacement.example.test/"},
+        headers=trusted_origin_headers(csrf_token=verified.csrf_token),
+    )
+    assert updated_endpoint.status_code == 200
+    assert updated_endpoint.json()["endpoint_url"] == "https://guarded-replacement.example.test"
+    assert updated_endpoint.json()["rgw_user_uid"] is None
 
 
 @pytest.mark.parametrize("tool", list(ManagerToolAccess.model_fields))

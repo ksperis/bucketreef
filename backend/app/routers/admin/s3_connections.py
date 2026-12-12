@@ -135,10 +135,13 @@ def update_s3_connection(
 ) -> S3ConnectionAdminItem:
     service = S3ConnectionsService(db)
     conn = _get_admin_shared_connection(db, connection_id)
-    if admin_s3_connection_update_requires_step_up(db, conn, payload):
-        require_admin_sensitive_action(request, db, current_user)
     try:
-        conn = service.update_admin_shared(conn, payload)
+        plan = service.prepare_admin_shared_update(conn, payload)
+        if admin_s3_connection_update_requires_step_up(
+            db, conn, payload, endpoint_plan=plan.endpoint,
+        ):
+            require_admin_sensitive_action(request, db, current_user)
+        conn = service.update_admin_shared(conn, payload, plan=plan)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     audit_metadata = payload.model_dump(

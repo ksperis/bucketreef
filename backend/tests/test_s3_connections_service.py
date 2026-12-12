@@ -100,6 +100,15 @@ def _create_row(db_session, **kwargs) -> S3Connection:
     return row
 
 
+def _update_admin_shared(
+    service: S3ConnectionsService,
+    row: S3Connection,
+    payload: S3ConnectionAdminUpdate,
+) -> S3Connection:
+    plan = service.prepare_admin_shared_update(row, payload)
+    return service.update_admin_shared(row, payload, plan=plan)
+
+
 def test_list_for_user_and_list_owned_private_filters_scopes(db_session):
     owner = _user(db_session, "owner@example.test")
     shared_user = _user(db_session, "shared@example.test")
@@ -354,7 +363,8 @@ def test_update_admin_shared_clears_identity_when_endpoint_changes(
     )
     monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
 
-    updated = service.update_admin_shared(
+    updated = _update_admin_shared(
+        service,
         row,
         S3ConnectionAdminUpdate(endpoint_url="https://replacement.example.test"),
     )
@@ -383,7 +393,8 @@ def test_update_admin_shared_clears_identity_when_access_key_changes(
     service = S3ConnectionsService(db_session)
     monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
 
-    updated = service.update_admin_shared(
+    updated = _update_admin_shared(
+        service,
         row,
         S3ConnectionAdminUpdate(
             credentials=S3ConnectionCredentialsUpdate(
@@ -420,7 +431,8 @@ def test_update_admin_shared_keeps_explicit_identity_on_source_change(
     )
     monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
 
-    updated = service.update_admin_shared(
+    updated = _update_admin_shared(
+        service,
         row,
         S3ConnectionAdminUpdate(
             endpoint_url="https://replacement-explicit.example.test",
@@ -445,7 +457,8 @@ def test_update_admin_shared_supports_active_flag(db_session):
         access_browser=False,
     )
 
-    updated = S3ConnectionsService(db_session).update_admin_shared(
+    updated = _update_admin_shared(
+        S3ConnectionsService(db_session),
         row,
         S3ConnectionAdminUpdate(is_active=False),
     )
@@ -1000,7 +1013,8 @@ def test_update_admin_shared_duplicate_name_raises_typed_conflict(db_session):
     service = S3ConnectionsService(db_session)
 
     with pytest.raises(S3ConnectionConflictError, match=S3_CONNECTION_NAME_CONFLICT_ERROR):
-        service.update_admin_shared(
+        _update_admin_shared(
+            service,
             renamed,
             S3ConnectionAdminUpdate(name=existing.name),
         )

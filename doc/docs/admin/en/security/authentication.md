@@ -25,6 +25,11 @@ After enrollment, ten recovery codes are displayed once. Store them outside the 
 
 When `require_passkey_for_admins` is enabled, access-creating or security-changing actions require WebAuthn verification from the last `MFA_RECENT_MINUTES` (15 minutes by default). These actions include approving an identity link, adding, revoking, or restoring an external identity, resetting MFA, setting a password, creating an API token or UI user, deleting a UI user, changing a user's identity, role, activation, privileges, Manager tools, or associations, changing authentication options or passkey requirements, and creating, updating, or deleting OIDC/LDAP providers. An unchanged normalized payload and a user full-name-only update do not require step-up. When the policy is disabled, these critical direct actions still require an authorized interactive Admin session but not recent WebAuthn. Personal security actions use a recent primary authentication when no passkey is enrolled or required; an enrolled or required passkey keeps the WebAuthn step-up. Revoking an external identity invalidates every UI session and API token owned by that user.
 
+Shared S3 connection endpoint updates use the same normalized endpoint values
+for the WebAuthn decision and persistence. Submitting an equivalent endpoint
+URL with a trailing slash does not require step-up, while changing the
+effective endpoint does.
+
 When that freshness window expires, a critical action offers an in-session
 passkey verification without locking the surrounding page. The challenge is bound to the current
 UI session; successful verification updates that session's `mfa_verified_at`
