@@ -93,6 +93,7 @@ class S3UserUpdateService:
                     quota_before,
                     payload.quota_max_size_bytes,
                     payload.quota_max_objects,
+                    fields=payload.model_fields_set,
                 )
             if limits_before is not None:
                 limits_update_attempted = True

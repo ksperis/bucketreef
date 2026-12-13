@@ -9,6 +9,7 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_quota_update import (
     RgwQuotaUpdate,
     execute_rgw_quota_update,
+    prepare_rgw_quota_patch,
     prepare_rgw_quota_update,
 )
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
@@ -64,8 +65,11 @@ class S3AccountQuotaService:
 
     def update_captured(
         self, snapshot: S3AccountQuotaSnapshot, max_size_bytes: int | None, max_objects: int | None,
+        *, fields: set[str],
     ) -> None:
-        self._apply(snapshot.admin, snapshot.account_id, prepare_rgw_quota_update(max_size_bytes, max_objects))
+        self._apply(snapshot.admin, snapshot.account_id, prepare_rgw_quota_patch(
+            snapshot.quota, max_size_bytes, max_objects, fields=fields,
+        ))
 
     def restore(self, snapshot: S3AccountQuotaSnapshot) -> None:
         self._apply(snapshot.admin, snapshot.account_id, snapshot.quota)

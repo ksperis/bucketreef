@@ -687,6 +687,29 @@ def test_update_account_does_not_restore_quota_after_local_commit(db_session, mo
     assert account.description == "committed"
 
 
+@pytest.mark.parametrize(("initial", "changes", "expected"), [
+    ((True, 4096, 25), {"quota_max_size_bytes": None}, (True, -1, 25)),
+    ((True, 4096, 25), {"quota_max_objects": None}, (True, 4096, -1)),
+    ((True, 4096, 25), {"quota_max_objects": 50}, (True, 4096, 50)),
+    ((True, -1, 25), {"quota_max_objects": None}, (False, -1, -1)),
+    ((True, 4096, 25), {"quota_max_size_bytes": None, "quota_max_objects": None}, (False, -1, -1)),
+    ((False, 4096, 25), {"quota_max_size_bytes": 0}, (True, 0, -1)),
+    ((False, 4096, 25), {"quota_max_objects": None}, (False, 4096, -1)),
+])
+def test_update_account_quota_preserves_omitted_effective_limits(db_session, monkeypatch, initial, changes, expected):
+    endpoint = _seed_endpoint(db_session, name="ceph-quota-patch", is_default=True)
+    account = _seed_account(db_session, endpoint.id, name="quota-patch")
+    admin = _FakeRGWAdmin()
+    fields = ("enabled", "max_size", "max_objects")
+    admin.account_payload = {"quota": dict(zip(fields, initial))}
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *args, **kwargs: admin)
+
+    service.update_account(account.id, S3AccountUpdate(**changes))
+
+    assert admin.account_payload["quota"] == dict(zip(fields, expected))
+
+
 @pytest.mark.parametrize("restore_fails", [False, True])
 def test_update_account_compensates_partial_quota_failure(db_session, monkeypatch, restore_fails):
     endpoint = _seed_endpoint(db_session, name="ceph-quota-partial", is_default=True)

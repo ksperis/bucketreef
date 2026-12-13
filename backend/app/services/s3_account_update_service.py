@@ -94,7 +94,10 @@ class S3AccountUpdateService:
                 self.limits.update(limits_before, payload)
             if quota_before is not None:
                 quota_update_attempted = True
-                self.quota.update_captured(quota_before, payload.quota_max_size_bytes, payload.quota_max_objects)
+                self.quota.update_captured(
+                    quota_before, payload.quota_max_size_bytes, payload.quota_max_objects,
+                    fields=payload.model_fields_set,
+                )
             retire, portal_roles_before, portal_roles_after = self._persist_update(
                 account, payload, expected_identity=original_identity,
             )

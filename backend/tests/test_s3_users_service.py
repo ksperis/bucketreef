@@ -1667,6 +1667,29 @@ def test_update_user_commit_failure_restores_remote_quota_and_local_fields(
     assert record.name == "Quota rollback"
 
 
+@pytest.mark.parametrize(("initial", "changes", "expected"), [
+    ((True, 4096, 25), {"quota_max_size_bytes": None}, (True, -1, 25)),
+    ((True, 4096, 25), {"quota_max_objects": None}, (True, 4096, -1)),
+    ((True, 4096, 25), {"quota_max_objects": 50}, (True, 4096, 50)),
+    ((True, -1, 25), {"quota_max_objects": None}, (False, -1, -1)),
+    ((True, 4096, 25), {"quota_max_size_bytes": None, "quota_max_objects": None}, (False, -1, -1)),
+    ((False, 4096, 25), {"quota_max_objects": 0}, (True, -1, 0)),
+    ((False, 4096, 25), {"quota_max_size_bytes": None}, (False, -1, 25)),
+])
+def test_update_user_quota_preserves_omitted_effective_limits(db_session, monkeypatch, initial, changes, expected):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    created = service.create_user(S3UserCreate(
+        name="Quota patch", uid="quota-patch", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    fake.quota_by_uid["quota-patch"] = initial
+
+    S3UserUpdateService(db_session).update_user(created.id, S3UserUpdate(**changes))
+
+    assert fake.quota_by_uid["quota-patch"] == expected
+
+
 @pytest.mark.parametrize(("remote_changes", "error"), [
     ({"user_quota": None}, "complete RGW user quota"),
     ({"user_quota": {"enabled": False, "max_size": 4096}}, "complete RGW user quota"),
