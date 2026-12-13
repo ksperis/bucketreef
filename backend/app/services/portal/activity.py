@@ -2,8 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional, TYPE_CHECKING
+from datetime import datetime, timedelta
+from typing import Any, Optional, Sequence, TYPE_CHECKING
 
 from sqlalchemy import select
 
@@ -28,6 +28,8 @@ class PortalActivityMixin:
         self,
         user: User,
         access: "AccountAccess",
+        *,
+        spaces: Sequence[PortalStorageSpaceSummary] | None = None,
     ) -> dict[str, PortalStorageSpaceSummary]:
         lookup: dict[str, PortalStorageSpaceSummary] = {}
         visible_bucket_names = (
@@ -35,7 +37,9 @@ class PortalActivityMixin:
             if access.portal_role == PortalAccountRole.PORTAL_USER.value
             else None
         )
-        for item in self.list_storage_spaces(user, access):
+        if spaces is None:
+            spaces = self.list_storage_spaces(user, access)
+        for item in spaces:
             bucket_name = item.internal_bucket_name or item.id
             if visible_bucket_names is not None and bucket_name not in visible_bucket_names:
                 continue
@@ -164,11 +168,12 @@ class PortalActivityMixin:
         quota_alert = self._portal_quota_alert(user, access)
         if quota_alert is not None:
             alerts.append(quota_alert)
-        alerts.extend(self._public_storage_space_alerts(user, access))
+        spaces = self.list_storage_spaces(user, access)
+        alerts.extend(self._public_storage_space_alerts(spaces))
 
         now = utcnow()
         link_cutoff = now + timedelta(days=7)
-        visible_spaces = self._visible_storage_space_lookup(user, access)
+        visible_spaces = self._visible_storage_space_lookup(user, access, spaces=spaces)
         active_link_alert = self._active_public_link_alert(
             access,
             visible_spaces,
@@ -211,13 +216,10 @@ class PortalActivityMixin:
             pass
         return None
 
-    def _public_storage_space_alerts(
-        self,
-        user: User,
-        access: "AccountAccess",
-    ) -> list[PortalAlert]:
+    @staticmethod
+    def _public_storage_space_alerts(spaces: Sequence[PortalStorageSpaceSummary]) -> list[PortalAlert]:
         alerts: list[PortalAlert] = []
-        for space in self.list_storage_spaces(user, access):
+        for space in spaces:
             bucket_name = (space.internal_bucket_name or space.id).lower()
             if "public" in bucket_name or "website" in bucket_name:
                 alerts.append(
@@ -289,17 +291,15 @@ class PortalActivityMixin:
             storage_space = visible_spaces.get(link.bucket_name)
             if storage_space is None:
                 continue
-            expires_at = self._normalize_storage_space_datetime(link.expires_at)
-            if expires_at is not None:
-                return PortalAlert(
-                    id=f"link-expiring-{link.id}",
-                    tone="warning",
-                    title="Shared link expiring",
-                    description=f"{self._object_name(link.object_key)} expires soon.",
-                    severity_label="Warning",
-                    storage_space_id=storage_space.id,
-                    created_at=link.created_at,
-                )
+            return PortalAlert(
+                id=f"link-expiring-{link.id}",
+                tone="warning",
+                title="Shared link expiring",
+                description=f"{self._object_name(link.object_key)} expires soon.",
+                severity_label="Warning",
+                storage_space_id=storage_space.id,
+                created_at=link.created_at,
+            )
         return None
 
     @staticmethod
@@ -307,7 +307,6 @@ class PortalActivityMixin:
         severity_rank = {"danger": 0, "warning": 1, "info": 2}
         label_by_tone = {"danger": "Critical", "warning": "Warning", "info": "Info"}
         deduped: dict[str, PortalAlert] = {}
-        order: list[str] = []
         for alert in alerts:
             key = alert.id
             existing = deduped.get(key)
@@ -316,22 +315,11 @@ class PortalActivityMixin:
                     "severity_label": alert.severity_label or label_by_tone.get(alert.tone, "Info"),
                 }
             )
-            if existing is None:
-                deduped[key] = normalized
-                order.append(key)
-                continue
-            if severity_rank.get(normalized.tone, 9) < severity_rank.get(existing.tone, 9):
+            if existing is None or severity_rank.get(normalized.tone, 9) < severity_rank.get(existing.tone, 9):
                 deduped[key] = normalized
 
-        def sort_key(key: str) -> tuple[int, float, int]:
-            alert = deduped[key]
-            created_at = alert.created_at
-            if created_at is None:
-                timestamp = 0.0
-            else:
-                if created_at.tzinfo is None:
-                    created_at = created_at.replace(tzinfo=timezone.utc)
-                timestamp = created_at.timestamp()
-            return (severity_rank.get(alert.tone, 9), -timestamp, order.index(key))
+        def sort_key(alert: PortalAlert) -> tuple[int, float]:
+            timestamp = alert.created_at.timestamp() if alert.created_at is not None else 0.0
+            return severity_rank.get(alert.tone, 9), -timestamp
 
-        return [deduped[key] for key in sorted(order, key=sort_key)]
+        return sorted(deduped.values(), key=sort_key)

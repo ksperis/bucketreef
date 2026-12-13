@@ -9019,13 +9019,12 @@ def test_portal_alerts_are_derived_from_quota_and_public_sharing(monkeypatch, db
     )
     db_session.commit()
     service = PortalService(db_session)
-    monkeypatch.setattr(
-        service,
-        "list_storage_spaces",
-        lambda *_args, **_kwargs: [
+    list_storage_spaces = Mock(
+        return_value=[
             portal_storage_space_summary(id="public-data", name="Public Data", role="Owner", internal_bucket_name="public-data")
         ],
     )
+    monkeypatch.setattr(service, "list_storage_spaces", list_storage_spaces)
     monkeypatch.setattr(
         service,
         "get_usage",
@@ -9043,12 +9042,12 @@ def test_portal_alerts_are_derived_from_quota_and_public_sharing(monkeypatch, db
 
     alerts = service.list_portal_alerts(user, access)
 
+    list_storage_spaces.assert_called_once_with(user, access)
     assert alerts[0].id == "public-space-public-data"
     assert alerts[0].severity_label == "Critical"
-    warning_ids = [alert.id for alert in alerts[1:]]
-    assert "quota-near" in warning_ids
-    assert any(alert_id.startswith("public-link-") for alert_id in warning_ids)
-    assert any(alert_id.startswith("link-expiring-") for alert_id in warning_ids)
+    assert alerts[1].id.startswith("public-link-")
+    assert alerts[2].id.startswith("link-expiring-")
+    assert alerts[3].id == "quota-near"
     assert any("public link" in alert.description for alert in alerts)
     assert any("expires soon" in alert.description for alert in alerts)
 

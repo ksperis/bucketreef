@@ -6,6 +6,8 @@
 from datetime import datetime
 from typing import Literal, Optional
 
+from pydantic import AwareDatetime
+
 from app.models.base import ApiModel
 
 
@@ -31,4 +33,4 @@ class PortalAlert(ApiModel):
     description: str
     severity_label: str
     storage_space_id: Optional[str]
-    created_at: Optional[datetime]
+    created_at: Optional[AwareDatetime]

@@ -24,7 +24,6 @@ from app.models.portal_storage_spaces import (
 from app.services.managed_resource_naming import portal_storage_space_bucket_name
 from app.services.portal.exceptions import PortalBadRequestError, PortalConflictError
 from app.utils.resource_names import validate_s3_bucket_name
-from app.utils.time import normalize_utc
 
 if TYPE_CHECKING:
     from app.services.access_context_contracts import AccountAccess
@@ -101,11 +100,6 @@ class PortalStorageSpaceCatalogMixin:
         if metadata and metadata.description:
             return metadata.description
         return f"{name} storage space"
-
-    def _normalize_storage_space_datetime(self, value: datetime | None) -> datetime | None:
-        if value is None:
-            return None
-        return normalize_utc(value, name="Storage space timestamp")
 
     def _unique_storage_space_bucket_name(self, base_name: str, existing: set[str]) -> str:
         try:

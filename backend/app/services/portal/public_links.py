@@ -31,7 +31,7 @@ from app.services.portal.exceptions import (
 from app.services.s3_client import get_s3_client
 from app.services.s3_object_download import S3ObjectDownload
 from app.services.s3_client_options import resolve_s3_client_options
-from app.utils.time import utcnow
+from app.utils.time import normalize_utc, utcnow
 
 if TYPE_CHECKING:
     from app.services.access_context_contracts import AccountAccess
@@ -50,10 +50,9 @@ class PortalPublicLinksMixin:
         metadata: PortalStorageSpaceMetadata | None = None,
     ) -> str:
         now = now or utcnow()
-        expires_at = self._normalize_storage_space_datetime(link.expires_at)
         if link.revoked_at is not None:
             return "Revoked"
-        if expires_at is not None and expires_at <= now:
+        if link.expires_at is not None and link.expires_at <= now:
             return "Expired"
         account = account or link.account
         if metadata is None and account is not None:
@@ -144,9 +143,10 @@ class PortalPublicLinksMixin:
                 raise PortalForbiddenError("Private storage spaces cannot be shared.")
         elif not self._portal_user_can_create_external_sharing(user, access, bucket_name):
             raise PortalForbiddenError("External sharing is disabled for this Portal user.")
-        expires_at = self._normalize_storage_space_datetime(expires_at)
-        if expires_at is not None and expires_at <= utcnow():
-            raise PortalBadRequestError("Public link expiration must be in the future.")
+        if expires_at is not None:
+            expires_at = normalize_utc(expires_at, name="Public link expiration")
+            if expires_at <= utcnow():
+                raise PortalBadRequestError("Public link expiration must be in the future.")
         client = self._portal_object_client(user, access.account)
         self._head_storage_space_object(client, bucket_name, space_id, object_key)
         token = secrets.token_urlsafe(32)
