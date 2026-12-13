@@ -44,6 +44,7 @@ export default function useAdminS3ConnectionsListController({
   const [selectAllFilteredBusy, setSelectAllFilteredBusy] = useState(false);
   const [allFilteredSelectableIds, setAllFilteredSelectableIds] = useState<number[] | null>(null);
   const [allFilteredSelectableIdsKey, setAllFilteredSelectableIdsKey] = useState<string | null>(null);
+  const [allFilteredRemediationRequiredIds, setAllFilteredRemediationRequiredIds] = useState<number[] | null>(null);
 
   const selectionQueryKey = useMemo(
     () =>
@@ -57,6 +58,7 @@ export default function useAdminS3ConnectionsListController({
   const invalidateSelectionCache = useCallback(() => {
     setAllFilteredSelectableIds(null);
     setAllFilteredSelectableIdsKey(null);
+    setAllFilteredRemediationRequiredIds(null);
   }, []);
 
   const loadPage = useCallback(() => {
@@ -109,6 +111,9 @@ export default function useAdminS3ConnectionsListController({
     const resolved = Array.from(new Set(allItems.map((item) => item.id)).values());
     setAllFilteredSelectableIds(resolved);
     setAllFilteredSelectableIdsKey(selectionQueryKey);
+    setAllFilteredRemediationRequiredIds(
+      allItems.filter((item) => item.execution_status === "remediation_required").map((item) => item.id),
+    );
     return resolved;
   }, [allFilteredSelectableIds, allFilteredSelectableIdsKey, filter, quickFilterMode, selectionQueryKey]);
 
@@ -190,32 +195,45 @@ export default function useAdminS3ConnectionsListController({
     setError(null);
     setActionMessage(null);
     const failedIds: number[] = [];
+    const successfulIds: number[] = [];
+    let cancelledAtIndex: number | null = null;
     try {
       if (action === "disable") {
         const results = await Promise.allSettled(
           connectionIds.map((connectionId) => updateAdminS3Connection(connectionId, { is_active: false })),
         );
         connectionIds.forEach((connectionId, index) => {
-          if (results[index].status === "rejected") failedIds.push(connectionId);
+          if (results[index].status === "rejected") {
+            failedIds.push(connectionId);
+          } else {
+            successfulIds.push(connectionId);
+          }
         });
       } else {
-        for (const connectionId of connectionIds) {
+        for (const [index, connectionId] of connectionIds.entries()) {
           try {
             const connection = items.find((item) => item.id === connectionId);
-            await runWithStepUp(() => connection?.execution_status === "remediation_required"
+            const requiresRemediation = connection?.execution_status === "remediation_required" ||
+              allFilteredRemediationRequiredIds?.includes(connectionId) === true;
+            await runWithStepUp(() => requiresRemediation
               ? updateAdminS3Connection(connectionId, {
                   remediation_action: "activate_manager",
                 })
               : updateAdminS3Connection(connectionId, { is_active: true }));
+            successfulIds.push(connectionId);
           } catch (err) {
-            if (isRecentWebAuthnVerificationCancelled(err)) return;
+            if (isRecentWebAuthnVerificationCancelled(err)) {
+              cancelledAtIndex = index;
+              break;
+            }
             failedIds.push(connectionId);
           }
         }
       }
-      const successCount = connectionIds.length - failedIds.length;
+      const successCount = successfulIds.length;
       const completedAction = action === "activate" ? "activated" : "disabled";
-      setSelectedIds(failedIds);
+      const notProcessedIds = cancelledAtIndex === null ? [] : connectionIds.slice(cancelledAtIndex);
+      setSelectedIds([...failedIds, ...notProcessedIds]);
       if (successCount > 0) {
         await refreshItems();
       }
@@ -223,13 +241,15 @@ export default function useAdminS3ConnectionsListController({
         setError(`${failedIds.length} connection${failedIds.length > 1 ? "s" : ""} could not be ${completedAction}.`);
       }
       setActionMessage(
-        `${successCount} connection${successCount > 1 ? "s" : ""} ${completedAction}.` +
-          (failedIds.length > 0 ? ` ${failedIds.length} failed.` : ""),
+        successCount > 0
+          ? `${successCount} connection${successCount > 1 ? "s" : ""} ${completedAction}.` +
+            (failedIds.length > 0 ? ` ${failedIds.length} failed.` : "")
+          : null,
       );
     } finally {
       setBulkStatusAction(null);
     }
-  }, [bulkStatusAction, items, refreshItems, runWithStepUp, selectedIds, setError]);
+  }, [allFilteredRemediationRequiredIds, bulkStatusAction, items, refreshItems, runWithStepUp, selectedIds, setError]);
 
   const submitBulkDelete = useCallback(async () => {
     if (bulkDeleteBusy) return;

@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import S3ConnectionsPage from "./S3ConnectionsPage";
 import { setSessionUserCache } from "../../utils/workspaces";
 import type { S3ConnectionAdminItem } from "../../api/s3ConnectionsAdmin";
+import { ApiError } from "../../api/client";
 
 const listAdminS3ConnectionsMock = vi.fn();
 const createAdminS3ConnectionMock = vi.fn();
@@ -241,6 +242,77 @@ describe("S3ConnectionsPage live validation", () => {
     expect(updateAdminS3ConnectionMock).toHaveBeenCalledWith(1, { is_active: false });
     expect(updateAdminS3ConnectionMock).toHaveBeenCalledWith(2, { is_active: false });
     expect(updateAdminS3ConnectionMock).toHaveBeenCalledWith(3, { is_active: false });
+  });
+
+  it("uses remediation activation for selected remediation-required connections on hidden pages", async () => {
+    const firstPage = Array.from({ length: 200 }, (_, index) => makeConnection(index + 1, { is_active: false }));
+    listAdminS3ConnectionsMock.mockImplementation((params?: { page?: number; page_size?: number }) => {
+      if (params?.page_size === 200 && params?.page === 2) {
+        return Promise.resolve({
+          items: [makeConnection(201, { is_active: false, execution_status: "remediation_required" })],
+          total: 201,
+          page: 2,
+          page_size: 200,
+          has_next: false,
+        });
+      }
+      if (params?.page_size === 200) {
+        return Promise.resolve({
+          items: firstPage,
+          total: 201,
+          page: 1,
+          page_size: 200,
+          has_next: true,
+        });
+      }
+      return Promise.resolve({
+        items: firstPage.slice(0, 25),
+        total: 201,
+        page: params?.page ?? 1,
+        page_size: params?.page_size ?? 25,
+        has_next: true,
+      });
+    });
+
+    renderPage();
+    await screen.findByText("connection-1");
+    fireEvent.click(screen.getByLabelText("Select all filtered connections"));
+    fireEvent.click(await screen.findByRole("button", { name: "Activate selected" }));
+
+    await waitFor(() => expect(updateAdminS3ConnectionMock).toHaveBeenCalledTimes(201));
+    expect(updateAdminS3ConnectionMock).toHaveBeenCalledWith(201, { remediation_action: "activate_manager" });
+  });
+
+  it("reports and refreshes earlier successes when bulk activation step-up is cancelled", async () => {
+    listAdminS3ConnectionsMock.mockResolvedValue({
+      items: [makeConnection(1, { is_active: false }), makeConnection(2, { is_active: false })],
+      total: 2,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+    updateAdminS3ConnectionMock
+      .mockResolvedValueOnce(makeConnection(1, { is_active: true }))
+      .mockRejectedValueOnce(new ApiError("Request failed", {
+        response: {
+          status: 403,
+          data: { detail: "Recent WebAuthn verification required" },
+          headers: {},
+        },
+      }));
+
+    renderPage();
+    await screen.findByText("connection-1");
+    fireEvent.click(screen.getByLabelText("Select connection connection-1"));
+    fireEvent.click(screen.getByLabelText("Select connection connection-2"));
+    fireEvent.click(screen.getByRole("button", { name: "Activate selected" }));
+
+    const verificationDialog = await screen.findByRole("dialog", { name: "Verify with passkey" });
+    fireEvent.click(within(verificationDialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Verify with passkey" })).not.toBeInTheDocument());
+    expect(screen.getByText("1 connection activated.")).toBeInTheDocument();
+    expect(listAdminS3ConnectionsMock).toHaveBeenCalledTimes(2);
   });
 
   it("clears selection when changing page", async () => {
