@@ -75,6 +75,7 @@ function Probe() {
     selectedStorageEndpointCapabilities,
     setExecutionEndpointId,
     accessError,
+    contextUnavailable,
   } = useBrowserContext();
   const location = useLocation();
   const navigate = useNavigate();
@@ -85,6 +86,7 @@ function Probe() {
       <div data-testid="selected-metrics">{String(selectedStorageEndpointCapabilities?.metrics ?? "none")}</div>
       <div data-testid="location">{`${location.pathname}${location.search}`}</div>
       <div data-testid="access-error">{accessError ?? "none"}</div>
+      <div data-testid="context-unavailable">{String(Boolean(contextUnavailable))}</div>
       <button type="button" onClick={() => setExecutionEndpointId(11)}>Use Zone B</button>
       <button type="button" onClick={() => navigate("/browser/next")}>Navigate without context</button>
     </>
@@ -184,16 +186,18 @@ describe("BrowserContextProvider", () => {
     expect(localStorage.getItem("selectedBrowserExecutionContextId")).toBe("101");
   });
 
-  it("replaces a forbidden remembered selection with the first authorized context", async () => {
+  it("keeps an unavailable remembered context unselected until an authorized context is chosen", async () => {
     localStorage.setItem("selectedBrowserExecutionContextId", "conn-forbidden");
 
     renderProvider("/browser?ctx=conn-forbidden");
 
     await waitFor(() => {
-      expect(screen.getByTestId("selected")).toHaveTextContent("conn-1");
-      expect(localStorage.getItem("selectedBrowserExecutionContextId")).toBe("conn-1");
-      expect(screen.getByTestId("location")).toHaveTextContent("/browser?ctx=conn-1");
+      expect(screen.getByTestId("context-unavailable")).toHaveTextContent("true");
     });
+    expect(screen.getByTestId("selected")).toHaveTextContent("null");
+    expect(screen.getByTestId("selected-endpoint")).toHaveTextContent("null");
+    expect(localStorage.getItem("selectedBrowserExecutionContextId")).toBe("conn-forbidden");
+    expect(screen.getByTestId("location")).toHaveTextContent("/browser?ctx=conn-forbidden");
     expect(screen.getByTestId("access-error")).toHaveTextContent("none");
   });
 
