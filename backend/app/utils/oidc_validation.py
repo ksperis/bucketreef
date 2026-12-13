@@ -3,6 +3,26 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlparse
+
+
+def oidc_discovery_uses_https(discovery_url: str) -> bool:
+    discovery = urlparse(discovery_url)
+    return discovery.scheme == "https" and bool(discovery.hostname)
+
+
+def oidc_redirect_uses_https(redirect_uri: str) -> bool:
+    return urlparse(redirect_uri).scheme == "https"
+
+
+def oidc_redirect_uses_trusted_origin(redirect_uri: str, trusted_origins: set[str]) -> bool:
+    redirect = urlparse(redirect_uri)
+    redirect_origin = f"{redirect.scheme}://{redirect.netloc}".rstrip("/")
+    return redirect_origin in trusted_origins
+
+
+def oidc_requires_pkce_and_nonce(*, use_pkce: bool, use_nonce: bool) -> bool:
+    return use_pkce and use_nonce
 
 
 def normalize_trusted_email_domains(value: object) -> list[str]:

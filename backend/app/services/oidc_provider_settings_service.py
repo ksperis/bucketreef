@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Optional
-from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
@@ -21,6 +20,12 @@ from app.services.identity_provider_settings_service import IdentityProviderSett
 from app.utils.identity_provider_ids import (
     identity_provider_environment_source,
     normalize_identity_provider_id,
+)
+from app.utils.oidc_validation import (
+    oidc_discovery_uses_https,
+    oidc_redirect_uses_https,
+    oidc_redirect_uses_trusted_origin,
+    oidc_requires_pkce_and_nonce,
 )
 
 
@@ -42,14 +47,15 @@ def _validate_production_payload(payload: OIDCProviderAdminPayload, settings: Op
     settings = settings or get_settings()
     if settings.app_env != "production" or not payload.enabled:
         return
-    discovery = urlparse(payload.discovery_url)
-    redirect = urlparse(payload.redirect_uri)
-    redirect_origin = f"{redirect.scheme}://{redirect.netloc}".rstrip("/")
-    if discovery.scheme != "https" or not discovery.hostname:
+    trusted_origins = set(settings.effective_public_origins())
+    if not oidc_discovery_uses_https(payload.discovery_url):
         raise ValueError("OIDC discovery must use HTTPS in production")
-    if redirect.scheme != "https" or redirect_origin not in set(settings.effective_public_origins()):
+    if not oidc_redirect_uses_https(payload.redirect_uri) or not oidc_redirect_uses_trusted_origin(
+        payload.redirect_uri,
+        trusted_origins,
+    ):
         raise ValueError("OIDC redirect must use a configured PUBLIC_ORIGIN in production")
-    if not payload.use_pkce or not payload.use_nonce:
+    if not oidc_requires_pkce_and_nonce(use_pkce=payload.use_pkce, use_nonce=payload.use_nonce):
         raise ValueError("OIDC PKCE and nonce are mandatory in production")
 
 

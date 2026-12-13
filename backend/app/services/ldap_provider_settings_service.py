@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Optional
-from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
@@ -22,6 +21,7 @@ from app.utils.identity_provider_ids import (
     identity_provider_environment_source,
     normalize_identity_provider_id,
 )
+from app.utils.ldap_validation import ldap_transport_is_secure
 
 
 LDAP_PROVIDER_FIELDS = (
@@ -42,9 +42,12 @@ def _validate_production_payload(payload: LDAPProviderAdminPayload, settings: Op
     settings = settings or get_settings()
     if settings.app_env != "production" or not payload.enabled:
         return
-    scheme = urlparse(payload.url).scheme
-    encrypted_transport = scheme == "ldaps" or (scheme == "ldap" and payload.start_tls)
-    if not encrypted_transport or payload.allow_insecure or not payload.tls_verify or payload.allow_legacy_tls:
+    if not ldap_transport_is_secure(
+        payload.url,
+        start_tls=payload.start_tls,
+        allow_insecure=payload.allow_insecure,
+        tls_verify=payload.tls_verify,
+    ) or payload.allow_legacy_tls:
         raise ValueError("LDAP provider violates the production TLS policy")
 
 

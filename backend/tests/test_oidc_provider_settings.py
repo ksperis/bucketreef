@@ -19,6 +19,7 @@ from app.main import app
 from app.models.oidc import OIDCProviderAdminPayload
 from app.routers import dependencies
 from app.services.oidc_provider_settings_service import (
+    _validate_production_payload,
     list_effective_oidc_providers,
     resolve_oidc_provider_map,
 )
@@ -36,6 +37,57 @@ def _provider_settings(*, enabled: bool = True, display_name: str = "Google") ->
         scopes=["openid", "email", "profile"],
         enabled=enabled,
     )
+
+
+def _admin_payload(**overrides) -> OIDCProviderAdminPayload:
+    payload = {
+        "provider_id": "ui",
+        "display_name": "UI Provider",
+        "discovery_url": "https://issuer.example.test/.well-known/openid-configuration",
+        "client_id": "client-id",
+        "redirect_uri": "https://app.example.test/auth/callback",
+        "scopes": ["openid", "email"],
+        "prompt": None,
+        "enabled": True,
+        "icon_url": None,
+        "use_pkce": True,
+        "use_nonce": True,
+        "linking_policy": "manual",
+        "trusted_email_domains": [],
+    }
+    payload.update(overrides)
+    return OIDCProviderAdminPayload.model_validate(payload)
+
+
+def test_production_oidc_payload_uses_shared_security_policy():
+    settings = Settings(
+        _env_file=None,
+        app_env="production",
+        public_origins=["https://app.example.test"],
+    )
+
+    _validate_production_payload(_admin_payload(), settings)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"discovery_url": "http://issuer.example.test/.well-known/openid-configuration"}, "discovery must use HTTPS"),
+        ({"redirect_uri": "http://app.example.test/auth/callback"}, "redirect must use a configured PUBLIC_ORIGIN"),
+        ({"redirect_uri": "https://other.example.test/auth/callback"}, "redirect must use a configured PUBLIC_ORIGIN"),
+        ({"use_pkce": False}, "PKCE and nonce are mandatory"),
+        ({"use_nonce": False}, "PKCE and nonce are mandatory"),
+    ],
+)
+def test_production_oidc_payload_rejects_insecure_settings(overrides, message):
+    settings = Settings(
+        _env_file=None,
+        app_env="production",
+        public_origins=["https://app.example.test"],
+    )
+
+    with pytest.raises(ValueError, match=message):
+        _validate_production_payload(_admin_payload(**overrides), settings)
 
 
 @pytest.mark.parametrize(

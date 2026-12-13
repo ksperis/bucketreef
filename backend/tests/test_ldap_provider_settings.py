@@ -19,6 +19,7 @@ from app.main import app
 from app.models.ldap import LDAPProviderAdminPayload
 from app.routers import dependencies
 from app.services.ldap_provider_settings_service import (
+    _validate_production_payload,
     list_effective_ldap_providers,
     resolve_ldap_provider_map,
 )
@@ -104,6 +105,34 @@ def _payload(**overrides) -> dict:
     }
     payload.update(overrides)
     return payload
+
+
+def test_production_ldap_payload_accepts_verified_ldaps_and_starttls():
+    settings = Settings(_env_file=None, app_env="production")
+
+    _validate_production_payload(LDAPProviderAdminPayload.model_validate(_payload()), settings)
+    _validate_production_payload(
+        LDAPProviderAdminPayload.model_validate(
+            _payload(url="ldap://ldap-ui.example.test", start_tls=True)
+        ),
+        settings,
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"url": "ldap://ldap-ui.example.test", "start_tls": False}, "requires LDAPS or START_TLS"),
+        ({"allow_insecure": True}, "LDAP provider violates the production TLS policy"),
+        ({"tls_verify": False}, "LDAP provider violates the production TLS policy"),
+        ({"allow_legacy_tls": True}, "LDAP provider violates the production TLS policy"),
+    ],
+)
+def test_production_ldap_payload_rejects_insecure_transport(overrides, message):
+    settings = Settings(_env_file=None, app_env="production")
+
+    with pytest.raises((ValidationError, ValueError), match=message):
+        _validate_production_payload(LDAPProviderAdminPayload.model_validate(_payload(**overrides)), settings)
 
 
 def test_ldap_import_search_filter_round_trips_through_ui_provider(db_session):

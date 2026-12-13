@@ -38,6 +38,18 @@ def validate_ldap_url(value: str) -> str:
     return value
 
 
+def ldap_transport_is_secure(
+    url: str,
+    *,
+    start_tls: bool,
+    allow_insecure: bool,
+    tls_verify: bool,
+) -> bool:
+    scheme = urlparse(url).scheme
+    encrypted = scheme == "ldaps" or (scheme == "ldap" and start_tls)
+    return encrypted and not allow_insecure and tls_verify
+
+
 def validate_ldap_user_filter(value: str) -> str:
     if "{username}" not in value:
         raise ValueError("LDAP provider user_filter must contain {username}")

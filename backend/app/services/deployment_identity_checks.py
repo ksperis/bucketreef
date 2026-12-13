@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Iterable, Protocol
-from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,6 +10,13 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db import LdapProvider, OidcProvider
 from app.services.deployment_check_models import DeploymentCheckFinding, finding
+from app.utils.ldap_validation import ldap_transport_is_secure
+from app.utils.oidc_validation import (
+    oidc_discovery_uses_https,
+    oidc_redirect_uses_https,
+    oidc_redirect_uses_trusted_origin,
+    oidc_requires_pkce_and_nonce,
+)
 
 
 class _OidcSecurityProvider(Protocol):
@@ -36,12 +42,14 @@ def _oidc_security_issues(
     transport_issues: list[str] = []
     integrity_issues: list[str] = []
     for provider_id, provider in providers:
-        discovery = urlparse(provider.discovery_url)
-        redirect = urlparse(provider.redirect_uri)
-        redirect_origin = f"{redirect.scheme}://{redirect.netloc}".rstrip("/")
-        if discovery.scheme != "https" or not discovery.hostname or redirect.scheme != "https":
+        if not oidc_discovery_uses_https(provider.discovery_url) or not oidc_redirect_uses_https(
+            provider.redirect_uri
+        ):
             transport_issues.append(provider_id)
-        if not provider.use_pkce or not provider.use_nonce or redirect_origin not in trusted_origins:
+        if not oidc_requires_pkce_and_nonce(
+            use_pkce=provider.use_pkce,
+            use_nonce=provider.use_nonce,
+        ) or not oidc_redirect_uses_trusted_origin(provider.redirect_uri, trusted_origins):
             integrity_issues.append(provider_id)
     return transport_issues, integrity_issues
 
@@ -52,9 +60,12 @@ def _ldap_security_issues(
     transport_issues: list[str] = []
     legacy_issues: list[str] = []
     for provider_id, provider in providers:
-        scheme = urlparse(provider.url).scheme
-        encrypted = scheme == "ldaps" or (scheme == "ldap" and provider.start_tls)
-        if not encrypted or provider.allow_insecure or not provider.tls_verify:
+        if not ldap_transport_is_secure(
+            provider.url,
+            start_tls=provider.start_tls,
+            allow_insecure=provider.allow_insecure,
+            tls_verify=provider.tls_verify,
+        ):
             transport_issues.append(provider_id)
         if provider.allow_legacy_tls:
             legacy_issues.append(provider_id)
