@@ -594,8 +594,6 @@ class BucketMigrationPolicyGrantsMixin:
         migration_id = item.migration_id
         if item_id is None or migration_id is None:
             raise RuntimeError("Target write lock requires a persisted migration item")
-        if item.target_lock_applied:
-            return
         try:
             existing_policy = self._require_readable_migration_policy(
                 self._configuration.get_policy(target_bucket, target_ctx.execution_context),
@@ -605,32 +603,39 @@ class BucketMigrationPolicyGrantsMixin:
                 "Unable to read destination bucket policy before applying write-lock: "
                 f"{sanitized_error_log_detail(exc)}"
             ) from exc
-        target_policy_backup = existing_policy
-
-        def persist_intent(_migration, current_item: BucketMigrationItem) -> None:
-            current_item.target_policy_backup = target_policy_backup
-            current_item.target_lock_applied = True
-
-        _migration, current_item = self._persist_item_checkpoint(
-            int(migration_id),
-            int(item_id),
-            persist_intent,
-        )
-        set_committed_value(
-            item,
-            "target_policy_backup",
-            current_item.target_policy_backup,
-        )
-        set_committed_value(
-            item,
-            "target_lock_applied",
-            current_item.target_lock_applied,
-        )
         lock_policy_doc = self._build_target_write_lock_policy(
             target_bucket,
             existing_policy,
             rgw_tenant=target_ctx.execution_context.rgw_tenant,
         )
+        if item.target_lock_applied:
+            # The checkpoint records intent before the remote write. A worker
+            # interruption can leave the marker set without the lock installed.
+            # Preserve the original recovery snapshot when replaying the write.
+            if existing_policy == lock_policy_doc:
+                return
+        else:
+            target_policy_backup = existing_policy
+
+            def persist_intent(_migration, current_item: BucketMigrationItem) -> None:
+                current_item.target_policy_backup = target_policy_backup
+                current_item.target_lock_applied = True
+
+            _migration, current_item = self._persist_item_checkpoint(
+                int(migration_id),
+                int(item_id),
+                persist_intent,
+            )
+            set_committed_value(
+                item,
+                "target_policy_backup",
+                current_item.target_policy_backup,
+            )
+            set_committed_value(
+                item,
+                "target_lock_applied",
+                current_item.target_lock_applied,
+            )
         try:
             self._configuration.put_policy(target_bucket, target_ctx.execution_context, lock_policy_doc)
         except S3OperationError as exc:

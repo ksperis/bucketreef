@@ -646,6 +646,33 @@ def test_target_lock_intent_retries_sqlite_busy_before_policy_apply(
     assert stored.target_lock_applied is True
 
 
+def test_target_lock_intent_replays_missing_policy_without_replacing_backup(prepared, db_session):
+    service, migration, _ = prepared
+    item = migration.items[0]
+    target = service._resolve_context(migration.target_context_id)
+    original = {"Version": "2012-10-17", "Statement": []}
+    current = {"Version": "2012-10-17", "Statement": [{"Sid": "ExternalRule", "Effect": "Deny", "Action": "s3:GetObject", "Resource": "*"}]}
+    item.target_lock_applied = True
+    item.target_policy_backup = original
+    db_session.commit()
+    service._configuration.get_policy = Mock(return_value=current)
+    service._configuration.put_policy = Mock()
+
+    # The worker persisted the intent, but stopped before writing the lock.
+    service._apply_target_write_lock_policy(target, item.target_bucket, item)
+
+    service._configuration.put_policy.assert_called_once()
+    installed = service._configuration.put_policy.call_args.args[2]
+    assert installed["Statement"][0] == current["Statement"][0]
+    assert installed["Statement"][1]["Sid"] == "BucketReefMigrationTargetWriteLockDeny"
+    db_session.refresh(item)
+    assert item.target_policy_backup == original
+
+    service._configuration.get_policy.return_value = installed
+    service._apply_target_write_lock_policy(target, item.target_bucket, item)
+    service._configuration.put_policy.assert_called_once()
+
+
 def test_source_read_only_intent_retries_sqlite_busy_before_policy_apply(
     prepared,
     db_session,

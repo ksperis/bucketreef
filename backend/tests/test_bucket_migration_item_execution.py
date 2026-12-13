@@ -119,6 +119,30 @@ def test_run_item_dispatches_step_handlers_in_order(db_session):
     assert item.matched_count == 1
 
 
+def test_resume_copies_destination_settings_before_applying_target_lock(db_session):
+    service = BucketMigrationService(db_session)
+    migration = _migration(mode="pre_sync", lock_target_writes=True)
+    item = _item(step="copy_bucket_settings")
+    item.target_created_by_migration = True
+    _install_in_memory_checkpoint(service, migration, item)
+    calls = []
+    service._copy_bucket_settings = lambda *_args, **_kwargs: calls.append("copy_settings")
+    service._apply_target_write_lock_policy = lambda *_args: calls.append("apply_target_lock")
+    service._add_event = lambda *_args, **_kwargs: None
+    states = iter(["run", "run", "pause"])
+
+    service._run_item(
+        migration, item,
+        SimpleNamespace(execution_context=object()),
+        SimpleNamespace(execution_context=object()),
+        control_check=lambda: next(states),
+    )
+
+    assert calls == ["copy_settings", "apply_target_lock"]
+    assert item.target_lock_applied is True
+    assert item.step == "pre_sync"
+
+
 def test_run_item_turns_interrupted_sync_into_paused_state(db_session):
     service = BucketMigrationService(db_session)
     migration = _migration(id=102, parallelism_max=2)

@@ -467,7 +467,14 @@ class BucketMigrationItemRunnerMixin:
         control_check: Callable[[], str],
     ) -> None:
         self._execution_item = item
-        if item.target_created_by_migration and migration.lock_target_writes and not item.target_lock_applied:
+        # Setup copies the source policy to the destination. Installing the lock
+        # before this step on resume would let the settings copy overwrite it.
+        if (
+            item.target_created_by_migration
+            and migration.lock_target_writes
+            and not item.target_lock_applied
+            and item.step not in {"create_bucket", "copy_bucket_settings", "apply_target_lock"}
+        ):
             self._apply_target_write_lock_policy(target_ctx, item.target_bucket, item)
         _MigrationItemExecutionLoop(
             service=self,
