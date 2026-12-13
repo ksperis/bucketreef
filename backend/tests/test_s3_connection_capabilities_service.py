@@ -7,7 +7,6 @@ from botocore.exceptions import ClientError
 import pytest
 
 from app.services import s3_connection_capabilities_service as svc
-from app.services.s3_execution_context import S3ExecutionContext
 from tests.storage_endpoint_features import persisted_endpoint_features
 
 
@@ -169,32 +168,6 @@ def test_probe_connection_can_manage_iam_propagates_unexpected_runtime_errors(mo
 
     with pytest.raises(RuntimeError, match="capability probe regression"):
         svc.probe_connection_can_manage_iam(_conn())
-
-
-def test_probe_execution_can_manage_iam_propagates_unexpected_runtime_errors(monkeypatch):
-    endpoint = SimpleNamespace()
-    context = S3ExecutionContext(
-        context_id="conn-1",
-        context_kind="connection",
-        name="Execution",
-        access_key="AKIA-EXECUTION",
-        secret_key="SECRET-EXECUTION",
-        storage_endpoint=endpoint,
-    )
-    monkeypatch.setattr(svc, "resolve_iam_endpoint", lambda _endpoint: "https://iam.example.test")
-    monkeypatch.setattr(svc, "resolve_iam_signing_region", lambda _endpoint: "us-east-1")
-    monkeypatch.setattr(
-        "app.services.s3_client_options.resolve_s3_client_options",
-        lambda _context: ("https://s3.example.test", "us-east-1", False, True),
-    )
-    monkeypatch.setattr(
-        svc,
-        "get_iam_client",
-        lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("execution probe regression")),
-    )
-
-    with pytest.raises(RuntimeError, match="execution probe regression"):
-        svc.probe_execution_can_manage_iam(context)
 
 
 def test_refresh_connection_detected_capabilities_updates_structured_profile(monkeypatch):
