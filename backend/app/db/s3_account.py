@@ -248,4 +248,10 @@ class AccountIAMUser(Base):
     iam_username = Column(String, nullable=True)
     active_access_key = Column(String, nullable=True)
     active_secret_key = Column(EncryptedString, nullable=True)
+    storage_space_bucket_policies_synced = Column(
+        Boolean,
+        default=True,
+        server_default="1",
+        nullable=False,
+    )
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)

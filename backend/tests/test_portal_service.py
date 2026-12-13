@@ -934,10 +934,112 @@ def test_first_portal_credentials_project_the_new_identity_into_existing_spaces(
     projected = write_policy.call_args.kwargs["policy"]["Statement"][0]
     assert projected["Effect"] == "Deny"
     assert f"arn:aws:iam::{account.rgw_account_id}:user/{username}" in projected["NotPrincipal"]["AWS"]
+    link = db_session.scalar(
+        sa.select(AccountIAMUser).where(
+            AccountIAMUser.user_id == user.id,
+            AccountIAMUser.account_id == account.id,
+        )
+    )
+    assert link is not None and link.storage_space_bucket_policies_synced is True
 
     iam.get_user.return_value = remote_user
     assert service.get_portal_credentials(user, account, "portal_manager") == ("AK-PORTAL", "SK-PORTAL")
     write_policy.assert_called_once()
+
+
+def test_portal_credentials_retry_failed_storage_space_policy_projection(db_session, monkeypatch):
+    account = make_s3_account(
+        db_session,
+        name="portal-policy-retry",
+        rgw_access_key="ROOT-AK",
+        rgw_secret_key="ROOT-SK",
+    )
+    user = User(email="portal-policy-retry@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.flush()
+    db_session.add(UserS3Account(user_id=user.id, account_id=account.id, portal_role="portal_manager"))
+    space = PortalStorageSpaceMetadata(account_id=account.id, bucket_name="retry-space", visibility="shared")
+    db_session.add(space)
+    db_session.commit()
+    service = PortalService(db_session)
+    iam = Mock()
+    username = portal_iam_username(account.id, user.id)
+    remote_user = IAMUser(name=username, user_id="managed-retry-uid")
+    iam.create_user.return_value = (
+        remote_user,
+        IAMAccessKey(access_key_id="AK-RETRY", secret_access_key="SK-RETRY"),
+    )
+    iam.get_user.return_value = remote_user
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
+    monkeypatch.setattr(service, "_sync_user_storage_space_projection", Mock())
+    monkeypatch.setattr(
+        service,
+        "_active_credentials",
+        lambda link, _iam: (link.active_access_key, link.active_secret_key),
+    )
+    original = service._storage_space_bucket_policy(account, space.bucket_name, space, None)
+    read_policy = Mock(side_effect=[RuntimeError("simulated policy read failure"), original])
+    write_policy = Mock()
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", read_policy)
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", write_policy)
+
+    with pytest.raises(RuntimeError, match="simulated policy read failure"):
+        service.get_portal_credentials(user, account, "portal_manager")
+
+    link = db_session.scalar(
+        sa.select(AccountIAMUser).where(
+            AccountIAMUser.user_id == user.id,
+            AccountIAMUser.account_id == account.id,
+        )
+    )
+    assert link is not None and link.storage_space_bucket_policies_synced is False
+    write_policy.assert_not_called()
+
+    assert service.get_portal_credentials(user, account, "portal_manager") == ("AK-RETRY", "SK-RETRY")
+    db_session.refresh(link)
+    assert link.storage_space_bucket_policies_synced is True
+    assert read_policy.call_count == 2
+    write_policy.assert_called_once()
+
+    assert service.get_portal_credentials(user, account, "portal_manager") == ("AK-RETRY", "SK-RETRY")
+    assert read_policy.call_count == 2
+    write_policy.assert_called_once()
+    iam.create_user.assert_called_once()
+
+
+def test_failed_existing_portal_role_sync_keeps_bucket_policy_projection_pending(db_session, monkeypatch):
+    account = make_s3_account(db_session, name="portal-role-policy-retry")
+    user = User(email="portal-role-policy-retry@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.flush()
+    link = AccountIAMUser(
+        user_id=user.id,
+        account_id=account.id,
+        iam_user_id="managed-role-retry-uid",
+        iam_username=portal_iam_username(account.id, user.id),
+        storage_space_bucket_policies_synced=True,
+    )
+    db_session.add(link)
+    db_session.commit()
+
+    service = PortalService(db_session)
+    iam = Mock()
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
+    monkeypatch.setattr(service, "_sync_user_storage_space_projection", Mock())
+    sync_policies = Mock(side_effect=[RuntimeError("simulated policy sync failure"), None])
+    monkeypatch.setattr(service, "_sync_account_storage_space_bucket_policies", sync_policies)
+
+    with pytest.raises(RuntimeError, match="simulated policy sync failure"):
+        service.sync_existing_portal_user_access(user, account, "portal_manager")
+
+    db_session.refresh(link)
+    assert link.storage_space_bucket_policies_synced is False
+
+    service._ensure_portal_storage_space_bucket_policies_synced(account, link)
+    assert link.storage_space_bucket_policies_synced is True
+    assert sync_policies.call_count == 2
 
 
 def test_portal_user_creation_retries_busy_link_without_replaying_remote_create(db_session, monkeypatch):
@@ -9633,7 +9735,7 @@ def test_personal_key_status_projects_permissions_before_activation(db_session, 
 
     def update_status(*args):
         if active:
-            projection.assert_called_with(user, access, iam, username)
+            projection.assert_called_with(user, access, iam, link)
         else:
             projection.assert_not_called()
 

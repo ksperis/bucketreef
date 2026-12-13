@@ -11,7 +11,7 @@ from typing import Optional, TYPE_CHECKING
 from sqlalchemy import select
 
 from app.core.db_transactions import rollback_safely, run_replayable_db_unit
-from app.db import PortalExternalAccessCredential, PortalStorageSpaceMetadata, S3Account, User
+from app.db import AccountIAMUser, PortalExternalAccessCredential, PortalStorageSpaceMetadata, S3Account, User
 from app.core.domain_enums import PortalAccountRole
 from app.models.app_settings import PortalEffectiveSettings
 from app.models.iam import AccessKey as ModelAccessKey, IAMUser
@@ -207,7 +207,7 @@ class PortalAccessKeysMixin:
             portal_settings=portal_settings,
             personal_key_count=len(existing_user_keys),
         )
-        self._sync_personal_access_key_permissions(user, access, iam_service, link.iam_username)
+        self._sync_personal_access_key_permissions(user, access, iam_service, link)
         new_key = iam_service.create_access_key(link.iam_username)
         return portal_access_key_from_iam_metadata(
             new_key,
@@ -221,14 +221,16 @@ class PortalAccessKeysMixin:
         user: User,
         access: "AccountAccess",
         iam_service: RGWIAMService,
-        iam_username: str,
+        link: AccountIAMUser,
     ) -> None:
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=False)
         self._sync_user_storage_space_projection(
-            user, access.account, access.portal_role, iam_service, iam_username
+            user, access.account, access.portal_role, iam_service, link.iam_username
         )
         # A previous attempt can have persisted the IAM identity before the
         # bucket policies were synchronized. Reconcile on retries as well.
         self._sync_account_storage_space_bucket_policies(access.account)
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=True)
 
     def _external_username(self, account: S3Account, metadata: PortalStorageSpaceMetadata, external_email: str) -> str:
         local_part = external_email.split("@", 1)[0]
@@ -632,7 +634,7 @@ class PortalAccessKeysMixin:
         if access_key_id == link.active_access_key:
             raise PortalAccessKeyProtected("Cannot update the portal access key")
         if active:
-            self._sync_personal_access_key_permissions(user, access, iam_service, link.iam_username)
+            self._sync_personal_access_key_permissions(user, access, iam_service, link)
         status_value = "Active" if active else "Inactive"
         iam_service.update_access_key_status(link.iam_username, access_key_id, status_value)
         metas = iam_service.list_access_keys(link.iam_username)

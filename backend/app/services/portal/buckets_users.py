@@ -342,6 +342,7 @@ class PortalBucketsUsersMixin:
                 access.portal_role,
                 account=account,
             )
+            self._ensure_portal_storage_space_bucket_policies_synced(account, link)
             access_key, secret_key = self._active_credentials(link, iam_service)
         s3_deletion.delete_bucket(
             bucket_name,
@@ -388,6 +389,7 @@ class PortalBucketsUsersMixin:
             raise ValueError("Portal role is required for IAM provisioning")
         iam_service = self._get_iam_service(account)
         link, _, _ = self._ensure_portal_user(target, account, iam_service)
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=False)
         self._sync_user_group_membership(
             iam_service,
             link.iam_username,
@@ -403,6 +405,7 @@ class PortalBucketsUsersMixin:
         )
         self._ensure_active_key(link, iam_service)
         self._sync_account_storage_space_bucket_policies(account)
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=True)
 
     def sync_existing_portal_user_access(
         self,
@@ -432,6 +435,7 @@ class PortalBucketsUsersMixin:
             raise ValueError("Portal role is required for IAM reconciliation")
 
         iam_service = self._get_iam_service(account)
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=False)
         self._sync_user_group_membership(
             iam_service,
             link.iam_username,
@@ -446,6 +450,7 @@ class PortalBucketsUsersMixin:
             link.iam_username,
         )
         self._sync_account_storage_space_bucket_policies(account)
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=True)
 
     def _delete_portal_iam_user(self, iam_service: RGWIAMService, iam_username: str) -> None:
         iam_user = iam_service.get_user(iam_username)

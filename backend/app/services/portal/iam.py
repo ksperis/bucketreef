@@ -112,6 +112,7 @@ class PortalIamMixin:
                     iam_username=iam_username,
                     active_access_key=active_access_key,
                     active_secret_key=active_secret_key,
+                    storage_space_bucket_policies_synced=False,
                 )
             else:
                 current = write_db.get(AccountIAMUser, link_id)
@@ -121,6 +122,7 @@ class PortalIamMixin:
                 current.iam_username = iam_username
                 current.active_access_key = active_access_key
                 current.active_secret_key = active_secret_key
+                current.storage_space_bucket_policies_synced = False
             write_db.add(current)
             write_db.flush()
             return int(current.id)
@@ -259,6 +261,41 @@ class PortalIamMixin:
             iam_user = iam_service.get_user(link.iam_username)
 
         return link, iam_user, created
+
+    def _set_portal_storage_space_bucket_policy_sync_state(
+        self,
+        link: AccountIAMUser,
+        *,
+        synced: bool,
+    ) -> None:
+        if link.id is None:
+            raise PortalOperationError("Portal IAM link must be persisted before recording its policy projection")
+        link_id = int(link.id)
+        iam_user_id = link.iam_user_id
+        iam_username = link.iam_username
+
+        def persist_once(write_db: Session) -> None:
+            current = write_db.get(AccountIAMUser, link_id)
+            if current is None:
+                raise PortalOperationError("Portal IAM link disappeared while recording its policy projection")
+            if current.iam_user_id != iam_user_id or current.iam_username != iam_username:
+                raise PortalConflictError(
+                    "Portal IAM identity changed while its Storage Space policies were synchronized"
+                )
+            current.storage_space_bucket_policies_synced = synced
+
+        run_replayable_db_unit(self.db, persist_once)
+        self.db.refresh(link)
+
+    def _ensure_portal_storage_space_bucket_policies_synced(
+        self,
+        account: S3Account,
+        link: AccountIAMUser,
+    ) -> None:
+        if link.storage_space_bucket_policies_synced:
+            return
+        self._sync_account_storage_space_bucket_policies(account)
+        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=True)
 
     def _ensure_portal_groups(
         self,
@@ -401,7 +438,7 @@ class PortalIamMixin:
     def get_portal_credentials(self, user: User, account: S3Account, portal_role: str | None) -> tuple[str, str]:
         """Resolve the Portal IAM credentials for internal storage operations."""
         iam_service = self._get_iam_service(account)
-        link, _, created = self._ensure_portal_user(user, account, iam_service)
+        link, _, _ = self._ensure_portal_user(user, account, iam_service)
         self._sync_user_group_membership(
             iam_service,
             link.iam_username,
@@ -409,9 +446,7 @@ class PortalIamMixin:
             account=account,
         )
         self._sync_user_storage_space_projection(user, account, portal_role, iam_service, link.iam_username)
-        if created:
-            # Existing Space boundaries need the newly provisioned principal.
-            self._sync_account_storage_space_bucket_policies(account)
+        self._ensure_portal_storage_space_bucket_policies_synced(account, link)
         return self._active_credentials(link, iam_service)
 
     def _ensure_active_key(self, link: AccountIAMUser, iam_service: RGWIAMService) -> PortalAccessKey:
