@@ -29,4 +29,12 @@ describe("shared UI/API naming contracts", () => {
       }
     }
   });
+
+  it("accepts valid Unicode code points in RGW user UIDs", () => {
+    expect(rgwUserUidFormatError("user-😀")).toBeUndefined();
+  });
+
+  it.each(["user-\ud800", "user-\udc00"])("rejects malformed UTF-16 in RGW user UID %s", (value) => {
+    expect(rgwUserUidFormatError(value)).toBe("UID must be valid UTF-8.");
+  });
 });

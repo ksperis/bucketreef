@@ -1,4 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { hasUnpairedSurrogate } from "./unicode";
+
 export type NamingValidationProfile = "ceph" | "standard";
 export type IAMEntity = "user" | "group" | "role" | "policy";
 
@@ -52,14 +54,6 @@ export function rgwUserUidFormatError(value: string, tenant?: string): string | 
   if (!identifier) return "UID must contain a non-empty user identifier after '$'.";
   if (identifier.length === 20 && /^RGW[0-9]{17}$/.test(identifier)) return "UID must not be a reserved RGW account ID.";
   if (!effectiveTenant && !namespace && identifier === "anonymous") return "UID 'anonymous' is reserved.";
-  // Reject lone UTF-16 surrogates instead of silently replacing them during JSON transport.
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return "UID must be valid UTF-8.";
-      index += 1;
-    } else if (code >= 0xdc00 && code <= 0xdfff) return "UID must be valid UTF-8.";
-  }
+  if (hasUnpairedSurrogate(value)) return "UID must be valid UTF-8.";
   return undefined;
 }
