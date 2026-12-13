@@ -172,6 +172,7 @@ describe("adminS3UserForm", () => {
 
   it("emits changed RGW max buckets and clears it with null", () => {
     const baseline = adminS3UserForm(makeUser({ max_buckets: 12 }));
+    expect(adminS3UserPayload(baseline, baseline, false, true, false)).not.toHaveProperty("max_buckets");
     const form = { ...baseline, max_buckets: "24" };
 
     expect(adminS3UserPayload(form, baseline, false, true, false)).toEqual(expect.objectContaining({

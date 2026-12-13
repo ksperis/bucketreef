@@ -7,6 +7,7 @@ import type {
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
 import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { adminNumericLimitChanges } from "./adminLimitForm";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
 
 export const ADMIN_ACCOUNT_LIMIT_FIELDS = [
@@ -70,10 +71,6 @@ export function adminAccountForm(account: S3Account) {
 
 export type AdminAccountForm = ReturnType<typeof adminAccountForm>;
 
-function accountLimitsChanged(draft: AdminAccountForm, baseline: AdminAccountForm) {
-  return ADMIN_ACCOUNT_LIMIT_FIELDS.some(([field]) => draft[field] !== baseline[field]);
-}
-
 /** Quota fields are one RGW operation: omit unchanged quotas, retain explicit clears. */
 export function adminAccountPayload(
   draft: AdminAccountForm,
@@ -125,10 +122,10 @@ export function adminAccountPayload(
       allow_manager_browser_data_access_for_all_admins: draft.allow_manager_browser_data_access_for_all_admins,
     } : {}),
     ...(allowQuotaUpdates ? adminQuotaChanges(draft, baseline) : {}),
-    ...(allowLimitUpdates && accountLimitsChanged(draft, baseline) ? Object.fromEntries(
-      ADMIN_ACCOUNT_LIMIT_FIELDS
-        .filter(([field]) => draft[field] !== baseline[field])
-        .map(([field]) => [field, draft[field] !== "" ? Number(draft[field]) : null]),
+    ...(allowLimitUpdates ? adminNumericLimitChanges(
+      draft,
+      baseline,
+      ADMIN_ACCOUNT_LIMIT_FIELDS.map(([field]) => field),
     ) : {}),
   };
 }

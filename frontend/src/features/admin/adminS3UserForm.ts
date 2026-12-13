@@ -8,6 +8,7 @@ import type {
 import { type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
 import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { adminNumericLimitChanges } from "./adminLimitForm";
 import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
 
 export function emptyAdminS3UserForm() {
@@ -141,8 +142,6 @@ export function adminS3UserPayload(
       allow_managed_private_connection_provisioning: form.allow_managed_private_connection_provisioning,
     } : {}),
     ...(allowQuotaUpdates ? adminQuotaChanges(form, baseline) : {}),
-    ...(allowLimitUpdates && form.max_buckets !== baseline.max_buckets ? {
-      max_buckets: form.max_buckets !== "" ? Number(form.max_buckets) : null,
-    } : {}),
+    ...(allowLimitUpdates ? adminNumericLimitChanges(form, baseline, ["max_buckets"]) : {}),
   };
 }
