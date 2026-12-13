@@ -244,6 +244,50 @@ def test_access_audit_aggregates_direct_and_group_rights_with_provenance(db_sess
     assert all(row.target.id != private.id for row in rows)
 
 
+def test_bulk_effective_access_resolution_keeps_per_user_grant_sources(db_session):
+    user, group, account, rgw_user, shared, _ = _seed_access_graph(db_session)
+    second_user = User(
+        email="bob@example.test",
+        hashed_password="x",
+        is_active=True,
+        role=UserRole.UI_USER.value,
+    )
+    db_session.add(second_user)
+    db_session.flush()
+    db_session.add(UserUiGroup(user_id=second_user.id, group_id=group.id))
+
+    app_setting = db_session.get(AppSetting, "default")
+    assert app_setting is not None
+    settings = AppSettings.model_validate(app_setting.payload)
+    settings.manager.feature_policies.manager_browser_data_access = FeaturePolicy.DEFAULT_ON
+    app_setting.payload = settings.model_dump(mode="json")
+    db_session.add(app_setting)
+    db_session.commit()
+
+    resolved = EffectiveAccessService(db_session).resolve_users([user, second_user])
+
+    assert [source.kind for source in resolved[user.id].account_browser_sources[account.id]] == [
+        "direct",
+        "group",
+        "platform",
+    ]
+    assert [source.kind for source in resolved[second_user.id].account_browser_sources[account.id]] == [
+        "group",
+        "platform",
+    ]
+    assert [source.kind for source in resolved[user.id].s3_user_browser_sources[rgw_user.id]] == [
+        "direct",
+        "group",
+        "platform",
+    ]
+    assert [source.kind for source in resolved[second_user.id].s3_user_browser_sources[rgw_user.id]] == [
+        "group",
+        "platform",
+    ]
+    assert resolved[user.id].s3_connection_ids == [shared.id]
+    assert resolved[second_user.id].s3_connection_ids == [shared.id]
+
+
 def test_access_audit_reflects_manager_browser_global_policy(db_session):
     user, _, account, rgw_user, _, _ = _seed_access_graph(db_session)
     app_settings = db_session.get(AppSetting, "default")

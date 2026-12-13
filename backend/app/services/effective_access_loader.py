@@ -7,11 +7,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from sqlalchemy import literal, select, union_all
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db import (
     ManagedPrivateAccess,
+    S3Account,
     S3Connection,
+    S3User,
     UiGroup,
     UiGroupS3Account,
     UiGroupS3Connection,
@@ -143,6 +145,12 @@ class LoadedEffectiveAccess:
     browser_grants: dict[int, dict[BrowserResource, list[BrowserGrant]]]
 
 
+@dataclass(frozen=True)
+class LoadedEffectiveAccessResources:
+    accounts_by_id: dict[int, S3Account]
+    s3_users_by_id: dict[int, S3User]
+
+
 class EffectiveAccessLoader:
     """Load persisted grants needed by effective-access policy resolution."""
 
@@ -159,6 +167,60 @@ class EffectiveAccessLoader:
             connection_grants=self._load_shared_connection_grants(user_ids, groups),
             owned_private_user_ids=self._load_owned_private_user_ids(user_ids),
             browser_grants=self._load_browser_grants(user_ids, groups),
+        )
+
+    def load_related_resources(
+        self,
+        loaded: LoadedEffectiveAccess,
+    ) -> LoadedEffectiveAccessResources:
+        account_ids = {
+            account_id
+            for accumulators in loaded.account_accumulators.values()
+            for account_id in accumulators
+        }
+        account_ids.update(
+            resource_id
+            for grants in loaded.browser_grants.values()
+            for kind, resource_id in grants
+            if kind == "account"
+        )
+        accounts_by_id = (
+            {
+                int(account.id): account
+                for account in self.db.scalars(
+                    select(S3Account)
+                    .options(joinedload(S3Account.storage_endpoint))
+                    .where(S3Account.id.in_(account_ids))
+                ).all()
+            }
+            if account_ids
+            else {}
+        )
+
+        s3_user_ids = {
+            s3_user_id
+            for user_s3_user_ids in loaded.s3_user_grants.ids_by_user.values()
+            for s3_user_id in user_s3_user_ids
+        }
+        s3_user_ids.update(
+            resource_id
+            for grants in loaded.browser_grants.values()
+            for kind, resource_id in grants
+            if kind == "s3_user"
+        )
+        s3_users_by_id = (
+            {
+                int(s3_user.id): s3_user
+                for s3_user in self.db.scalars(
+                    select(S3User).where(S3User.id.in_(s3_user_ids))
+                ).all()
+            }
+            if s3_user_ids
+            else {}
+        )
+        return LoadedEffectiveAccessResources(
+            accounts_by_id=accounts_by_id,
+            s3_users_by_id=s3_users_by_id,
         )
 
     def persisted_browser_grants(self, users: list[User]) -> dict[int, dict[BrowserResource, list[BrowserGrant]]]:

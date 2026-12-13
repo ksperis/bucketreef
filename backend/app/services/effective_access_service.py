@@ -175,49 +175,9 @@ class EffectiveAccessService:
         s3_user_grants = loaded.s3_user_grants
         connection_grants = loaded.connection_grants
         owned_private_user_ids = loaded.owned_private_user_ids
-
-        account_ids = {
-            account_id
-            for accumulators in account_accumulators.values()
-            for account_id in accumulators
-        }
-        account_ids.update(
-            resource_id
-            for grants in loaded.browser_grants.values()
-            for kind, resource_id in grants
-            if kind == "account"
-        )
-        accounts_by_id = (
-            {
-                int(account.id): account
-                for account in self.db.scalars(
-                    select(S3Account).options(joinedload(S3Account.storage_endpoint)).where(S3Account.id.in_(account_ids))
-                ).all()
-            }
-            if account_ids
-            else {}
-        )
-        s3_user_ids = {
-            s3_user_id
-            for user_s3_user_ids in s3_user_grants.ids_by_user.values()
-            for s3_user_id in user_s3_user_ids
-        }
-        s3_user_ids.update(
-            resource_id
-            for grants in loaded.browser_grants.values()
-            for kind, resource_id in grants
-            if kind == "s3_user"
-        )
-        s3_users_by_id = (
-            {
-                int(s3_user.id): s3_user
-                for s3_user in self.db.scalars(
-                    select(S3User).where(S3User.id.in_(s3_user_ids))
-                ).all()
-            }
-            if s3_user_ids
-            else {}
-        )
+        resources = self.loader.load_related_resources(loaded)
+        accounts_by_id = resources.accounts_by_id
+        s3_users_by_id = resources.s3_users_by_id
 
         settings = app_settings_service.load_app_settings_for_db(self.db)
         policies = settings.manager.feature_policies
