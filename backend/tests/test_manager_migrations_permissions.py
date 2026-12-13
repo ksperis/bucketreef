@@ -62,10 +62,10 @@ def test_bucket_migration_forbidden_when_feature_disabled(db_session, monkeypatc
     assert "feature is disabled" in str(exc.value.detail).lower()
 
 
-def test_bucket_migration_forbidden_for_unassigned_user(db_session, monkeypatch):
+def test_bucket_migration_forbidden_for_ui_none_role(db_session, monkeypatch):
     monkeypatch.setattr("app.services.app_settings_service.load_app_settings_for_db", lambda _db: _settings(enabled=True))
     with pytest.raises(HTTPException) as exc:
-        ensure_manager_tool_allowed(_user(db_session, UserRole.UI_NONE.value, bucket_migration=True), "bucket_migration", db_session)
+        ensure_manager_tool_allowed(_user(db_session, UserRole.UI_NONE.value), "bucket_migration", db_session)
     assert exc.value.status_code == 403
 
 
