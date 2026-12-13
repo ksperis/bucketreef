@@ -123,7 +123,6 @@ class _GroupMembershipIndex:
 @dataclass
 class _S3UserGrantIndex:
     ids_by_user: dict[int, set[int]]
-    browser_ids_by_user: dict[int, set[int]]
     sources_by_user: dict[int, dict[int, list[EffectiveAccessSource]]]
     browser_sources_by_user: dict[int, dict[int, list[EffectiveAccessSource]]]
 
@@ -315,7 +314,6 @@ class EffectiveAccessLoader:
     ) -> _S3UserGrantIndex:
         grants = _S3UserGrantIndex(
             ids_by_user={user_id: set() for user_id in user_ids},
-            browser_ids_by_user={user_id: set() for user_id in user_ids},
             sources_by_user={user_id: {} for user_id in user_ids},
             browser_sources_by_user={user_id: {} for user_id in user_ids},
         )
@@ -333,7 +331,6 @@ class EffectiveAccessLoader:
             grants.ids_by_user[user_id].add(s3_user_id)
             grants.sources_by_user[user_id].setdefault(s3_user_id, []).append(source)
             if browser_allowed:
-                grants.browser_ids_by_user[user_id].add(s3_user_id)
                 grants.browser_sources_by_user[user_id].setdefault(
                     s3_user_id, []
                 ).append(source)
@@ -362,7 +359,6 @@ class EffectiveAccessLoader:
                     source
                 )
                 if browser_allowed:
-                    grants.browser_ids_by_user[user_id].add(s3_user_id)
                     grants.browser_sources_by_user[user_id].setdefault(
                         s3_user_id, []
                     ).append(source)
