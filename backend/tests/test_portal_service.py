@@ -2613,7 +2613,8 @@ def test_delete_storage_space_finalizes_archived_metadata_when_bucket_is_already
     ) is None
 
 
-def test_delete_storage_space_retry_finishes_after_partial_external_iam_cleanup(monkeypatch, db_session):
+@pytest.mark.parametrize("status", ["Active", "Inactive", "RevocationPending"])
+def test_delete_storage_space_retry_finishes_after_partial_external_iam_cleanup(monkeypatch, db_session, status):
     account = make_s3_account(db_session, name="portal-delete-iam-retry", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
     owner = User(email="owner-delete-iam-retry@example.com", hashed_password="x", role="ui_user")
     db_session.add_all([account, owner])
@@ -2637,7 +2638,22 @@ def test_delete_storage_space_retry_finishes_after_partial_external_iam_cleanup(
             iam_user_id="already-cleaned-id",
             iam_username="already-cleaned-user",
             access_key_id="AK-ALREADY-CLEANED",
-            status="Active",
+            status=status,
+        )
+    )
+    db_session.add(
+        PortalExternalAccessCredential(
+            account_id=account.id,
+            storage_space_metadata_id=metadata.id,
+            bucket_name=metadata.bucket_name,
+            created_by_user_id=owner.id,
+            external_email="revoked@example.com",
+            permission="read_only",
+            iam_user_id="revoked-id",
+            iam_username="reused-user",
+            access_key_id="AK-REVOKED",
+            status="Inactive",
+            revoked_at=datetime(2026, 7, 1, tzinfo=timezone.utc),
         )
     )
     db_session.commit()

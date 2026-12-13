@@ -61,6 +61,7 @@ class PortalAccessKeysMixin:
             select(PortalExternalAccessCredential).where(
                 PortalExternalAccessCredential.account_id == account.id,
                 PortalExternalAccessCredential.storage_space_metadata_id == metadata.id,
+                PortalExternalAccessCredential.revoked_at.is_(None),
             )
         ).all()
         if not credentials:
