@@ -113,6 +113,8 @@ def update_group(
     audit_service: AuditService = Depends(get_audit_service),
 ) -> IAMGroup:
     _ensure_unmanaged_group(group_name)
+    if payload.name is not None:
+        _ensure_unmanaged_group(payload.name)
     service = get_iam_service_for_context(context)
     try:
         existing = service.get_group(group_name)

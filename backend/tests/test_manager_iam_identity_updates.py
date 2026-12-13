@@ -656,6 +656,27 @@ def test_group_detail_update_and_managed_protection(monkeypatch):
     assert exc_info.value.status_code == 409
 
 
+@pytest.mark.parametrize("target_group", sorted(iam_groups.PORTAL_MANAGED_IAM_GROUP_NAMES))
+def test_group_rename_cannot_claim_portal_managed_name(monkeypatch, target_group):
+    service = _GroupService()
+    audit = _Audit()
+    monkeypatch.setattr(iam_groups, "get_iam_service_for_context", lambda _account: service)
+
+    with pytest.raises(HTTPException) as exc_info:
+        iam_groups.update_group(
+            "researchers",
+            IAMGroupUpdate(name=target_group),
+            context=_context(),
+            current_user=object(),
+            audit_service=audit,
+        )
+
+    assert exc_info.value.status_code == 409
+    assert service.update_calls == []
+    assert service.current_name == "researchers"
+    assert audit.calls == []
+
+
 @pytest.mark.parametrize("group_name", ["bkr-portal-manager", "bkr-portal-user"])
 @pytest.mark.parametrize("operation,extra", [
     ("create_group", {"payload": IAMGroupCreate(name="bkr-portal-manager", policies=[], inline_policies=[])}),
