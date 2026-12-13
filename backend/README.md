@@ -126,8 +126,6 @@ Environment variables (or `.env` file) supported via `pydantic`:
 - `OIDC_STATE_TTL_SECONDS` (default: `600`, validity of login `state`)
 - `EXTERNAL_IDENTITY_LINK_ATTEMPT_TTL_SECONDS` (default: `600`, validity of browser-bound OIDC/LDAP account-linking transactions)
 - `EXTERNAL_IDENTITY_BROWSER_COOKIE_NAME` (default: `external_identity_browser_binding`)
-- `OIDC_PROVIDERS__<key>__*` to configure OpenID Connect providers (see below)
-- `LDAP_PROVIDERS__<key>__*` to configure LDAP providers (see below)
 
 JWT signing uses the first key in the applicable UI or API keyring and validates against the full ring.
 
@@ -156,87 +154,17 @@ To seed a default endpoint with features enabled, provide `SEED_S3_ENDPOINT` alo
 export SEED_S3_ENDPOINT_FEATURES='{"features":{"admin":{"enabled":true},"sts":{"enabled":true},"usage":{"enabled":true},"metrics":{"enabled":false},"static_website":{"enabled":true}}}'
 ```
 
-### OpenID Connect / Google Login
+### Identity providers
 
-The API can delegate authentication to one or more OIDC providers (Google, Azure AD, Keycloak, ...).
+Configure OIDC and LDAP in Admin **Settings > Authentication** or through the
+backend environment. The [Admin configuration guide](../doc/docs/admin/en/configuration/index.md)
+covers provider setup and environment overrides. The
+[authentication guide](../doc/docs/admin/en/security/authentication.md)
+describes account linking, passkeys, and administrator recovery.
 
-Providers can be managed from Admin **Settings > Authentication** or defined
-with environment variables. UI-managed providers are persisted in the
-`oidc_providers` database table and their `client_secret` is encrypted with the
-credential key. Read APIs never return the secret; they expose only
-`has_client_secret`.
+## API and workspace access
 
-Environment-managed providers are still supported through `Settings.oidc_providers`.
-They take priority over UI providers with the same key and are shown as locked
-read-only entries in Admin **Settings > Authentication**. With
-`pydantic-settings`, nested fields can be set through environment variables such
-as:
-
-```bash
-export OIDC_PROVIDERS__google__display_name="Google"
-export OIDC_PROVIDERS__google__discovery_url="https://accounts.google.com/.well-known/openid-configuration"
-export OIDC_PROVIDERS__google__client_id="xxxxxxxxxx.apps.googleusercontent.com"
-export OIDC_PROVIDERS__google__client_secret="your-client-secret"
-export OIDC_PROVIDERS__google__redirect_uri="http://localhost:5173/oidc/google/callback"
-export OIDC_PROVIDERS__google__scopes='["openid","email","profile"]'
-```
-
-- `redirect_uri` must match the URL registered in the Google console; the default frontend route `/oidc/<provider>/callback` is ready for localhost setups.
-- If no providers are configured the login page silently hides the SSO block.
-- When a user signs in with OIDC for the first time they are automatically created in the database without any account assignments. An administrator must later grant access to specific accounts/users.
-- Additional providers can be defined by repeating the prefix (`OIDC_PROVIDERS__azure__...` etc.). Future providers reuse the same `/api/auth/oidc/<provider>/start|callback` pipeline.
-- `OIDC_STATE_TTL_SECONDS` remains a backend runtime setting and is not managed from the Admin UI.
-
-### LDAP Login
-
-The API can authenticate UI users against one or more LDAP directories. LDAP is an
-identity check only: BucketReef remains the source of truth for UI roles, S3
-account membership, S3 user links, and shared S3 connections.
-
-Providers can be managed from Admin **Settings > Authentication** or defined
-with environment variables. UI-managed providers are persisted in the
-`ldap_providers` database table and their `bind_password` is encrypted with the
-credential key. Read APIs never return the password; they expose only
-`has_bind_password`.
-
-Environment-managed providers are still supported through `Settings.ldap_providers`.
-They take priority over UI providers with the same key and are shown as locked
-read-only entries in Admin **Settings > Authentication**.
-
-```bash
-export LDAP_PROVIDERS__corp__display_name="Corporate LDAP"
-export LDAP_PROVIDERS__corp__url="ldaps://ldap.example.com:636"
-export LDAP_PROVIDERS__corp__bind_dn="cn=bucketreef,ou=services,dc=example,dc=com"
-export LDAP_PROVIDERS__corp__bind_password="service-account-secret"
-export LDAP_PROVIDERS__corp__user_base_dn="ou=people,dc=example,dc=com"
-export LDAP_PROVIDERS__corp__user_filter='(|(mail={username})(uid={username})(sAMAccountName={username})(userPrincipalName={username}))'
-export LDAP_PROVIDERS__corp__email_attribute="mail"
-export LDAP_PROVIDERS__corp__name_attribute="displayName"
-export LDAP_PROVIDERS__corp__subject_attribute="entryUUID"
-```
-
-- Provider keys must use lowercase letters, digits, `_`, or `-` only, for example `corp` or `openldap-prod`.
-- `bind_dn` and `bind_password` are optional, but must be configured together. When both are omitted, BucketReef searches the directory anonymously before binding as the matched user; the directory ACLs must allow anonymous access to the configured user attributes.
-- Use `ldaps://` or `ldap://` with `start_tls=true`. Plain LDAP without STARTTLS is rejected unless `allow_insecure=true`, which should be limited to isolated labs.
-- Set `allow_legacy_tls=true` only for LDAP servers that require TLS cipher suites excluded by the modern Python/OpenSSL defaults. This enables the OpenSSL `DEFAULT` cipher set for that provider; enabling modern ECDHE suites on the server remains preferable.
-- In production, enabled environment-managed providers using plain LDAP without StartTLS, `tls_verify=false`, or `allow_insecure=true` block startup. `allow_legacy_tls=true` remains available for older servers and emits a security warning. The Admin API rejects these settings for enabled UI-managed providers in production.
-- First LDAP sign-in creates an active external UI user with role `ui_none` and no storage access. An administrator must grant the intended role and bindings.
-- UI-managed LDAP providers default to `linking_policy=reauthenticate`; environment-managed providers default to `manual` unless configured otherwise. When LDAP returns an email already used by a BucketReef account, the incoming directory identity is verified first, then `reauthenticate` requires proof of the existing account while `manual` sends the link for administrator approval. LDAP does not auto-link accounts by email.
-- The login page hides the Directory tab when no LDAP providers are enabled. Additional environment providers can be defined by repeating the prefix (`LDAP_PROVIDERS__ad__...`, `LDAP_PROVIDERS__openldap__...`).
-
-## Included endpoints (MVP)
-
-- Common: `GET /health`, `POST /api/auth/login`, `GET /api/users/me`
-- Admin API tokens: `GET/POST /api/auth/api-tokens`, `DELETE /api/auth/api-tokens/{token_id}`
-- Admin space (`super_admin`): `GET/POST /api/admin/accounts`, `GET /api/admin/stats/summary`
-- Admin users (`super_admin`): `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}`, `DELETE /api/admin/users/{id}`
-- Manager space (`account_admin` or `super_admin`): `GET/POST/DELETE /api/manager/buckets`, `GET /api/manager/iam/policies/page`, `GET /api/manager/stats/overview`
-
-First administrator bootstrap:
-
-- No default administrator account or password is created.
-- Prefer `python -m app.scripts.issue_first_admin_bootstrap` for the temporary
-  web flow, or use `python -m app.scripts.create_first_admin` as a direct CLI
-  fallback. Both require an empty user database.
-- The first administrator login requires passkey enrollment.
-- Recovery commands for an existing administrator do not reopen this bootstrap.
+See the [API reference](../doc/docs/developer/en/reference/api.md) for the
+current route groups and the location of the generated OpenAPI schema.
+The [identity and execution guide](../doc/docs/developer/en/architecture/identity-and-execution.md)
+describes UI roles, resource grants, and storage execution contexts.
