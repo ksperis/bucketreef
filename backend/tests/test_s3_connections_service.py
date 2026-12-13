@@ -159,7 +159,12 @@ def test_workspace_connections_and_owned_private_filter_scopes(db_session):
     shared_user = _user(db_session, "shared@example.test")
     other = _user(db_session, "other@example.test")
 
-    _create_row(db_session, created_by_user_id=owner.id, name="owned-private", access_manager=True)
+    owned_private = _create_row(
+        db_session,
+        created_by_user_id=owner.id,
+        name="owned-private",
+        access_manager=True,
+    )
     _create_row(db_session, created_by_user_id=owner.id, name="inactive-private", is_active=False, access_manager=True)
     shared_row = _create_row(db_session, created_by_user_id=other.id, name="shared", is_shared=True, access_manager=True)
     _create_row(db_session, created_by_user_id=other.id, name="hidden-private", access_manager=True)
@@ -169,9 +174,12 @@ def test_workspace_connections_and_owned_private_filter_scopes(db_session):
     access = EffectiveAccessService(db_session)
     owner_visible = [item.name for item in access.list_workspace_connections(owner, workspace="manager")]
     assert owner_visible == ["owned-private"]
+    assert access.connection_is_allowed(owner, owned_private, workspace="manager")
+    assert not access.connection_is_allowed(shared_user, owned_private, workspace="manager")
 
     shared_visible = [item.name for item in access.list_workspace_connections(shared_user, workspace="manager")]
     assert shared_visible == ["shared"]
+    assert access.connection_is_allowed(shared_user, shared_row, workspace="manager")
 
     queries = S3ConnectionQueryService(db_session)
     owned_private_list = [item.name for item in queries.list_owned_private(owner.id)]

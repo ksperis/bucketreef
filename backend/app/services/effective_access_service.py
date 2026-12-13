@@ -451,6 +451,7 @@ class EffectiveAccessService:
         workspace: str,
         resolved: ResolvedUserAccess | None = None,
         include_tags: bool = False,
+        connection_id: int | None = None,
     ) -> list[S3Connection]:
         if workspace not in {"manager", "browser"}:
             raise ValueError("Unsupported workspace")
@@ -469,6 +470,8 @@ class EffectiveAccessService:
             S3Connection.is_active.is_(True),
             (S3Connection.expires_at.is_(None)) | (S3Connection.expires_at > now),
         )
+        if connection_id is not None:
+            statement = statement.where(S3Connection.id == connection_id)
         if include_tags:
             statement = statement.options(
                 selectinload(S3Connection.tag_links).joinedload(S3ConnectionTag.tag_definition),
@@ -558,9 +561,13 @@ class EffectiveAccessService:
         workspace: str,
         resolved: ResolvedUserAccess | None = None,
     ) -> bool:
-        return any(
-            candidate.id == connection.id
-            for candidate in self.list_workspace_connections(user, workspace=workspace, resolved=resolved)
+        return bool(
+            self.list_workspace_connections(
+                user,
+                workspace=workspace,
+                resolved=resolved,
+                connection_id=connection.id,
+            )
         )
 
     def manager_browser_connection_is_allowed(

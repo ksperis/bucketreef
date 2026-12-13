@@ -323,6 +323,10 @@ def test_browser_workspace_returns_only_owned_private_connections(db_session):
     assert {context.kind for context in contexts} == {"connection"}
     assert {context.connection_scope for context in contexts} == {"private"}
 
+    access = EffectiveAccessService(db_session)
+    assert access.connection_is_allowed(user, connection_a, workspace="browser")
+    assert access.connection_is_allowed(user, connection_b, workspace="browser")
+
 
 def test_browser_workspace_rejects_shared_and_expired_connections(db_session):
     user = _create_user(db_session)
@@ -357,6 +361,10 @@ def test_browser_workspace_rejects_shared_and_expired_connections(db_session):
 
     assert f"conn-{shared.id}" not in context_ids
     assert f"conn-{expired.id}" not in context_ids
+
+    access = EffectiveAccessService(db_session)
+    assert not access.connection_is_allowed(user, shared, workspace="browser")
+    assert not access.connection_is_allowed(user, expired, workspace="browser")
 
 
 def _configure_portal_browser_catalog(monkeypatch, *, enabled: bool) -> AppSettings:
