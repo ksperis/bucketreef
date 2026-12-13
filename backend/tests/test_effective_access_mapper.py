@@ -7,6 +7,30 @@ from app.services.effective_access_contracts import EffectiveAccessSource, Resol
 from app.services.mappers.effective_access import effective_user_access_from_resolved
 
 
+def test_resolved_user_access_checks_grant_membership_without_changing_grants() -> None:
+    resolved = ResolvedUserAccess(
+        group_ids=[],
+        group_details=[],
+        account_links=[],
+        s3_user_ids=[7, 8],
+        manager_browser_s3_user_ids=[7],
+        s3_connection_ids=[],
+        can_access_ceph_admin=False,
+        can_access_storage_ops=False,
+        can_create_manual_private_connections=False,
+        can_provision_managed_private_connections=False,
+        allow_multisite_endpoint_switching=False,
+        has_owned_private_connections=False,
+        manager_tool_access=ManagerToolAccess(),
+        browser_advanced_features_enabled=False,
+    )
+
+    assert resolved.has_s3_user(7) is True
+    assert resolved.has_s3_user(9) is False
+    assert resolved.can_browse_s3_user(7) is True
+    assert resolved.can_browse_s3_user(8) is False
+
+
 def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks() -> None:
     group_source = EffectiveAccountGroupRole(
         group_id=4,

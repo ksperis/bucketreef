@@ -82,7 +82,7 @@ class ResolvedUserAccess:
         return next((link for link in self.account_links if link.account_id == account_id), None)
 
     def has_s3_user(self, s3_user_id: int) -> bool:
-        return s3_user_id in set(self.s3_user_ids)
+        return s3_user_id in self.s3_user_ids
 
     def can_browse_s3_user(self, s3_user_id: int) -> bool:
-        return s3_user_id in set(self.manager_browser_s3_user_ids)
+        return s3_user_id in self.manager_browser_s3_user_ids
