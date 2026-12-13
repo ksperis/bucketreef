@@ -46,7 +46,6 @@ class FakeRGWAdmin:
         self,
         uid: str,
         tenant: Optional[str] = None,
-        key_name: Optional[str] = None,
         account_id: Optional[str] = None,
     ):
         return {"keys": [{"access_key": "AKIA", "secret_key": "SECRET"}]}

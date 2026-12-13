@@ -457,7 +457,8 @@ def test_rgw_user_automatic_and_explicit_manager_browser_access_are_additive(
     assert context.effective_rgw_credentials() == ("RGW-POLICY-AK", "RGW-POLICY-SK")
 
 
-def test_private_connection_requires_both_flags_and_shared_is_always_denied(db_session, public_s3_endpoint_dns):
+@pytest.mark.usefixtures("public_s3_endpoint_dns")
+def test_private_connection_requires_both_flags_and_shared_is_always_denied(db_session):
     user = _user("manager-browser-connection@example.test")
     private = S3Connection(
         created_by=user,
