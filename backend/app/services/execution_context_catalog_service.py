@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import get_settings as get_runtime_settings
 from app.core.runtime_surfaces import runtime_surface_enabled
-from app.db import ManagedPrivateAccess, S3Account, S3AccountTag, S3User, S3UserTag, StorageEndpoint, StorageEndpointTag, User
+from app.db import S3Account, S3AccountTag, S3User, S3UserTag, StorageEndpoint, StorageEndpointTag, User
 from app.core.domain_enums import is_admin_ui_role
 from app.models.execution_context import (
     ExecutionContext,
@@ -94,25 +94,14 @@ class ExecutionContextCatalogService:
         ]
         return destinations, len(destinations) > 1
 
-    def _browser_native_contexts(self, user: User, effective) -> list[ExecutionContext]:
+    def _browser_native_contexts(self, effective) -> list[ExecutionContext]:
         results: list[ExecutionContext] = []
-        previous: dict[tuple[str, int], list[str]] = {}
         permitted = {
             resource: decision.mode for resource, decision in effective.browser_access.items()
             if resource[0] != "connection" and decision.mode is not None
         }
         if not permitted:
             return results
-        for kind, resource_id, connection_id in self.db.execute(select(
-            ManagedPrivateAccess.source_context_type, ManagedPrivateAccess.source_context_id,
-            ManagedPrivateAccess.s3_connection_id,
-        ).where(
-            ManagedPrivateAccess.owner_user_id == user.id,
-            ManagedPrivateAccess.state == "active",
-            ManagedPrivateAccess.s3_connection_id.is_not(None),
-        )):
-            if (kind, resource_id) in permitted:
-                previous.setdefault((kind, resource_id), []).append(f"conn-{connection_id}")
 
         for kind, model, tag_model, projector in (
             ("account", S3Account, S3AccountTag, account_execution_context_from_db),
@@ -143,7 +132,6 @@ class ExecutionContextCatalogService:
                         can_manage_iam=False, sts_capable=False, admin_api_capable=False,
                     )
                 context.browser_mode = mode
-                context.previous_context_ids = previous.get((kind, resource.id), [])
                 results.append(context)
         return results
 
@@ -257,7 +245,7 @@ class ExecutionContextCatalogService:
         if workspace == "browser":
             if not standalone_browser_enabled(app_settings_service.load_app_settings_for_db(self.db).general):
                 return []
-            results = self._browser_native_contexts(user, effective)
+            results = self._browser_native_contexts(effective)
         else:
             results = self._account_contexts(effective, workspace=workspace)
             results.extend(self._s3_user_contexts(effective, workspace=workspace))

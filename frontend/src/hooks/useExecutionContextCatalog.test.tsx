@@ -94,10 +94,8 @@ describe("useExecutionContextCatalog", () => {
     expect(result.current.contextUnavailable).toBe(false);
   });
 
-  it("resolves legacy Browser links to an authorized context for the same resource", async () => {
-    apiMocks.listExecutionContexts.mockResolvedValue([
-      { ...context("2"), previous_context_ids: ["conn-7"] },
-    ]);
+  it("keeps legacy Browser links unavailable instead of resolving them to a native context", async () => {
+    apiMocks.listExecutionContexts.mockResolvedValue([context("2")]);
     const { result } = renderHook(() => useExecutionContextCatalog({
       scope: "browser",
       storageKey: CLIENT_STORAGE_KEYS.selectedBrowserExecutionContext,
@@ -106,7 +104,8 @@ describe("useExecutionContextCatalog", () => {
       wrapper: ({ children }) => <MemoryRouter initialEntries={["/browser?ctx=conn-7"]}>{children}</MemoryRouter>,
     });
 
-    await waitFor(() => expect(result.current.selectedContextId).toBe("2"));
-    expect(result.current.contextUnavailable).toBe(false);
+    await waitFor(() => expect(result.current.contextUnavailable).toBe(true));
+    expect(result.current.selectedContextId).toBeNull();
+    expect(result.current.selectedContext).toBeNull();
   });
 });

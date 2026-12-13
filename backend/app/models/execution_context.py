@@ -67,7 +67,6 @@ class ExecutionContext(ExecutionContextOption):
     capabilities: ExecutionContextCapabilities
     openstack: Optional[OpenStackExecutionContextMetadata] = None
     browser_mode: BrowserAccessMode | None = None
-    previous_context_ids: list[str] = Field(default_factory=list)
 
 
 class ExecutionContextOptionListingRequest(OptionListingRequest):

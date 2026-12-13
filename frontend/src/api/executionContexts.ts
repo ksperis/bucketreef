@@ -30,7 +30,6 @@ export type ExecutionDestination = {
 
 export type ExecutionContext = {
   browser_mode?: BrowserAccessMode | null;
-  previous_context_ids?: string[];
   kind: ExecutionContextKind;
   id: string;
   display_name: string;

@@ -42,11 +42,6 @@ function readSessionInfo(): SessionInfo {
   };
 }
 
-function canonicalContextId(contexts: ExecutionContext[], id: string | null): string | null {
-  if (!id || contexts.some((context) => context.id === id)) return id;
-  return contexts.find((context) => context.previous_context_ids?.includes(id))?.id ?? id;
-}
-
 export function useExecutionContextCatalog({
   scope,
   storageKey,
@@ -62,7 +57,7 @@ export function useExecutionContextCatalog({
   const [accessError, setAccessError] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlContext = searchParams.get(EXECUTION_CONTEXT_URL_PARAM);
-  const requestedContextId = canonicalContextId(contexts, urlContext);
+  const requestedContextId = urlContext;
   const contextUnavailable = scope === "browser" && requiresSelection && contextsLoaded && !loadFailed
     && Boolean(requestedContextId) && !contexts.some((context) => context.id === requestedContextId);
 
@@ -136,7 +131,7 @@ export function useExecutionContextCatalog({
       availableIds,
       urlValue: requestedContextId,
       currentValue: selectedContextId,
-      fallbackValues: [canonicalContextId(contexts, storedContext)],
+      fallbackValues: [storedContext],
     });
 
     if (!nextId) {

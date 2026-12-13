@@ -599,6 +599,7 @@ def test_standalone_browser_selects_only_granted_modes_and_preserves_group_fallb
     settings.general.allow_shared_identity_access = True
     contexts = execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session)
     assert [(context.id, context.browser_mode) for context in contexts] == [(str(account.id), "account_root")]
+    assert "previous_context_ids" not in contexts[0].model_dump()
     assert execution_contexts.list_execution_contexts(workspace="manager", user=user, db=db_session) == []
     assert service.list_portal_accounts(user) == []
 
