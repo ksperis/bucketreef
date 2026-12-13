@@ -24,6 +24,9 @@ class _FakeScalarResult:
     def all(self):
         return self._endpoints
 
+    def __iter__(self):
+        return iter(self._endpoints)
+
 
 class _FakeSession:
     def __init__(self, endpoints):
