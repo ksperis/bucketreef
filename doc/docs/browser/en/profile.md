@@ -28,9 +28,10 @@ BucketReef stores and maintains the credentials. Use
 The Browser context selector shows the effective access mode for that context.
 
 When private S3 connections are enabled, **Remove my access link** withdraws
-the link you created in Manager. BucketReef retains the managed identity, key,
-and policies even after you withdraw the last link. An Admin or group grant can
-continue to provide Browser access.
+the link you created in Manager. A direct or group grant can still provide
+Browser access. When the last link using your personal key is removed,
+BucketReef revokes that key and keeps the identity and its policies. If you
+regain access, BucketReef issues a fresh key on the next use.
 
 ## Security
 

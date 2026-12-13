@@ -17,6 +17,7 @@ from app.services.feature_policy_service import (
     validate_subject_feature_overrides,
 )
 from app.services.mappers.s3_account import s3_account_from_db
+from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -75,7 +76,7 @@ class S3AccountUpdateService:
             if limits_before is not None:
                 limits_update_attempted = True
                 self.limits.update(limits_before, payload)
-            persisted_account = self._persist_update(account, payload)
+            persisted_account, retire = self._persist_update(account, payload)
         except Exception as exc:
             self._rollback_failed_update(
                 exc,
@@ -83,13 +84,14 @@ class S3AccountUpdateService:
                 limits_update_attempted=limits_update_attempted,
             )
             raise
+        PersonalKeyService(self.db).finish(retire)
         return self._serialize_updated_account(persisted_account)
 
     def _persist_update(
         self,
         account: S3Account,
         payload: S3AccountUpdate,
-    ) -> S3Account:
+    ) -> tuple[S3Account, list[int]]:
         affected_portal_user_ids = self.associations.affected_portal_user_ids(
             account,
             payload,
@@ -103,8 +105,12 @@ class S3AccountUpdateService:
 
         self._apply_fields(account, payload)
         self._apply_quota(account, payload)
+        before = capture_personal_keys(
+            self.db, resource=("account", account.id),
+        ) if payload.user_links is not None or payload.group_links is not None else set()
         self._apply_associations(account, payload)
         self.db.flush()
+        retire = stage_personal_key_revocations(self.db, before)
         commit_portal_role_changes(
             self.db,
             before=portal_roles_before,
@@ -112,7 +118,7 @@ class S3AccountUpdateService:
             account_ids=[account.id],
         )
         self.db.refresh(account)
-        return account
+        return account, retire
 
     def _rollback_failed_update(
         self,

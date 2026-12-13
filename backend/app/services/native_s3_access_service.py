@@ -11,9 +11,7 @@ from app.db import ManagedPrivateAccess, S3Account, S3User, User
 from app.models.managed_private_access import NativeS3Access
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.managed_private_access_audit_service import ManagedPrivateAccessAuditService
-
-
-NATIVE_MODE = {"account": "personal_iam", "s3_user": "personal_key"}
+from app.services.personal_key_service import NATIVE_MODE, PersonalKeyService, stage_personal_key_revocations
 
 
 class NativeS3AccessService:
@@ -47,8 +45,12 @@ class NativeS3AccessService:
             connection = row.connection if row else None
             own_link = bool(row and (row.browser_self_service or (connection and connection.access_manager)))
             state = row.state if row else "pending"
-            if row and row.state == "active" and not own_link and (kind, resource_id) not in assigned:
+            if row and row.key_state == "revoking":
+                state = "unavailable"
+            elif row and row.state == "active" and not own_link and (kind, resource_id) not in assigned:
                 state = "retained"
+            elif row and row.key_state in {"revoked", "issuing"}:
+                state = "pending"
             elif row and row.state == "active" and (not connection or not connection.is_active or connection.remediation_required):
                 state = "unavailable"
             results.append(NativeS3Access(
@@ -67,7 +69,7 @@ class NativeS3AccessService:
             return False
         actor_id = int(actor.id)
 
-        def persist_once(db: Session) -> int | None:
+        def persist_once(db: Session) -> tuple[int, list[int]] | None:
             stmt = self._owned(owner_id)
             if resource is not None:
                 kind, resource_id = resource
@@ -93,11 +95,15 @@ class NativeS3AccessService:
                 changed = changed or record.connection.access_manager or record.connection.access_browser
                 record.connection.access_manager = False
                 record.connection.access_browser = False
-            return int(record.id) if changed else None
+            if not changed:
+                return None
+            return int(record.id), stage_personal_key_revocations(db, {record.id})
 
-        changed_id = run_replayable_db_unit(self.db, persist_once)
-        if changed_id is None:
+        changed = run_replayable_db_unit(self.db, persist_once)
+        if changed is None:
             return False
+        changed_id, retire = changed
+        PersonalKeyService(self.db).finish(retire)
         record = self.db.get(ManagedPrivateAccess, changed_id)
         if record is not None:
             ManagedPrivateAccessAuditService(self.db).record(actor, record, "managed_private_access.self_service.revoke")

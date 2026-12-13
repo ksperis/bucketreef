@@ -16,6 +16,7 @@ from app.services.feature_policy_service import (
     validate_subject_feature_overrides,
 )
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.s3_user_associations_service import S3UserAssociationsService
 from app.services.s3_user_limits_service import S3UserLimitsService, S3UserLimitsSnapshot
 from app.services.s3_user_query_service import S3UserQueryService
@@ -91,15 +92,19 @@ class S3UserUpdateService:
                 limits_update_attempted = True
                 self.limits.update(limits_before, payload)
 
-            def persist_local_update_once(write_db: Session) -> None:
+            def persist_local_update_once(write_db: Session) -> list[int]:
                 write_service = S3UserUpdateService(write_db)
                 write_user = write_service.repository.get(user_id)
                 write_service.repository.ensure_not_pending_deletion(user_id)
                 write_service._validate_update(write_user, payload)
+                before = capture_personal_keys(
+                    write_db, resource=("s3_user", user_id),
+                ) if payload.user_links is not None or payload.group_links is not None else set()
                 write_service._apply_local_updates(write_user, payload)
                 write_db.flush()
+                return stage_personal_key_revocations(write_db, before)
 
-            run_replayable_db_unit(self.db, persist_local_update_once)
+            retire = run_replayable_db_unit(self.db, persist_local_update_once)
         except Exception as exc:
             self._rollback_failed_update(
                 exc,
@@ -110,6 +115,7 @@ class S3UserUpdateService:
             )
             raise
 
+        PersonalKeyService(self.db).finish(retire)
         persisted_user = self.repository.get(user_id)
         return self._serialize_updated_user(persisted_user)
 

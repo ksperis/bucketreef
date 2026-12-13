@@ -501,6 +501,16 @@ user and source context. Remote mutations are checkpointed, compensated in
 reverse order on failure, and retained as `cleanup_pending` when compensation
 cannot finish.
 
+For native Accounts and RGW Users, key retirement is independent of principal
+cleanup. Compare the owner's persisted personal grants and private Manager
+link before and after the complete edit. A suspended or lower-priority grant
+still counts. On loss of the last link, the same local transaction records
+`key_state = revoking` and clears the connection secret. After commit,
+retire only the recorded key and mark it `revoked`. The principal stays
+active with its groups and policies. The first subsequent authorized use
+claims `issuing` and installs a fresh encrypted key on the same connection.
+Ordinary key rotation skips these three states.
+
 Connections created through this flow have `server_managed = true`. Generic
 connection APIs may change only their name, tags, active state, and workspace
 flags. Endpoint, credentials, principal, provenance, rotation, and deletion are

@@ -162,6 +162,11 @@ class EffectiveAccessLoader:
             browser_grants=self._load_browser_grants(user_ids, groups),
         )
 
+    def persisted_browser_grants(self, users: list[User]) -> dict[int, dict[BrowserResource, list[BrowserGrant]]]:
+        """Include suspended and lower-priority grants when deciding key ownership."""
+        groups = self._load_group_memberships(users, include_inactive=True)
+        return self._load_browser_grants([user.id for user in users], groups)
+
     def _load_browser_grants(
         self, user_ids: list[int], groups: _GroupMembershipIndex,
     ) -> dict[int, dict[BrowserResource, list[BrowserGrant]]]:
@@ -207,7 +212,7 @@ class EffectiveAccessLoader:
             grants[user_id].setdefault((kind, resource_id), []).append(grant)
         return grants
 
-    def _load_group_memberships(self, users: list[User]) -> _GroupMembershipIndex:
+    def _load_group_memberships(self, users: list[User], *, include_inactive: bool = False) -> _GroupMembershipIndex:
         user_ids = [int(user.id) for user in users]
         groups_by_user: dict[int, list[UiGroup]] = {user_id: [] for user_id in user_ids}
         user_ids_by_group: dict[int, list[int]] = {}
@@ -233,7 +238,7 @@ class EffectiveAccessLoader:
             eligible_user_ids = [
                 int(user.id)
                 for user in users
-                if user.is_active
+                if (include_inactive or user.is_active)
                 and user.role in {"ui_user", "ui_admin", "ui_superadmin"}
             ]
             for user_id in eligible_user_ids:

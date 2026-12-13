@@ -702,10 +702,19 @@ def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, 
         access_manager=True, access_browser=True, can_manage_iam=False, storage_endpoint=endpoint,
     )
     connection.server_managed = True
+    connection.rgw_account_id = account.rgw_account_id
+    username = f"bkr-private-u{user.id}-acc{account.id}"
+    original_key = connection.access_key_id
+    deleted = []
+    monkeypatch.setattr(
+        "app.services.managed_private_access_iam_service.ManagedPrivateAccessIAMService.for_context",
+        lambda *_: SimpleNamespace(delete_access_key=lambda name, key: deleted.append((name, key))),
+    )
     access = ManagedPrivateAccess(
         owner_user_id=user.id, source_context_type="account", source_context_id=account.id,
         s3_connection_id=connection.id, state="active", browser_self_service=True,
-        remote_principal_type="iam_user", remote_principal_identifier=f"bkr-private-u{user.id}-acc{account.id}",
+        remote_principal_type="iam_user", remote_principal_identifier=username, iam_username=username,
+        created_remote_principal=True, created_access_key=True,
         access_key_id=connection.access_key_id, iam_inline_policy_names=["CustomizedPolicy"],
     )
     db_session.add(access)
@@ -716,11 +725,13 @@ def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, 
     assert service.resolve_user(user).browser_mode("account", account.id) is None
     db_session.refresh(access)
     db_session.refresh(connection)
-    assert access.state == "active"
+    assert deleted == [(username, original_key)]
+    assert access.state == "active" and access.key_state == "revoked"
     assert access.iam_inline_policy_names == ["CustomizedPolicy"]
-    assert connection.is_active and not (connection.access_manager or connection.access_browser)
-    assert connection.access_key_id == access.access_key_id
+    assert not (connection.is_active or connection.access_manager or connection.access_browser)
+    assert not connection.access_key_id and not connection.secret_access_key
     assert NativeS3AccessService(db_session).list(user)[0].state == "retained"
+
 
 def test_connection_context_includes_endpoint_capabilities_when_bound_to_endpoint(db_session):
     user = _create_user(db_session)

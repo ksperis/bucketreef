@@ -62,6 +62,7 @@ from app.services.managed_private_access_state_service import (
     ManagedPrivateAccessStateService,
 )
 from app.services.managed_private_access_sources import ManagedPrivateAccessSource
+from app.services.personal_key_service import PersonalKeyService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.time import utcnow
 
@@ -87,6 +88,7 @@ class ManagedPrivateAccessService:
         self.audit = ManagedPrivateAccessAuditService(db)
         state = ManagedPrivateAccessStateService(db)
         self.iam = ManagedPrivateAccessIAMService(db, access=self.access)
+        self.personal_keys = PersonalKeyService(db, self.iam)
         self.credentials = ManagedPrivateAccessCredentialService(db, state=state)
         self.connection = ManagedPrivateAccessConnectionService(
             db,
@@ -103,6 +105,7 @@ class ManagedPrivateAccessService:
             audit=self.audit,
             state=state,
             connection=self.connection,
+            personal_keys=self.personal_keys,
         )
         self.cleanup = ManagedPrivateAccessCleanupService(
             db,
@@ -237,6 +240,8 @@ class ManagedPrivateAccessService:
                 existing = self.lifecycle.queries.active_for_source(user.id, kind, resource_id)
         if existing and existing.state == "provisioning":
             existing = self._wait_for_browser_provisioning(existing.id)
+        if existing and existing.state == "active" and existing.key_state is not None:
+            self.personal_keys.reissue(existing)
         connection = existing.connection if existing and existing.state == "active" else None
         if not self._usable_browser_credentials(connection, user, resource):
             raise ManagedPrivateAccessConflict("Managed Browser credentials are unavailable")

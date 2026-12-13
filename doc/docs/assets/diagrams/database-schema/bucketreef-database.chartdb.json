@@ -568,7 +568,7 @@
       "name": "endpoint_service_identities",
       "schema": null,
       "x": 2100,
-      "y": 3092,
+      "y": 3122,
       "fields": [
         {
           "id": "field:endpoint_service_identities.id",
@@ -917,7 +917,7 @@
       "name": "key_rotation_intents",
       "schema": null,
       "x": 2520,
-      "y": 3092,
+      "y": 3122,
       "fields": [
         {
           "id": "field:key_rotation_intents.id",
@@ -2345,7 +2345,7 @@
       "name": "s3_account_import_intents",
       "schema": null,
       "x": 3360,
-      "y": 3092,
+      "y": 3122,
       "fields": [
         {
           "id": "field:s3_account_import_intents.id",
@@ -2704,7 +2704,7 @@
       "name": "s3_account_deletions",
       "schema": null,
       "x": 2940,
-      "y": 3092,
+      "y": 3122,
       "fields": [
         {
           "id": "field:s3_account_deletions.id",
@@ -2989,7 +2989,7 @@
       "name": "user_s3_accounts",
       "schema": null,
       "x": 2520,
-      "y": 2686,
+      "y": 2716,
       "fields": [
         {
           "id": "field:user_s3_accounts.id",
@@ -9414,7 +9414,7 @@
       "name": "openstack_project_contexts",
       "schema": null,
       "x": 2100,
-      "y": 2250,
+      "y": 2280,
       "fields": [
         {
           "id": "field:openstack_project_contexts.id",
@@ -9686,7 +9686,7 @@
       "name": "openstack_project_credentials",
       "schema": null,
       "x": 2520,
-      "y": 2250,
+      "y": 2280,
       "fields": [
         {
           "id": "field:openstack_project_credentials.id",
@@ -10476,7 +10476,7 @@
       "name": "s3_user_import_intents",
       "schema": null,
       "x": 2520,
-      "y": 3708,
+      "y": 3738,
       "fields": [
         {
           "id": "field:s3_user_import_intents.id",
@@ -10769,7 +10769,7 @@
       "name": "s3_user_deletions",
       "schema": null,
       "x": 2100,
-      "y": 3708,
+      "y": 3738,
       "fields": [
         {
           "id": "field:s3_user_deletions.id",
@@ -11029,7 +11029,7 @@
       "name": "user_s3_users",
       "schema": null,
       "x": 3360,
-      "y": 2686,
+      "y": 2716,
       "fields": [
         {
           "id": "field:user_s3_users.id",
@@ -11920,7 +11920,7 @@
       "name": "user_s3_connections",
       "schema": null,
       "x": 2940,
-      "y": 2686,
+      "y": 2716,
       "fields": [
         {
           "id": "field:user_s3_connections.id",
@@ -12474,6 +12474,27 @@
           "precision": null,
           "scale": null,
           "default": "0",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:managed_private_accesses.key_state",
+          "name": "key_state",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
           "collation": null,
           "comments": null,
           "check": null
@@ -13333,7 +13354,7 @@
       "name": "ui_group_s3_accounts",
       "schema": null,
       "x": 2940,
-      "y": 2250,
+      "y": 2280,
       "fields": [
         {
           "id": "field:ui_group_s3_accounts.id",
@@ -13615,7 +13636,7 @@
       "name": "ui_group_s3_users",
       "schema": null,
       "x": 2100,
-      "y": 2686,
+      "y": 2716,
       "fields": [
         {
           "id": "field:ui_group_s3_users.id",
@@ -13824,7 +13845,7 @@
       "name": "ui_group_s3_connections",
       "schema": null,
       "x": 3360,
-      "y": 2250,
+      "y": 2280,
       "fields": [
         {
           "id": "field:ui_group_s3_connections.id",
@@ -29156,7 +29177,7 @@
       "x": 2040,
       "y": 0,
       "width": 1740,
-      "height": 4174,
+      "height": 4204,
       "color": "#0F766E",
       "order": 1
     },

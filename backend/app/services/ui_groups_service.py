@@ -37,6 +37,7 @@ from app.services.association_validation import (
     normalize_association_ids,
 )
 from app.services.openstack_associations_service import sync_openstack_cloud_links
+from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -114,16 +115,23 @@ class UiGroupsService:
             account_ids=affected_account_ids,
         )
         acquire_portal_role_write_transaction(self.db)
+        # A suspended user can still own a key through the implicit All users grant.
+        owners = None if group.system_key == ALL_USERS_SYSTEM_KEY else affected_user_ids
+        before = capture_personal_keys(self.db, owner_ids=owners) if (
+            payload.model_fields_set & {"user_ids", "account_links", "s3_user_links"}
+        ) else set()
         self._apply_group_update(group, payload)
         group.updated_at = utcnow()
         self.db.add(group)
         self.db.flush()
+        retire = stage_personal_key_revocations(self.db, before)
         commit_portal_role_changes(
             self.db,
             before=portal_roles_before,
             user_ids=affected_user_ids,
             account_ids=affected_account_ids,
         )
+        PersonalKeyService(self.db).finish(retire)
         self.db.refresh(group)
         return group
 
@@ -185,8 +193,10 @@ class UiGroupsService:
             account_ids=affected_account_ids,
         )
         acquire_portal_role_write_transaction(self.db)
+        before = capture_personal_keys(self.db, owner_ids=affected_user_ids)
         self.db.delete(group)
         self.db.flush()
+        retire = stage_personal_key_revocations(self.db, before)
         commit_portal_role_changes(
             self.db,
             before=portal_roles_before,
@@ -194,6 +204,7 @@ class UiGroupsService:
             account_ids=affected_account_ids,
             sync_promotions=False,
         )
+        PersonalKeyService(self.db).finish(retire)
 
     def get_group(self, group_id: int) -> UiGroup:
         group = self.queries.get_group(group_id)

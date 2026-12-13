@@ -126,7 +126,8 @@ class DurableKeyRotationService:
             source_model = sources.get(target.source_context_type)
             source = db.get(source_model, target.source_context_id) if source_model else None
             if (
-                target.state != "active" or connection is None or not connection.server_managed
+                target.state != "active" or target.key_state is not None
+                or connection is None or not connection.server_managed
                 or connection.is_shared or connection.created_by_user_id != target.owner_user_id
                 or connection.storage_endpoint_id != endpoint_id or source is None
                 or source.storage_endpoint_id != endpoint_id or target.access_key_id != connection.access_key_id
@@ -461,7 +462,8 @@ class DurableKeyRotationService:
                 current = write_db.get(
                     ManagedPrivateAccess, target_id, with_for_update=True, populate_existing=True,
                 )
-                if current is None or current.state != "active" or current.access_key_id != old_access:
+                if (current is None or current.state != "active" or current.key_state is not None
+                        or current.access_key_id != old_access):
                     raise ValueError("Managed access changed before rotation could start.")
             persisted = KeyRotationIntent(**intent_values)
             write_db.add(persisted)

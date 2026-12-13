@@ -22,6 +22,7 @@ from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
 from app.services.managed_private_access_sources import ManagedPrivateAccessSource
+from app.services.personal_key_service import PersonalKeyService
 from app.services.managed_private_access_state_service import (
     ManagedPrivateAccessStateService,
 )
@@ -41,10 +42,12 @@ class ManagedPrivateAccessLifecycleService:
         state: ManagedPrivateAccessStateService | None = None,
         queries: ManagedPrivateAccessQueryService | None = None,
         connection: ManagedPrivateAccessConnectionService | None = None,
+        personal_keys: PersonalKeyService | None = None,
     ) -> None:
         self.audit = audit or ManagedPrivateAccessAuditService(db)
         self.state = state or ManagedPrivateAccessStateService(db)
         self.queries = queries or ManagedPrivateAccessQueryService(db)
+        self.personal_keys = personal_keys or PersonalKeyService(db)
         self.connection = connection or ManagedPrivateAccessConnectionService(
             db,
             audit=self.audit,
@@ -64,6 +67,8 @@ class ManagedPrivateAccessLifecycleService:
         )
         if existing is None:
             return None
+        if existing.state == "active" and existing.key_state is not None:
+            self.personal_keys.reissue(existing, self_service=payload)
         return self.connection.resolve_existing(existing, payload)
 
     def start(

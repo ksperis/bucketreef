@@ -100,10 +100,10 @@ credentials.
 
 !!! note
     A key marked **Personal access** belongs to a server-managed private
-    connection. It cannot be disabled or deleted from this key inventory. Open
-    **Profile > Private S3 connections** and delete the linked connection so
-    the server can clean up the remote key and keep durable remediation state if
-    cleanup fails.
+    connection. It cannot be disabled or deleted from this key inventory.
+    For native RGW access, use **Profile > S3 access** to withdraw your own
+    link. BucketReef revokes the key when its last link is removed. Direct
+    and inherited grants may still require it.
 
 !!! note
     This feature does not grant storage permission by itself. The resulting key

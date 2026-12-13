@@ -1,5 +1,27 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Personal key revocation
+
+Apply revision `0282_personal_key_state` before starting the updated backend.
+It adds a nullable key lifecycle field to `managed_private_accesses`. The
+migration makes no RGW calls. Keys already detached before the upgrade are
+unchanged. Review those separately using the
+[managed access inventory](../configuration/index.md).
+
+On subsequent withdrawals, BucketReef records the last link removal and
+disables local use of the key in one transaction. If RGW is unavailable,
+the key may still work remotely. Check `managed_private_access.key.revoke`
+audit failures and records with `key_state = 'revoking'`. The scheduled
+access-key expiration job retries pending revocations. Reassignment also
+requires retirement to finish before a fresh key can be issued.
+
+If the backend stops during key creation and a record stays in
+`key_state = 'issuing'`, reconcile the identity's keys with RGW before
+retrying. BucketReef cannot safely infer which key a lost response created.
+
+Complete pending operations before rollback. Downgrading the schema cannot
+restore revoked RGW keys.
+
 ## OpenStack catalog context consistency
 
 Revision `0279_openstack_catalog_checks` enforces the Keystone catalog target

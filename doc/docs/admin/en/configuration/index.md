@@ -390,6 +390,12 @@ blocks new standalone requests. Disabling Portal also suspends the **Portal
 access** Browser mode. These settings retain the grants and RGW resources.
 Previously issued credentials remain subject to their own validity rules.
 
+Removing the last direct, group or self-service link that uses a personal
+key revokes that key in RGW. A private Manager connection using the same key
+keeps it in use. Manager access through the Account root or RGW User interface
+key is independent. A later assignment reuses the identity and its policies
+with a new key on first use.
+
 Admins can review a user's managed identities with
 `GET /api/admin/access-audit/managed-access/{user_id}`. To delete a retained
 identity deliberately, use

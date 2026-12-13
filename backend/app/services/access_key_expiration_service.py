@@ -18,6 +18,7 @@ from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
 from app.services.rgw_iam import RGWIAMService
+from app.services.personal_key_service import PersonalKeyService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -38,6 +39,7 @@ class AccessKeyExpirationService:
         self.db = db
 
     def run_due(self) -> AccessKeyExpirationRunResult:
+        PersonalKeyService(self.db).retry_pending()
         now = utcnow()
         rows = self.db.execute(
             select(

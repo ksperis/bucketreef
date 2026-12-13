@@ -46,6 +46,27 @@ def previous_database(tmp_path, request):
         engine.dispose()
 
 
+def test_personal_key_migration_preserves_existing_keys(previous_database, monkeypatch):
+    revision = _migration("0282_personal_key_state")
+    meta = sa.MetaData()
+    managed = sa.Table(
+        "managed_private_accesses", meta,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("access_key_id", sa.String),
+    )
+    with previous_database.begin() as bind:
+        meta.create_all(bind)
+        bind.execute(managed.insert().values(id=1, access_key_id="EXISTING"))
+        monkeypatch.setattr(revision, "op", Operations(MigrationContext.configure(bind)))
+        revision.upgrade()
+        assert bind.execute(sa.text("SELECT access_key_id, key_state FROM managed_private_accesses")).one() == (
+            "EXISTING", None,
+        )
+        revision.downgrade()
+        assert bind.execute(sa.select(managed)).one() == (1, "EXISTING")
+        assert "key_state" not in {col["name"] for col in sa.inspect(bind).get_columns(managed.name)}
+
+
 @pytest.mark.parametrize(
     ("policy", "expected"),
     [("disabled", set()), ("targeted", {1}), ("default_on", {1, 3})],

@@ -17,6 +17,7 @@ from app.models.user import (
 )
 from app.models.ui_principal_access import UI_PRINCIPAL_ACCESS_FIELD_NAMES
 from app.services.ui_principal_access import user_access_column_values
+from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.portal_role_sync import (
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
@@ -90,7 +91,10 @@ class UserUpdateService:
         payload: UserUpdate,
         *,
         password_hash: str | None = None,
-    ) -> bool:
+    ) -> tuple[bool, list[int]]:
+        before = capture_personal_keys(self.db, owner_ids=[user.id]) if (
+            payload.model_fields_set & {"account_links", "s3_user_links", "group_ids", "role"}
+        ) else set()
         security_changed = self._apply_identity_updates(
             user,
             payload,
@@ -103,7 +107,7 @@ class UserUpdateService:
         self.associations.apply_updates(user, payload)
         if security_changed:
             user.auth_version += 1
-        return security_changed
+        return security_changed, stage_personal_key_revocations(self.db, before)
 
     @staticmethod
     def _can_retry_without_portal_side_effects(
@@ -136,30 +140,30 @@ class UserUpdateService:
         self,
         user_id: int,
         payload: UserUpdate,
-    ) -> tuple[User, bool]:
+    ) -> tuple[User, bool, list[int]]:
         staged_password_hash: str | None = None
         if self.db.get_bind().dialect.name == "sqlite" and payload.password:
             validate_password_policy(payload.password)
             staged_password_hash = get_password_hash(payload.password)
 
-        def update_once(write_db: Session) -> tuple[int, bool]:
+        def update_once(write_db: Session) -> tuple[int, bool, list[int]]:
             write_service = UserUpdateService(write_db)
             current = write_service.query.require_by_id(user_id)
-            security_changed = write_service._apply_update_mutations(
+            security_changed, retire = write_service._apply_update_mutations(
                 current,
                 payload,
                 password_hash=staged_password_hash,
             )
             write_db.flush()
-            return int(current.id), security_changed
+            return int(current.id), security_changed, retire
 
-        persisted_user_id, security_changed = run_replayable_db_unit(
+        persisted_user_id, security_changed, retire = run_replayable_db_unit(
             self.db,
             update_once,
         )
         user = self.query.require_by_id(persisted_user_id)
         self.db.refresh(user)
-        return user, security_changed
+        return user, security_changed, retire
 
     def update_user(self, user_id: int, payload: UserUpdate) -> User:
         user = self.query.require_by_id(user_id)
@@ -182,10 +186,10 @@ class UserUpdateService:
             account_ids=affected_portal_account_ids,
         )
         if self._can_retry_without_portal_side_effects(payload, portal_roles_before):
-            user, security_changed = self._persist_retryable_update(user_id, payload)
+            user, security_changed, retire = self._persist_retryable_update(user_id, payload)
         else:
             acquire_portal_role_write_transaction(self.db)
-            security_changed = self._apply_update_mutations(user, payload)
+            security_changed, retire = self._apply_update_mutations(user, payload)
             self.db.add(user)
             self.db.flush()
             commit_portal_role_changes(
@@ -204,6 +208,7 @@ class UserUpdateService:
                 "user_security_changed",
                 increment_version=False,
             )
+        PersonalKeyService(self.db).finish(retire)
         logger.debug("Updated user id=%s email=%s", user.id, user.email)
         return user
 

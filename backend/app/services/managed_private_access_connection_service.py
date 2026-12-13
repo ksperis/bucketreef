@@ -31,6 +31,7 @@ from app.services.s3_connection_capabilities_service import (
     refresh_connection_detected_capabilities,
 )
 from app.services.s3_connection_query_service import S3ConnectionQueryService
+from app.services.personal_key_service import stage_personal_key_revocations
 from app.utils.connection_rgw_identity import normalize_connection_rgw_identity
 from app.utils.rgw_payloads import extract_rgw_user_identity
 from app.utils.s3_connection_capabilities import DEFAULT_S3_CONNECTION_CAPABILITIES
@@ -98,7 +99,7 @@ class ManagedPrivateAccessConnectionService:
             current = db.scalar(select(ManagedPrivateAccess).where(
                 ManagedPrivateAccess.id == provisioning_id,
             ).with_for_update().execution_options(populate_existing=True))
-            if current is None or current.state != "active" or current.connection is None:
+            if current is None or current.state != "active" or current.key_state is not None or current.connection is None:
                 raise ManagedPrivateAccessConflict("The managed private access is unavailable")
             connection = current.connection
             if not connection.is_active or connection.remediation_required:
@@ -167,7 +168,7 @@ class ManagedPrivateAccessConnectionService:
         capabilities = probe_connection.capabilities
 
         def persist_once(write_db: Session) -> int:
-            current_provisioning = write_db.get(ManagedPrivateAccess, provisioning_id)
+            current_provisioning = write_db.get(ManagedPrivateAccess, provisioning_id, with_for_update=True)
             if current_provisioning is None:
                 raise RuntimeError("Managed private access disappeared before activation")
             connection = S3Connection(
@@ -183,6 +184,10 @@ class ManagedPrivateAccessConnectionService:
             )
             current_provisioning.cleanup_error = None
             current_provisioning.updated_at = provisioning_updated_at
+            # A Browser grant can disappear during provisioning. The Browser
+            # caller handles pending retirement outside provisioning compensation.
+            if not self_service:
+                stage_personal_key_revocations(write_db, {provisioning_id})
             return int(connection.id)
 
         connection_id = run_replayable_db_unit(self.db, persist_once)

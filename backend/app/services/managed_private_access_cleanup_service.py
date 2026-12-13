@@ -29,7 +29,7 @@ from app.services.managed_private_access_remote_cleanup_service import (
 from app.services.managed_private_access_state_service import (
     ManagedPrivateAccessStateService,
 )
-from app.services.native_s3_access_service import NATIVE_MODE
+from app.services.personal_key_service import NATIVE_MODE
 from app.services.resource_deletion_purge_service import ResourceDeletionPurgeService
 from app.services.tags_service import TagsService
 from app.utils.time import utcnow
@@ -101,6 +101,8 @@ class ManagedPrivateAccessCleanupService:
             if current_provisioning is None or current_connection is None:
                 raise RuntimeError("Managed private access disappeared while starting cleanup")
             if current_provisioning.source_context_type in NATIVE_MODE:
+                if current_provisioning.key_state == "issuing":
+                    raise ManagedPrivateAccessConflict("Personal key issuance is in progress")
                 pending_rotation = write_db.scalar(select(KeyRotationIntent.id).where(
                     KeyRotationIntent.key_type == "managed_private_access",
                     KeyRotationIntent.target_id == provisioning_id,

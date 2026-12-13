@@ -166,6 +166,7 @@ class KeyRotationService:
                 .join(S3Connection, ManagedPrivateAccess.s3_connection_id == S3Connection.id)
                 .where(
                     ManagedPrivateAccess.state == "active",
+                    ManagedPrivateAccess.key_state.is_(None),
                     ManagedPrivateAccess.source_context_type.in_(("account", "s3_user")),
                     S3Connection.storage_endpoint_id == endpoint.id,
                 )

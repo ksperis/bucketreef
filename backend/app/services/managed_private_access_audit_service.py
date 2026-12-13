@@ -21,7 +21,7 @@ class ManagedPrivateAccessAuditService:
 
     def record(
         self,
-        user: User,
+        user: User | None,
         provisioning: ManagedPrivateAccess,
         action: str,
         *,
@@ -31,6 +31,8 @@ class ManagedPrivateAccessAuditService:
     ) -> None:
         self.audit.record_action(
             user=user,
+            user_email="personal-keys@bucketreef.internal" if user is None else None,
+            user_role="system" if user is None else None,
             scope="manager",
             action=action,
             entity_type="managed_private_access",
@@ -47,6 +49,8 @@ class ManagedPrivateAccessAuditService:
                 "access_key_id": mask_access_key_id(provisioning.access_key_id),
                 "connection_id": connection_id or provisioning.s3_connection_id,
                 "provisioning_state": provisioning.state,
+                "owner_user_id": provisioning.owner_user_id,
+                "key_state": provisioning.key_state,
             },
         )
 
