@@ -36,9 +36,7 @@ type LayoutProps = {
   sidebarTitle?: string;
   headerInlineAction?: ReactNode;
   topbarContent?: ReactNode;
-  topbarControls?: ReactNode;
   topbarControlDescriptors?: TopbarControlDescriptor[];
-  projectName?: string;
   hideHeader?: boolean;
   hideTopbar?: boolean;
   topbarAction?: ReactNode;
@@ -64,9 +62,7 @@ export default function Layout({
   sidebarTitle,
   headerInlineAction,
   topbarContent,
-  topbarControls,
   topbarControlDescriptors,
-  projectName,
   hideHeader = false,
   hideTopbar = false,
   topbarAction,
@@ -97,7 +93,7 @@ export default function Layout({
     broadcastSessionEnded();
     window.location.href = "/login";
   };
-  const hasTopbarControls = Boolean(topbarControls) || Boolean(topbarControlDescriptors?.length);
+  const hasTopbarControls = Boolean(topbarControlDescriptors?.length);
   const heroInlineAction = topbarContent || hasTopbarControls ? undefined : headerInlineAction;
   const resolvedInlineTopbarContent = topbarContent ?? (hasTopbarControls ? undefined : headerInlineAction);
   const mainOverflowClass = disableMainScroll ? "overflow-hidden" : "overflow-y-auto";
@@ -163,10 +159,8 @@ export default function Layout({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {!hideTopbar && (
           <Topbar
-            projectName={projectName}
             section={headerTitle}
             inlineContent={resolvedInlineTopbarContent}
-            controlsContent={topbarControls}
             controlDescriptors={topbarControlDescriptors}
             userEmail={userEmail}
             onLogout={logout}

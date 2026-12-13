@@ -22,10 +22,8 @@ import { useShellI18n, type ShellText } from "./shellMessages";
 import { useGeneralSettings } from "./GeneralSettingsContext";
 
 type TopbarProps = {
-  projectName?: string;
   section?: string;
   inlineContent?: ReactNode;
-  controlsContent?: ReactNode;
   controlDescriptors?: TopbarControlDescriptor[];
   userEmail?: string | null;
   onLogout?: () => void;
@@ -66,7 +64,6 @@ function resolveUiRoleLabel(user: StoredTopbarUser | null, text: ShellText): str
 export default function Topbar({
   section,
   inlineContent,
-  controlsContent,
   controlDescriptors,
   userEmail,
   onLogout,
@@ -230,10 +227,7 @@ export default function Topbar({
                 })}
               </div>
             ) : (
-              <>
-                {workspaceControl}
-                {controlsContent && <div className="shell-topbar-legacy-controls">{controlsContent}</div>}
-              </>
+              workspaceControl
             )}
           </div>
 

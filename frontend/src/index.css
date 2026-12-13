@@ -261,10 +261,6 @@ body {
     flex-shrink: 0;
   }
 
-  .shell-topbar-legacy-controls {
-    @apply hidden min-w-0 items-center md:flex;
-  }
-
   .shell-topbar-inline-content {
     @apply hidden min-w-0 items-center pl-1 xl:flex;
   }
