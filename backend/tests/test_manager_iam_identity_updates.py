@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.core.domain_errors import ManagerIAMManagedUserConflictError
-from app.db import PortalExternalAccessCredential, PortalStorageSpaceMetadata
+from app.db import PortalExternalAccessCredential, PortalIAMRevocation, PortalStorageSpaceMetadata
 from app.models.iam import (
     AccessKey, IAMGroup, IAMGroupCreate, IAMGroupUpdate, IAMRole,
     IAMRoleCreate, IAMRoleUpdate, IAMTag, IAMUser, IAMUserCreate, IAMUserUpdate,
@@ -684,6 +684,54 @@ def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_s
         _context(),
         revoked_username,
     ) is None
+
+
+def test_pending_portal_iam_revocation_reserves_identity_until_cleanup(db_session, monkeypatch):
+    account = make_s3_account(db_session, id=7, name="pending-portal-iam-protection")
+    db_session.add(account)
+    db_session.flush()
+    pending = PortalIAMRevocation(
+        account_id=account.id,
+        user_id=123,
+        iam_user_id="pending-iam-id",
+        iam_username="pending-portal-user",
+    )
+    db_session.add(pending)
+    db_session.flush()
+    username = pending.iam_username
+    context = _context()
+
+    assert manager_iam_support.managed_iam_user_source(db_session, context, username) == ("portal", None)
+    with pytest.raises(ManagerIAMManagedUserConflictError):
+        manager_iam_support.ensure_unmanaged_iam_user(db_session, context, username)
+
+    service = _UserService()
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: service)
+    audit = _Audit()
+    with pytest.raises(HTTPException) as rename_error:
+        iam_users.update_user(
+            "alice", IAMUserUpdate(name=username), context=context, current_user=object(),
+            audit_service=audit, db=db_session,
+        )
+    assert rename_error.value.status_code == 409
+    assert service.update_calls == []
+
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: pytest.fail("IAM must not be called"))
+    with pytest.raises(HTTPException) as create_error:
+        iam_users.create_user(
+            IAMUserCreate(name=username, create_key=False, groups=[], policies=[], inline_policies=[]),
+            context=context, current_user=object(),
+            audit_service=audit, db=db_session,
+        )
+    assert create_error.value.status_code == 409
+    assert audit.calls == []
+
+    other_context = _context()
+    other_context.id = 8
+    assert manager_iam_support.managed_iam_user_source(db_session, other_context, username) is None
+    db_session.delete(pending)
+    db_session.flush()
+    assert manager_iam_support.managed_iam_user_source(db_session, context, username) is None
 
 
 def test_update_user_maps_provider_name_conflict_to_http_409(monkeypatch):

@@ -14,7 +14,7 @@ from app.core.domain_errors import (
     ManagerIAMUserNotFoundError,
     ResourceConflictError,
 )
-from app.db import AccountIAMUser, PortalExternalAccessCredential
+from app.db import AccountIAMUser, PortalExternalAccessCredential, PortalIAMRevocation
 from app.models.iam import (
     IAMGroup,
     IAMGroupCreate,
@@ -86,6 +86,18 @@ def managed_iam_user_source(
         is not None
     ):
         return "portal", None
+    if context.id is not None and (
+        db.scalar(
+            select(PortalIAMRevocation.id)
+            .where(
+                PortalIAMRevocation.account_id == context.id,
+                PortalIAMRevocation.iam_username == user_name,
+            )
+            .limit(1)
+        )
+        is not None
+    ):
+        return "portal", None
     return None
 
 
@@ -128,6 +140,8 @@ def update_iam_user(
     ensure_unmanaged_iam_user(db, context, user_name)
 
     new_name = payload.name if payload.name is not None and payload.name != user_name else None
+    if new_name is not None:
+        ensure_unmanaged_iam_user(db, context, new_name)
     new_path = payload.path if payload.path is not None and payload.path != existing.path else None
     service.update_user(user_name, new_name=new_name, new_path=new_path)
 

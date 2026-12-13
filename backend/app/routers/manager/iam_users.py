@@ -158,6 +158,7 @@ def create_user(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     current_user: ManagerActor = Depends(require_iam_capable_manager),
     audit_service: AuditService = Depends(get_audit_service),
+    db: Session = Depends(get_db),
 ) -> IAMUserWithKey:
     try:
         validate_iam_user_create(payload, context)
@@ -165,6 +166,7 @@ def create_user(
         raise_resource_name_validation_error(exc)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
+    _ensure_unmanaged_user(db, context, payload.name)
     service = get_iam_service_for_context(context)
     try:
         result = create_iam_user(service, payload)
