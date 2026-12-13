@@ -113,10 +113,10 @@ def test_user_metrics_reads_remote_max_buckets_with_tenant_identity():
 )
 def test_account_limit_updates_preserve_field_presence(payload: S3AccountUpdate, expected: dict[str, int]):
     admin = _FakeAdmin(account={"max_buckets": 7, "max_users": 8, "max_roles": 0, "max_groups": 10})
-    service = S3AccountLimitsService(_AccountRgwContext(admin))
-    account = SimpleNamespace(storage_endpoint_id=1, rgw_account_id="RGW000000000000001")
+    context = _AccountRgwContext(admin)
+    service = S3AccountLimitsService(context)
 
-    snapshot = service.capture(account)
+    snapshot = service.capture("RGW000000000000001", context.endpoint)
     assert snapshot.max_roles == 0
     service.update(snapshot, payload)
 
@@ -125,22 +125,22 @@ def test_account_limit_updates_preserve_field_presence(payload: S3AccountUpdate,
 
 def test_account_limit_omission_is_unchanged():
     admin = _FakeAdmin(account={"max_buckets": 7})
-    service = S3AccountLimitsService(_AccountRgwContext(admin))
-    account = SimpleNamespace(storage_endpoint_id=1, rgw_account_id="RGW000000000000001")
+    context = _AccountRgwContext(admin)
+    service = S3AccountLimitsService(context)
     payload = S3AccountUpdate()
 
     assert service.requested(payload) is False
-    service.update(service.capture(account), payload)
+    service.update(service.capture("RGW000000000000001", context.endpoint), payload)
     assert admin.account_updates == []
 
 
 def test_account_limit_update_requires_accounts_write():
     admin = _FakeAdmin(caps="accounts=read", account={"max_buckets": 7})
-    service = S3AccountLimitsService(_AccountRgwContext(admin))
-    account = SimpleNamespace(storage_endpoint_id=1, rgw_account_id="RGW000000000000001")
+    context = _AccountRgwContext(admin)
+    service = S3AccountLimitsService(context)
 
     with pytest.raises(ValueError, match="accounts_write"):
-        service.capture(account)
+        service.capture("RGW000000000000001", context.endpoint)
 
 
 @pytest.mark.parametrize(
