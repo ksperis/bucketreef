@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Callable, Optional
 
 from sqlalchemy import func, select
@@ -184,10 +184,11 @@ class UsageHistoryService:
     def list_records(
         self,
         query: UsageHistoryListingRequest,
-        *,
-        start: date | datetime | None,
-        end: date | datetime | None,
     ) -> UsageHistoryResponse:
+        start, end = query.start, query.end
+        if query.granularity == "hourly":
+            start = datetime.combine(start, time.min, tzinfo=UTC) if start is not None else None
+            end = datetime.combine(end, time.max, tzinfo=UTC) if end is not None else None
         columns = self._history_columns(query.granularity)
         filters = self._history_filters(
             columns,

@@ -2,7 +2,6 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -13,7 +12,6 @@ from app.core.domain_enums import TrendWindow
 from app.db import User
 from app.models.quota_monitoring import UsageHistoryCollectionResult
 from app.models.usage_history import (
-    UsageHistoryGranularity,
     UsageHistoryListingRequest,
     UsageHistoryResponse,
     UsageHistorySubjectType,
@@ -39,34 +37,6 @@ def _ensure_usage_history_enabled(db: Session) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Usage history is disabled")
 
 
-def _parse_boundary(
-    value: Optional[str],
-    *,
-    granularity: UsageHistoryGranularity,
-    is_end: bool,
-) -> date | datetime | None:
-    if not value:
-        return None
-    try:
-        if granularity == "daily":
-            return date.fromisoformat(value[:10])
-        if "T" not in value:
-            parsed_day = date.fromisoformat(value[:10])
-            return datetime.combine(
-                parsed_day,
-                time.max if is_end else time.min,
-                tzinfo=timezone.utc,
-            )
-        normalized = value.replace("Z", "+00:00")
-        parsed = datetime.fromisoformat(normalized)
-        if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
-        return parsed.astimezone(timezone.utc)
-    except ValueError as exc:
-        expected = "YYYY-MM-DD" if granularity == "daily" else "YYYY-MM-DD or ISO datetime"
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid date boundary, expected {expected}") from exc
-
-
 @router.get("", response_model=UsageHistoryResponse)
 def list_usage_history(
     query: Annotated[UsageHistoryListingRequest, Query()],
@@ -74,12 +44,7 @@ def list_usage_history(
     db: Session = Depends(get_db),
 ) -> UsageHistoryResponse:
     _ensure_usage_history_enabled(db)
-    service = UsageHistoryService(db)
-    return service.list_records(
-        query,
-        start=_parse_boundary(query.start, granularity=query.granularity, is_end=False),
-        end=_parse_boundary(query.end, granularity=query.granularity, is_end=True),
-    )
+    return UsageHistoryService(db).list_records(query)
 
 
 @router.get("/trends", response_model=UsageHistoryTrendResponse)

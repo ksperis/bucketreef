@@ -52,8 +52,8 @@ type UsageHistoryQuery = {
   granularity: UsageHistoryGranularity;
   endpointId?: number | null;
   subjectType?: UsageHistorySubjectType;
-  start?: string | null;
-  end?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
   page?: number;
   pageSize?: number;
   sortBy?: UsageHistorySortBy;
@@ -129,8 +129,8 @@ export async function listUsageHistory(query: UsageHistoryQuery): Promise<UsageH
     sort_dir: query.sortDir ?? "desc",
   };
   if (query.endpointId != null) params.endpoint_id = query.endpointId;
-  if (query.start) params.start = query.start;
-  if (query.end) params.end = query.end;
+  if (query.startDate) params.start = query.startDate;
+  if (query.endDate) params.end = query.endDate;
   const { data } = await client.get<UsageHistoryResponse>("/admin/usage-history", { params });
   return data;
 }

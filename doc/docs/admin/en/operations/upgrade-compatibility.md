@@ -1,5 +1,12 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Admin usage history date filters
+
+`GET /api/admin/usage-history` accepts optional `start` and `end` filters in
+`YYYY-MM-DD` format. Both dates are inclusive UTC calendar days for daily and
+hourly history. Invalid dates and datetime strings receive HTTP 422.
+Deploy the backend and bundled frontend together. No schema migration is required.
+
 ## Personal key revocation
 
 Apply revision `0282_personal_key_state` before starting the updated backend.

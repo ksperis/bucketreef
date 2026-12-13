@@ -2,9 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.core.domain_enums import S3SubjectFilter, S3SubjectType, TrendWindow
 from app.models.admin_listing import AdminSortDir
@@ -21,11 +22,24 @@ class UsageHistoryListingRequest(PaginationRequest):
     granularity: UsageHistoryGranularity = "daily"
     endpoint_id: Optional[int] = None
     subject_type: UsageHistorySubjectType = "all"
-    start: Optional[str] = None
-    end: Optional[str] = None
+    start: date | None = Field(default=None, strict=True, description="First UTC day, inclusive.")
+    end: date | None = Field(default=None, strict=True, description="Last UTC day, inclusive.")
     page_size: int = Field(default=50, ge=1, le=200)
     sort_by: UsageHistorySortBy = "period"
     sort_dir: AdminSortDir = "desc"
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def parse_calendar_date(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        try:
+            day = date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("Expected a date in YYYY-MM-DD format") from exc
+        if day.isoformat() != value:
+            raise ValueError("Expected a date in YYYY-MM-DD format")
+        return day
 
 
 class UsageHistorySummary(ApiModel):

@@ -85,7 +85,7 @@ def test_list_usage_history_daily_records(client: TestClient, db_session, monkey
 
     response = client.get(
         "/api/admin/usage-history",
-        params={"granularity": "daily", "subject_type": "account", "start": "2026-06-01", "end": "2026-06-08"},
+        params={"granularity": "daily", "subject_type": "account", "start": "2026-06-07", "end": "2026-06-07"},
     )
 
     assert response.status_code == 200, response.text
@@ -116,24 +116,18 @@ def test_list_usage_history_requires_enabled_feature(client: TestClient, monkeyp
         {"sort_dir": "sideways"},
         {"subject_type": "unknown"},
         {"granularity": "weekly"},
+        {"start": "not-a-date"},
+        {"start": "2026-02-29"},
+        {"start": "20260607"},
+        {"end": "2026-06-07T00:00:00Z"},
+        {"granularity": "hourly", "end": "2026-06-07T00:00:00"},
+        {"granularity": "hourly", "start": "2026-06-07 trailing text"},
     ],
 )
 def test_list_usage_history_rejects_invalid_listing_contract(client: TestClient, params):
     response = client.get("/api/admin/usage-history", params=params)
 
     assert response.status_code == 422, response.text
-
-
-def test_list_usage_history_preserves_bad_request_for_invalid_date_boundary(
-    client: TestClient,
-    monkeypatch,
-):
-    monkeypatch.setattr(usage_history_router, "load_app_settings_for_db", lambda _db: _settings(usage_history_enabled=True))
-
-    response = client.get("/api/admin/usage-history", params={"start": "not-a-date"})
-
-    assert response.status_code == 400, response.text
-    assert response.json()["detail"] == "Invalid date boundary, expected YYYY-MM-DD"
 
 
 def test_usage_history_trends_aggregate_endpoint_subjects(client: TestClient, db_session, monkeypatch):
@@ -397,9 +391,9 @@ def test_list_usage_history_hourly_records_include_quota(client: TestClient, db_
     )
     db_session.add(s3_user)
     db_session.commit()
-    db_session.add(
+    db_session.add_all(
         QuotaUsageHourly(
-            hour_ts=datetime(2026, 6, 8, 10, 0, 0, tzinfo=UTC),
+            hour_ts=hour,
             storage_endpoint_id=endpoint.id,
             s3_user_id=s3_user.id,
             used_bytes=4096,
@@ -408,7 +402,13 @@ def test_list_usage_history_hourly_records_include_quota(client: TestClient, db_
             quota_size_bytes=8192,
             quota_objects=10,
             usage_ratio_pct=70.0,
-            collected_at=datetime(2026, 6, 8, 10, 5, 0, tzinfo=UTC),
+            collected_at=hour,
+        )
+        for hour in (
+            datetime(2026, 6, 7, 23, tzinfo=UTC),
+            datetime(2026, 6, 8, 0, tzinfo=UTC),
+            datetime(2026, 6, 8, 23, tzinfo=UTC),
+            datetime(2026, 6, 9, 0, tzinfo=UTC),
         )
     )
     db_session.commit()
@@ -419,7 +419,12 @@ def test_list_usage_history_hourly_records_include_quota(client: TestClient, db_
     )
 
     assert response.status_code == 200, response.text
-    item = response.json()["items"][0]
+    items = response.json()["items"]
+    assert [item["period_start"] for item in items] == [
+        "2026-06-08T23:00:00+00:00",
+        "2026-06-08T00:00:00+00:00",
+    ]
+    item = items[0]
     assert item["subject_name"] == "S3 User"
     assert item["subject_identifier"] == "s3-user"
     assert item["bucket_count"] == 2

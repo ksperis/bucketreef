@@ -182,7 +182,7 @@ describe("UsageHistoryPage", () => {
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "ratio" } });
     fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "asc" } });
     await waitFor(() => expect(mocks.listUsageHistory).toHaveBeenLastCalledWith(expect.objectContaining({
-      endpointId: 7, granularity: "hourly", subjectType: "s3_user", start: "2026-06-01", end: "2026-06-08", sortBy: "ratio", sortDir: "asc",
+      endpointId: 7, granularity: "hourly", subjectType: "s3_user", startDate: "2026-06-01", endDate: "2026-06-08", sortBy: "ratio", sortDir: "asc",
     })));
   });
 
