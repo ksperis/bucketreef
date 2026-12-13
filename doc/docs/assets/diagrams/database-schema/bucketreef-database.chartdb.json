@@ -3421,6 +3421,27 @@
           "check": null
         },
         {
+          "id": "field:account_iam_users.storage_space_bucket_policies_synced",
+          "name": "storage_space_bucket_policies_synced",
+          "type": {
+            "id": "boolean",
+            "name": "boolean"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
           "id": "field:account_iam_users.created_at",
           "name": "created_at",
           "type": {
