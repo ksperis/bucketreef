@@ -52,8 +52,12 @@ LDAP providers can be injected through `backend.extraEnv` with
 `LDAP_PROVIDERS__<key>__...` variables. Store bind passwords in Kubernetes
 Secrets or your external secret manager rather than plain values files. Use
 provider keys matching `[a-z0-9_-]+`; `TLS_VERIFY=false`,
-`ALLOW_INSECURE=true` and `ALLOW_LEGACY_TLS=true` are rejected in production;
-external-identity collisions use the manual approval queue.
+`ALLOW_INSECURE=true`, and `ALLOW_LEGACY_TLS=true` have different production
+policies. For enabled environment-managed providers, `TLS_VERIFY=false` and
+`ALLOW_INSECURE=true` block startup, while `ALLOW_LEGACY_TLS=true` remains
+available with a security warning. In production, the Admin API rejects these
+settings for enabled UI-managed providers. External-identity collisions use
+the manual approval queue.
 
 The referenced existing Secret is mandatory and must provide the keys mapped
 by `backend.secretKeys`: database URL, distinct UI/API JWT rings, credential

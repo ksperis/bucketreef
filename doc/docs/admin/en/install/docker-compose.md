@@ -215,8 +215,12 @@ LDAP is configured on the backend with `LDAP_PROVIDERS__<key>__...`
 environment variables. Put bind passwords in your local `.env` or secret
 injection mechanism, use provider keys matching `[a-z0-9_-]+`, and use LDAPS
 or StartTLS for non-lab deployments. `TLS_VERIFY=false`,
-`ALLOW_INSECURE=true`, and `ALLOW_LEGACY_TLS=true` are rejected by the
-production security profile. Identity collisions require manual superadmin approval.
+`ALLOW_INSECURE=true`, and `ALLOW_LEGACY_TLS=true` have different production
+policies. For enabled environment-managed providers, `TLS_VERIFY=false` and
+`ALLOW_INSECURE=true` block startup, while `ALLOW_LEGACY_TLS=true` remains
+available with a security warning. In production, the Admin API rejects these
+settings for enabled UI-managed providers. Identity collisions require manual
+superadmin approval.
 
 ## Create the first administrator
 
