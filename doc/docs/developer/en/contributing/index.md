@@ -9,46 +9,9 @@
 
 ## AI-authored commit messages
 
-AI-authored commits must follow the repository Conventional Commit policy so
-future changelog automation can consume them reliably without rewriting the
-existing mixed history. This requirement is also enforced by the repository
-instructions for AI assistants.
-
-Required format for AI-authored commits:
-
-- subject: `<type>(<scope>): <imperative summary>`
-- allowed types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`,
-  `ci`, `chore`, `revert`
-- use a scope when one area clearly dominates; common scopes in this repo are
-  `backend`, `frontend`, `docs`, `ci`, `admin`, `manager`, `browser`,
-  `ceph-admin`, `release`
-- subject in English, without a trailing period
-- body sections in this order: `Why:`, `What:`, `Validation:`
-- breaking commits must add a blank line followed by `BREAKING CHANGE: ...`;
-  coordinated changes to the internal bundled backend/frontend API are not
-  breaking by themselves
-
-Frequent mappings:
-
-- `docs: ...`
-- `ci: ...`
-- `fix(backend): ...`
-- `feat(frontend): ...`
-- `chore(release): ...`
-
-Versioned helpers:
-
-- template: `.gitmessage-ai.txt`
-- validator:
-  `python3 backend/scripts/validate_ai_commit_message.py <path-to-message>`
-- optional Git usage:
-  `git commit --template .gitmessage-ai.txt`
-
-The validator is not installed as a blocking Git hook or CI gate for human
-contributors. AI assistants must run it before creating a commit, as required by
-the repository instructions. Automated changelog generation starts from the
-first release/tag created after this policy landed rather than parsing the full
-legacy history.
+AI-authored commits follow the repository Conventional Commit policy.
+The [AI Assistant Guidelines](ai-assistant-guidelines.md#git-commits-authored-by-ai-assistants)
+define the subject, structured body, breaking-change rules, and validation command.
 
 ## Pull request checklist
 
