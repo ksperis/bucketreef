@@ -5011,6 +5011,46 @@ def test_portal_server_access_log_bucket_policy_preserves_existing_statements(db
     ]
 
 
+@pytest.mark.parametrize(
+    "existing_policy",
+    [
+        {"raw": "unreadable"},
+        [],
+        {},
+        {"Statement": None},
+        {"Statement": "invalid"},
+        {"Statement": [{"Sid": "KeepMe"}, "invalid"]},
+    ],
+)
+def test_portal_server_access_log_policy_refuses_unreadable_existing_policy(
+    monkeypatch,
+    db_session,
+    existing_policy,
+):
+    account = make_s3_account(
+        db_session,
+        name="portal-log-policy-invalid",
+        rgw_account_id="rgw-policy-invalid",
+        rgw_access_key="ROOT-AK",
+        rgw_secret_key="ROOT-SK",
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = PortalService(db_session)
+    log_bucket = service._portal_server_access_log_bucket_name(account)
+    iam = Mock()
+    iam.get_group_inline_policy.return_value = None
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", Mock(return_value=existing_policy))
+    put_policy = Mock()
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", put_policy)
+
+    with pytest.raises(PortalOperationError, match="Unable to read existing bucket policy statements"):
+        service._ensure_portal_server_access_log_bucket_policy(account, log_bucket)
+
+    put_policy.assert_not_called()
+
+
 def test_portal_server_access_log_bucket_policy_removes_manager_deny_when_no_manager_remains(db_session):
     account = make_s3_account(db_session, name="portal-log-policy-user", rgw_account_id="rgw-policy-user")
     db_session.add(account)

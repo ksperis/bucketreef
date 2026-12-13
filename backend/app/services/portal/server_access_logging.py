@@ -372,14 +372,26 @@ class PortalServerAccessLoggingMixin:
         *,
         remote_manager_principals: tuple[str, ...] = (),
     ) -> dict:
-        if isinstance(existing_policy, dict) and "raw" in existing_policy:
-            raise PortalOperationError(f"Unable to merge unreadable bucket policy on Portal access log bucket '{log_bucket}'.")
-        policy = copy.deepcopy(existing_policy) if isinstance(existing_policy, dict) else None
-        if policy is None:
+        if existing_policy is None:
             policy = {"Version": "2012-10-17", "Statement": []}
-        statements = policy.get("Statement") or []
-        if not isinstance(statements, list):
-            statements = [statements]
+            statements = []
+        else:
+            if (
+                not isinstance(existing_policy, dict)
+                or "raw" in existing_policy
+                or not isinstance(existing_policy.get("Statement"), (dict, list))
+            ):
+                raise PortalOperationError(
+                    f"Unable to read existing bucket policy statements on Portal access log bucket '{log_bucket}'."
+                )
+            policy = copy.deepcopy(existing_policy)
+            statements = policy["Statement"]
+            if not isinstance(statements, list):
+                statements = [statements]
+            if any(not isinstance(statement, dict) for statement in statements):
+                raise PortalOperationError(
+                    f"Unable to read existing bucket policy statements on Portal access log bucket '{log_bucket}'."
+                )
         managed_sids = {
             PORTAL_SERVER_ACCESS_LOGGING_SID,
             PORTAL_SERVER_ACCESS_LOGGING_MANAGER_DENY_SID,
