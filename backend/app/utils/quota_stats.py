@@ -132,11 +132,15 @@ def extract_rgw_account_quota_config(
     )
 
 
-def extract_rgw_account_quota_state(
-    payload: Any,
+def _extract_quota_state(
+    payload: Optional[Dict[str, Any]],
+    *,
+    keys: Tuple[str, ...],
 ) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
     """Preserve disabled and unlimited quota values for exact compensation."""
-    quota = _first_quota_payload(extract_rgw_account_payload(payload), ("quota", "account_quota"))
+    if payload is None:
+        return None, None, None
+    quota = _first_quota_payload(payload, keys)
     if quota is None:
         return None, None, None
     size = parse_rgw_int(quota.get("max_size"))
@@ -147,6 +151,14 @@ def extract_rgw_account_quota_state(
         if size is not None and size > 0:
             size *= 1024
     return parse_rgw_bool(quota.get("enabled")), size, parse_rgw_int(quota.get("max_objects"))
+
+
+def extract_rgw_account_quota_state(
+    payload: Any,
+) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
+    return _extract_quota_state(
+        extract_rgw_account_payload(payload), keys=("quota", "account_quota"),
+    )
 
 
 def extract_rgw_account_bucket_quota_config(
@@ -182,6 +194,14 @@ def extract_rgw_user_quota_config(
     if record is None:
         return None, None, None
     return _extract_quota_config(record, keys=("user_quota", "quota"))
+
+
+def extract_rgw_user_quota_state(
+    payload: Any,
+) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
+    return _extract_quota_state(
+        _rgw_user_quota_record(payload), keys=("user_quota", "quota"),
+    )
 
 
 def extract_rgw_user_quota_limits(payload: Any) -> Tuple[Optional[int], Optional[int]]:

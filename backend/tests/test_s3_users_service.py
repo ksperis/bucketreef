@@ -83,7 +83,7 @@ class FakeRGWAdmin:
         self.deleted_users: list[str] = []
         self.deleted_keys: list[str] = []
         self.created_keys: list[str] = []
-        self.quota_by_uid: dict[str, tuple[Optional[int], Optional[int]]] = {}
+        self.quota_by_uid: dict[str, tuple[bool, int, int]] = {}
         self.bucket_payloads_by_uid: dict[str, dict] = {}
         self.bucket_list_calls: list[dict[str, object]] = []
 
@@ -117,8 +117,9 @@ class FakeRGWAdmin:
         caps = payload.get("caps")
         if caps:
             result["caps"] = [dict(entry) for entry in caps]
-        quota = payload.get("user_quota")
-        if quota:
+        enabled, size, objects = self.quota_by_uid.get(uid, (False, -1, -1))
+        quota = payload.get("user_quota", {"enabled": enabled, "max_size": size, "max_objects": objects})
+        if quota is not None:
             result["user_quota"] = dict(quota)
         return result
 
@@ -176,13 +177,19 @@ class FakeRGWAdmin:
         max_objects: Optional[int] = None,
         enabled: bool = True,
     ):
-        self.quota_by_uid[uid] = (max_size_bytes, max_objects) if enabled else (None, None)
+        _, previous_size, previous_objects = self.quota_by_uid.get(uid, (False, -1, -1))
+        self.quota_by_uid[uid] = (
+            enabled,
+            previous_size if max_size_bytes is None else max_size_bytes,
+            previous_objects if max_objects is None else max_objects,
+        )
         return {"ok": True}
 
     def get_user_quota(self, uid: str, tenant: Optional[str] = None):
         if tenant is not None:
             raise RGWAdminError("tenant not supported in fake")
-        return self.quota_by_uid.get(uid, (None, None))
+        enabled, size, objects = self.quota_by_uid.get(uid, (False, -1, -1))
+        return (size if enabled and size > 0 else None, objects if enabled and objects > 0 else None)
 
     def get_all_buckets(self, account_id: Optional[str] = None, uid: Optional[str] = None, with_stats: bool = False):
         self.bucket_list_calls.append({"account_id": account_id, "uid": uid, "with_stats": with_stats})
@@ -1592,9 +1599,16 @@ def test_update_user_explicit_null_clears_email(db_session, monkeypatch):
     assert record.email is None
 
 
+@pytest.mark.parametrize("original_quota", [
+    (True, 5 * 1024**3, 250),
+    (False, 5 * 1024**3, 250),
+    (True, 0, -1),
+    (False, -1, 0),
+])
 def test_update_user_commit_failure_restores_remote_quota_and_local_fields(
     db_session,
     monkeypatch,
+    original_quota,
 ):
     endpoint = _seed_ceph_endpoint(db_session)
     fake = FakeRGWAdmin()
@@ -1607,7 +1621,6 @@ def test_update_user_commit_failure_restores_remote_quota_and_local_fields(
             storage_endpoint_id=endpoint.id,
         )
     )
-    original_quota = (5 * 1024**3, 250)
     fake.quota_by_uid["quota-rollback"] = original_quota
 
     with fail_next_transaction_commit(db_session):
@@ -1626,6 +1639,92 @@ def test_update_user_commit_failure_restores_remote_quota_and_local_fields(
     record = db_session.get(S3User, created.id)
     assert record is not None
     assert record.name == "Quota rollback"
+
+
+@pytest.mark.parametrize(("remote_changes", "error"), [
+    ({"user_quota": None}, "complete RGW user quota"),
+    ({"user_quota": {"enabled": False, "max_size": 4096}}, "complete RGW user quota"),
+    ({"keys": [{"access_key": "OTHER"}]}, "stored access key"),
+])
+def test_update_user_quota_rejects_unverifiable_snapshot(db_session, monkeypatch, remote_changes, error):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    created = service.create_user(S3UserCreate(
+        name="Quota snapshot", uid="quota-snapshot", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    fake.remote_users["quota-snapshot"].update(remote_changes)
+    monkeypatch.setattr(fake, "set_user_quota", lambda **_kwargs: pytest.fail("must not mutate RGW"))
+
+    with pytest.raises(ValueError, match=error):
+        S3UserUpdateService(db_session).update_user(created.id, S3UserUpdate(quota_max_objects=25))
+
+    assert fake.quota_by_uid == {}
+
+
+def test_update_user_remote_quota_runs_outside_sql_transaction(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    created = service.create_user(S3UserCreate(
+        name="Quota transaction", uid="quota-transaction", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    get_user = fake.get_user
+    set_quota = fake.set_user_quota
+    calls = []
+
+    def read_user(*args, **kwargs):
+        if "write" not in calls:
+            assert not db_session.in_transaction()
+            calls.append("read")
+        return get_user(*args, **kwargs)
+
+    def write_quota(*args, **kwargs):
+        assert not db_session.in_transaction()
+        calls.append("write")
+        return set_quota(*args, **kwargs)
+
+    monkeypatch.setattr(fake, "get_user", read_user)
+    monkeypatch.setattr(fake, "set_user_quota", write_quota)
+    updated = S3UserUpdateService(db_session).update_user(created.id, S3UserUpdate(quota_max_objects=25))
+
+    assert calls == ["read", "write"]
+    assert updated.quota_max_objects == 25
+
+
+def test_update_user_rejects_local_identity_change_and_restores_quota(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    created = service.create_user(S3UserCreate(
+        name="Original", uid="quota-identity", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    user_id = created.id
+    original_quota = (False, 4096, -1)
+    fake.quota_by_uid["quota-identity"] = original_quota
+    set_quota = fake.set_user_quota
+    calls = 0
+
+    def write_quota(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        result = set_quota(*args, **kwargs)
+        if calls == 1:
+            with type(db_session)(bind=db_session.get_bind()) as concurrent:
+                user = concurrent.get(S3User, user_id)
+                user.rgw_access_key = "NEW-KEY"
+                concurrent.commit()
+        return result
+
+    monkeypatch.setattr(fake, "set_user_quota", write_quota)
+    with pytest.raises(ValueError, match="S3 user identity changed"):
+        S3UserUpdateService(db_session).update_user(user_id, S3UserUpdate(name="Changed", quota_max_objects=25))
+
+    assert calls == 2
+    assert fake.quota_by_uid["quota-identity"] == original_quota
+    row = db_session.get(S3User, user_id)
+    assert row.name == "Original"
+    assert row.rgw_access_key == "NEW-KEY"
 
 
 def test_update_user_restores_remote_limit_when_combined_service_override_commit_fails(
@@ -1701,7 +1800,7 @@ def test_update_user_quota_failure_after_remote_mutation_restores_snapshot(
             storage_endpoint_id=endpoint.id,
         )
     )
-    original_quota = (3 * 1024**3, 120)
+    original_quota = (True, 3 * 1024**3, 120)
     fake.quota_by_uid["quota-remote-failure"] = original_quota
     real_set_user_quota = fake.set_user_quota
     calls = 0
@@ -1711,7 +1810,7 @@ def test_update_user_quota_failure_after_remote_mutation_restores_snapshot(
         calls += 1
         if calls == 1:
             fake.quota_by_uid[uid] = (
-                (max_size_bytes, max_objects) if enabled else (None, None)
+                enabled, max_size_bytes, max_objects
             )
             raise RGWAdminError("simulated response failure")
         return real_set_user_quota(
@@ -1756,7 +1855,7 @@ def test_update_user_sqlite_retry_does_not_repeat_remote_quota_update(
             storage_endpoint_id=endpoint.id,
         )
     )
-    fake.quota_by_uid["quota-busy-retry"] = (4 * 1024**3, 200)
+    fake.quota_by_uid["quota-busy-retry"] = (True, 4 * 1024**3, 200)
     real_set_user_quota = fake.set_user_quota
     quota_update_calls = 0
 
@@ -1787,7 +1886,7 @@ def test_update_user_sqlite_retry_does_not_repeat_remote_quota_update(
 
     assert len(matching_statements) == 2
     assert quota_update_calls == 1
-    assert fake.quota_by_uid["quota-busy-retry"] == (9 * 1024**3, 600)
+    assert fake.quota_by_uid["quota-busy-retry"] == (True, 9 * 1024**3, 600)
     assert updated.name == "Quota retry persisted"
     db_session.expire_all()
     record = db_session.get(S3User, created.id)
@@ -1807,7 +1906,7 @@ def test_update_user_reports_quota_compensation_failure(db_session, monkeypatch)
             storage_endpoint_id=endpoint.id,
         )
     )
-    fake.quota_by_uid["quota-compensation-failure"] = (2 * 1024**3, 80)
+    fake.quota_by_uid["quota-compensation-failure"] = (True, 2 * 1024**3, 80)
     real_set_user_quota = fake.set_user_quota
     calls = 0
 
@@ -1841,7 +1940,7 @@ def test_update_user_reports_quota_compensation_failure(db_session, monkeypatch)
     assert calls == 2
     assert isinstance(raised.value.__cause__, RuntimeError)
     assert str(raised.value.__cause__) == "commit failed"
-    assert fake.quota_by_uid["quota-compensation-failure"] == (7 * 1024**3, 700)
+    assert fake.quota_by_uid["quota-compensation-failure"] == (True, 7 * 1024**3, 700)
 
 
 def test_rotate_keys_replaces_old_credentials_and_deletes_previous(db_session, monkeypatch):

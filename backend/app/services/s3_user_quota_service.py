@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 from app.services.rgw_quota_update import (
     RgwQuotaUpdate,
@@ -14,6 +14,7 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
+from app.utils.quota_stats import extract_rgw_user_quota_state
 
 
 @dataclass(frozen=True)
@@ -21,8 +22,7 @@ class S3UserQuotaSnapshot:
     admin: RGWAdminClient
     uid: str
     tenant: str
-    max_size_bytes: int | None
-    max_objects: int | None
+    quota: RgwQuotaUpdate
 
 
 class S3UserQuotaService:
@@ -36,17 +36,14 @@ class S3UserQuotaService:
         context: S3ExecutionContext,
         *,
         admin: RGWAdminClient | None = None,
-    ) -> tuple[RGWAdminClient, str, str]:
+    ) -> tuple[RGWAdminClient, str, str, dict[str, Any]]:
         endpoint = context.storage_endpoint
         if endpoint is None:
             raise ValueError("storage endpoint is not available for S3 user context")
-        require_endpoint_permissions(endpoint, "users_write")
         rgw_admin = admin or self.rgw_context.admin_for_endpoint(endpoint)
-        tenant = self.rgw_context.verified_user_tenant(context, rgw_admin)
-        uid = context.rgw_user_uid
-        if not uid:  # pragma: no cover - guarded by verified_user_tenant
-            raise ValueError("S3 user execution context is missing its RGW identity")
-        return rgw_admin, uid, tenant
+        require_endpoint_permissions(endpoint, "users_write", client=rgw_admin)
+        uid, tenant, remote = self.rgw_context.verified_user(context, rgw_admin)
+        return rgw_admin, uid, tenant, remote
 
     def update(
         self,
@@ -56,7 +53,7 @@ class S3UserQuotaService:
         *,
         admin: RGWAdminClient | None = None,
     ) -> None:
-        rgw_admin, uid, tenant = self._resolve_quota_context(context, admin=admin)
+        rgw_admin, uid, tenant, _ = self._resolve_quota_context(context, admin=admin)
         quota = prepare_rgw_quota_update(max_size_bytes, max_objects)
         self._apply(
             rgw_admin,
@@ -66,36 +63,25 @@ class S3UserQuotaService:
         )
 
     def capture(self, context: S3ExecutionContext) -> S3UserQuotaSnapshot:
-        admin, uid, tenant = self._resolve_quota_context(context)
         try:
-            max_size_bytes, max_objects = admin.get_user_quota(
-                uid,
-                tenant=tenant or None,
-            )
+            admin, uid, tenant, remote = self._resolve_quota_context(context)
         except RGWAdminError as exc:
             raise ValueError(f"Unable to capture RGW user quota: {exc}") from exc
-        return S3UserQuotaSnapshot(
-            admin=admin,
-            uid=uid,
-            tenant=tenant,
-            max_size_bytes=max_size_bytes,
-            max_objects=max_objects,
+        enabled, size, objects = extract_rgw_user_quota_state(remote)
+        if enabled is None or size is None or objects is None:
+            raise ValueError("Unable to capture complete RGW user quota for rollback")
+        return S3UserQuotaSnapshot(admin, uid, tenant, RgwQuotaUpdate(size, objects, enabled))
+
+    def update_captured(
+        self, snapshot: S3UserQuotaSnapshot, max_size_bytes: int | None, max_objects: int | None,
+    ) -> None:
+        self._apply(
+            snapshot.admin, uid=snapshot.uid, tenant=snapshot.tenant,
+            quota=prepare_rgw_quota_update(max_size_bytes, max_objects),
         )
 
     def restore(self, snapshot: S3UserQuotaSnapshot) -> None:
-        self._apply(
-            snapshot.admin,
-            uid=snapshot.uid,
-            tenant=snapshot.tenant,
-            quota=RgwQuotaUpdate(
-                max_size_bytes=snapshot.max_size_bytes,
-                max_objects=snapshot.max_objects,
-                enabled=(
-                    snapshot.max_size_bytes is not None
-                    or snapshot.max_objects is not None
-                ),
-            ),
-        )
+        self._apply(snapshot.admin, uid=snapshot.uid, tenant=snapshot.tenant, quota=snapshot.quota)
 
     @staticmethod
     def _apply(

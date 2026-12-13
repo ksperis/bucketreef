@@ -37,8 +37,8 @@ class FakeRGWAdmin:
             "keys": [{"access_key": "AKIA", "secret_key": "SECRET"}],
             "user_quota": {
                 "enabled": max_size_bytes is not None or max_objects is not None,
-                "max_size": max_size_bytes,
-                "max_objects": max_objects,
+                "max_size": -1 if max_size_bytes is None else max_size_bytes,
+                "max_objects": -1 if max_objects is None else max_objects,
             },
         }
 

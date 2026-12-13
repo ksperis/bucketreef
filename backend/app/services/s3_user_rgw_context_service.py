@@ -2,6 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from app.core.domain_errors import StorageEndpointNotFoundError
@@ -51,7 +53,9 @@ class S3UserRgwContextService:
         return self.admin_for_endpoint(self.endpoint_for_context(context))
 
     @staticmethod
-    def verified_user_tenant(context: S3ExecutionContext, admin: RGWAdminClient) -> str:
+    def verified_user(
+        context: S3ExecutionContext, admin: RGWAdminClient,
+    ) -> tuple[str, str, dict[str, Any]]:
         uid = context.rgw_user_uid
         access_key = context.access_key
         if not uid or not access_key:
@@ -70,4 +74,8 @@ class S3UserRgwContextService:
             for key in admin.extract_keys(remote)
         ):
             raise ValueError("RGW user no longer owns its stored access key")
+        return uid, tenant, remote
+
+    def verified_user_tenant(self, context: S3ExecutionContext, admin: RGWAdminClient) -> str:
+        _, tenant, _ = self.verified_user(context, admin)
         return tenant

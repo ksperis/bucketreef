@@ -14,6 +14,7 @@ from app.utils.quota_stats import (
     extract_rgw_user_positive_limit,
     extract_rgw_user_quota_config,
     extract_rgw_user_quota_limits,
+    extract_rgw_user_quota_state,
 )
 
 
@@ -180,3 +181,15 @@ def test_extract_rgw_user_limits_prefer_nested_user_and_support_split_payloads()
     assert extract_rgw_user_quota_limits(split_payload) == (8192, 20)
     assert extract_rgw_user_quota_config(split_payload) == (True, 8192, 20)
     assert extract_rgw_user_positive_limit(split_payload, "max_buckets") == 7
+
+
+@pytest.mark.parametrize(("payload", "expected"), [
+    ({"user_quota": {"enabled": False, "max_size": 4096, "max_objects": -1}}, (False, 4096, -1)),
+    ({"user": {"quota": {"enabled": True, "max_size_bytes": 0, "max_objects": 0}}}, (True, 0, 0)),
+    ({"user": {}, "user_quota": {"enabled": True, "max_size_kb": 12, "max_objects": 1}}, (True, 12288, 1)),
+    ({"user_quota": {"enabled": True, "max_size_kb": -1, "max_objects": -1}}, (True, -1, -1)),
+    ({"user_quota": {"enabled": False, "max_objects": 1}}, (False, None, 1)),
+    ({}, (None, None, None)),
+])
+def test_extract_rgw_user_quota_state_preserves_rollback_values(payload, expected):
+    assert extract_rgw_user_quota_state(payload) == expected

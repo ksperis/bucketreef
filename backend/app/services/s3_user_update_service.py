@@ -70,6 +70,13 @@ class S3UserUpdateService:
         limits_requested = self.limits.requested(payload)
         remote_requested = quota_requested or limits_requested
         quota_context = S3ExecutionContext.from_s3_user(s3_user) if remote_requested else None
+        expected_identity = self._identity(s3_user) if remote_requested else None
+        if quota_context is not None:
+            # Keep endpoint configuration available without reopening the read transaction.
+            if quota_context.storage_endpoint is not None:
+                self.db.expunge(quota_context.storage_endpoint)
+            quota_context.source_s3_user = None
+            self.db.rollback()
         quota_before = (
             self.quota.capture(quota_context)
             if quota_requested and quota_context is not None
@@ -80,11 +87,10 @@ class S3UserUpdateService:
         limits_update_attempted = False
 
         try:
-            if quota_requested:
+            if quota_before is not None:
                 quota_update_attempted = True
-                assert quota_context is not None
-                self.quota.update(
-                    quota_context,
+                self.quota.update_captured(
+                    quota_before,
                     payload.quota_max_size_bytes,
                     payload.quota_max_objects,
                 )
@@ -96,6 +102,8 @@ class S3UserUpdateService:
                 write_service = S3UserUpdateService(write_db)
                 write_user = write_service.repository.get(user_id)
                 write_service.repository.ensure_not_pending_deletion(user_id)
+                if expected_identity is not None and self._identity(write_user) != expected_identity:
+                    raise ValueError("S3 user identity changed during update; retry the operation")
                 write_service._validate_update(write_user, payload)
                 before = capture_personal_keys(
                     write_db, resource=("s3_user", user_id),
@@ -118,6 +126,10 @@ class S3UserUpdateService:
         PersonalKeyService(self.db).finish(retire)
         persisted_user = self.repository.get(user_id)
         return self._serialize_updated_user(persisted_user)
+
+    @staticmethod
+    def _identity(user: S3User) -> tuple:
+        return user.storage_endpoint_id, user.rgw_user_uid, user.rgw_tenant, user.rgw_access_key
 
     def _validate_update(self, s3_user: S3User, payload: S3UserUpdate) -> None:
         app_settings = load_app_settings_for_db(self.db)
