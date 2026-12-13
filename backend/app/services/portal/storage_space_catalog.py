@@ -260,6 +260,8 @@ class PortalStorageSpaceCatalogMixin:
         status: Optional[PortalStorageSpaceStatus] = None,
         sort: PortalStorageSpaceSort = "name",
         include_archived: bool = False,
+        *,
+        bucket_name: str | None = None,
     ) -> list[PortalStorageSpaceCatalogEntry]:
         visible_spaces = []
         for metadata, direct_role in self._storage_spaces_with_roles(
@@ -268,6 +270,7 @@ class PortalStorageSpaceCatalogMixin:
             access.data_role,
             include_archived=include_archived,
             load_owner=True,
+            bucket_name=bucket_name,
         ):
             effective_role = self._storage_space_effective_role(
                 user, access, metadata, direct_role, include_archived=include_archived,
@@ -318,6 +321,7 @@ class PortalStorageSpaceCatalogMixin:
                     user,
                     access,
                     include_archived=include_archived,
+                    bucket_name=space_id,
                 )
                 if space.id == space_id or space.internal_bucket_name == space_id
             ),

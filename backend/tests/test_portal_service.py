@@ -2004,7 +2004,7 @@ def test_list_storage_spaces_maps_visible_metadata_to_workspace_summary(db_sessi
     assert spaces[0].can_delete is True
 
 
-def test_storage_space_metadata_filters_sorting_and_archive(db_session):
+def test_storage_space_metadata_filters_sorting_and_archive(db_session, monkeypatch):
     account = make_s3_account(db_session, name="portal-storage-metadata", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
     user = User(email="portal-storage-metadata@example.com", hashed_password="x", role="ui_user")
     db_session.add_all([account, user])
@@ -2040,6 +2040,18 @@ def test_storage_space_metadata_filters_sorting_and_archive(db_session):
         ("research-data", "Genome Project", "Primary sequencing dataset", "", "shared")
     ]
     assert [(space.id, space.status) for space in archived] == [("old-data", "Archived")]
+
+    previews = Mock(wraps=service._storage_space_collaborator_previews)
+    monkeypatch.setattr(service, "_storage_space_collaborator_previews", previews)
+
+    assert service._visible_storage_space_summary(user, access, "old-data") is None
+    requested_space = service._visible_storage_space_summary(
+        user, access, "old-data", include_archived=True,
+    )
+
+    assert requested_space is not None
+    assert (requested_space.id, requested_space.status) == ("old-data", "Archived")
+    assert [row.bucket_name for row in previews.call_args.args[1]] == ["old-data"]
 
 
 def test_private_storage_space_is_visible_only_to_owner_and_portal_managers(db_session, monkeypatch):

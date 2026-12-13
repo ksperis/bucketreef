@@ -176,6 +176,7 @@ class PortalStorageSpaceAccessMixin:
         *,
         include_archived: bool,
         load_owner: bool = False,
+        bucket_name: str | None = None,
     ) -> Iterator[tuple[PortalStorageSpaceMetadata, PortalStorageSpaceRole]]:
         if portal_role not in PORTAL_DATA_ROLE_VALUES:
             return
@@ -188,6 +189,8 @@ class PortalStorageSpaceAccessMixin:
             )
             .where(PortalStorageSpaceMetadata.account_id == account.id)
         )
+        if bucket_name is not None:
+            statement = statement.where(PortalStorageSpaceMetadata.bucket_name == bucket_name)
         if load_owner:
             statement = statement.options(joinedload(PortalStorageSpaceMetadata.owner_user))
         for metadata, grant_role in self.db.execute(statement).all():
