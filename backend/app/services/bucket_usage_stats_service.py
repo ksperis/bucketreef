@@ -28,6 +28,7 @@ from app.models.bucket_usage_stats import (
 from app.services.bucket_usage_stats_scan import (
     BucketUsageScan,
     ObjectVersionEntry,
+    build_version_distribution,
 )
 from app.services.bucket_usage_stats_aggregation import build_bucket_usage_aggregate
 from app.services.long_running_s3_client import LongRunningS3ClientMixin
@@ -517,7 +518,6 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
         row.storage_class_distribution = [entry.model_dump(mode="json") for entry in snapshot.storage_class_distribution]
         row.size_distribution = [entry.model_dump(mode="json") for entry in snapshot.size_distribution]
         row.age_distribution = [entry.model_dump(mode="json") for entry in snapshot.age_distribution]
-        row.current_noncurrent_distribution = [entry.model_dump(mode="json") for entry in snapshot.current_vs_noncurrent]
         row.warnings = list(snapshot.warnings) if snapshot.warnings else None
         row.calculated_at = snapshot.calculated_at
         db.flush()
@@ -705,7 +705,15 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
             storage_class_distribution=_load_distribution_entries(row.storage_class_distribution),
             size_distribution=_load_distribution_entries(row.size_distribution),
             age_distribution=_load_distribution_entries(row.age_distribution),
-            current_vs_noncurrent=_load_distribution_entries(row.current_noncurrent_distribution),
+            current_vs_noncurrent=build_version_distribution(
+                current_count=row.current_version_count,
+                current_bytes=row.current_bytes,
+                noncurrent_count=row.noncurrent_version_count,
+                noncurrent_bytes=row.noncurrent_bytes,
+                total_count=row.object_version_count,
+                total_bytes=row.total_bytes,
+                scan_mode=row.scan_mode,
+            ),
             warnings=_load_warnings(row.warnings),
             calculated_at=row.calculated_at,
         )

@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0284_derive_usage_versions",
     "0283_portal_iam_bucket_policy_sync",
     "0282_personal_key_state",
     "0281_remove_account_iam_user_status",

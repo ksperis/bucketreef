@@ -47,7 +47,6 @@ class BucketUsageStatsSnapshot(Base):
     storage_class_distribution = Column(JSON, nullable=False)
     size_distribution = Column(JSON, nullable=False)
     age_distribution = Column(JSON, nullable=False)
-    current_noncurrent_distribution = Column(JSON, nullable=False)
     warnings = Column(JSON, nullable=True)
 
     calculated_at = Column(UTCDateTime(), default=utcnow, nullable=False)

@@ -1916,7 +1916,6 @@ def test_delete_endpoint_purges_derived_database_rows(db_session):
                 storage_class_distribution=[],
                 size_distribution=[],
                 age_distribution=[],
-                current_noncurrent_distribution=[],
             ),
             BucketUsageStatsSnapshot(
                 scope_kind="ceph_admin",
@@ -1927,7 +1926,6 @@ def test_delete_endpoint_purges_derived_database_rows(db_session):
                 storage_class_distribution=[],
                 size_distribution=[],
                 age_distribution=[],
-                current_noncurrent_distribution=[],
             ),
             EndpointHealthCheck(
                 storage_endpoint_id=endpoint.id,

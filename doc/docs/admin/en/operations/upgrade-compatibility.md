@@ -1,5 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Bucket usage version distribution
+
+Apply revision `0284_derive_usage_versions` before starting the updated backend.
+It drops the duplicate JSON distribution from stored bucket usage snapshots.
+BucketReef calculates the distribution from the saved version counts and byte
+totals on read. Existing snapshots remain usable, including scans limited to
+current objects. The downgrade reconstructs the JSON column from the same
+counts and totals.
+
 ## Manager IAM role trust policy format
 
 The Manager role creation and update APIs take `assume_role_policy_document` as

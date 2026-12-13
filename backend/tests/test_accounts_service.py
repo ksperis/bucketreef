@@ -2330,7 +2330,6 @@ def _seed_account_derived_rows(db_session, *, endpoint: StorageEndpoint, account
                 storage_class_distribution=[],
                 size_distribution=[],
                 age_distribution=[],
-                current_noncurrent_distribution=[],
             ),
         ]
     )

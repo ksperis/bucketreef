@@ -1166,7 +1166,6 @@ def test_delete(db_session):
                 storage_class_distribution=[],
                 size_distribution=[],
                 age_distribution=[],
-                current_noncurrent_distribution=[],
             ),
         ]
     )

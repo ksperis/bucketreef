@@ -980,7 +980,6 @@ def _seed_s3_user_derived_rows(db_session, *, endpoint: StorageEndpoint, s3_user
                 storage_class_distribution=[],
                 size_distribution=[],
                 age_distribution=[],
-                current_noncurrent_distribution=[],
             ),
         ]
     )

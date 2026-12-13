@@ -13,11 +13,11 @@ from app.models.bucket_usage_stats import (
 )
 from app.services.bucket_usage_stats_scan import (
     AGE_BUCKETS,
-    CURRENT_VERSION_LABELS,
     DATA_TYPE_LABELS,
     DATA_TYPE_ORDER,
     SIZE_BUCKETS,
     DistributionBuilder,
+    build_version_distribution,
 )
 
 
@@ -199,7 +199,7 @@ def _aggregate_distributions(
             order=[key for key, _, _, _ in AGE_BUCKETS] + ["unknown"],
             include_zero_keys=True,
         ),
-        current_vs_noncurrent=_current_noncurrent_entries(
+        current_vs_noncurrent=build_version_distribution(
             current_count=totals.current_version_count,
             current_bytes=totals.current_bytes,
             noncurrent_count=totals.noncurrent_version_count,
@@ -232,30 +232,4 @@ def _merge_distribution_entries(
         total_count=total_count,
         total_bytes=total_bytes,
         include_zero_keys=include_zero_keys,
-    )
-
-
-def _current_noncurrent_entries(
-    *,
-    current_count: int,
-    current_bytes: int,
-    noncurrent_count: int,
-    noncurrent_bytes: int,
-    total_count: int,
-    total_bytes: int,
-) -> list[BucketUsageStatsDistributionEntry]:
-    builder = DistributionBuilder(
-        CURRENT_VERSION_LABELS,
-        ["current", "noncurrent"],
-    )
-    builder.add("current", count=current_count, bytes_value=current_bytes)
-    builder.add(
-        "noncurrent",
-        count=noncurrent_count,
-        bytes_value=noncurrent_bytes,
-    )
-    return builder.entries(
-        total_count=total_count,
-        total_bytes=total_bytes,
-        include_zero_keys=True,
     )

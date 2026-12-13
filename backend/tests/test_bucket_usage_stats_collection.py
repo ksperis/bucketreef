@@ -50,7 +50,6 @@ def _snapshot_row(*, account_id: int, bucket_name: str, calculated_at) -> Snapsh
         storage_class_distribution=[],
         size_distribution=[],
         age_distribution=[],
-        current_noncurrent_distribution=[],
         calculated_at=calculated_at,
     )
 

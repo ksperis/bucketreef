@@ -23486,27 +23486,6 @@
           "check": null
         },
         {
-          "id": "field:bucket_usage_stats_snapshots.current_noncurrent_distribution",
-          "name": "current_noncurrent_distribution",
-          "type": {
-            "id": "json",
-            "name": "json"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:bucket_usage_stats_snapshots.warnings",
           "name": "warnings",
           "type": {
@@ -29228,7 +29207,7 @@
       "x": 0,
       "y": 6738,
       "width": 1320,
-      "height": 3886,
+      "height": 3856,
       "color": "#D97706",
       "order": 4
     },

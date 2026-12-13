@@ -351,6 +351,28 @@ class DistributionBuilder:
         return result
 
 
+def build_version_distribution(
+    *,
+    current_count: int,
+    current_bytes: int,
+    noncurrent_count: int,
+    noncurrent_bytes: int,
+    total_count: int,
+    total_bytes: int,
+    scan_mode: BucketUsageStatsScanMode = "versions",
+) -> list[BucketUsageStatsDistributionEntry]:
+    if scan_mode == "current_only":
+        return []
+    builder = DistributionBuilder(CURRENT_VERSION_LABELS)
+    builder.add("current", count=current_count, bytes_value=current_bytes)
+    builder.add("noncurrent", count=noncurrent_count, bytes_value=noncurrent_bytes)
+    return builder.entries(
+        total_count=total_count,
+        total_bytes=total_bytes,
+        include_zero_keys=True,
+    )
+
+
 class BucketUsageScan:
     def __init__(self, calculated_at: datetime) -> None:
         self.calculated_at = calculated_at
@@ -365,10 +387,6 @@ class BucketUsageScan:
             | {"unknown": "Unknown"},
             [key for key, _, _, _ in AGE_BUCKETS] + ["unknown"],
         )
-        self.current_versions = DistributionBuilder(
-            CURRENT_VERSION_LABELS,
-            ["current", "noncurrent"],
-        )
         self.object_version_count = 0
         self.current_version_count = 0
         self.noncurrent_version_count = 0
@@ -381,14 +399,12 @@ class BucketUsageScan:
     def add_entry(self, entry: ObjectVersionEntry) -> None:
         self.object_version_count += 1
         self.total_bytes += entry.size
-        current_key = "current" if entry.is_latest else "noncurrent"
         if entry.is_latest:
             self.current_version_count += 1
             self.current_bytes += entry.size
         else:
             self.noncurrent_version_count += 1
             self.noncurrent_bytes += entry.size
-        self.current_versions.add(current_key, bytes_value=entry.size)
         self.data_types.add(classify_data_type(entry.key), bytes_value=entry.size)
         storage_class = (
             (entry.storage_class or "STANDARD").strip().upper() or "STANDARD"
@@ -448,15 +464,6 @@ class BucketUsageScan:
         version_listing_available: bool,
         warnings: list[str],
     ) -> BucketUsageStatsSnapshot:
-        current_vs_noncurrent = (
-            []
-            if scan_mode == "current_only"
-            else self.current_versions.entries(
-                total_count=self.object_version_count,
-                total_bytes=self.total_bytes,
-                include_zero_keys=True,
-            )
-        )
         return BucketUsageStatsSnapshot(
             scope_kind=target.scope_kind,
             scope_id=target.scope_id,
@@ -490,7 +497,15 @@ class BucketUsageScan:
                 total_bytes=self.total_bytes,
                 include_zero_keys=True,
             ),
-            current_vs_noncurrent=current_vs_noncurrent,
+            current_vs_noncurrent=build_version_distribution(
+                current_count=self.current_version_count,
+                current_bytes=self.current_bytes,
+                noncurrent_count=self.noncurrent_version_count,
+                noncurrent_bytes=self.noncurrent_bytes,
+                total_count=self.object_version_count,
+                total_bytes=self.total_bytes,
+                scan_mode=scan_mode,
+            ),
             warnings=warnings,
             calculated_at=self.calculated_at,
         )

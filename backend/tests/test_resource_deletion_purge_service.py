@@ -43,7 +43,6 @@ def _snapshot(context_id: str, bucket_name: str) -> BucketUsageStatsSnapshot:
         storage_class_distribution=[],
         size_distribution=[],
         age_distribution=[],
-        current_noncurrent_distribution=[],
     )
 
 
