@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ExecutionContext } from "../api/executionContexts";
@@ -67,5 +67,46 @@ describe("useExecutionContextCatalog", () => {
     await waitFor(() => expect(result.current.selectedContextId).toBe("os-region-b"));
     expect(result.current.selectedContext?.id).toBe("os-region-b");
     expect(result.current.selectedContextId).not.toBe("account-other");
+  });
+
+  it("keeps an unavailable Browser link from selecting the stored context", async () => {
+    localStorage.setItem(CLIENT_STORAGE_KEYS.selectedBrowserExecutionContext, "2");
+    apiMocks.listExecutionContexts.mockResolvedValue([context("2")]);
+    const { result } = renderHook(() => {
+      const state = useExecutionContextCatalog({
+        scope: "browser",
+        storageKey: CLIENT_STORAGE_KEYS.selectedBrowserExecutionContext,
+        accessDeniedMessage: "denied",
+      });
+      const [params, setParams] = useSearchParams();
+      return { ...state, params, setParams };
+    }, {
+      wrapper: ({ children }) => <MemoryRouter initialEntries={["/browser?ctx=1&bucket=old"]}>{children}</MemoryRouter>,
+    });
+
+    await waitFor(() => expect(result.current.contextUnavailable).toBe(true));
+    expect(result.current.selectedContext).toBeNull();
+    expect(result.current.selectedContextId).toBeNull();
+    expect(result.current.params.toString()).toBe("ctx=1&bucket=old");
+
+    act(() => result.current.setParams({ ctx: "2" }));
+    await waitFor(() => expect(result.current.selectedContextId).toBe("2"));
+    expect(result.current.contextUnavailable).toBe(false);
+  });
+
+  it("resolves legacy Browser links to an authorized context for the same resource", async () => {
+    apiMocks.listExecutionContexts.mockResolvedValue([
+      { ...context("2"), previous_context_ids: ["conn-7"] },
+    ]);
+    const { result } = renderHook(() => useExecutionContextCatalog({
+      scope: "browser",
+      storageKey: CLIENT_STORAGE_KEYS.selectedBrowserExecutionContext,
+      accessDeniedMessage: "denied",
+    }), {
+      wrapper: ({ children }) => <MemoryRouter initialEntries={["/browser?ctx=conn-7"]}>{children}</MemoryRouter>,
+    });
+
+    await waitFor(() => expect(result.current.selectedContextId).toBe("2"));
+    expect(result.current.contextUnavailable).toBe(false);
   });
 });

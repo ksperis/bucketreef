@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.core.logging_security import configure_secure_logging
 from app.core.sensitive_data import sanitized_error_log_detail
-from app.db import AccountIAMUser, PortalIAMRevocation, S3Account, User
+from app.db import AccountIAMUser, PortalIAMRevocation, PortalStorageSpaceMetadata, S3Account, User
 from app.models.app_settings import GeneralSettings
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.effective_access_contracts import ResolvedUserAccess
@@ -39,6 +39,13 @@ class ReconcileSummary(TypedDict):
     reconciled: int
     removed: int
     errors: list[ReconcileError]
+
+
+class StorageSpacePolicyResult(TypedDict):
+    account_id: int
+    space_id: int
+    status: Literal["current", "outdated", "updated", "error"]
+    error: str | None
 
 
 def _new_summary(account: S3Account) -> ReconcileSummary:
@@ -206,12 +213,56 @@ def reconcile_portal_iam(
         db.close()
 
 
+def reconcile_storage_space_policies(
+    *, dry_run: bool = True, account_id: int | None = None,
+) -> list[StorageSpacePolicyResult]:
+    with SessionLocal() as db:
+        if not load_app_settings_for_db(db).general.portal_enabled:
+            logger.info("Portal is disabled. Storage Space policies were skipped.")
+            return []
+        statement = select(PortalStorageSpaceMetadata.id, PortalStorageSpaceMetadata.account_id)
+        if account_id is not None:
+            statement = statement.where(PortalStorageSpaceMetadata.account_id == account_id)
+        targets = db.execute(statement.order_by(PortalStorageSpaceMetadata.id)).all()
+        portal = PortalService(db)
+        results: list[StorageSpacePolicyResult] = []
+        for space_id, project_id in targets:
+            result: StorageSpacePolicyResult = {
+                "account_id": project_id, "space_id": space_id, "status": "current", "error": None,
+            }
+            try:
+                account = db.get(S3Account, project_id)
+                metadata = db.get(PortalStorageSpaceMetadata, space_id)
+                if account is None or metadata is None or metadata.account_id != project_id:
+                    raise ValueError("Storage Space or account changed during reconciliation")
+                if portal.reconcile_storage_space_bucket_policy(account, metadata, dry_run=dry_run):
+                    result["status"] = "outdated" if dry_run else "updated"
+            except Exception as exc:  # noqa: BLE001 - reconcile remaining Spaces independently
+                db.rollback()
+                result["status"] = "error"
+                result["error"] = sanitized_error_log_detail(exc)
+            results.append(result)
+        return results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reconcile Portal IAM identities from canonical access roles.")
     parser.add_argument("--apply", action="store_true", help="Apply changes. Without this flag, only a dry-run is performed.")
     parser.add_argument("--account-id", type=int, help="Limit reconciliation to one database account id.")
+    parser.add_argument(
+        "--storage-space-policies-only", action="store_true",
+        help="Check or update Storage Space bucket policies without modifying IAM users, groups, or keys.",
+    )
     args = parser.parse_args()
     configure_secure_logging(level="INFO")
+    if args.storage_space_policies_only:
+        results = reconcile_storage_space_policies(dry_run=not args.apply, account_id=args.account_id)
+        logger.info("mode=%s storage-space-policies-only", "apply" if args.apply else "dry-run")
+        for result in results:
+            logger.info("%s", json.dumps(result, sort_keys=True))
+        if any(result["status"] == "error" for result in results):
+            raise SystemExit(1)
+        return
     summaries = reconcile_portal_iam(dry_run=not args.apply, account_id=args.account_id)
     logger.info("mode=%s", "apply" if args.apply else "dry-run")
     for summary in summaries:

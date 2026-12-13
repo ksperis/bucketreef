@@ -42,6 +42,11 @@ function readSessionInfo(): SessionInfo {
   };
 }
 
+function canonicalContextId(contexts: ExecutionContext[], id: string | null): string | null {
+  if (!id || contexts.some((context) => context.id === id)) return id;
+  return contexts.find((context) => context.previous_context_ids?.includes(id))?.id ?? id;
+}
+
 export function useExecutionContextCatalog({
   scope,
   storageKey,
@@ -56,6 +61,10 @@ export function useExecutionContextCatalog({
   const [selectedContextId, setSelectedContextIdState] = useState<string | null>(null);
   const [accessError, setAccessError] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const urlContext = searchParams.get(EXECUTION_CONTEXT_URL_PARAM);
+  const requestedContextId = canonicalContextId(contexts, urlContext);
+  const contextUnavailable = scope === "browser" && requiresSelection && contextsLoaded && !loadFailed
+    && Boolean(requestedContextId) && !contexts.some((context) => context.id === requestedContextId);
 
   useEffect(() => {
     const handleRefresh = () => setRefreshToken((value) => value + 1);
@@ -119,20 +128,15 @@ export function useExecutionContextCatalog({
       clearSelection();
       return;
     }
-    if (!contextsLoaded || loadFailed) return;
+    if (!contextsLoaded || loadFailed || contextUnavailable) return;
 
     const availableIds = contexts.map((context) => context.id);
-    const urlContext = searchParams.get(EXECUTION_CONTEXT_URL_PARAM);
     const storedContext = readClientStorage(storageKey);
-    const canonicalContext = (id: string | null) =>
-      id && !availableIds.includes(id)
-        ? contexts.find((context) => context.previous_context_ids?.includes(id))?.id ?? id
-        : id;
     const nextId = resolveUrlScopedSelection({
       availableIds,
-      urlValue: canonicalContext(urlContext),
+      urlValue: requestedContextId,
       currentValue: selectedContextId,
-      fallbackValues: [canonicalContext(storedContext)],
+      fallbackValues: [canonicalContextId(contexts, storedContext)],
     });
 
     if (!nextId) {
@@ -152,24 +156,28 @@ export function useExecutionContextCatalog({
   }, [
     contexts,
     contextsLoaded,
+    contextUnavailable,
     loadFailed,
+    requestedContextId,
     requiresSelection,
     searchParams,
     selectedContextId,
     setSearchParams,
     storageKey,
+    urlContext,
   ]);
 
   const selectedContext = useMemo(
-    () => contexts.find((context) => context.id === selectedContextId) ?? null,
-    [contexts, selectedContextId],
+    () => contextUnavailable ? null : contexts.find((context) => context.id === selectedContextId) ?? null,
+    [contexts, contextUnavailable, selectedContextId],
   );
 
   return {
     contexts,
     contextsLoaded,
-    selectedContextId,
+    selectedContextId: contextUnavailable ? null : selectedContextId,
     selectedContext,
+    contextUnavailable,
     refreshContexts,
     requiresSelection,
     accessError,

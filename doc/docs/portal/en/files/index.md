@@ -1,5 +1,8 @@
 # Files in a Storage Space
 
+If you switch projects from a Storage Space, Portal opens the Spaces list for
+the new project.
+
 Use this page for file work inside an active Portal Storage Space.
 
 ## Main tasks

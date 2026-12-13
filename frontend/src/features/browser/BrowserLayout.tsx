@@ -34,6 +34,8 @@ import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import ExecutionDestinationControl, {
   buildExecutionDestinationControlModel,
 } from "../shared/ExecutionDestinationControl";
+import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
+import { useI18n } from "../../i18n";
 
 export type BrowserSidebarBodyRenderer = (args: SidebarBodyRenderArgs) => ReactNode;
 
@@ -65,6 +67,7 @@ export function useBrowserSidebarSlot(): BrowserSidebarSlotContextValue {
 
 function BrowserShell() {
   const { text } = useBrowserI18n();
+  const { t } = useI18n();
   const { text: shellText } = useShellI18n();
   const { generalSettings } = useGeneralSettings();
   const location = useLocation();
@@ -78,6 +81,7 @@ function BrowserShell() {
     requiresContextSelection,
     sessionAccountName,
     accessError,
+    contextUnavailable,
   } = useBrowserContext();
   const [identityState, setIdentityState] = useState<BrowserIdentityState>(EMPTY_BROWSER_IDENTITY_STATE);
   const [sidebarBody, setSidebarBodyState] = useState<BrowserSidebarBodyRenderer | null>(null);
@@ -88,11 +92,15 @@ function BrowserShell() {
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
   const isBrowserExplorerRoute = normalizedPath === "/browser";
   const selected = contexts.find((a) => a.id === selectedContextId);
+  const browserMode = selected?.browser_mode;
   const canLoadManagerIdentity = !(
-    selected?.kind === "portal_account" ||
+    browserMode || selected?.kind === "portal_account" ||
     selected?.kind === "connection" && selected.capabilities.can_manage_iam === false
   );
-  const identityLabel = identityState.iamIdentity
+  const browserAccessLabel = browserMode === "connection"
+    ? t({ en: "Shared S3 connection", fr: "Connexion S3 partagée", de: "Gemeinsame S3-Verbindung", zh: "共享 S3 连接" })
+    : browserMode ? t(BROWSER_ACCESS_LABELS[browserMode]) : null;
+  const managerIdentityLabel = identityState.iamIdentity
     ? identityState.accessMode === "connection"
       ? text("S3 Identity: {identity}", { identity: identityState.iamIdentity })
       : text("IAM Identity: {identity}", { identity: identityState.iamIdentity })
@@ -145,6 +153,10 @@ function BrowserShell() {
     const nextParams = new URLSearchParams(searchParams);
     if (value) nextParams.set("ctx", value);
     else nextParams.delete("ctx");
+    if (contextUnavailable) {
+      nextParams.delete("bucket");
+      nextParams.delete("prefix");
+    }
     // Keep the mounted draft and executor until route guards accept the change.
     setSearchParams(nextParams, { replace: true });
   };
@@ -155,7 +167,7 @@ function BrowserShell() {
     onActivated: handleS3AccountChange,
   });
   const showSelector = requiresContextSelection && (
-    contexts.length > 1 || openStackSelector.candidateCount > 0
+    contexts.length > 1 || (contextUnavailable && contexts.length > 0) || openStackSelector.candidateCount > 0
   );
   const hasSelectableContext = contexts.length > 0 || openStackSelector.candidateCount > 0;
   const setSidebarBody = useCallback((renderer: BrowserSidebarBodyRenderer | null) => {
@@ -183,7 +195,10 @@ function BrowserShell() {
             selectedContextId={selectedContextId}
             onContextChange={(value) => openStackSelector.handleContextChange(value, handleS3AccountChange)}
             selectedLabel={selectedLabel}
-            identityLabel={identityLabel}
+            identityLabel={browserAccessLabel ?? managerIdentityLabel}
+            identityHeading={browserAccessLabel
+              ? t({ en: "Browser access", fr: "Accès Browser", de: "Browser-Zugriff", zh: "Browser 访问" })
+              : undefined}
             widthClassName={mode === "icon" ? TOPBAR_CONTEXT_SELECTOR_ICON_WIDTH_CLASS : TOPBAR_CONTEXT_SELECTOR_WIDTH_CLASS}
             icon={<AccountControlIcon className="h-4 w-4" />}
             triggerMode={mode}
@@ -193,7 +208,7 @@ function BrowserShell() {
           <TopbarStaticAccountControl
             mode={mode}
             selectedLabel={selectedLabel}
-            title={identityLabel ?? undefined}
+            title={browserAccessLabel ?? managerIdentityLabel ?? undefined}
             icon={<AccountControlIcon className="h-4 w-4" />}
             muted={!selected}
           />
@@ -268,6 +283,14 @@ function BrowserShell() {
         disableMainScroll={isBrowserExplorerRoute}
       >
         {isBrowserExplorerRoute && accessError ? <PageBanner tone="warning">{accessError}</PageBanner> : null}
+        {isBrowserExplorerRoute && contextUnavailable ? (
+          <PageBanner tone="warning">{t({
+            en: "The requested Browser context is unavailable.",
+            fr: "Le contexte Browser demandé n’est pas disponible.",
+            de: "Der angeforderte Browser-Kontext ist nicht verfügbar.",
+            zh: "请求的 Browser 上下文不可用。",
+          })}</PageBanner>
+        ) : null}
         {isBrowserExplorerRoute && openStackSelector.error ? (
           <PageBanner tone="warning" className="mb-3">{openStackSelector.error}</PageBanner>
         ) : null}

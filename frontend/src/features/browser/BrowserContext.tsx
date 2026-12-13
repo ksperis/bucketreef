@@ -26,6 +26,7 @@ type BrowserContextState = {
   setExecutionEndpointId: (endpointId: number) => void;
   sessionAccountName: string | null;
   accessError?: string | null;
+  contextUnavailable?: boolean;
 };
 
 const Ctx = createContext<BrowserContextState>({
@@ -54,6 +55,7 @@ export function BrowserContextProvider({ children }: { children: ReactNode }) {
     selectedContext,
     requiresSelection: requiresContextSelection,
     accessError,
+    contextUnavailable,
     sessionAccountName,
   } = useExecutionContextCatalog({
     scope: "browser",
@@ -95,6 +97,7 @@ export function BrowserContextProvider({ children }: { children: ReactNode }) {
         setExecutionEndpointId,
         sessionAccountName,
         accessError,
+        contextUnavailable,
       }}
     >
       {children}

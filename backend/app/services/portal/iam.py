@@ -399,9 +399,9 @@ class PortalIamMixin:
         return active.access_key_id, active.secret_access_key
 
     def get_portal_credentials(self, user: User, account: S3Account, portal_role: str | None) -> tuple[str, str]:
-        """Expose portal IAM credentials for manager access."""
+        """Resolve the Portal IAM credentials for internal storage operations."""
         iam_service = self._get_iam_service(account)
-        link, _, _ = self._ensure_portal_user(user, account, iam_service)
+        link, _, created = self._ensure_portal_user(user, account, iam_service)
         self._sync_user_group_membership(
             iam_service,
             link.iam_username,
@@ -409,6 +409,9 @@ class PortalIamMixin:
             account=account,
         )
         self._sync_user_storage_space_projection(user, account, portal_role, iam_service, link.iam_username)
+        if created:
+            # Existing Space boundaries need the newly provisioned principal.
+            self._sync_account_storage_space_bucket_policies(account)
         return self._active_credentials(link, iam_service)
 
     def _ensure_active_key(self, link: AccountIAMUser, iam_service: RGWIAMService) -> PortalAccessKey:

@@ -902,6 +902,44 @@ def test_portal_user_creation_uses_managed_name_without_adopting_existing_remote
     assert link.active_secret_key == "SK-MANAGED"
 
 
+def test_first_portal_credentials_project_the_new_identity_into_existing_spaces(db_session, monkeypatch):
+    account = make_s3_account(db_session, name="portal-existing-space", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    user = User(email="portal-existing-space@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.flush()
+    db_session.add(UserS3Account(user_id=user.id, account_id=account.id, portal_role="portal_manager"))
+    space = PortalStorageSpaceMetadata(account_id=account.id, bucket_name="existing-space", visibility="shared")
+    db_session.add(space)
+    db_session.commit()
+    service = PortalService(db_session)
+    iam = Mock()
+    username = portal_iam_username(account.id, user.id)
+    remote_user = IAMUser(name=username, user_id="managed-uid")
+    iam.create_user.return_value = (remote_user, IAMAccessKey(access_key_id="AK-PORTAL", secret_access_key="SK-PORTAL"))
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
+    monkeypatch.setattr(service, "_sync_user_storage_space_projection", Mock())
+    monkeypatch.setattr(service, "_active_credentials", lambda link, _iam: (link.active_access_key, link.active_secret_key))
+    original = service._storage_space_bucket_policy(account, space.bucket_name, space, None)
+    assert original["Statement"][0]["Principal"] == "*"
+    read_policy = Mock(return_value=original)
+    write_policy = Mock()
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", read_policy)
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", write_policy)
+
+    assert service.get_portal_credentials(user, account, "portal_manager") == ("AK-PORTAL", "SK-PORTAL")
+
+    write_policy.assert_called_once()
+    assert write_policy.call_args.args[0] == space.bucket_name
+    projected = write_policy.call_args.kwargs["policy"]["Statement"][0]
+    assert projected["Effect"] == "Deny"
+    assert f"arn:aws:iam::{account.rgw_account_id}:user/{username}" in projected["NotPrincipal"]["AWS"]
+
+    iam.get_user.return_value = remote_user
+    assert service.get_portal_credentials(user, account, "portal_manager") == ("AK-PORTAL", "SK-PORTAL")
+    write_policy.assert_called_once()
+
+
 def test_portal_user_creation_retries_busy_link_without_replaying_remote_create(db_session, monkeypatch):
     account = make_s3_account(db_session, name="portal-managed-busy")
     user = User(email="portal-managed-busy@example.com", hashed_password="x", role="ui_user")

@@ -218,6 +218,32 @@ describe("BrowserLayout", () => {
     expect(fetchManagerContextMock).toHaveBeenCalledWith("ctx-1");
   });
 
+  it.each([
+    ["personal_iam", "Personal IAM access"],
+    ["portal", "Portal access"],
+    ["account_root", "Account Root access"],
+    ["personal_key", "Personal key access"],
+    ["shared_key", "Shared key access"],
+    ["connection", "Shared S3 connection"],
+  ] as const)("shows the resolved %s Browser mode without querying Manager", (browserMode, label) => {
+    useBrowserContextMock.mockReturnValue(buildBrowserContext({
+      contexts: [buildExecutionContext("ctx-1", { display_name: "Main account", browser_mode: browserMode })],
+    }));
+
+    render(
+      <MemoryRouter initialEntries={["/browser"]}>
+        <Routes>
+          <Route path="/browser" element={<BrowserLayout />}>
+            <Route index element={<BrowserSidebarSlotConsumer />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTitle(label)).toHaveTextContent("Main account");
+    expect(fetchManagerContextMock).not.toHaveBeenCalled();
+  });
+
   it("renders the only Browser account as a static topbar control", () => {
     useBrowserContextMock.mockReturnValue(buildBrowserContext({
       contexts: [buildExecutionContext("ctx-1", { display_name: "Main account" })],
@@ -236,6 +262,29 @@ describe("BrowserLayout", () => {
     expect(screen.queryByRole("button", { name: "Browser account selector" })).not.toBeInTheDocument();
     expect(screen.getByText("Main account")).toBeInTheDocument();
     expect(capturedSelectorProps).toBeNull();
+  });
+
+  it("offers the sole authorized context as an explicit choice when the link is unavailable", () => {
+    useBrowserContextMock.mockReturnValue(buildBrowserContext({
+      contexts: [buildExecutionContext("2", { display_name: "Project01" })],
+      selectedContextId: null,
+      contextUnavailable: true,
+    }));
+
+    render(
+      <MemoryRouter initialEntries={["/browser?ctx=1&bucket=old"]}>
+        <Routes>
+          <Route path="/browser" element={<BrowserLayout />}>
+            <Route index element={<BrowserSidebarSlotConsumer />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("The requested Browser context is unavailable.")).toBeInTheDocument();
+    expect(screen.queryByText("Browser page content")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Browser account selector" })).toBeInTheDocument();
+    expect(fetchManagerContextMock).not.toHaveBeenCalled();
   });
 
   it("offers a discovered OpenStack project when no executable Browser context exists yet", () => {

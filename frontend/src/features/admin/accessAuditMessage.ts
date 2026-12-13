@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import type { AccessAuditRightCode, AccessAuditScope } from "../../api/accessAudit";
 import { interpolateText, useI18n, type I18nMessage } from "../../i18n";
 import { adminMessage } from "./adminI18n";
-import { BROWSER_ACCESS_LABELS } from "./BrowserAccessModeSelect";
+import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
 
 const m = (en: string, zh: string) => adminMessage(en, zh);
 

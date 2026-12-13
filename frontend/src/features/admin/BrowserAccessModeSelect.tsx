@@ -3,18 +3,10 @@ import type { AccountBrowserMode, BrowserAccessMode, S3UserBrowserMode } from ".
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
 import { useI18n } from "../../i18n";
+import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
 
 export const ACCOUNT_BROWSER_MODES: readonly AccountBrowserMode[] = ["portal", "personal_iam", "account_root"];
 export const RGW_USER_BROWSER_MODES: readonly S3UserBrowserMode[] = ["personal_key", "shared_key"];
-
-export const BROWSER_ACCESS_LABELS = {
-  portal: { en: "Portal access", fr: "Accès Portal", de: "Portal-Zugriff", zh: "Portal 访问" },
-  personal_iam: { en: "Personal IAM access", fr: "Accès IAM personnel", de: "Persönlicher IAM-Zugriff", zh: "个人 IAM 访问" },
-  account_root: { en: "Account Root access", fr: "Accès Root de l’account", de: "Konto-Root-Zugriff", zh: "账户 Root 访问" },
-  personal_key: { en: "Personal key access", fr: "Clé personnelle", de: "Persönlicher Schlüssel", zh: "个人密钥" },
-  shared_key: { en: "Shared key access", fr: "Clé partagée", de: "Gemeinsamer Schlüssel", zh: "共享密钥" },
-  connection: { en: "Access", fr: "Accès", de: "Zugriff", zh: "访问" },
-};
 
 export function useShowBrowserRights() {
   const { generalSettings } = useGeneralSettings();

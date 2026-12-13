@@ -119,7 +119,7 @@ class PortalIamPolicyDocumentsMixin:
         return self._storage_space_role_actions("Manager")
 
     def _without_storage_space_policy_statements(self, policy: Optional[dict]) -> Optional[dict]:
-        if not isinstance(policy, dict):
+        if not isinstance(policy, dict) or not isinstance(policy.get("Statement"), (dict, list)):
             return None
         statements = policy.get("Statement") or []
         if not isinstance(statements, list):
@@ -130,8 +130,6 @@ class PortalIamPolicyDocumentsMixin:
             self._storage_space_archived_sid,
         }
         filtered = [stmt for stmt in statements if not (isinstance(stmt, dict) and stmt.get("Sid") in managed_sids)]
-        if not filtered:
-            return None
         cleaned = copy.deepcopy(policy)
         cleaned["Statement"] = filtered
         if "Version" not in cleaned:
@@ -146,23 +144,16 @@ class PortalIamPolicyDocumentsMixin:
         existing_policy: Optional[dict],
     ) -> dict:
         """Preserve external rules and always enforce the space access boundary."""
-        policy = self._without_storage_space_policy_statements(existing_policy) or {
-            "Version": "2012-10-17",
-            "Statement": [],
-        }
-        statements = policy["Statement"]
         resources = self._bucket_arns(bucket_name, account)
         actions = self._storage_space_policy_actions()
         if metadata.archived_at:
-            statements.append(
-                {
-                    "Sid": self._storage_space_archived_sid,
-                    "Effect": "Deny",
-                    "Principal": "*",
-                    "Action": actions,
-                    "Resource": resources,
-                }
-            )
+            statement = {
+                "Sid": self._storage_space_archived_sid,
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": actions,
+                "Resource": resources,
+            }
         else:
             allowed_principals = self._portal_policy_principals_for_space(account, metadata)
             statement: dict[str, Any] = {
@@ -175,8 +166,13 @@ class PortalIamPolicyDocumentsMixin:
                 statement["NotPrincipal"] = {"AWS": allowed_principals}
             else:
                 statement["Principal"] = "*"
-            statements.append(statement)
-        policy["Statement"] = statements
+        return self._merge_storage_space_boundary(existing_policy, statement)
+
+    def _merge_storage_space_boundary(self, existing_policy: Optional[dict], statement: dict) -> dict:
+        policy = self._without_storage_space_policy_statements(existing_policy)
+        if policy is None:
+            policy = {"Version": "2012-10-17", "Statement": []}
+        policy["Statement"].append(statement)
         return policy
 
     def _role_precedence(self, role: PortalStorageSpaceRole) -> int:

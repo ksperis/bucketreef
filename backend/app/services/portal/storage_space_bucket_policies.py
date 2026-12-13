@@ -16,6 +16,7 @@ from app.db import (
 )
 from app.core.domain_enums import PortalAccountRole
 from app.services import s3_bucket_access
+from app.services.portal.exceptions import PortalOperationError
 from app.services.s3_client_options import resolve_s3_endpoint
 
 
@@ -186,3 +187,28 @@ class PortalStorageSpaceBucketPoliciesMixin:
         )
         for metadata in metadata_rows:
             self._sync_storage_space_access_projection(account, metadata, sync_participants=False)
+
+    def reconcile_storage_space_bucket_policy(
+        self,
+        account: S3Account,
+        metadata: PortalStorageSpaceMetadata,
+        *,
+        dry_run: bool,
+    ) -> bool:
+        """Check or update only the bucket policy from a read-only maintenance session."""
+        if not resolve_s3_endpoint(account):
+            raise PortalOperationError("Storage Space account has no S3 endpoint")
+        bucket_name = metadata.bucket_name
+        key, secret = self._account_credentials(account)
+        client = {**self._s3_client_kwargs(account), "access_key": key, "secret_key": secret}
+        boundary = self._storage_space_bucket_policy(account, bucket_name, metadata, None)["Statement"][0]
+        self.db.rollback()
+
+        existing = s3_bucket_access.get_bucket_policy(bucket_name, **client)
+        if existing is not None and not isinstance(existing.get("Statement"), (dict, list)):
+            raise PortalOperationError("Unable to read the current bucket policy statements")
+        expected = self._merge_storage_space_boundary(existing, boundary)
+        differs = expected != existing
+        if differs and not dry_run:
+            s3_bucket_access.put_bucket_policy(bucket_name, policy=expected, **client)
+        return differs

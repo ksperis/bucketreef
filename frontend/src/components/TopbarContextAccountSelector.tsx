@@ -83,6 +83,7 @@ type TopbarContextAccountSelectorProps = {
   onContextChange: (selectedValue: string) => void;
   selectedLabel: string;
   identityLabel: string | null;
+  identityHeading?: string;
   widthClassName?: string;
   searchThreshold?: number;
   openInPortal?: boolean;
@@ -99,6 +100,7 @@ export default function TopbarContextAccountSelector({
   onContextChange,
   selectedLabel,
   identityLabel,
+  identityHeading,
   widthClassName = TOPBAR_CONTEXT_SELECTOR_WIDTH_CLASS,
   searchThreshold = 6,
   openInPortal = true,
@@ -251,7 +253,7 @@ export default function TopbarContextAccountSelector({
         ) : (
           <div className="shell-menu-muted rounded-md border px-2.5 py-2">
             <p className="shell-muted-text ui-caption uppercase">
-              {text("currentIamIdentity")}
+              {identityHeading ?? text("currentIamIdentity")}
             </p>
             <p className="truncate ui-caption font-semibold text-[var(--shell-text)]">
               {identityLabel ?? text("unavailableForContext")}

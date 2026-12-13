@@ -44,7 +44,7 @@ const ACCOUNTS = [
 ] satisfies PortalAccount[];
 
 function Probe() {
-  const { selectedAccountId } = usePortalAccountContext();
+  const { selectedAccountId, setSelectedAccountId } = usePortalAccountContext();
   const location = useLocation();
   const navigate = useNavigate();
   return (
@@ -53,6 +53,7 @@ function Probe() {
       <div data-testid="location">{`${location.pathname}${location.search}`}</div>
       <button type="button" onClick={() => navigate("/portal/storage-spaces")}>Navigate without project</button>
       <button type="button" onClick={() => navigate("/portal?project=102")}>Open project 102</button>
+      <button type="button" onClick={() => setSelectedAccountId("102")}>Switch to project 102</button>
     </>
   );
 }
@@ -142,6 +143,20 @@ describe("PortalAccountProvider", () => {
     await user.click(screen.getByRole("button", { name: "Open project 102" }));
 
     await waitFor(() => expect(screen.getByTestId("selected")).toHaveTextContent("102"));
+  });
+
+  it.each([
+    "/portal/storage-spaces/project-101-space?project=101&bucket=project-101-space&tab=files",
+    "/portal/storage-spaces/project-101-space/objects/a.txt?project=101&tab=history",
+  ])("switches from a project-scoped detail to the new project's list at %s", async (initialEntry) => {
+    const user = userEvent.setup();
+    renderProvider(initialEntry);
+    await waitFor(() => expect(screen.getByTestId("selected")).toHaveTextContent("101"));
+
+    await user.click(screen.getByRole("button", { name: "Switch to project 102" }));
+
+    await waitFor(() => expect(screen.getByTestId("selected")).toHaveTextContent("102"));
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/portal\/storage-spaces\?project=102$/);
   });
 });
 

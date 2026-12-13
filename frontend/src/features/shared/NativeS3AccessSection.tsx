@@ -6,7 +6,7 @@ import DataTableShell, { type DataTableColumn } from "../../components/list/Data
 import { ListActionButton, ListActions } from "../../components/list/ListControls";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import { useI18n } from "../../i18n";
-import { BROWSER_ACCESS_LABELS } from "../admin/BrowserAccessModeSelect";
+import { BROWSER_ACCESS_LABELS } from "./browserAccessLabels";
 
 const STATES = {
   pending: { en: "Pending", fr: "En attente", de: "Ausstehend", zh: "待处理" },

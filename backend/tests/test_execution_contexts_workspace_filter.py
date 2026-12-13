@@ -520,21 +520,34 @@ def test_browser_workspace_global_gates_override_enabled_project(
         rgw_account_id="RGW-PORTAL-GATED",
         storage_endpoint=endpoint,
     )
-    db_session.add(
-        UserS3Account(
-            user_id=user.id,
-            account_id=account.id,
-            manager_role=None,
-            portal_role=PortalAccountRole.PORTAL_USER.value,
-        )
+    grant = UserS3Account(
+        user_id=user.id,
+        account_id=account.id,
+        manager_role=None,
+        portal_role=PortalAccountRole.PORTAL_USER.value,
+        browser_mode="portal",
     )
+    db_session.add(grant)
     db_session.commit()
     settings = _configure_portal_browser_catalog(monkeypatch, enabled=True)
+    assert [context.id for context in execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session)] == [str(account.id)]
+
     setattr(settings.general, disabled_gate, False)
+    def unexpected_credentials(*_args):
+        pytest.fail("A disabled Browser mode must be rejected before credentials are resolved")
 
-    contexts = execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session)
+    monkeypatch.setattr(PortalService, "get_portal_credentials", unexpected_credentials)
+    assert execution_contexts.list_execution_contexts(workspace="browser", user=user, db=db_session) == []
+    with pytest.raises(HTTPException) as unavailable:
+        resolve_s3_execution_context(_browser_request("buckets/search"), str(account.id), user, db_session)
+    assert unavailable.value.status_code == 403
+    assert grant.browser_mode == "portal"
 
-    assert contexts == []
+    setattr(settings.general, disabled_gate, True)
+    context = resolve_s3_execution_context(
+        _browser_request("buckets/search"), str(account.id), user, db_session, metadata_only=True,
+    )
+    assert context.browser_mode == "portal"
 
 
 def test_browser_workspace_never_reuses_manager_account_context(db_session, monkeypatch):

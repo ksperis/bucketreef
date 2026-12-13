@@ -118,6 +118,33 @@ The embedded Portal Browser still uses the Portal identity. Remove the obsolete
 `portal.feature_policies.browser_access` and per-project `browser_access_enabled`
 keys from any maintained settings templates.
 
+### Check Storage Space bucket policies before reopening Portal
+
+A Space can still return `AccessDenied` after the database migration if its
+RGW bucket policy predates a Portal IAM identity that already exists. The
+migration preserves the database grants and leaves the remote policy as it was.
+First-time Browser provisioning projects a new Portal identity into existing
+Spaces. Check separately for policies that are already out of date.
+
+From the upgraded backend environment, run the policy check before reopening
+user access to Portal and Browser. The default run reads RGW policies and
+reports each Space as `current`, `outdated`, or `error`. If Portal is disabled
+in the application settings, run the check when preparing to re-enable it.
+
+```sh
+python -m app.scripts.reconcile_portal_iam --storage-space-policies-only
+```
+
+For accounts with `outdated` Spaces, review the results and rerun with
+`--apply`. Use `--account-id` to limit either run to one BucketReef account.
+This mode uses the current database grants and existing Portal principals to
+rebuild the BucketReef statements. It preserves other bucket policy rules and
+does not create or rotate keys, change IAM membership, or revoke identities.
+Run the check again and confirm that the relevant Spaces report `current`.
+Repeated apply runs write only policies that still differ.
+Resolve any `error` before reopening the affected workspaces and verify that an
+authorized user can list the files in a previously affected Space.
+
 ## 2026-11 RGW resource descriptions
 
 Migration `0275_rgw_resource_descriptions` adds nullable local description

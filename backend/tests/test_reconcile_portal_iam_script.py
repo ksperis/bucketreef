@@ -1,12 +1,17 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
+from unittest.mock import Mock
+
 import sqlalchemy as sa
 import pytest
 
-from app.db import PortalIAMRevocation, User, UserS3Account
+from app.db import AccountIAMUser, PortalIAMRevocation, PortalStorageSpaceMetadata, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, UserRole
 from app.models.app_settings import AppSettings
 from app.scripts import reconcile_portal_iam as script
+from app.services import s3_bucket_access
+from app.services.managed_resource_naming import portal_iam_username
+from app.services.portal_service import PortalService
 from tests.portal_iam_test_support import (
     FakePortalRevocationIAM,
     install_portal_revocation_fakes,
@@ -107,6 +112,68 @@ def test_reconcile_portal_iam_dry_run_then_apply_keeps_db_roles(monkeypatch, db_
         administrator.id: (ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value, None),
         viewer.id: (None, PortalAccountRole.PORTAL_USER.value),
     }
+
+
+def test_upgrade_policy_check_repairs_a_stale_boundary_without_iam_changes(monkeypatch, db_session):
+    account, _administrator, viewer = _seed_access(db_session)
+    account.rgw_access_key = "ROOT-AK"
+    account.rgw_secret_key = "ROOT-SK"
+    grant = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.user_id == viewer.id))
+    grant.portal_role = "portal_manager"
+    grant.browser_mode = "portal"
+    metadata = PortalStorageSpaceMetadata(account_id=account.id, bucket_name="existing-space", visibility="shared")
+    db_session.add(metadata)
+    db_session.commit()
+    account_id, space_id = account.id, metadata.id
+
+    portal = PortalService(db_session)
+    remote_policy = portal._storage_space_bucket_policy(account, metadata.bucket_name, metadata, None)
+    assert remote_policy["Statement"][0]["Principal"] == "*"
+    remote_policy["Id"] = "keep-policy-id"
+    foreign_rule = {
+        "Sid": "ExternalGuard", "Effect": "Deny", "Principal": "*",
+        "Action": "s3:DeleteBucket", "Resource": "arn:aws:s3:::existing-space",
+    }
+    remote_policy["Statement"].append(foreign_rule)
+    username = portal_iam_username(account.id, viewer.id)
+    expected_principal = f"arn:aws:iam::{account.rgw_account_id}:user/{username}"
+    identity = AccountIAMUser(
+        account_id=account.id, user_id=viewer.id, iam_username=username,
+        iam_user_id="existing-iam-user", active_access_key="existing-key",
+    )
+    db_session.add(identity)
+    db_session.commit()
+    identity_id = identity.id
+    iam = Mock(side_effect=AssertionError("Policy reconciliation must not call IAM"))
+    monkeypatch.setattr(PortalService, "_get_iam_service", iam)
+    monkeypatch.setattr(script, "SessionLocal", lambda: db_session)
+
+    def get_policy(_bucket, **_kwargs):
+        assert not db_session.in_transaction()
+        return remote_policy
+
+    def put_policy(_bucket, *, policy, **_kwargs):
+        nonlocal remote_policy
+        assert not db_session.in_transaction()
+        remote_policy = policy
+
+    write_policy = Mock(side_effect=put_policy)
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", get_policy)
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", write_policy)
+
+    assert script.reconcile_storage_space_policies(account_id=account_id) == [{
+        "account_id": account_id, "space_id": space_id, "status": "outdated", "error": None,
+    }]
+    write_policy.assert_not_called()
+    assert script.reconcile_storage_space_policies(dry_run=False, account_id=account_id)[0]["status"] == "updated"
+    assert script.reconcile_storage_space_policies(account_id=account_id)[0]["status"] == "current"
+    write_policy.assert_called_once()
+    iam.assert_not_called()
+    assert remote_policy["Id"] == "keep-policy-id"
+    assert foreign_rule in remote_policy["Statement"]
+    boundary = next(rule for rule in remote_policy["Statement"] if rule["Sid"] == portal._storage_space_access_sid)
+    assert expected_principal in boundary["NotPrincipal"]["AWS"]
+    assert db_session.get(AccountIAMUser, identity_id).active_access_key == "existing-key"
 
 
 def test_reconcile_leaves_browser_portal_identity_while_suspended(monkeypatch, db_session, enabled_portal):

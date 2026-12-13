@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { ReactNode, createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { S3AccountSelector } from "../../api/accountParams";
 import { useI18n } from "../../i18n";
 import { listPortalAccounts, type PortalAccount } from "../../api/portalAccounts";
@@ -45,6 +45,8 @@ export function PortalAccountProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,6 +117,12 @@ export function PortalAccountProvider({ children }: { children: ReactNode }) {
   }, [accounts, loaded, searchParams, selectedAccountId, setSearchParams]);
 
   const updateSelected = (id: string | null) => {
+    if (id === selectedAccountId) return;
+    if (id !== null && matchPath("/portal/storage-spaces/:spaceId/*", pathname)) {
+      const projectParams = new URLSearchParams({ [PORTAL_ACCOUNT_URL_PARAM]: id });
+      void navigate({ pathname: "/portal/storage-spaces", search: `?${projectParams}` }, { replace: true });
+      return;
+    }
     const nextParams = new URLSearchParams(searchParams);
     if (id === null) {
       nextParams.delete(PORTAL_ACCOUNT_URL_PARAM);

@@ -25,6 +25,7 @@ The **S3 access** tab shows personal managed access to RGW Accounts and RGW User
 even when private S3 connections are disabled. It lists one row per resource.
 BucketReef stores and maintains the credentials. Use
 **Open Browser** to access the resource or retry provisioning after an error.
+The Browser context selector shows the effective access mode for that context.
 
 When private S3 connections are enabled, **Remove my access link** withdraws
 the link you created in Manager. BucketReef retains the managed identity, key,
