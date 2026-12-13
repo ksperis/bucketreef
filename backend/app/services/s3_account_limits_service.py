@@ -10,6 +10,7 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.utils.quota_stats import extract_rgw_account_limit
+from app.utils.rgw_payloads import extract_rgw_account_ids
 
 
 ACCOUNT_LIMIT_FIELDS = ("max_buckets", "max_users", "max_roles", "max_groups")
@@ -19,10 +20,7 @@ ACCOUNT_LIMIT_FIELDS = ("max_buckets", "max_users", "max_roles", "max_groups")
 class S3AccountLimitsSnapshot:
     admin: RGWAdminClient
     account_id: str
-    max_buckets: int | None
-    max_users: int | None
-    max_roles: int | None
-    max_groups: int | None
+    values: dict[str, int]
 
 
 class S3AccountLimitsService:
@@ -35,7 +33,7 @@ class S3AccountLimitsService:
     def requested(payload: S3AccountUpdate) -> bool:
         return bool(set(ACCOUNT_LIMIT_FIELDS) & payload.model_fields_set)
 
-    def capture(self, account_id: str, endpoint: StorageEndpoint) -> S3AccountLimitsSnapshot:
+    def capture(self, account_id: str, endpoint: StorageEndpoint, payload: S3AccountUpdate) -> S3AccountLimitsSnapshot:
         admin = self.rgw_context.admin_for_endpoint(endpoint)
         if admin is None:  # pragma: no cover - guarded by admin_for_endpoint
             raise ValueError("RGW administrative credentials are required")
@@ -52,13 +50,20 @@ class S3AccountLimitsService:
             raise ValueError("RGW account could not be verified")
         if remote.get("not_implemented"):
             raise ValueError("RGW account limit updates are not supported on this endpoint")
+        if extract_rgw_account_ids(remote) != {account_id}:
+            raise ValueError("RGW account identity does not match limit update")
+        values = {}
+        for field in ACCOUNT_LIMIT_FIELDS:
+            if field not in payload.model_fields_set:
+                continue
+            previous = extract_rgw_account_limit(remote, field)
+            if previous is None:
+                raise ValueError(f"Unable to capture RGW account limit {field} for rollback")
+            values[field] = previous
         return S3AccountLimitsSnapshot(
             admin=admin,
             account_id=account_id,
-            max_buckets=extract_rgw_account_limit(remote, "max_buckets"),
-            max_users=extract_rgw_account_limit(remote, "max_users"),
-            max_roles=extract_rgw_account_limit(remote, "max_roles"),
-            max_groups=extract_rgw_account_limit(remote, "max_groups"),
+            values=values,
         )
 
     def update(self, snapshot: S3AccountLimitsSnapshot, payload: S3AccountUpdate) -> None:
@@ -71,14 +76,8 @@ class S3AccountLimitsService:
             self._apply(snapshot.admin, snapshot.account_id, values)
 
     def restore(self, snapshot: S3AccountLimitsSnapshot) -> None:
-        self._apply(
-            snapshot.admin,
-            snapshot.account_id,
-            {
-                field: 0 if getattr(snapshot, field) is None else getattr(snapshot, field)
-                for field in ACCOUNT_LIMIT_FIELDS
-            },
-        )
+        if snapshot.values:
+            self._apply(snapshot.admin, snapshot.account_id, snapshot.values)
 
     @staticmethod
     def _apply(admin: RGWAdminClient, account_id: str, values: dict[str, int]) -> None:

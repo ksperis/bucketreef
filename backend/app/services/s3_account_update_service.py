@@ -83,7 +83,7 @@ class S3AccountUpdateService:
                 self.db.expunge(endpoint)
             self.db.rollback()
         remote_id = original_identity[1]
-        limits_before = self.limits.capture(remote_id, limits_endpoint) if limits_endpoint is not None else None
+        limits_before = self.limits.capture(remote_id, limits_endpoint, payload) if limits_endpoint is not None else None
         quota_before = self.quota.capture(remote_id, quota_endpoint) if quota_endpoint is not None else None
         limits_update_attempted = False
         quota_update_attempted = False

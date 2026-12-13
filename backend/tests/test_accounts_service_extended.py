@@ -589,7 +589,7 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
         def requested(payload: S3AccountUpdate) -> bool:
             return "max_buckets" in payload.model_fields_set
 
-        def capture(self, account_id, _endpoint):
+        def capture(self, account_id, _endpoint, _payload):
             return SimpleNamespace(account_id=account_id, max_buckets=self.value)
 
         def update(self, _snapshot, payload: S3AccountUpdate) -> None:

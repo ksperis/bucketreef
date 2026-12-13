@@ -116,11 +116,14 @@ def test_account_limit_updates_preserve_field_presence(payload: S3AccountUpdate,
     context = _AccountRgwContext(admin)
     service = S3AccountLimitsService(context)
 
-    snapshot = service.capture("RGW000000000000001", context.endpoint)
-    assert snapshot.max_roles == 0
+    snapshot = service.capture("RGW000000000000001", context.endpoint, payload)
     service.update(snapshot, payload)
 
     assert admin.account_updates == [("RGW000000000000001", expected)]
+    service.restore(snapshot)
+    assert admin.account_updates[-1] == ("RGW000000000000001", {
+        field: admin.account[field] for field in expected
+    })
 
 
 def test_account_limit_omission_is_unchanged():
@@ -130,7 +133,9 @@ def test_account_limit_omission_is_unchanged():
     payload = S3AccountUpdate()
 
     assert service.requested(payload) is False
-    service.update(service.capture("RGW000000000000001", context.endpoint), payload)
+    snapshot = service.capture("RGW000000000000001", context.endpoint, payload)
+    service.update(snapshot, payload)
+    service.restore(snapshot)
     assert admin.account_updates == []
 
 
@@ -140,7 +145,29 @@ def test_account_limit_update_requires_accounts_write():
     service = S3AccountLimitsService(context)
 
     with pytest.raises(ValueError, match="accounts_write"):
-        service.capture("RGW000000000000001", context.endpoint)
+        service.capture("RGW000000000000001", context.endpoint, S3AccountUpdate(max_buckets=12))
+
+
+def test_account_limit_snapshot_rejects_missing_requested_value():
+    admin = _FakeAdmin(account={"max_buckets": 7})
+    context = _AccountRgwContext(admin)
+    service = S3AccountLimitsService(context)
+
+    with pytest.raises(ValueError, match="max_users"):
+        service.capture("RGW000000000000001", context.endpoint, S3AccountUpdate(max_users=12))
+
+    assert admin.account_updates == []
+
+
+def test_account_limit_snapshot_rejects_conflicting_account_identity():
+    admin = _FakeAdmin(account={"account_id": "RGW-OTHER", "max_buckets": 7})
+    context = _AccountRgwContext(admin)
+    service = S3AccountLimitsService(context)
+
+    with pytest.raises(ValueError, match="identity"):
+        service.capture("RGW000000000000001", context.endpoint, S3AccountUpdate(max_buckets=12))
+
+    assert admin.account_updates == []
 
 
 @pytest.mark.parametrize(
