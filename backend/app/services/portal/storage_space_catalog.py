@@ -71,16 +71,6 @@ class PortalStorageSpaceCatalogMixin:
             return bucket_name
         return " ".join(part[:1].upper() + part[1:] for part in cleaned.split())
 
-    def _storage_space_metadata_map(self, account: S3Account) -> dict[str, PortalStorageSpaceMetadata]:
-        return {
-            item.bucket_name: item
-            for item in self.db.scalars(
-                select(PortalStorageSpaceMetadata)
-                .options(joinedload(PortalStorageSpaceMetadata.owner_user))
-                .where(PortalStorageSpaceMetadata.account_id == account.id)
-            ).all()
-        }
-
     def _storage_space_metadata(self, account: S3Account, bucket_name: str) -> PortalStorageSpaceMetadata | None:
         return self.db.scalar(
             select(PortalStorageSpaceMetadata)
@@ -185,50 +175,6 @@ class PortalStorageSpaceCatalogMixin:
             icon=self._storage_space_icon_descriptor(metadata),
         )
 
-    def _storage_space_summary_from_metadata(
-        self,
-        user: User,
-        access: "AccountAccess",
-        metadata: PortalStorageSpaceMetadata,
-        role_by_bucket: dict[str, PortalStorageSpaceRole],
-        collaborator_previews: dict[
-            str,
-            tuple[list[PortalStorageSpaceCollaboratorPreview], int],
-        ],
-        *,
-        include_archived: bool,
-    ) -> PortalStorageSpaceCatalogEntry | None:
-        direct_role = role_by_bucket.get(metadata.bucket_name)
-        role_for_bucket = self._storage_space_effective_role(
-            user,
-            access,
-            metadata,
-            direct_role,
-            include_archived=include_archived,
-        )
-        if role_for_bucket is None:
-            return None
-        collaborators, collaborator_count = collaborator_previews.get(
-            metadata.bucket_name,
-            ([], 0),
-        )
-        return self._bucket_to_storage_space_summary(
-            Bucket(
-                name=metadata.bucket_name,
-                creation_date=metadata.created_at,
-                used_bytes=None,
-                object_count=None,
-                quota_max_size_bytes=None,
-                quota_max_objects=None,
-            ),
-            access,
-            role=role_for_bucket,
-            can_delete=direct_role in {"Owner", "Manager"},
-            metadata=metadata,
-            collaborators=collaborators,
-            collaborator_count=collaborator_count,
-        )
-
     @staticmethod
     def _storage_space_matches_search(
         space: PortalStorageSpaceCatalogEntry,
@@ -315,32 +261,38 @@ class PortalStorageSpaceCatalogMixin:
         sort: PortalStorageSpaceSort = "name",
         include_archived: bool = False,
     ) -> list[PortalStorageSpaceCatalogEntry]:
-        role_by_bucket = self._storage_space_roles_by_bucket(
+        visible_spaces = []
+        for metadata, direct_role in self._storage_spaces_with_roles(
             user,
             access.account,
             access.data_role,
             include_archived=include_archived,
-        )
-        metadata_by_bucket = self._storage_space_metadata_map(access.account)
+            load_owner=True,
+        ):
+            effective_role = self._storage_space_effective_role(
+                user, access, metadata, direct_role, include_archived=include_archived,
+            )
+            if effective_role is not None:
+                visible_spaces.append((metadata, direct_role, effective_role))
+
         collaborator_previews = self._storage_space_collaborator_previews(
             access.account,
-            list(metadata_by_bucket.values()),
+            [metadata for metadata, _, _ in visible_spaces],
         )
-        spaces = [
-            summary
-            for metadata in metadata_by_bucket.values()
-            if (
-                summary := self._storage_space_summary_from_metadata(
-                    user,
+        spaces = []
+        for metadata, direct_role, effective_role in visible_spaces:
+            collaborators, collaborator_count = collaborator_previews[metadata.bucket_name]
+            spaces.append(
+                self._bucket_to_storage_space_summary(
+                    Bucket(name=metadata.bucket_name, creation_date=metadata.created_at),
                     access,
-                    metadata,
-                    role_by_bucket,
-                    collaborator_previews,
-                    include_archived=include_archived,
+                    role=effective_role,
+                    can_delete=direct_role in {"Owner", "Manager"},
+                    metadata=metadata,
+                    collaborators=collaborators,
+                    collaborator_count=collaborator_count,
                 )
             )
-            is not None
-        ]
         filtered = self._filter_storage_space_summaries(
             spaces,
             search=search,

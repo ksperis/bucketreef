@@ -2042,7 +2042,7 @@ def test_storage_space_metadata_filters_sorting_and_archive(db_session):
     assert [(space.id, space.status) for space in archived] == [("old-data", "Archived")]
 
 
-def test_private_storage_space_is_visible_only_to_owner_and_portal_managers(db_session):
+def test_private_storage_space_is_visible_only_to_owner_and_portal_managers(db_session, monkeypatch):
     account = make_s3_account(db_session, name="portal-private-space", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
     owner = User(email="owner-private@example.com", hashed_password="x", role="ui_user")
     other = User(email="other-private@example.com", hashed_password="x", role="ui_user")
@@ -2061,9 +2061,12 @@ def test_private_storage_space_is_visible_only_to_owner_and_portal_managers(db_s
     db_session.commit()
 
     service = PortalService(db_session)
+    previews = Mock(wraps=service._storage_space_collaborator_previews)
+    monkeypatch.setattr(service, "_storage_space_collaborator_previews", previews)
 
-    owner_spaces = service.list_storage_spaces(owner, _portal_access(account, owner))
     other_spaces = service.list_storage_spaces(other, _portal_access(account, other))
+    previews.assert_called_once_with(account, [])
+    owner_spaces = service.list_storage_spaces(owner, _portal_access(account, owner))
     manager_spaces = service.list_storage_spaces(
         manager,
         _portal_access(account, manager, portal_role=PortalAccountRole.PORTAL_MANAGER.value, can_manage_buckets=True),
@@ -2074,6 +2077,7 @@ def test_private_storage_space_is_visible_only_to_owner_and_portal_managers(db_s
     ]
     assert owner_spaces[0].can_browse is True
     assert owner_spaces[0].can_delete is True
+    assert owner_spaces[0].owner_label == owner.email
     assert other_spaces == []
     assert [(space.id, space.role, space.status) for space in manager_spaces] == [
         ("private-data", "Manager", "Active")

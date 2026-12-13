@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, cast, Optional, TypeGuard
 
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.db import (
     AccountIAMUser,
@@ -174,10 +175,11 @@ class PortalStorageSpaceAccessMixin:
         portal_role: str | None,
         *,
         include_archived: bool,
+        load_owner: bool = False,
     ) -> Iterator[tuple[PortalStorageSpaceMetadata, PortalStorageSpaceRole]]:
         if portal_role not in PORTAL_DATA_ROLE_VALUES:
             return
-        rows = self.db.execute(
+        statement = (
             select(PortalStorageSpaceMetadata, PortalStorageSpaceGrant.role)
             .outerjoin(
                 PortalStorageSpaceGrant,
@@ -185,8 +187,10 @@ class PortalStorageSpaceAccessMixin:
                 & (PortalStorageSpaceGrant.user_id == target.id),
             )
             .where(PortalStorageSpaceMetadata.account_id == account.id)
-        ).all()
-        for metadata, grant_role in rows:
+        )
+        if load_owner:
+            statement = statement.options(joinedload(PortalStorageSpaceMetadata.owner_user))
+        for metadata, grant_role in self.db.execute(statement).all():
             if metadata.archived_at and not include_archived:
                 continue
             if portal_role == PortalAccountRole.PORTAL_MANAGER.value:
