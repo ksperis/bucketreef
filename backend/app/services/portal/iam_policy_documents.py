@@ -14,6 +14,7 @@ from app.services.managed_resource_naming import (
     PORTAL_MANAGER_PROJECT_STORAGE_SID,
     PORTAL_USER_BOOTSTRAP_SID,
 )
+from app.services.portal.exceptions import PortalOperationError
 
 
 class PortalIamPolicyDocumentsMixin:
@@ -119,17 +120,25 @@ class PortalIamPolicyDocumentsMixin:
         return self._storage_space_role_actions("Manager")
 
     def _without_storage_space_policy_statements(self, policy: Optional[dict]) -> Optional[dict]:
-        if not isinstance(policy, dict) or not isinstance(policy.get("Statement"), (dict, list)):
+        if policy is None:
             return None
-        statements = policy.get("Statement") or []
+        if (
+            not isinstance(policy, dict)
+            or "raw" in policy
+            or not isinstance(policy.get("Statement"), (dict, list))
+        ):
+            raise PortalOperationError("Unable to read the current bucket policy statements")
+        statements = policy["Statement"]
         if not isinstance(statements, list):
             statements = [statements]
+        if any(not isinstance(stmt, dict) for stmt in statements):
+            raise PortalOperationError("Unable to read the current bucket policy statements")
         managed_sids = {
             self._storage_space_access_sid,
             self._storage_space_private_sid,
             self._storage_space_archived_sid,
         }
-        filtered = [stmt for stmt in statements if not (isinstance(stmt, dict) and stmt.get("Sid") in managed_sids)]
+        filtered = [stmt for stmt in statements if stmt.get("Sid") not in managed_sids]
         cleaned = copy.deepcopy(policy)
         cleaned["Statement"] = filtered
         if "Version" not in cleaned:

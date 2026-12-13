@@ -205,8 +205,6 @@ class PortalStorageSpaceBucketPoliciesMixin:
         self.db.rollback()
 
         existing = s3_bucket_access.get_bucket_policy(bucket_name, **client)
-        if existing is not None and not isinstance(existing.get("Statement"), (dict, list)):
-            raise PortalOperationError("Unable to read the current bucket policy statements")
         expected = self._merge_storage_space_boundary(existing, boundary)
         differs = expected != existing
         if differs and not dry_run:

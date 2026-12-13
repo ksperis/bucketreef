@@ -3305,6 +3305,32 @@ def test_storage_space_policy_sync_always_keeps_a_deny_boundary(
     delete_policy.assert_not_called()
 
 
+@pytest.mark.parametrize("existing", [{"raw": "unreadable"}, {"Statement": "invalid"}, {"Statement": ["invalid"]}, []])
+@pytest.mark.parametrize("reconcile", [False, True])
+def test_storage_space_policy_sync_preserves_unreadable_policy(monkeypatch, db_session, existing, reconcile):
+    account = make_s3_account(
+        db_session, name="policy-sync-invalid", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK",
+    )
+    db_session.add(account)
+    db_session.commit()
+    metadata = PortalStorageSpaceMetadata(account_id=account.id, bucket_name="restricted-data", visibility="shared")
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", Mock(return_value=existing))
+    put_policy = Mock()
+    delete_policy = Mock()
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", put_policy)
+    monkeypatch.setattr(s3_bucket_access, "delete_bucket_policy", delete_policy)
+
+    service = PortalService(db_session)
+    with pytest.raises(PortalOperationError, match="Unable to read the current bucket policy statements"):
+        if reconcile:
+            service.reconcile_storage_space_bucket_policy(account, metadata, dry_run=False)
+        else:
+            service._sync_storage_space_bucket_policy(account, metadata.bucket_name, metadata)
+
+    put_policy.assert_not_called()
+    delete_policy.assert_not_called()
+
+
 def test_get_storage_space_keeps_bucket_scope_and_returns_none_when_hidden(monkeypatch, db_session):
     account = make_s3_account(db_session, name="portal-storage-space-scope", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
     user = User(email="portal-storage-space-scope@example.com", hashed_password="x", role="ui_user")
