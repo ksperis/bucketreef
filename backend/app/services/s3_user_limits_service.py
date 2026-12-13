@@ -18,7 +18,7 @@ class S3UserLimitsSnapshot:
     admin: RGWAdminClient
     uid: str
     tenant: str
-    max_buckets: int | None
+    max_buckets: int
 
 
 class S3UserLimitsService:
@@ -46,11 +46,14 @@ class S3UserLimitsService:
         if not remote:
             raise ValueError("RGW user could not be verified")
         require_rgw_user_identity(remote, uid, tenant)
+        max_buckets = extract_rgw_user_limit(remote, "max_buckets")
+        if max_buckets is None:
+            raise ValueError("Unable to capture RGW user limit max_buckets for rollback")
         return S3UserLimitsSnapshot(
             admin=admin,
             uid=uid,
             tenant=tenant,
-            max_buckets=extract_rgw_user_limit(remote, "max_buckets"),
+            max_buckets=max_buckets,
         )
 
     def update(self, snapshot: S3UserLimitsSnapshot, payload: S3UserUpdate) -> None:
@@ -62,7 +65,7 @@ class S3UserLimitsService:
         )
 
     def restore(self, snapshot: S3UserLimitsSnapshot) -> None:
-        self._apply(snapshot, 0 if snapshot.max_buckets is None else snapshot.max_buckets)
+        self._apply(snapshot, snapshot.max_buckets)
 
     @staticmethod
     def _apply(snapshot: S3UserLimitsSnapshot, max_buckets: int) -> None:

@@ -208,6 +208,28 @@ def test_user_limit_update_requires_users_write():
         service.capture(SimpleNamespace(rgw_user_uid="alice"))
 
 
+def test_user_limit_snapshot_rejects_missing_value():
+    admin = _FakeAdmin()
+    service = S3UserLimitsService(_UserRgwContext(admin))
+
+    with pytest.raises(ValueError, match="max_buckets"):
+        service.capture(SimpleNamespace(rgw_user_uid="alice"))
+
+    assert admin.user_updates == []
+
+
+@pytest.mark.parametrize("previous", [-1, 0, 7])
+def test_user_limit_restore_preserves_original_value(previous):
+    admin = _FakeAdmin(user={"max_buckets": previous})
+    service = S3UserLimitsService(_UserRgwContext(admin))
+    snapshot = service.capture(SimpleNamespace(rgw_user_uid="alice"))
+
+    service.update(snapshot, S3UserUpdate(max_buckets=12))
+    service.restore(snapshot)
+
+    assert admin.user_updates == [("alice", "team-a", 12), ("alice", "team-a", previous)]
+
+
 def test_user_limit_capture_rejects_mismatched_uid_and_tenant():
     admin = _FakeAdmin(user={"uid": "bob", "tenant": "team-b", "max_buckets": 7})
     service = S3UserLimitsService(_UserRgwContext(admin, tenant="team-a"))
