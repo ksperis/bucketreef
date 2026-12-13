@@ -11,6 +11,7 @@ from tests.db_transaction_test_utils import (
     fail_next_transaction_commit,
 )
 from tests.feature_policy_fixtures import enable_manager_features
+from app.core.domain_errors import CompensationFailureError
 from app.services.app_settings_service import enable_onboarding_features
 from app.db import S3Account, S3AccountDeletion, StorageEndpoint, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, StorageProvider, UserRole
@@ -51,6 +52,20 @@ class _FakeRGWAdmin:
         self.account_api_supported: bool | None = None
         self.unsupported_account_api = False
         self.last_account_id: str | None = None
+        self.quota_calls: list[tuple[str, int | None, int | None, bool]] = []
+
+    def get_user_by_access_key(self, _key, **_kwargs):
+        return {"caps": [{"type": "accounts", "perm": "*"}]}
+
+    def set_account_quota(self, account_id, max_size_bytes, max_objects, enabled):
+        self.quota_calls.append((account_id, max_size_bytes, max_objects, enabled))
+        quota = self.account_payload["quota"]
+        if max_size_bytes is not None:
+            quota["max_size"] = max_size_bytes
+        if max_objects is not None:
+            quota["max_objects"] = max_objects
+        quota["enabled"] = enabled
+        return {}
 
     def list_topics(self, account_id: str | None = None):
         self.list_topics_calls.append(account_id)
@@ -399,13 +414,14 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
     service = _update_service(db_session)
 
     quota_calls: list[tuple] = []
-    monkeypatch.setattr(service.quota, "update", lambda *args, **kwargs: quota_calls.append(args))
+    monkeypatch.setattr(service.quota, "update_captured", lambda *args, **kwargs: quota_calls.append(args))
     admin = _FakeRGWAdmin()
     admin.account_payload = {
         "quota": {"enabled": True, "max_size": 12 * 1024**3 + 512 * 1024**2, "max_objects": 42},
         "max_buckets": 23,
     }
     monkeypatch.setattr(service.rgw_context, "admin_for_account", lambda *args, **kwargs: admin)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *args, **kwargs: admin)
     monkeypatch.setattr(admin, "get_account_quota", lambda *args, **kwargs: pytest.fail("quota must use the account payload"))
 
     with fail_next_sqlite_statement_with_busy_snapshot(
@@ -437,7 +453,7 @@ def test_update_account_adds_and_removes_links_with_quota_request(db_session, mo
     assert updated.quota_max_size_bytes == 25 * 1024**3 // 2
     assert updated.quota_max_objects == 42
     assert updated.max_buckets == 23
-    assert admin.get_account_calls == 1
+    assert admin.get_account_calls == 2  # rollback snapshot and response metrics
     assert len(quota_calls) == 1
     assert sorted(link.user_id for link in updated.user_links) == sorted([keep_user.id, add_user.id])
     # Non-admin UI role should be normalized to UI_USER on assignment
@@ -573,8 +589,8 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
         def requested(payload: S3AccountUpdate) -> bool:
             return "max_buckets" in payload.model_fields_set
 
-        def capture(self, target):
-            return SimpleNamespace(account_id=target.rgw_account_id, max_buckets=self.value)
+        def capture(self, account_id, _endpoint):
+            return SimpleNamespace(account_id=account_id, max_buckets=self.value)
 
         def update(self, _snapshot, payload: S3AccountUpdate) -> None:
             self.updated += 1
@@ -587,7 +603,7 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
     limits = FakeLimits()
     service = S3AccountUpdateService(db_session, limits=limits)
 
-    def fail_local_update(_account, payload: S3AccountUpdate):
+    def fail_local_update(_account, payload: S3AccountUpdate, **_kwargs):
         assert payload.allow_bucket_usage_stats is True
         raise RuntimeError("simulated local update failure")
 
@@ -607,6 +623,159 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
     assert limits.value == 7
     db_session.refresh(account)
     assert account.allow_bucket_usage_stats is None
+
+
+def test_update_account_restores_remote_quota_when_local_commit_fails(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session, name="ceph-quota-compensation", is_default=True)
+    account = _seed_account(db_session, endpoint.id, name="quota-compensation")
+    admin = _FakeRGWAdmin()
+    previous_quota = {"enabled": False, "max_size": 4096, "max_objects": -1}
+    admin.account_payload = {"quota": previous_quota.copy()}
+    monkeypatch.setattr(
+        "app.services.rgw_endpoint_clients.get_endpoint_admin_rgw_client", lambda _endpoint: admin,
+    )
+    monkeypatch.setattr(
+        "app.services.s3_account_rgw_context_service.get_endpoint_admin_rgw_client", lambda _endpoint: admin,
+    )
+    original_get = admin.get_account
+    original_set = admin.set_account_quota
+
+    def get_outside_transaction(*args, **kwargs):
+        assert not db_session.in_transaction()
+        return original_get(*args, **kwargs)
+
+    def set_outside_transaction(*args, **kwargs):
+        assert not db_session.in_transaction()
+        return original_set(*args, **kwargs)
+
+    monkeypatch.setattr(admin, "get_account", get_outside_transaction)
+    monkeypatch.setattr(admin, "set_account_quota", set_outside_transaction)
+
+    with fail_next_transaction_commit(db_session):
+        with pytest.raises(RuntimeError, match="commit failed"):
+            S3AccountUpdateService(db_session).update_account(
+                account.id,
+                S3AccountUpdate(description="uncommitted", quota_max_size_bytes=8192, quota_max_objects=100),
+            )
+
+    assert admin.quota_calls == [
+        (account.rgw_account_id, 8192, 100, True),
+        (account.rgw_account_id, 4096, -1, False),
+    ]
+    assert admin.account_payload["quota"] == previous_quota
+    assert db_session.get(S3Account, account.id).description is None
+
+
+def test_update_account_does_not_restore_quota_after_local_commit(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session, name="ceph-quota-committed", is_default=True)
+    account = _seed_account(db_session, endpoint.id, name="quota-committed")
+    admin = _FakeRGWAdmin()
+    admin.account_payload = {"quota": {"enabled": True, "max_size": 4096, "max_objects": 20}}
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *args, **kwargs: admin)
+
+    def fail_post_commit(*_args, **_kwargs):
+        raise RuntimeError("post-commit IAM sync failed")
+
+    monkeypatch.setattr("app.services.s3_account_update_service.finish_portal_role_changes", fail_post_commit)
+    with pytest.raises(RuntimeError, match="post-commit IAM sync failed"):
+        service.update_account(account.id, S3AccountUpdate(description="committed", quota_max_objects=100))
+
+    assert admin.quota_calls == [(account.rgw_account_id, None, 100, True)]
+    assert admin.account_payload["quota"]["max_objects"] == 100
+    db_session.refresh(account)
+    assert account.description == "committed"
+
+
+@pytest.mark.parametrize("restore_fails", [False, True])
+def test_update_account_compensates_partial_quota_failure(db_session, monkeypatch, restore_fails):
+    endpoint = _seed_endpoint(db_session, name="ceph-quota-partial", is_default=True)
+    account = _seed_account(db_session, endpoint.id, name="quota-partial")
+    admin = _FakeRGWAdmin()
+    previous_quota = {"enabled": True, "max_size": 0, "max_objects": -1}
+    admin.account_payload = {"quota": previous_quota.copy()}
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *args, **kwargs: admin)
+    original_set = admin.set_account_quota
+
+    def partial_failure(*args, **kwargs):
+        if admin.quota_calls and restore_fails:
+            raise RGWAdminError("restore failed")
+        result = original_set(*args, **kwargs)
+        if len(admin.quota_calls) == 1:
+            raise RGWAdminError("response lost after mutation")
+        return result
+
+    monkeypatch.setattr(admin, "set_account_quota", partial_failure)
+    expected_error = CompensationFailureError if restore_fails else ValueError
+    with pytest.raises(expected_error):
+        service.update_account(account.id, S3AccountUpdate(description="uncommitted", quota_max_objects=100))
+
+    if not restore_fails:
+        assert admin.quota_calls[-1] == (account.rgw_account_id, 0, -1, True)
+        assert admin.account_payload["quota"] == previous_quota
+    db_session.refresh(account)
+    assert account.description is None
+
+
+def test_update_account_rejects_quota_without_complete_rollback_snapshot(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session, name="ceph-quota-incomplete", is_default=True)
+    account = _seed_account(db_session, endpoint.id, name="quota-incomplete")
+    admin = _FakeRGWAdmin()
+    admin.account_payload = {"quota": {"enabled": True, "max_objects": 10}}
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *args, **kwargs: admin)
+
+    with pytest.raises(ValueError, match="complete RGW account quota"):
+        service.update_account(account.id, S3AccountUpdate(quota_max_size_bytes=8192))
+
+    assert not admin.quota_calls
+
+
+def test_update_account_rejects_quota_snapshot_with_conflicting_identity(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session, name="ceph-quota-mismatch", is_default=True)
+    account = _seed_account(db_session, endpoint.id, name="quota-mismatch")
+    admin = _FakeRGWAdmin()
+    admin.account_payload = {
+        "account_id": "RGW-OTHER-ACCOUNT",
+        "quota": {"enabled": True, "max_size": 4096, "max_objects": 20},
+    }
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *args, **kwargs: admin)
+
+    with pytest.raises(ValueError, match="identity does not match quota update"):
+        service.update_account(account.id, S3AccountUpdate(quota_max_size_bytes=8192))
+
+    assert not admin.quota_calls
+
+
+def test_update_account_compensates_quota_on_target_endpoint(db_session, monkeypatch):
+    source = _seed_endpoint(db_session, name="ceph-quota-source", is_default=True)
+    target = _seed_endpoint(db_session, name="ceph-quota-target")
+    source_id, target_id = source.id, target.id
+    account = _seed_account(db_session, source_id, name="quota-endpoint")
+    source_admin, target_admin = _FakeRGWAdmin(), _FakeRGWAdmin()
+    previous_quota = {"enabled": False, "max_size": 4096, "max_objects": -1}
+    target_admin.account_payload = {"quota": previous_quota.copy()}
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda endpoint: {
+        source_id: source_admin, target_id: target_admin,
+    }[endpoint.id])
+
+    with fail_next_transaction_commit(db_session):
+        with pytest.raises(RuntimeError, match="commit failed"):
+            service.update_account(account.id, S3AccountUpdate(
+                storage_endpoint_id=target_id, quota_max_size_bytes=8192, quota_max_objects=100,
+            ))
+
+    assert not source_admin.quota_calls
+    assert target_admin.quota_calls == [
+        (account.rgw_account_id, 8192, 100, True),
+        (account.rgw_account_id, 4096, -1, False),
+    ]
+    assert target_admin.account_payload["quota"] == previous_quota
+    db_session.refresh(account)
+    assert account.storage_endpoint_id == source_id
 
 
 def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):

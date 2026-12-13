@@ -132,6 +132,23 @@ def extract_rgw_account_quota_config(
     )
 
 
+def extract_rgw_account_quota_state(
+    payload: Any,
+) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
+    """Preserve disabled and unlimited quota values for exact compensation."""
+    quota = _first_quota_payload(extract_rgw_account_payload(payload), ("quota", "account_quota"))
+    if quota is None:
+        return None, None, None
+    size = parse_rgw_int(quota.get("max_size"))
+    if size is None:
+        size = parse_rgw_int(quota.get("max_size_bytes"))
+    if size is None:
+        size = parse_rgw_int(quota.get("max_size_kb"))
+        if size is not None and size > 0:
+            size *= 1024
+    return parse_rgw_bool(quota.get("enabled")), size, parse_rgw_int(quota.get("max_objects"))
+
+
 def extract_rgw_account_bucket_quota_config(
     payload: Any,
 ) -> Tuple[Optional[bool], Optional[int], Optional[int]]:

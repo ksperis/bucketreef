@@ -10,6 +10,7 @@ from app.utils.quota_stats import (
     extract_rgw_account_positive_limit,
     extract_rgw_account_quota_config,
     extract_rgw_account_quota_limits,
+    extract_rgw_account_quota_state,
     extract_rgw_user_positive_limit,
     extract_rgw_user_quota_config,
     extract_rgw_user_quota_limits,
@@ -93,6 +94,18 @@ def test_extract_rgw_account_quota_config_preserves_enabled_state_with_normalize
         {"quota": {"enabled": True, "max_size": "4096", "max_objects": "10"}}
     ) == (True, 4096, 10)
     assert extract_rgw_account_quota_config({}) == (None, None, None)
+
+
+@pytest.mark.parametrize(("payload", "expected"), [
+    ({"quota": {"enabled": False, "max_size": 4096, "max_objects": -1}}, (False, 4096, -1)),
+    ({"account": {"account_quota": {"enabled": True, "max_size_bytes": 0, "max_objects": 0}}}, (True, 0, 0)),
+    ({"quota": {"enabled": True, "max_size_kb": 12, "max_objects": 1}}, (True, 12288, 1)),
+    ({"quota": {"enabled": True, "max_size_kb": -1, "max_objects": -1}}, (True, -1, -1)),
+    ({"quota": {"enabled": False, "max_objects": 1}}, (False, None, 1)),
+    ({}, (None, None, None)),
+])
+def test_extract_rgw_account_quota_state_preserves_rollback_values(payload, expected):
+    assert extract_rgw_account_quota_state(payload) == expected
 
 
 def test_extract_quota_limits_uses_strict_rgw_integer_parsing():

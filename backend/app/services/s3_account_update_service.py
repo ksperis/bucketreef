@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db_transactions import rollback_safely
 from app.core.domain_errors import CompensationFailureError
-from app.db import S3Account
+from app.db import S3Account, StorageEndpoint
 from app.core.domain_enums import StorageProvider
 from app.models.s3_account import S3Account as S3AccountSchema, S3AccountUpdate
 from app.services.app_settings_service import load_app_settings_for_db
@@ -19,14 +19,16 @@ from app.services.feature_policy_service import (
 from app.services.mappers.s3_account import s3_account_from_db
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.portal_role_sync import (
+    PortalRoleMap,
     acquire_portal_role_write_transaction,
     capture_effective_portal_roles,
-    commit_portal_role_changes,
+    finish_portal_role_changes,
+    persist_portal_role_changes,
 )
 from app.services.s3_account_associations_service import S3AccountAssociationsService
 from app.services.s3_account_limits_service import S3AccountLimitsService, S3AccountLimitsSnapshot
 from app.services.s3_account_metrics_service import S3AccountMetricsService
-from app.services.s3_account_quota_service import S3AccountQuotaService
+from app.services.s3_account_quota_service import S3AccountQuotaService, S3AccountQuotaSnapshot
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.s3_execution_context import S3ExecutionContext
@@ -68,30 +70,60 @@ class S3AccountUpdateService:
     ) -> S3AccountSchema:
         account = self.repository.get(account_id)
         self.repository.ensure_not_pending_deletion(account_id)
-        limits_requested = self.limits.requested(payload)
-        limits_before = self.limits.capture(account) if limits_requested else None
+        original_identity = (account.storage_endpoint_id, account.rgw_account_id)
+        limits_endpoint = (
+            self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
+            if self.limits.requested(payload) else None
+        )
+        quota_endpoint = self._quota_endpoint(account, payload)
+        if limits_endpoint is not None or quota_endpoint is not None:
+            self._validate_fields(account, payload)
+            # Detach the remote inputs before ending the database read transaction.
+            for endpoint in {endpoint for endpoint in (limits_endpoint, quota_endpoint) if endpoint is not None}:
+                self.db.expunge(endpoint)
+            self.db.rollback()
+        remote_id = original_identity[1]
+        limits_before = self.limits.capture(remote_id, limits_endpoint) if limits_endpoint is not None else None
+        quota_before = self.quota.capture(remote_id, quota_endpoint) if quota_endpoint is not None else None
         limits_update_attempted = False
+        quota_update_attempted = False
 
         try:
             if limits_before is not None:
                 limits_update_attempted = True
                 self.limits.update(limits_before, payload)
-            persisted_account, retire = self._persist_update(account, payload)
+            if quota_before is not None:
+                quota_update_attempted = True
+                self.quota.update_captured(quota_before, payload.quota_max_size_bytes, payload.quota_max_objects)
+            retire, portal_roles_before, portal_roles_after = self._persist_update(
+                account, payload, expected_identity=original_identity,
+            )
         except Exception as exc:
             self._rollback_failed_update(
                 exc,
                 limits_before=limits_before,
                 limits_update_attempted=limits_update_attempted,
+                quota_before=quota_before,
+                quota_update_attempted=quota_update_attempted,
             )
             raise
+        finish_portal_role_changes(self.db, before=portal_roles_before, after=portal_roles_after)
         PersonalKeyService(self.db).finish(retire)
-        return self._serialize_updated_account(persisted_account)
+        self.db.refresh(account)
+        return self._serialize_updated_account(account)
 
     def _persist_update(
         self,
         account: S3Account,
         payload: S3AccountUpdate,
-    ) -> tuple[S3Account, list[int]]:
+        *,
+        expected_identity: tuple[int, str],
+    ) -> tuple[list[int], PortalRoleMap, PortalRoleMap]:
+        acquire_portal_role_write_transaction(self.db)
+        self.db.refresh(account)
+        self.repository.ensure_not_pending_deletion(account.id)
+        if (account.storage_endpoint_id, account.rgw_account_id) != expected_identity:
+            raise ValueError("S3 account identity changed during update; retry the operation")
         affected_portal_user_ids = self.associations.affected_portal_user_ids(
             account,
             payload,
@@ -101,24 +133,20 @@ class S3AccountUpdateService:
             user_ids=affected_portal_user_ids,
             account_ids=[account.id],
         )
-        acquire_portal_role_write_transaction(self.db)
-
         self._apply_fields(account, payload)
-        self._apply_quota(account, payload)
         before = capture_personal_keys(
             self.db, resource=("account", account.id),
         ) if payload.user_links is not None or payload.group_links is not None else set()
         self._apply_associations(account, payload)
         self.db.flush()
         retire = stage_personal_key_revocations(self.db, before)
-        commit_portal_role_changes(
+        portal_roles_after = persist_portal_role_changes(
             self.db,
             before=portal_roles_before,
             user_ids=affected_portal_user_ids,
             account_ids=[account.id],
         )
-        self.db.refresh(account)
-        return account, retire
+        return retire, portal_roles_before, portal_roles_after
 
     def _rollback_failed_update(
         self,
@@ -126,10 +154,24 @@ class S3AccountUpdateService:
         *,
         limits_before: S3AccountLimitsSnapshot | None,
         limits_update_attempted: bool,
+        quota_before: S3AccountQuotaSnapshot | None,
+        quota_update_attempted: bool,
     ) -> None:
         rollback_error = rollback_safely(self.db)
         if rollback_error is not None:  # pragma: no cover - defensive database failure
             logger.error("Unable to roll back failed S3 account update: %s", rollback_error)
+
+        quota_rollback_failed = False
+        if quota_update_attempted and quota_before is not None:
+            try:
+                self.quota.restore(quota_before)
+            except Exception as rollback_exc:
+                logger.error(
+                    "Unable to restore RGW quota after failed S3 account update for %s: %s",
+                    quota_before.account_id,
+                    rollback_exc,
+                )
+                quota_rollback_failed = True
 
         limits_rollback_failed = False
         if limits_update_attempted and limits_before is not None:
@@ -143,12 +185,12 @@ class S3AccountUpdateService:
                 )
                 limits_rollback_failed = True
 
-        if rollback_error is not None or limits_rollback_failed:
+        if rollback_error is not None or limits_rollback_failed or quota_rollback_failed:
             raise CompensationFailureError(
                 "Unable to update S3 account. Local or RGW rollback also failed."
             ) from exc
 
-    def _apply_fields(self, account: S3Account, payload: S3AccountUpdate) -> None:
+    def _validate_fields(self, account: S3Account, payload: S3AccountUpdate) -> int:
         app_settings = load_app_settings_for_db(self.db)
         validate_subject_feature_overrides(payload, app_settings, account)
         target_endpoint_id = account.storage_endpoint_id
@@ -166,6 +208,10 @@ class S3AccountUpdateService:
                 name=target_name,
                 exclude_account_id=account.id,
             )
+        return target_endpoint_id
+
+    def _apply_fields(self, account: S3Account, payload: S3AccountUpdate) -> None:
+        target_endpoint_id = self._validate_fields(account, payload)
         if payload.name:
             account.name = payload.name
         if "description" in payload.model_fields_set:
@@ -178,31 +224,23 @@ class S3AccountUpdateService:
             self.tags.replace_account_tags(account, payload.tags)
         apply_resource_feature_overrides(payload, account)
 
-    def _apply_quota(self, account: S3Account, payload: S3AccountUpdate) -> None:
+    def _quota_endpoint(self, account: S3Account, payload: S3AccountUpdate) -> StorageEndpoint | None:
         if not {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set:
-            return
+            return None
         quota_requested = (
             payload.quota_max_size_bytes is not None
             or payload.quota_max_objects is not None
         )
-        if quota_requested:
-            self.quota.update(
-                account,
-                payload.quota_max_size_bytes,
-                payload.quota_max_objects,
-            )
-            return
-
-        endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
-        if (
+        endpoint = self.rgw_context.resolve_storage_endpoint(
+            payload.storage_endpoint_id if payload.storage_endpoint_id is not None else account.storage_endpoint_id,
+            require_ceph=payload.storage_endpoint_id is not None,
+        )
+        if quota_requested or (
             endpoint.provider == StorageProvider.CEPH.value
             and resolve_feature_flags(endpoint).admin_enabled
         ):
-            self.quota.update(
-                account,
-                payload.quota_max_size_bytes,
-                payload.quota_max_objects,
-            )
+            return endpoint
+        return None
 
     def _apply_associations(self, account: S3Account, payload: S3AccountUpdate) -> None:
         if payload.user_links is not None:

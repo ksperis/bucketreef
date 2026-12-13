@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.db import S3Account
+from app.db import StorageEndpoint
 from app.models.s3_account import S3AccountUpdate
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
@@ -35,15 +35,14 @@ class S3AccountLimitsService:
     def requested(payload: S3AccountUpdate) -> bool:
         return bool(set(ACCOUNT_LIMIT_FIELDS) & payload.model_fields_set)
 
-    def capture(self, account: S3Account) -> S3AccountLimitsSnapshot:
-        endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
+    def capture(self, account_id: str, endpoint: StorageEndpoint) -> S3AccountLimitsSnapshot:
         admin = self.rgw_context.admin_for_endpoint(endpoint)
         if admin is None:  # pragma: no cover - guarded by admin_for_endpoint
             raise ValueError("RGW administrative credentials are required")
         require_endpoint_permissions(endpoint, "accounts_write", client=admin)
         try:
             remote = admin.get_account(
-                account.rgw_account_id,
+                account_id,
                 allow_not_found=True,
                 allow_not_implemented=True,
             )
@@ -55,7 +54,7 @@ class S3AccountLimitsService:
             raise ValueError("RGW account limit updates are not supported on this endpoint")
         return S3AccountLimitsSnapshot(
             admin=admin,
-            account_id=account.rgw_account_id,
+            account_id=account_id,
             max_buckets=extract_rgw_account_limit(remote, "max_buckets"),
             max_users=extract_rgw_account_limit(remote, "max_users"),
             max_roles=extract_rgw_account_limit(remote, "max_roles"),

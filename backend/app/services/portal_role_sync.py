@@ -249,6 +249,23 @@ def commit_portal_role_changes(
 ) -> None:
     """Commit persisted role changes while keeping Portal IAM in sync."""
 
+    after = persist_portal_role_changes(
+        db, before=before, user_ids=user_ids, account_ids=account_ids,
+        allow_portal_setup=allow_portal_setup, restore_existing_access=restore_existing_access,
+    )
+    finish_portal_role_changes(db, before=before, after=after, sync_promotions=sync_promotions)
+
+
+def persist_portal_role_changes(
+    db: Session,
+    *,
+    before: PortalRoleMap,
+    user_ids: Iterable[int],
+    account_ids: Iterable[int],
+    allow_portal_setup: bool = False,
+    restore_existing_access: bool = False,
+) -> PortalRoleMap:
+    """Commit role changes and compensate failures up to the commit boundary."""
     after = capture_effective_portal_roles(
         db,
         user_ids=user_ids,
@@ -287,6 +304,17 @@ def commit_portal_role_changes(
                 "Unable to commit Portal role changes. Local or IAM rollback also failed."
             ) from exc
         raise
+    return after
+
+
+def finish_portal_role_changes(
+    db: Session,
+    *,
+    before: PortalRoleMap,
+    after: PortalRoleMap,
+    sync_promotions: bool = True,
+) -> None:
+    """Reconcile IAM after durable local changes without undoing the commit."""
     _finalize_pending_portal_iam_revocations(db, after=after)
     if sync_promotions:
         sync_portal_role_promotions(db, before=before, after=after)
