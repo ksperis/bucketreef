@@ -11,6 +11,7 @@ from app.services.s3_account_limits_service import S3AccountLimitsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_user_limits_service import S3UserLimitsService
 from app.services.s3_user_metrics_service import S3UserMetricsService
+from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 
 
 class _FakeAdmin:
@@ -26,6 +27,7 @@ class _FakeAdmin:
         self.user = user or {}
         self.account_updates: list[tuple[str, dict[str, int]]] = []
         self.user_updates: list[tuple[str, str | None, int]] = []
+        self.user_reads: list[tuple[str, str | None]] = []
 
     def get_user_by_access_key(self, _access_key: str, allow_not_found: bool = False):
         assert allow_not_found is True
@@ -47,7 +49,12 @@ class _FakeAdmin:
 
     def get_user(self, uid: str, tenant: str | None = None, allow_not_found: bool = False):
         assert allow_not_found is True
-        return {"uid": uid, "tenant": tenant or "", **self.user}
+        self.user_reads.append((uid, tenant))
+        return {"uid": uid, "tenant": tenant or "", "keys": [{"access_key": "AKIA-ALICE"}], **self.user}
+
+    @staticmethod
+    def extract_keys(data):
+        return data.get("keys", [])
 
     def update_user(self, uid: str, *, tenant: str | None = None, max_buckets: int | None = None, **_kwargs):
         assert max_buckets is not None
@@ -79,8 +86,11 @@ class _UserRgwContext:
     def admin_for_endpoint(self, _endpoint):
         return self.admin
 
-    def verified_user_tenant(self, _context, _admin):
-        return self.tenant
+    def verified_user(self, context, admin):
+        return S3UserRgwContextService.verified_user(
+            SimpleNamespace(rgw_user_uid=context.rgw_user_uid, rgw_tenant=self.tenant, access_key="AKIA-ALICE"),
+            admin,
+        )
 
 
 def test_account_metrics_reads_all_remote_limits():
@@ -187,6 +197,7 @@ def test_user_limit_updates_preserve_field_presence(payload: S3UserUpdate, expec
     service.update(snapshot, payload)
 
     assert admin.user_updates == [("alice", "team-a", expected)]
+    assert admin.user_reads == [("alice", "team-a")]
 
 
 def test_user_limit_omission_is_unchanged():
@@ -236,3 +247,14 @@ def test_user_limit_capture_rejects_mismatched_uid_and_tenant():
 
     with pytest.raises(ValueError, match="different user identity|another tenant"):
         service.capture(SimpleNamespace(rgw_user_uid="alice"))
+
+
+def test_user_limit_capture_rejects_missing_stored_key():
+    admin = _FakeAdmin(user={"max_buckets": 7, "keys": []})
+    service = S3UserLimitsService(_UserRgwContext(admin))
+
+    with pytest.raises(ValueError, match="no longer owns its stored access key"):
+        service.capture(SimpleNamespace(rgw_user_uid="alice"))
+
+    assert admin.user_updates == []
+    assert admin.user_reads == [("alice", "team-a")]

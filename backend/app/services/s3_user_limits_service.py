@@ -10,7 +10,6 @@ from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.utils.quota_stats import extract_rgw_user_limit
-from app.utils.rgw_payloads import require_rgw_user_identity
 
 
 @dataclass(frozen=True)
@@ -35,17 +34,10 @@ class S3UserLimitsService:
         endpoint = self.rgw_context.endpoint_for_context(context)
         admin = self.rgw_context.admin_for_endpoint(endpoint)
         require_endpoint_permissions(endpoint, "users_write", client=admin)
-        tenant = self.rgw_context.verified_user_tenant(context, admin)
-        uid = context.rgw_user_uid
-        if not uid:  # pragma: no cover - guarded by verified_user_tenant
-            raise ValueError("S3 user execution context is missing its RGW identity")
         try:
-            remote = admin.get_user(uid, tenant=tenant or None, allow_not_found=True)
+            uid, tenant, remote = self.rgw_context.verified_user(context, admin)
         except RGWAdminError as exc:
             raise ValueError(f"Unable to capture RGW user limits: {exc}") from exc
-        if not remote:
-            raise ValueError("RGW user could not be verified")
-        require_rgw_user_identity(remote, uid, tenant)
         max_buckets = extract_rgw_user_limit(remote, "max_buckets")
         if max_buckets is None:
             raise ValueError("Unable to capture RGW user limit max_buckets for rollback")
