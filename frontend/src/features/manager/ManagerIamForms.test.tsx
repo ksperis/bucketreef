@@ -203,6 +203,10 @@ describe("IAM role configuration", () => {
     await waitFor(() => expect(document).toHaveFocus());
     expect(document).toHaveAccessibleDescription(/Assume role policy must be valid JSON\./);
     expect(api.createRole).not.toHaveBeenCalled();
+    fireEvent.change(document, { target: { value: "[]" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(document).toHaveAccessibleDescription(/Policy must be a JSON object\./));
+    expect(api.createRole).not.toHaveBeenCalled();
     fireEvent.change(document, { target: { value: JSON.stringify(trust) } });
     expect(document).not.toHaveAttribute("aria-invalid", "true");
     fireEvent.change(within(form).getByLabelText("Role path (optional)"), { target: { value: "" } });
@@ -224,6 +228,10 @@ describe("IAM role configuration", () => {
     await waitFor(() => expect(document).toHaveFocus());
     expect(api.updateRole).not.toHaveBeenCalled();
     expect(document).toHaveAccessibleDescription(/Assume role policy must be valid JSON\./);
+    fireEvent.change(document, { target: { value: "42" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(document).toHaveAccessibleDescription(/Policy must be a JSON object\./));
+    expect(api.updateRole).not.toHaveBeenCalled();
     fireEvent.change(document, { target: { value: JSON.stringify(changedTrust) } });
     expect(document).not.toHaveAttribute("aria-invalid", "true");
     fireEvent.submit(form);

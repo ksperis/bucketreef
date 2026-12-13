@@ -15,16 +15,6 @@ import { roleMaxSessionDurationError } from "./iamIdentityForm";
 import { managerPageBreadcrumbs } from "./managerBreadcrumbs";
 import { useManagerI18n } from "./managerI18n";
 
-function formatPolicy(document: unknown): string {
-  if (!document) return EMPTY_ASSUME_ROLE_DOCUMENT;
-  if (typeof document === "string") {
-    try { return JSON.stringify(JSON.parse(document), null, 2); }
-    catch { return document; }
-  }
-  try { return JSON.stringify(document, null, 2); }
-  catch { return EMPTY_ASSUME_ROLE_DOCUMENT; }
-}
-
 function tagsByKey(tags: IAMTag[]): Map<string, IAMTag[]> {
   const result = new Map<string, IAMTag[]>();
   for (const tag of tags) result.set(tag.key, [...(result.get(tag.key) ?? []), tag]);
@@ -51,7 +41,9 @@ export default function ManagerRoleEditor({ contextId, roleName, onClose, onSave
     return {
       arn: role.arn ?? "",
       path: role.path ?? DEFAULT_ROLE_PATH,
-      policy: formatPolicy(role.assume_role_policy_document),
+      policy: role.assume_role_policy_document
+        ? JSON.stringify(role.assume_role_policy_document, null, 2)
+        : EMPTY_ASSUME_ROLE_DOCUMENT,
       maxSessionDuration: role.max_session_duration ?? 3600,
       tags: role.tags ?? [],
     };
@@ -104,14 +96,7 @@ export default function ManagerRoleEditor({ contextId, roleName, onClose, onSave
           if (desiredTags.length > 0) await putRoleTags(contextId, roleName, desiredTags);
         }
       }
-      const role = await getIamRole(contextId, roleName);
-      accept({
-        arn: role.arn ?? "",
-        path: role.path ?? DEFAULT_ROLE_PATH,
-        policy: formatPolicy(role.assume_role_policy_document),
-        maxSessionDuration: role.max_session_duration ?? 3600,
-        tags: role.tags ?? [],
-      });
+      accept(await load());
       setSaved(true);
       onSaved();
     } catch (error) {

@@ -20,15 +20,6 @@ def _same_policy_document(left: object, right: object) -> bool:
     )
 
 
-def _parse_assume_role_policy(value: object) -> object:
-    if not isinstance(value, str):
-        return value
-    try:
-        return json.loads(value)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Assume role policy must be valid JSON") from exc
-
-
 def update_iam_role(
     service: RGWIAMService,
     role_name: str,
@@ -42,7 +33,7 @@ def update_iam_role(
     if existing is None:
         raise ManagerIAMRoleNotFoundError("Role not found")
 
-    assume_policy = _parse_assume_role_policy(payload.assume_role_policy_document)
+    assume_policy = payload.assume_role_policy_document
     duration_changed = (
         payload.max_session_duration is not None
         and payload.max_session_duration != existing.max_session_duration

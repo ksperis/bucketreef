@@ -3,7 +3,7 @@
 import json
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
-from typing import List, Literal, Optional, Union
+from typing import List, Literal, Optional
 
 from app.models.iam import AccessKey, IAMGroup, IAMRole, IAMTag, IAMUser
 from app.models.policy import Policy
@@ -180,15 +180,14 @@ class RGWIAMService:
         target: _IAMPolicyTarget,
         identity_name: str,
         policy_name: str,
-        policy_document: Union[dict, str],
+        policy_document: dict,
     ) -> None:
         operation = getattr(self.client, f"put_{target}_policy")
-        document = policy_document if isinstance(policy_document, str) else json.dumps(policy_document)
         try:
             operation(
                 **self._policy_target_kwargs(target, identity_name),
                 PolicyName=policy_name,
-                PolicyDocument=document,
+                PolicyDocument=json.dumps(policy_document),
             )
         except (BotoCoreError, ClientError) as exc:
             raise RGWIAMError(f"Unable to put inline policy on {target}: {exc}") from exc
@@ -394,7 +393,7 @@ class RGWIAMService:
     def get_user_inline_policy(self, user_name: str, policy_name: str) -> Optional[dict]:
         return self._get_inline_policy("user", user_name, policy_name)
 
-    def put_user_inline_policy(self, user_name: str, policy_name: str, policy_document: Union[dict, str]) -> None:
+    def put_user_inline_policy(self, user_name: str, policy_name: str, policy_document: dict) -> None:
         self._put_inline_policy("user", user_name, policy_name, policy_document)
 
     def delete_user_inline_policy(self, user_name: str, policy_name: str) -> None:
@@ -538,7 +537,7 @@ class RGWIAMService:
     def get_group_inline_policy(self, group_name: str, policy_name: str) -> Optional[dict]:
         return self._get_inline_policy("group", group_name, policy_name)
 
-    def put_group_inline_policy(self, group_name: str, policy_name: str, policy_document: Union[dict, str]) -> None:
+    def put_group_inline_policy(self, group_name: str, policy_name: str, policy_document: dict) -> None:
         self._put_inline_policy("group", group_name, policy_name, policy_document)
 
     def delete_group_inline_policy(self, group_name: str, policy_name: str) -> None:
@@ -614,14 +613,13 @@ class RGWIAMService:
     def create_role(
         self,
         name: str,
-        assume_role_policy: Union[dict, str],
+        assume_role_policy: dict,
         path: Optional[str] = None,
         max_session_duration: Optional[int] = None,
         tags: Optional[list[IAMTag]] = None,
     ) -> IAMRole:
         try:
-            document = json.dumps(assume_role_policy) if isinstance(assume_role_policy, dict) else assume_role_policy
-            kwargs: dict = {"RoleName": name, "AssumeRolePolicyDocument": document}
+            kwargs: dict = {"RoleName": name, "AssumeRolePolicyDocument": json.dumps(assume_role_policy)}
             if path:
                 kwargs["Path"] = path
             if max_session_duration is not None:
@@ -674,10 +672,9 @@ class RGWIAMService:
             RoleName=name,
         )
 
-    def update_role_assume_policy(self, role_name: str, assume_role_policy: Union[dict, str]) -> None:
+    def update_role_assume_policy(self, role_name: str, assume_role_policy: dict) -> None:
         try:
-            document = json.dumps(assume_role_policy) if isinstance(assume_role_policy, dict) else assume_role_policy
-            self.client.update_assume_role_policy(RoleName=role_name, PolicyDocument=document)
+            self.client.update_assume_role_policy(RoleName=role_name, PolicyDocument=json.dumps(assume_role_policy))
         except (BotoCoreError, ClientError) as exc:
             raise RGWIAMError(f"Unable to update role trust policy: {exc}") from exc
 
@@ -771,7 +768,7 @@ class RGWIAMService:
                     version_resp = self.client.get_policy_version(
                         PolicyArn=policy_arn, VersionId=policy_data["DefaultVersionId"]
                     )
-                    document = version_resp.get("PolicyVersion", {}).get("Document")
+                    document = self._normalize_policy_document(version_resp.get("PolicyVersion", {}).get("Document"))
                 except (BotoCoreError, ClientError):
                     document = None
             return self._policy_from_data(policy_data, document=document)
@@ -814,7 +811,7 @@ class RGWIAMService:
     def get_role_inline_policy(self, role_name: str, policy_name: str) -> Optional[dict]:
         return self._get_inline_policy("role", role_name, policy_name)
 
-    def put_role_inline_policy(self, role_name: str, policy_name: str, policy_document: Union[dict, str]) -> None:
+    def put_role_inline_policy(self, role_name: str, policy_name: str, policy_document: dict) -> None:
         self._put_inline_policy("role", role_name, policy_name, policy_document)
 
     def delete_role_inline_policy(self, role_name: str, policy_name: str) -> None:
@@ -826,15 +823,13 @@ class RGWIAMService:
     def detach_role_policy(self, role_name: str, policy_arn: str) -> None:
         self._detach_policy("role", role_name, policy_arn)
 
-    def _normalize_policy_document(self, document: Optional[Union[str, dict]]) -> Optional[dict]:
-        if document is None:
-            return None
-        if isinstance(document, dict):
-            return document
-        try:
-            return json.loads(document)
-        except (TypeError, json.JSONDecodeError):
-            return None
+    def _normalize_policy_document(self, document: object) -> dict | None:
+        if isinstance(document, str):
+            try:
+                document = json.loads(document)
+            except json.JSONDecodeError:
+                return None
+        return document if isinstance(document, dict) else None
 
 
 def get_iam_service_for_execution_context(

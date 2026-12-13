@@ -28,7 +28,7 @@ export type IAMRole = {
   path?: string;
   policies?: string[];
   inline_policies?: string[];
-  assume_role_policy_document?: Record<string, unknown> | string;
+  assume_role_policy_document?: Record<string, unknown> | null;
   max_session_duration?: number;
   tags?: IAMTag[];
 };
@@ -38,7 +38,7 @@ export type IAMTag = { key: string; value: string };
 type CreateRolePayload = {
   name: string;
   path?: string;
-  assume_role_policy_document: Record<string, unknown> | string;
+  assume_role_policy_document: Record<string, unknown>;
   max_session_duration?: number;
   tags?: IAMTag[];
   policies: string[];
@@ -46,7 +46,7 @@ type CreateRolePayload = {
 };
 
 type UpdateRolePayload = {
-  assume_role_policy_document?: Record<string, unknown> | string;
+  assume_role_policy_document?: Record<string, unknown>;
   max_session_duration?: number;
 };
 

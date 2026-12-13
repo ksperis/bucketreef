@@ -355,12 +355,11 @@ def create_iam_group(
 def create_iam_role(
     service: RGWIAMService,
     payload: IAMRoleCreate,
-    assume_policy: Any,
 ) -> IAMRole:
     return _configure_created_iam_identity(
         service.create_role(
             payload.name,
-            assume_policy,
+            payload.assume_role_policy_document,
             path=payload.path,
             max_session_duration=payload.max_session_duration,
             tags=payload.tags,

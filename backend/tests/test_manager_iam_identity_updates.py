@@ -522,7 +522,7 @@ def test_role_create_orchestration_rolls_back_after_policy_failure():
     )
 
     with pytest.raises(RGWIAMError, match="put_role_inline_policy failed"):
-        manager_iam_support.create_iam_role(service, payload, {"Statement": []})
+        manager_iam_support.create_iam_role(service, payload)
 
     assert [call[0] for call in service.calls] == [
         "create_role",
@@ -1047,6 +1047,33 @@ def test_iam_updates_reject_explicit_null_for_concrete_fields(model, field):
 def test_role_create_requires_explicit_assume_role_policy():
     with pytest.raises(ValidationError, match="assume_role_policy_document"):
         IAMRoleCreate.model_validate({"name": "reader", "policies": [], "inline_policies": []})
+
+
+@pytest.mark.parametrize("document", ['{"Statement":[]}', [], 42, False])
+def test_iam_role_trust_policy_requires_an_object(client, monkeypatch, document):
+    overrides = client.app.dependency_overrides
+    monkeypatch.setitem(overrides, iam_roles.get_s3_execution_context, _context)
+    monkeypatch.setitem(overrides, iam_roles.require_iam_capable_manager, object)
+    monkeypatch.setattr(
+        iam_roles,
+        "get_iam_service_for_context",
+        lambda _context: pytest.fail("Invalid trust policies must not reach IAM"),
+    )
+
+    create = client.post(
+        "/api/manager/iam/roles",
+        json={"name": "reader", "assume_role_policy_document": document, "policies": [], "inline_policies": []},
+    )
+    update = client.patch(
+        "/api/manager/iam/roles/reader",
+        json={"assume_role_policy_document": document, "max_session_duration": 7200},
+    )
+    assert create.status_code == update.status_code == 422
+    for response in (create, update):
+        assert any(
+            error["loc"] == ["body", "assume_role_policy_document"]
+            for error in response.json()["detail"]
+        )
 
 
 @pytest.mark.parametrize("duration", [3599, 43201])

@@ -1,5 +1,12 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager IAM role trust policy format
+
+The Manager role creation and update APIs take `assume_role_policy_document` as
+a JSON object. Serialized JSON strings, arrays, and scalar values receive HTTP
+422. The role editor parses the text field and sends the object to the backend.
+Deploy the backend and bundled frontend together. Trust policies remain in RGW.
+
 ## Admin usage history date filters
 
 `GET /api/admin/usage-history` accepts optional `start` and `end` filters in

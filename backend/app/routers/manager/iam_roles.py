@@ -1,6 +1,5 @@
 # Copyright (c) 2025 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
-import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -88,14 +87,8 @@ def create_role(
 ) -> IAMRole:
     validate_inline_policy_requests(payload.inline_policies, "role", context)
     service = get_iam_service_for_context(context)
-    assume_policy = payload.assume_role_policy_document
-    if isinstance(assume_policy, str):
-        try:
-            assume_policy = json.loads(assume_policy)
-        except json.JSONDecodeError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Assume role policy must be valid JSON") from exc
     try:
-        result = create_iam_role(service, payload, assume_policy)
+        result = create_iam_role(service, payload)
         audit_service.record_action(
             user=current_user,
             scope="manager",

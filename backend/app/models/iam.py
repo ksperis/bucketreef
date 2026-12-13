@@ -1,6 +1,6 @@
 # Copyright (c) 2025 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
-from typing import Annotated, Optional, Union
+from typing import Annotated, Optional
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -134,7 +134,7 @@ class IAMRole(ApiModel):
     path: Optional[str] = None
     policies: Optional[list[str]] = None
     inline_policies: Optional[list[str]] = None
-    assume_role_policy_document: Optional[Union[dict, str]] = None
+    assume_role_policy_document: Optional[dict] = None
     max_session_duration: Optional[int] = Field(default=None, ge=3600, le=43200)
     tags: Optional[list[IAMTag]] = None
 
@@ -143,7 +143,7 @@ class IAMRoleCreate(ApiModel):
     name: _IAMRoleName
 
     path: Optional[_IAMPath] = None
-    assume_role_policy_document: Union[dict, str]
+    assume_role_policy_document: dict
     max_session_duration: Optional[int] = Field(default=None, ge=3600, le=43200)
     tags: Optional[list[IAMTag]] = Field(default=None, max_length=50)
     policies: list[str]
@@ -151,7 +151,7 @@ class IAMRoleCreate(ApiModel):
 
 
 class IAMRoleUpdate(ApiModel):
-    assume_role_policy_document: Optional[Union[dict, str]] = None
+    assume_role_policy_document: Optional[dict] = None
     max_session_duration: Optional[int] = Field(default=None, ge=3600, le=43200)
 
     @model_validator(mode="after")

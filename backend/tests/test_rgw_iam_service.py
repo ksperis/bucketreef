@@ -779,6 +779,8 @@ def test_policy_document_normalization(monkeypatch):
     assert service._normalize_policy_document({"a": 1}) == {"a": 1}
     assert service._normalize_policy_document('{"a": 1}') == {"a": 1}
     assert service._normalize_policy_document("invalid-json") is None
+    assert service._normalize_policy_document("[]") is None
+    assert service._normalize_policy_document("42") is None
 
 
 @pytest.mark.parametrize(

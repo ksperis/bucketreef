@@ -46,7 +46,7 @@ export default function ManagerRoleFormFields({
     {sections !== "general" && <SettingsSection title={text("Trust policy")} presentation="compact">
       <div className="settings-fields">
         <SettingsJsonEditor label={text("Assume role policy (JSON)")} value={policy} onChange={onPolicyChange}
-          rows={10} error={policyError}
+          rows={10} error={policyError ? text(policyError) : undefined}
           hint={text("IAM trust policy document used by STS AssumeRole. Provide valid JSON.")} />
       </div>
     </SettingsSection>}
