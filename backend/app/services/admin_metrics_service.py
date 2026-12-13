@@ -172,7 +172,7 @@ class AdminMetricsService:
             )
 
         try:
-            buckets = self._filter_buckets(self._fetch_dashboard_buckets(), allowed)
+            buckets = self._filter_buckets(self._fetch_bucket_listing(), allowed)
             return _DashboardBucketCollection(
                 buckets=buckets, failures=[], successful_listings=1
             )
@@ -193,7 +193,7 @@ class AdminMetricsService:
         unique_buckets: dict[tuple, dict] = {}
         for uid in sorted(value for value in identifiers if value):
             try:
-                principal_buckets = self._fetch_dashboard_buckets(uid)
+                principal_buckets = self._fetch_bucket_listing(uid)
                 successful_listings += 1
                 for bucket in principal_buckets:
                     name = bucket.get("bucket") or bucket.get("name")
@@ -207,7 +207,7 @@ class AdminMetricsService:
             successful_listings=successful_listings,
         )
 
-    def _fetch_dashboard_buckets(self, uid: str | None = None) -> list[dict]:
+    def _fetch_bucket_listing(self, uid: str | None = None) -> list[dict]:
         kwargs = {"with_stats": True}
         if uid is not None:
             kwargs["uid"] = uid
@@ -551,12 +551,11 @@ class AdminMetricsService:
         if not uid:
             return None, None, None
         try:
-            payload = self.rgw_admin.get_all_buckets(uid=uid, with_stats=True)
+            buckets = self._fetch_bucket_listing(uid)
         except RGWAdminError as exc:
             logger.warning("%s unable to list buckets for admin overview: %s", context, exc)
             return None, None, None
-        return aggregate_bucket_usage(extract_bucket_list(payload))
+        return aggregate_bucket_usage(buckets)
 
     def _fetch_all_buckets(self) -> list[dict]:
-        payload = self.rgw_admin.get_all_buckets(with_stats=True)
-        return extract_bucket_list(payload)
+        return self._fetch_bucket_listing()
