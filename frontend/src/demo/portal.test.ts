@@ -26,6 +26,31 @@ function request(
   };
 }
 
+describe("demo Portal settings contract", () => {
+  it("returns the feature states required by the shared project settings editor", async () => {
+    const state = createSeed();
+    const response = portal(request(state, "/portal/settings", "GET"));
+
+    expect(response?.status).toBe(200);
+    const payload = await response!.json();
+
+    expect(Object.keys(payload.feature_states)).toEqual([
+      "cost_estimation_enabled",
+      "allow_private_storage_space_create",
+      "allow_portal_named_bucket_create",
+      "allow_portal_user_access_key_create",
+      "allow_portal_user_external_sharing",
+      "server_access_logging_enabled",
+      "storage_space_version_cleanup_enabled",
+    ]);
+    expect(payload.feature_states.cost_estimation_enabled).toMatchObject({
+      enabled: false,
+      source: "platform",
+      blocked_reason: "activation_required",
+    });
+  });
+});
+
 describe("demo Portal request contract", () => {
   it("creates and approves an exact quota target in bytes", async () => {
     const state = createSeed();

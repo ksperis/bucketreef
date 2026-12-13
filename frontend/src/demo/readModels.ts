@@ -1,4 +1,4 @@
-import { resolvePortalSettings } from "../api/featurePolicies";
+import { resolvePortalFeatureStates, resolvePortalSettings } from "../api/featurePolicies";
 import type { CurrentSessionResponse } from "../api/auth";
 import type { AuditLogEntry } from "../api/audit";
 import type { BrowserUsageSummary } from "../api/browserContracts";
@@ -221,7 +221,7 @@ export function readModels(c: DemoRequest): Response | undefined {
   if (path === "/settings/runtime-surfaces") return json(demoRuntimeSurfaces());
   if (path === "/admin/settings" || path === "/admin/settings/defaults") return json(settings);
   if (path === "/admin/settings/general-feature-locks") return json(Object.fromEntries(["manager_enabled", "managed_rgw_accounts_enabled", "managed_rgw_users_enabled", "shared_s3_connections_enabled", "private_s3_connections_enabled", "openstack_enabled", "ceph_admin_enabled", "storage_ops_enabled", "browser_enabled", "portal_enabled", "cost_enabled", "endpoint_status_enabled"].map(k => [k, { forced: true, source: "Static demo" }])));
-  if (/^\/admin\/accounts\/\d+\/portal-settings$/.test(path)) return json({ effective: resolvePortalSettings(settings.portal), admin_override: {}, delegated_to_portal_managers: false, portal_collaborator_role_management_delegated: false, portal_collaborator_addition_delegated: false });
+  if (/^\/admin\/accounts\/\d+\/portal-settings$/.test(path)) return json({ effective: resolvePortalSettings(settings.portal), feature_states: resolvePortalFeatureStates(settings.portal), admin_override: {}, delegated_to_portal_managers: false, portal_collaborator_role_management_delegated: false, portal_collaborator_addition_delegated: false });
   if (path === "/settings/login") return json({ ...settings.general, endpoints: state.endpoints, login_logo_url: null });
   if (path === "/browser/settings") return json(settings.browser);
   if (["/auth/security/webauthn/credentials", "/auth/security/external-identities", "/auth/sessions", "/auth/api-tokens", "/admin/identity/sessions", "/admin/identity/link-requests", "/admin/settings/ldap/providers", "/admin/settings/oidc/providers", "/auth/oidc/providers", "/auth/ldap/providers"].includes(path)) return json([]);

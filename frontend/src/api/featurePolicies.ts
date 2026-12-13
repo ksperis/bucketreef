@@ -71,6 +71,45 @@ export const DEFAULT_PORTAL_FEATURE_POLICIES: PortalFeaturePolicies = {
   storage_space_version_cleanup: "default_on",
 };
 
+const PORTAL_FEATURE_FIELDS = [
+  ["cost_estimation_enabled", "cost_estimation"],
+  ["allow_private_storage_space_create", "private_storage_space_create"],
+  ["allow_portal_named_bucket_create", "named_bucket_create"],
+  ["allow_portal_user_access_key_create", "user_access_key_create"],
+  ["allow_portal_user_external_sharing", "user_external_sharing"],
+  ["server_access_logging_enabled", "server_access_logging"],
+  ["storage_space_version_cleanup_enabled", "storage_space_version_cleanup"],
+] as const;
+type PortalFeatureField = (typeof PORTAL_FEATURE_FIELDS)[number][0];
+
+function resolveFeaturePolicyState(
+  policy: FeaturePolicy,
+  override: boolean | null | undefined,
+): FeatureState {
+  if (policy === "disabled") {
+    return { enabled: false, source: "platform", blocked_reason: "platform_disabled" };
+  }
+  return {
+    enabled: override ?? policy === "default_on",
+    source: override == null ? "platform" : "resource",
+    blocked_reason: override === false
+      ? "resource_disabled"
+      : override == null && policy === "targeted"
+        ? "activation_required"
+        : null,
+  };
+}
+
+export function resolvePortalFeatureStates(
+  configuration: PortalConfiguration,
+  override: PortalSettingsOverride = {},
+): Record<string, FeatureState> {
+  return Object.fromEntries(PORTAL_FEATURE_FIELDS.map(([field, feature]) => [
+    field,
+    resolveFeaturePolicyState(configuration.feature_policies[feature], override[field]),
+  ])) as Record<string, FeatureState>;
+}
+
 export function isFeaturePolicyAvailable(policy: FeaturePolicy): boolean {
   return policy !== "disabled";
 }
@@ -81,17 +120,10 @@ export function projectGeneralSettings(settings: AppSettings): GeneralSettings {
 }
 
 export function resolvePortalSettings(configuration: PortalConfiguration, override: PortalSettingsOverride = {}): PortalSettings {
-  const fields = {
-    cost_estimation_enabled: "cost_estimation",
-    allow_private_storage_space_create: "private_storage_space_create",
-    allow_portal_named_bucket_create: "named_bucket_create", allow_portal_user_access_key_create: "user_access_key_create",
-    allow_portal_user_external_sharing: "user_external_sharing", server_access_logging_enabled: "server_access_logging",
-    storage_space_version_cleanup_enabled: "storage_space_version_cleanup",
-  } as const;
-  const flags = Object.fromEntries(Object.entries(fields).map(([field, feature]) => {
+  const flags = Object.fromEntries(PORTAL_FEATURE_FIELDS.map(([field, feature]) => {
     const policy = configuration.feature_policies[feature];
-    return [field, policy !== "disabled" && (override[field as keyof typeof fields] ?? policy === "default_on")];
-  })) as Pick<PortalSettings, keyof typeof fields>;
+    return [field, policy !== "disabled" && (override[field] ?? policy === "default_on")];
+  })) as Pick<PortalSettings, PortalFeatureField>;
   return { ...configuration, ...flags, bucket_defaults: { ...configuration.bucket_defaults,
     ...Object.fromEntries(Object.entries(override.bucket_defaults ?? {}).filter(([, value]) => value != null)) } };
 }
