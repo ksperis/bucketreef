@@ -61,36 +61,6 @@ from app.utils.http_errors import (
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 
-def get_user_associations_service_dependency(
-    db: Session = Depends(get_db),
-) -> UserAssociationsService:
-    return UserAssociationsService(db)
-
-
-def get_user_update_service_dependency(
-    db: Session = Depends(get_db),
-) -> UserUpdateService:
-    return UserUpdateService(db)
-
-
-def get_user_provisioning_service_dependency(
-    db: Session = Depends(get_db),
-) -> UserProvisioningService:
-    return UserProvisioningService(db)
-
-
-def get_user_deletion_service_dependency(
-    db: Session = Depends(get_db),
-) -> UserDeletionService:
-    return UserDeletionService(db)
-
-
-def get_user_output_service_dependency(
-    db: Session = Depends(get_db),
-) -> UserOutputService:
-    return UserOutputService(db)
-
-
 def _ldap_import_service(db: Session) -> AdminLdapUserImportService:
     return AdminLdapUserImportService(db, LDAPAuthService(db))
 
@@ -147,13 +117,13 @@ def _safe_update_audit_metadata(payload: UserUpdate) -> dict:
 
 def _require_superadmin_for_group_privileges(
     current_user: DbUser,
-    associations_service: UserAssociationsService,
+    db: Session,
     *,
     group_ids: Optional[list[int]],
 ) -> None:
     if group_ids is None:
         return
-    grants_ceph_admin = associations_service.groups_grant_ceph_admin(
+    grants_ceph_admin = UserAssociationsService(db).groups_grant_ceph_admin(
         group_ids
     )
     if grants_ceph_admin and not is_superadmin_ui_role(current_user.role):
@@ -214,8 +184,6 @@ def search_ldap_users_for_import(
 def import_ldap_user(
     request: Request,
     payload: LDAPImportRequest,
-    output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    associations_service: UserAssociationsService = Depends(get_user_associations_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
@@ -230,7 +198,7 @@ def import_ldap_user(
         )
         _require_superadmin_for_group_privileges(
             current_user,
-            associations_service,
+            db,
             group_ids=payload.create.group_ids,
         )
     else:
@@ -266,16 +234,13 @@ def import_ldap_user(
         entity_id=str(user.id),
         metadata={"provider_id": provider_id, "mode": payload.action},
     )
-    return output_service.to_out(user)
+    return UserOutputService(db).to_out(user)
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(
     request: Request,
     payload: UserCreate,
-    provisioning_service: UserProvisioningService = Depends(get_user_provisioning_service_dependency),
-    output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    associations_service: UserAssociationsService = Depends(get_user_associations_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
@@ -291,12 +256,12 @@ def create_user(
     )
     _require_superadmin_for_group_privileges(
         current_user,
-        associations_service,
+        db,
         group_ids=payload.group_ids,
     )
     require_admin_sensitive_action(request, db, current_user)
     try:
-        user = provisioning_service.create_user(payload)
+        user = UserProvisioningService(db).create_user(payload)
         audit_service.record_action(
             user=current_user,
             scope="admin",
@@ -313,7 +278,7 @@ def create_user(
                 "openstack_cloud_ids": payload.openstack_cloud_ids,
             },
         )
-        return output_service.to_out(user)
+        return UserOutputService(db).to_out(user)
     except ValueError as exc:
         raise_bad_request_from_value_error(exc)
 
@@ -323,9 +288,6 @@ def update_user(
     request: Request,
     user_id: int,
     payload: UserUpdate,
-    update_service: UserUpdateService = Depends(get_user_update_service_dependency),
-    output_service: UserOutputService = Depends(get_user_output_service_dependency),
-    associations_service: UserAssociationsService = Depends(get_user_associations_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
@@ -345,7 +307,7 @@ def update_user(
     )
     _require_superadmin_for_group_privileges(
         current_user,
-        associations_service,
+        db,
         group_ids=payload.group_ids,
     )
     require_admin_interactive_session(request, db, current_user)
@@ -356,7 +318,7 @@ def update_user(
         update_payload = omit_unchanged_security_fields(target, update_payload)
         if admin_user_update_requires_step_up(target, update_payload):
             require_admin_sensitive_action(request, db, current_user)
-        user = update_service.update_user(user_id, update_payload)
+        user = UserUpdateService(db).update_user(user_id, update_payload)
         audit_service.record_action(
             user=current_user,
             scope="admin",
@@ -365,7 +327,7 @@ def update_user(
             entity_id=str(user_id),
             metadata=_safe_update_audit_metadata(payload),
         )
-        return output_service.to_out(user)
+        return UserOutputService(db).to_out(user)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
 
@@ -388,7 +350,6 @@ async def upload_user_avatar(
     request: Request,
     user_id: int,
     file: UploadFile = File(...),
-    output_service: UserOutputService = Depends(get_user_output_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
@@ -403,14 +364,13 @@ async def upload_user_avatar(
         user=current_user, scope="admin", action="upload_avatar", entity_type="ui_user", entity_id=str(target.id),
         metadata={"content_type": target.avatar_content_type, "size_bytes": len(payload)},
     )
-    return output_service.to_out(target)
+    return UserOutputService(db).to_out(target)
 
 
 @router.delete("/{user_id}/avatar", response_model=UserOut)
 def delete_user_avatar(
     request: Request,
     user_id: int,
-    output_service: UserOutputService = Depends(get_user_output_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
@@ -420,14 +380,13 @@ def delete_user_avatar(
     audit_service.record_action(
         user=current_user, scope="admin", action="delete_avatar", entity_type="ui_user", entity_id=str(target.id),
     )
-    return output_service.to_out(target)
+    return UserOutputService(db).to_out(target)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     request: Request,
     user_id: int,
-    deletion_service: UserDeletionService = Depends(get_user_deletion_service_dependency),
     current_user: DbUser = Depends(get_current_ui_admin),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
@@ -442,7 +401,7 @@ def delete_user(
         raise_bad_request_from_value_error(exc)
     require_admin_sensitive_action(request, db, current_user)
     try:
-        deletion_service.delete_user(user_id)
+        UserDeletionService(db).delete_user(user_id)
         audit_service.record_action(
             user=current_user,
             scope="admin",

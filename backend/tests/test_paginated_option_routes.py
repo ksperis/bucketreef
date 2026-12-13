@@ -242,11 +242,13 @@ def test_admin_user_options_forward_search_and_pagination(monkeypatch):
             return SimpleNamespace(total=3, page=query.page, has_next=True)
 
     monkeypatch.setattr(users_router, "require_admin_interactive_session", lambda *_args: None)
+    monkeypatch.setattr(
+        users_router, "UserQueryService", lambda db: FakeUserQueryService()
+    )
 
     response = users_router.list_user_options(
         request=object(),
         query=AdminOptionListingRequest(page=2, page_size=1, search="alice"),
-        user_query_service=FakeUserQueryService(),
         current_user=object(),
         db=object(),
     )
@@ -257,7 +259,7 @@ def test_admin_user_options_forward_search_and_pagination(monkeypatch):
     assert response.has_next is True
 
 
-def test_admin_group_options_forward_search_and_pagination():
+def test_admin_group_options_forward_search_and_pagination(monkeypatch):
     calls = []
 
     class FakeGroupsService:
@@ -265,10 +267,14 @@ def test_admin_group_options_forward_search_and_pagination():
             calls.append(query)
             return SimpleNamespace(total=2, page=query.page, has_next=False)
 
+    monkeypatch.setattr(
+        groups_router, "UiGroupQueryService", lambda db: FakeGroupsService()
+    )
+
     response = groups_router.list_group_options(
         query=AdminOptionListingRequest(page=2, page_size=1, search="ops"),
-        group_queries=FakeGroupsService(),
         _=object(),
+        db=object(),
     )
 
     assert calls == [AdminOptionListingRequest(page=2, page_size=1, search="ops")]
