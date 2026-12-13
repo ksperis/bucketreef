@@ -1682,6 +1682,46 @@ def test_migration_bucket_policy_builders_keep_default_tenant_arns(db_session):
     ]
 
 
+@pytest.mark.parametrize("unreadable_policy", [
+    {"raw": "unparseable"},
+    {"Version": "2012-10-17", "Statement": "unparseable"},
+    {"Statement": ["unparseable"]},
+    [],
+])
+def test_migration_policy_mutations_refuse_unreadable_existing_policy(db_session, unreadable_policy):
+    service = BucketMigrationService(db_session)
+    service._configuration = Mock()
+    service._configuration.get_policy.return_value = unreadable_policy
+    context = SimpleNamespace(rgw_tenant=None)
+    source_ctx = SimpleNamespace(context_id="1", execution_context=context)
+    target_ctx = SimpleNamespace(context_id="2", execution_context=context)
+    migration = BucketMigration(source_context_id="1", target_context_id="2")
+    item = BucketMigrationItem(source_bucket="bucket-a", target_bucket="bucket-b")
+    _install_in_memory_sync_checkpoints(service, migration, item)
+    service._preparation_item = item
+    service._journal_preparation_effect = Mock()
+
+    with pytest.raises(MigrationPolicyApplyError, match="Unable to read source bucket policy"):
+        service._apply_read_only_policy(context, "bucket-a", item)
+    with pytest.raises(MigrationPolicyApplyError, match="Unable to read destination bucket policy"):
+        service._apply_target_write_lock_policy(target_ctx, "bucket-b", item)
+    with pytest.raises(MigrationPolicyApplyError, match="Unable to update source bucket protection"):
+        service._set_managed_block_policy("bucket-a", context, deny_delete=False)
+    with pytest.raises(MigrationPrecheckError, match="Unable to read source bucket policy"):
+        service._precheck_policy_roundtrip(context, "bucket-a")
+    with pytest.raises(MigrationCopyGrantError, match="Unable to read source bucket policy"):
+        with service._temporary_source_copy_grant(source_ctx, target_ctx, source_bucket="bucket-a"):
+            pytest.fail("Unreadable policy must not be used for a temporary grant")
+    with pytest.raises(S3OperationError, match="Unable to read existing bucket policy"):
+        service._remove_managed_target_write_lock_statement("bucket-b", context)
+
+    assert not item.read_only_applied and not item.target_lock_applied
+    assert item.source_policy_backup is None and item.target_policy_backup is None
+    service._journal_preparation_effect.assert_not_called()
+    service._configuration.put_policy.assert_not_called()
+    service._configuration.delete_policy.assert_not_called()
+
+
 def test_source_copy_grant_candidates_use_canonical_account_root_uid(db_session):
     target = _create_account(
         db_session,

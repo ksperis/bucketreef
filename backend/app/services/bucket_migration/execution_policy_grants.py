@@ -74,13 +74,27 @@ class BucketMigrationPolicyGrantsMixin:
 
         return candidates
 
+    @staticmethod
+    def _require_readable_migration_policy(policy: Any) -> Optional[dict[str, Any]]:
+        if policy is None:
+            return None
+        if not isinstance(policy, dict) or "raw" in policy:
+            raise S3OperationError("Unable to read existing bucket policy; refusing to replace it")
+        statements = policy.get("Statement")
+        if not isinstance(statements, (dict, list)) or (
+            isinstance(statements, list) and not all(isinstance(statement, dict) for statement in statements)
+        ):
+            raise S3OperationError("Unable to read existing bucket policy statements; refusing to replace them")
+        return policy
+
     def _without_managed_policy_statement(
         self,
         policy: Any,
         *,
         sid: str,
     ) -> Optional[dict[str, Any]]:
-        if not isinstance(policy, dict):
+        policy = self._require_readable_migration_policy(policy)
+        if policy is None:
             return None
 
         policy_doc: dict[str, Any] = deepcopy(policy)
@@ -149,9 +163,8 @@ class BucketMigrationPolicyGrantsMixin:
         source_execution_context: S3ExecutionContext,
     ):
         try:
-            return self._configuration.get_policy(
-                source_bucket,
-                source_execution_context,
+            return self._require_readable_migration_policy(
+                self._configuration.get_policy(source_bucket, source_execution_context),
             )
         except S3OperationError as exc:
             if is_s3_access_denied(exc):
@@ -179,7 +192,7 @@ class BucketMigrationPolicyGrantsMixin:
         for candidate in candidates:
             policy_doc = self._build_source_copy_grant_policy(
                 source_bucket,
-                backup_policy if isinstance(backup_policy, dict) else None,
+                backup_policy,
                 principal=candidate,
                 rgw_tenant=source_execution_context.rgw_tenant,
             )
@@ -431,7 +444,7 @@ class BucketMigrationPolicyGrantsMixin:
             )
             policy_doc = self._build_read_only_policy(
                 source_bucket,
-                existing_policy if isinstance(existing_policy, dict) else None,
+                existing_policy,
                 deny_delete=deny_delete,
                 rgw_tenant=source_execution_context.rgw_tenant,
             )
@@ -458,9 +471,8 @@ class BucketMigrationPolicyGrantsMixin:
         source_bucket: str,
     ) -> None:
         try:
-            existing_policy = self._configuration.get_policy(
-                source_bucket,
-                source_execution_context,
+            existing_policy = self._require_readable_migration_policy(
+                self._configuration.get_policy(source_bucket, source_execution_context),
             )
         except S3OperationError as exc:
             if is_s3_access_denied(exc):
@@ -475,7 +487,7 @@ class BucketMigrationPolicyGrantsMixin:
 
         policy_doc = self._build_read_only_policy(
             source_bucket,
-            existing_policy if isinstance(existing_policy, dict) else None,
+            existing_policy,
             rgw_tenant=source_execution_context.rgw_tenant,
         )
 
@@ -525,16 +537,15 @@ class BucketMigrationPolicyGrantsMixin:
             )
             return
         try:
-            existing_policy = self._configuration.get_policy(
-                source_bucket,
-                source_execution_context,
+            existing_policy = self._require_readable_migration_policy(
+                self._configuration.get_policy(source_bucket, source_execution_context),
             )
         except S3OperationError as exc:
             raise MigrationPolicyApplyError(
                 "Unable to read source bucket policy before applying read-only protection: "
                 f"{sanitized_error_log_detail(exc)}"
             ) from exc
-        source_policy_backup = existing_policy if isinstance(existing_policy, dict) else None
+        source_policy_backup = existing_policy
 
         def persist_intent(_migration, current_item: BucketMigrationItem) -> None:
             current_item.source_policy_backup = source_policy_backup
@@ -557,7 +568,7 @@ class BucketMigrationPolicyGrantsMixin:
         )
         policy_doc = self._build_read_only_policy(
             source_bucket,
-            existing_policy if isinstance(existing_policy, dict) else None,
+            existing_policy,
             rgw_tenant=source_execution_context.rgw_tenant,
         )
         try:
@@ -586,16 +597,15 @@ class BucketMigrationPolicyGrantsMixin:
         if item.target_lock_applied:
             return
         try:
-            existing_policy = self._configuration.get_policy(
-                target_bucket,
-                target_ctx.execution_context,
+            existing_policy = self._require_readable_migration_policy(
+                self._configuration.get_policy(target_bucket, target_ctx.execution_context),
             )
         except S3OperationError as exc:
             raise MigrationPolicyApplyError(
                 "Unable to read destination bucket policy before applying write-lock: "
                 f"{sanitized_error_log_detail(exc)}"
             ) from exc
-        target_policy_backup = existing_policy if isinstance(existing_policy, dict) else None
+        target_policy_backup = existing_policy
 
         def persist_intent(_migration, current_item: BucketMigrationItem) -> None:
             current_item.target_policy_backup = target_policy_backup
@@ -618,7 +628,7 @@ class BucketMigrationPolicyGrantsMixin:
         )
         lock_policy_doc = self._build_target_write_lock_policy(
             target_bucket,
-            existing_policy if isinstance(existing_policy, dict) else None,
+            existing_policy,
             rgw_tenant=target_ctx.execution_context.rgw_tenant,
         )
         try:
