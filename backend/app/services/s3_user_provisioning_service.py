@@ -100,9 +100,6 @@ class S3UserProvisioningService:
                 return int(s3_user.id)
 
             s3_user_id = run_replayable_db_unit(self.db, persist_once)
-            s3_user = self.db.get(S3User, s3_user_id, populate_existing=True)
-            if s3_user is None:  # pragma: no cover - defensive consistency check
-                raise RuntimeError("S3 user could not be reloaded after creation")
         except Exception as exc:
             self._rollback_failed_creation(
                 exc,
@@ -113,15 +110,18 @@ class S3UserProvisioningService:
             )
             raise
 
-        self.db.refresh(s3_user)
+        # Creation is durable. Response construction must never compensate it.
         quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
             uid,
             tenant,
             admin,
         )
+        s3_user = self.db.get(S3User, s3_user_id, populate_existing=True)
+        if s3_user is None:  # pragma: no cover - defensive consistency check
+            raise RuntimeError("S3 user could not be reloaded after creation")
         return S3UserProvisioningResult(
             s3_user=s3_user,
-            endpoint=endpoint,
+            endpoint=s3_user.storage_endpoint,
             quota_max_size_bytes=quota_max_size_bytes,
             quota_max_objects=quota_max_objects,
         )
@@ -140,14 +140,16 @@ class S3UserProvisioningService:
             raise ValueError("Managed RGW tenant creation is disabled")
 
         endpoint = self.rgw_context.resolve_storage_endpoint(payload.storage_endpoint_id)
-        require_endpoint_permissions(endpoint, "users_write")
-        admin = self.rgw_context.admin_for_endpoint(endpoint)
         if self.repository.find_identity(
             uid=uid,
             tenant=tenant,
             storage_endpoint_id=endpoint.id,
         ):
             raise ValueError("An S3 user with this UID already exists in this tenant")
+        self.db.expunge(endpoint)
+        self.db.rollback()
+        admin = self.rgw_context.admin_for_endpoint(endpoint)
+        require_endpoint_permissions(endpoint, "users_write", client=admin)
         return uid, tenant, endpoint, admin
 
     def _persist_created_user(

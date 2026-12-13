@@ -1186,11 +1186,13 @@ def test_create_user_retries_sqlite_busy_without_replaying_remote_create(
 
     def tracked_create_user(*args, **kwargs):
         nonlocal create_calls
+        assert not db_session.in_transaction()
         create_calls += 1
         return real_create_user(*args, **kwargs)
 
     def tracked_set_user_quota(*args, **kwargs):
         nonlocal quota_calls
+        assert not db_session.in_transaction()
         quota_calls += 1
         return real_set_user_quota(*args, **kwargs)
 
@@ -1246,6 +1248,30 @@ def test_create_user_commit_failure_compensates_remote_user(db_session, monkeypa
         .select_from(S3User)
         .where(S3User.rgw_user_uid == "rollback-create")
     ) == 0
+
+
+def test_create_user_does_not_compensate_after_committed_reload_fails(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    original_get = db_session.get
+
+    def fail_reload(entity, ident, **kwargs):
+        if entity is S3User and kwargs.get("populate_existing"):
+            raise RuntimeError("post-commit reload failed")
+        return original_get(entity, ident, **kwargs)
+
+    monkeypatch.setattr(db_session, "get", fail_reload)
+    with pytest.raises(RuntimeError, match="post-commit reload failed"):
+        service.create_user(S3UserCreate(
+            name="Committed", uid="committed-user", rgw_tenant="", storage_endpoint_id=endpoint.id,
+        ))
+
+    assert fake.deleted_users == []
+    assert "committed-user" in fake.remote_users
+    assert db_session.scalar(select(func.count()).select_from(S3User).where(
+        S3User.rgw_user_uid == "committed-user",
+    )) == 1
 
 
 def test_create_user_key_failure_compensates_remote_user(db_session, monkeypatch):
