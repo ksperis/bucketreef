@@ -120,11 +120,38 @@ describe("browser object transfer transport", () => {
     expect(parsedUrl.searchParams.get("key")).toBe("folder/report.csv");
     expect(parsedUrl.searchParams.get("context_id")).toBe("acc-3");
     expect(parsedUrl.searchParams.get("execution_endpoint_id")).toBe("44");
-    expect(request).toMatchObject({
-      credentials: "include",
-      signal,
-      headers: { "X-S3-Workspace": "manager-browser" },
+    expect(request.credentials).toBe("include");
+    expect(request.signal).toBe(signal);
+    expect(new Headers(request.headers).get("X-S3-Workspace")).toBe("manager-browser");
+    expect(stream).toBeInstanceOf(ReadableStream);
+  });
+
+  it("refreshes the session before retrying a proxy stream download", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("", { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response("stream", { status: 200 }));
+
+    const stream = await downloadBrowserTransferStream({
+      selector: "acc-7",
+      bucket: "reports",
+      key: "monthly.csv",
+      mode: "proxy",
+      options: { workspaceSurface: "manager" },
     });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const [initialUrl, initialRequest] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [refreshUrl, refreshRequest] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [retryUrl, retryRequest] = fetchMock.mock.calls[2] as [string, RequestInit];
+    expect(new URL(initialUrl).pathname).toBe("/api/browser/buckets/reports/download");
+    expect(new URL(refreshUrl).pathname).toBe("/api/auth/refresh");
+    expect(new URL(retryUrl).pathname).toBe("/api/browser/buckets/reports/download");
+    expect(initialRequest.credentials).toBe("include");
+    expect(retryRequest.credentials).toBe("include");
+    expect(new Headers(initialRequest.headers).get("X-S3-Workspace")).toBe("manager-browser");
+    expect(new Headers(retryRequest.headers).get("X-S3-Workspace")).toBe("manager-browser");
+    expect(refreshRequest.method).toBe("POST");
     expect(stream).toBeInstanceOf(ReadableStream);
   });
 

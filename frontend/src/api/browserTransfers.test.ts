@@ -7,7 +7,6 @@ const clientMock = vi.hoisted(() => ({
 
 vi.mock("./client", () => ({
   default: clientMock,
-  buildApiFetchHeaders: (headers: Record<string, string>) => headers,
   LONG_RUNNING_REQUEST_TIMEOUT_MS: 0,
 }));
 

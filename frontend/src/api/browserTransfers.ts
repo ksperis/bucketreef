@@ -9,10 +9,7 @@ import {
   buildBrowserWorkspaceHeaders,
 } from "./browserRequestHeaders";
 import { buildSseCustomerBackendHeaders } from "./browserSseCustomer";
-import client, {
-  buildApiFetchHeaders,
-  LONG_RUNNING_REQUEST_TIMEOUT_MS,
-} from "./client";
+import client, { LONG_RUNNING_REQUEST_TIMEOUT_MS } from "./client";
 
 export type UploadProgressEvent = {
   loaded: number;
@@ -42,10 +39,10 @@ export function buildBrowserFetchHeaders(
   options?: BrowserRequestOptions,
   sseCustomerKeyBase64?: string | null,
 ): Record<string, string> {
-  return buildApiFetchHeaders({
+  return {
     ...buildBrowserWorkspaceHeaders(options),
     ...buildSseCustomerBackendHeaders(sseCustomerKeyBase64),
-  });
+  };
 }
 
 export async function presignObject(

@@ -15,7 +15,7 @@ import {
   type PresignedUrl,
   type PresignRequest,
 } from "../../api/browserTransfers";
-import { buildApiUrl } from "../../api/client";
+import { buildApiUrl, fetchApiResponse } from "../../api/client";
 import {
   ensureSuccessfulBrowserTransferResponse,
   readBrowserTransferBlob,
@@ -134,9 +134,8 @@ export const downloadBrowserTransferStream = async (
       `/browser/buckets/${encodeURIComponent(bucket)}/download`,
       query ?? undefined,
     );
-    const response = await fetch(url, {
+    const response = await fetchApiResponse(url, {
       headers: buildBrowserFetchHeaders(options, sseCustomerKeyBase64),
-      credentials: "include",
       signal,
     });
     return readBrowserTransferStream(response, text("Download failed for {key}", { key }));
