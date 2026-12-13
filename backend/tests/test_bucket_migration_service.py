@@ -108,7 +108,14 @@ def _create_user(db_session) -> User:
     return user
 
 
-def _create_account(db_session, *, name: str, endpoint_url: str, account_id: str) -> S3Account:
+def _create_account(
+    db_session,
+    *,
+    name: str,
+    endpoint_url: str,
+    account_id: str,
+    rgw_tenant: str = "",
+) -> S3Account:
     endpoint = StorageEndpoint(
         name=f"{name}-endpoint",
         endpoint_url=endpoint_url,
@@ -124,6 +131,7 @@ def _create_account(db_session, *, name: str, endpoint_url: str, account_id: str
     account = S3Account(
         name=name,
         rgw_account_id=account_id,
+        rgw_tenant=rgw_tenant,
         rgw_user_uid=f"{account_id.lower()}-admin",
         rgw_access_key=f"AKIA-{name}",
         rgw_secret_key=f"SECRET-{name}",
@@ -1423,8 +1431,14 @@ def test_create_migration_rejects_same_bucket_name_on_same_endpoint(db_session):
         assert "target bucket must differ from source bucket" in str(exc)
 
 
-def test_apply_read_only_policy_uses_supported_actions(db_session):
-    source = _create_account(db_session, name="source", endpoint_url="https://source.example.test", account_id="RGW001")
+def test_apply_read_only_policy_uses_supported_actions_and_tenant_resource_arns(db_session):
+    source = _create_account(
+        db_session,
+        name="source",
+        endpoint_url="https://source.example.test",
+        account_id="RGW001",
+        rgw_tenant="source-tenant",
+    )
     db_session.commit()
 
     captured: dict[str, object] = {}
@@ -1446,6 +1460,10 @@ def test_apply_read_only_policy_uses_supported_actions(db_session):
 
     statement = (captured["policy"] or {}).get("Statement", [])[0]
     actions = statement.get("Action", [])
+    assert statement.get("Resource") == [
+        "arn:aws:s3::source-tenant:bucket-a/*",
+        "arn:aws:s3::source-tenant:bucket-a",
+    ]
     assert "s3:PutObject" in actions
     assert "s3:DeleteObject" in actions
     assert "s3:AbortMultipartUpload" in actions
@@ -1481,8 +1499,14 @@ def test_set_managed_block_policy_can_keep_put_block_without_delete_deny(db_sess
     assert "s3:DeleteBucket" not in actions
 
 
-def test_apply_target_write_lock_policy_uses_migration_user_agent_condition(db_session):
-    target = _create_account(db_session, name="target", endpoint_url="https://target.example.test", account_id="RGW002")
+def test_apply_target_write_lock_policy_uses_migration_user_agent_condition_and_tenant_arns(db_session):
+    target = _create_account(
+        db_session,
+        name="target",
+        endpoint_url="https://target.example.test",
+        account_id="RGW002",
+        rgw_tenant="target-tenant",
+    )
     db_session.commit()
 
     captured: dict[str, object] = {}
@@ -1512,6 +1536,10 @@ def test_apply_target_write_lock_policy_uses_migration_user_agent_condition(db_s
     user_agent_cond = condition.get("StringNotLike", {}).get("aws:UserAgent")
 
     assert statement.get("Sid") == "BucketReefMigrationTargetWriteLockDeny"
+    assert statement.get("Resource") == [
+        "arn:aws:s3::target-tenant:bucket-a",
+        "arn:aws:s3::target-tenant:bucket-a/*",
+    ]
     assert "s3:PutObject" in actions
     assert "s3:DeleteObject" in actions
     assert isinstance(user_agent_cond, str)
@@ -1552,15 +1580,41 @@ def test_build_source_copy_grant_policy_uses_target_principal(db_session):
         "bucket-a",
         None,
         principal="arn:aws:iam:::user/target-user",
+        rgw_tenant="source-tenant",
     )
 
     statement = (policy.get("Statement") or [])[0]
     assert statement.get("Sid") == "BucketReefMigrationSourceCopyGrantAllow"
     assert statement.get("Effect") == "Allow"
     assert statement.get("Principal", {}).get("AWS") == "arn:aws:iam:::user/target-user"
+    assert statement.get("Resource") == ["arn:aws:s3::source-tenant:bucket-a/*"]
     actions = statement.get("Action", [])
     assert "s3:GetObject" in actions
     assert "s3:GetObjectVersion" in actions
+
+
+def test_select_source_copy_grant_uses_source_tenant_arn(db_session):
+    service = BucketMigrationService(db_session)
+    service._configuration = SimpleNamespace(put_policy=Mock())  # type: ignore[assignment]
+    service._assert_workflow_lease = Mock()  # type: ignore[method-assign]
+    principal = "arn:aws:iam:::user/target-user"
+
+    selected, error = service._select_source_copy_grant_principal(
+        Mock(),
+        [principal],
+        source_bucket="bucket-a",
+        source_execution_context=SimpleNamespace(rgw_tenant="source-tenant"),
+        backup_policy=None,
+        sample_key=None,
+        sample_version_id=None,
+    )
+
+    assert selected == principal
+    assert error is None
+    policy = service._configuration.put_policy.call_args.args[2]
+    assert policy["Statement"][0]["Resource"] == [
+        "arn:aws:s3::source-tenant:bucket-a/*"
+    ]
 
 
 def test_policy_builders_replace_managed_statements_and_preserve_external_rules(db_session):
@@ -1605,6 +1659,27 @@ def test_policy_builders_replace_managed_statements_and_preserve_external_rules(
         assert statements.count(external_statement) == 1
         assert sum(statement.get("Sid") == managed_sid for statement in statements) == 1
         assert len(existing_policy["Statement"]) == 3
+
+
+def test_migration_bucket_policy_builders_keep_default_tenant_arns(db_session):
+    service = BucketMigrationService(db_session)
+    source_grant = service._build_source_copy_grant_policy(
+        "bucket-a",
+        None,
+        principal="arn:aws:iam:::user/target-user",
+    )
+    read_only = service._build_read_only_policy("bucket-a", None)
+    target_lock = service._build_target_write_lock_policy("bucket-a", None)
+
+    assert source_grant["Statement"][0]["Resource"] == ["arn:aws:s3:::bucket-a/*"]
+    assert read_only["Statement"][0]["Resource"] == [
+        "arn:aws:s3:::bucket-a/*",
+        "arn:aws:s3:::bucket-a",
+    ]
+    assert target_lock["Statement"][0]["Resource"] == [
+        "arn:aws:s3:::bucket-a",
+        "arn:aws:s3:::bucket-a/*",
+    ]
 
 
 def test_source_copy_grant_candidates_use_canonical_account_root_uid(db_session):

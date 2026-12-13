@@ -713,7 +713,11 @@ class BucketMigrationPreparationMixin:
             self._configuration.put_policy(
                 probe,
                 target_ctx.execution_context,
-                self._build_target_write_lock_policy(probe, policy),
+                self._build_target_write_lock_policy(
+                    probe,
+                    policy,
+                    rgw_tenant=target_ctx.execution_context.rgw_tenant,
+                ),
             )
 
         client = self._context_client(target_ctx)

@@ -404,7 +404,9 @@ class BucketMigrationMaintenanceMixin:
                 item.target_bucket,
                 target.execution_context,
                 self._build_target_write_lock_policy(
-                    item.target_bucket, item.target_policy_backup
+                    item.target_bucket,
+                    item.target_policy_backup,
+                    rgw_tenant=target.execution_context.rgw_tenant,
                 ),
             )
         target_hash = self._cleanup_fingerprint(
@@ -441,9 +443,11 @@ class BucketMigrationMaintenanceMixin:
             )
         return receipt
 
-    def _build_source_cleanup_policy(self, item) -> dict:
+    def _build_source_cleanup_policy(self, item, *, rgw_tenant: str | None = None) -> dict:
         policy = self._build_read_only_policy(
-            item.source_bucket, item.source_policy_backup
+            item.source_bucket,
+            item.source_policy_backup,
+            rgw_tenant=rgw_tenant,
         )
         deny = policy["Statement"][-1]
         deletes = [
@@ -472,7 +476,10 @@ class BucketMigrationMaintenanceMixin:
         if source_exists is None:
             raise RuntimeError("Source existence could not be verified")
         if source_exists:
-            policy = self._build_source_cleanup_policy(item)
+            policy = self._build_source_cleanup_policy(
+                item,
+                rgw_tenant=source.execution_context.rgw_tenant,
+            )
             if receipt:
                 current_policy = self._configuration.get_policy(
                     item.source_bucket, source.execution_context

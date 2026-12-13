@@ -442,7 +442,7 @@ def test_policy_intent_precedes_mutation_and_survives_interruption(
     service._configuration = configuration
     with pytest.raises(KeyboardInterrupt):
         BucketMigrationService._precheck_policy_roundtrip(
-            service, object(), item.source_bucket
+            service, SimpleNamespace(rgw_tenant=None), item.source_bucket
         )
     assert item.preparation_effects
     configuration.put_policy.side_effect = None

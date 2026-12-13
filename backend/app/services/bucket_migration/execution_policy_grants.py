@@ -30,6 +30,16 @@ _SOURCE_COPY_GRANT_POLICY_SID = "BucketReefMigrationSourceCopyGrantAllow"
 
 
 class BucketMigrationPolicyGrantsMixin:
+    def _migration_bucket_arns(
+        self,
+        bucket_name: str,
+        rgw_tenant: Optional[str] = None,
+    ) -> list[str]:
+        tenant = normalize_optional_string(rgw_tenant)
+        prefix = f"arn:aws:s3::{tenant}:" if tenant else "arn:aws:s3:::"
+        bucket_arn = f"{prefix}{bucket_name}"
+        return [bucket_arn, f"{bucket_arn}/*"]
+
     def _source_copy_grant_principal_candidates(self, target_ctx: ResolvedContext) -> list[str]:
         context_id = normalize_optional_string(target_ctx.context_id) or ""
         if context_id.startswith("conn-"):
@@ -99,6 +109,7 @@ class BucketMigrationPolicyGrantsMixin:
         existing_policy: Optional[dict[str, Any]],
         *,
         principal: str,
+        rgw_tenant: Optional[str] = None,
     ) -> dict[str, Any]:
         base_policy = self._without_managed_policy_statement(
             existing_policy,
@@ -124,7 +135,7 @@ class BucketMigrationPolicyGrantsMixin:
                     "s3:GetObject",
                     "s3:GetObjectVersion",
                 ],
-                "Resource": [f"arn:aws:s3:::{source_bucket}/*"],
+                "Resource": [self._migration_bucket_arns(source_bucket, rgw_tenant)[1]],
             }
         )
         policy_doc["Statement"] = statements
@@ -170,6 +181,7 @@ class BucketMigrationPolicyGrantsMixin:
                 source_bucket,
                 backup_policy if isinstance(backup_policy, dict) else None,
                 principal=candidate,
+                rgw_tenant=source_execution_context.rgw_tenant,
             )
             try:
                 self._assert_workflow_lease()
@@ -265,6 +277,7 @@ class BucketMigrationPolicyGrantsMixin:
         existing_policy: Optional[dict[str, Any]],
         *,
         deny_delete: bool = True,
+        rgw_tenant: Optional[str] = None,
     ) -> dict[str, Any]:
         base_policy = self._without_managed_policy_statement(
             existing_policy,
@@ -293,7 +306,8 @@ class BucketMigrationPolicyGrantsMixin:
             "s3:AbortMultipartUpload",
             "s3:RestoreObject",
         ]
-        resources: list[str] = [f"arn:aws:s3:::{source_bucket}/*"]
+        bucket_arn, object_arn = self._migration_bucket_arns(source_bucket, rgw_tenant)
+        resources: list[str] = [object_arn]
 
         if deny_delete:
             actions.extend(
@@ -305,7 +319,7 @@ class BucketMigrationPolicyGrantsMixin:
                     "s3:DeleteBucket",
                 ]
             )
-            resources.append(f"arn:aws:s3:::{source_bucket}")
+            resources.append(bucket_arn)
 
         statements.append(
             {
@@ -325,6 +339,8 @@ class BucketMigrationPolicyGrantsMixin:
         self,
         target_bucket: str,
         existing_policy: Optional[dict[str, Any]],
+        *,
+        rgw_tenant: Optional[str] = None,
     ) -> dict[str, Any]:
         base_policy = self._without_managed_policy_statement(
             existing_policy,
@@ -362,10 +378,7 @@ class BucketMigrationPolicyGrantsMixin:
                     "s3:DeleteObjectVersionTagging",
                     "s3:DeleteBucket",
                 ],
-                "Resource": [
-                    f"arn:aws:s3:::{target_bucket}/*",
-                    f"arn:aws:s3:::{target_bucket}",
-                ],
+                "Resource": self._migration_bucket_arns(target_bucket, rgw_tenant),
                 "Condition": {
                     "StringNotLike": {
                         "aws:UserAgent": f"*{MIGRATION_USER_AGENT_MARKER}*",
@@ -420,6 +433,7 @@ class BucketMigrationPolicyGrantsMixin:
                 source_bucket,
                 existing_policy if isinstance(existing_policy, dict) else None,
                 deny_delete=deny_delete,
+                rgw_tenant=source_execution_context.rgw_tenant,
             )
             self._configuration.put_policy(
                 source_bucket,
@@ -462,6 +476,7 @@ class BucketMigrationPolicyGrantsMixin:
         policy_doc = self._build_read_only_policy(
             source_bucket,
             existing_policy if isinstance(existing_policy, dict) else None,
+            rgw_tenant=source_execution_context.rgw_tenant,
         )
 
         item = self._preparation_item
@@ -543,6 +558,7 @@ class BucketMigrationPolicyGrantsMixin:
         policy_doc = self._build_read_only_policy(
             source_bucket,
             existing_policy if isinstance(existing_policy, dict) else None,
+            rgw_tenant=source_execution_context.rgw_tenant,
         )
         try:
             self._configuration.put_policy(
@@ -603,6 +619,7 @@ class BucketMigrationPolicyGrantsMixin:
         lock_policy_doc = self._build_target_write_lock_policy(
             target_bucket,
             existing_policy if isinstance(existing_policy, dict) else None,
+            rgw_tenant=target_ctx.execution_context.rgw_tenant,
         )
         try:
             self._configuration.put_policy(target_bucket, target_ctx.execution_context, lock_policy_doc)
