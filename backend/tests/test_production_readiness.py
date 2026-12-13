@@ -197,6 +197,37 @@ def test_checker_exposes_production_target_risks_before_app_env_switch(overrides
 
 
 @pytest.mark.parametrize(
+    ("provider_overrides", "expected_code", "expected_level", "blocks_startup"),
+    [
+        ({"allow_legacy_tls": True}, "environment-ldap-legacy-tls", "warning", False),
+        ({"allow_insecure": True}, "environment-ldap-transport", "blocked", True),
+        ({"tls_verify": False}, "environment-ldap-transport", "blocked", True),
+    ],
+)
+def test_environment_ldap_security_policy_in_production(
+    provider_overrides,
+    expected_code,
+    expected_level,
+    blocks_startup,
+):
+    settings = _production_settings(
+        ldap_providers={
+            "corporate": {
+                "display_name": "Corporate",
+                "url": "ldaps://ldap.example.test",
+                "user_base_dn": "ou=users,dc=example,dc=test",
+                **provider_overrides,
+            }
+        }
+    )
+
+    finding = _finding(_check(settings, profile="admin"), expected_code)
+
+    assert finding.level == expected_level
+    assert finding.blocks_startup is blocks_startup
+
+
+@pytest.mark.parametrize(
     ("overrides", "expected_message"),
     [
         (

@@ -251,9 +251,13 @@ Common environment fields:
   provider that cannot negotiate the modern client defaults; prefer enabling
   ECDHE cipher suites on the LDAP server.
 
-Provider keys must match `[a-z0-9_-]+`. `ALLOW_INSECURE=true`,
-`TLS_VERIFY=false`, and `ALLOW_LEGACY_TLS=true` are rejected when
-`APP_ENV=production`. LDAP email collisions are never linked automatically.
+Provider keys must match `[a-z0-9_-]+`. With `APP_ENV=production`, enabled
+environment-managed providers using `ALLOW_INSECURE=true` or `TLS_VERIFY=false`
+block startup. `ALLOW_LEGACY_TLS=true` remains available for
+environment-managed providers but is reported as a security warning. The Admin
+API rejects create and update requests that enable legacy TLS or insecure
+transport for an enabled UI-managed provider. LDAP email collisions are never
+linked automatically.
 
 LDAP only authenticates the UI identity. First LDAP login creates a user with
 `ui_none`; admins still grant roles and storage access in BucketReef.
