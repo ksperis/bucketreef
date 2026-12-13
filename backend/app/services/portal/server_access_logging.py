@@ -364,7 +364,14 @@ class PortalServerAccessLoggingMixin:
             )
         return log_bucket
 
-    def _portal_server_access_log_policy(self, account: S3Account, log_bucket: str, existing_policy: Optional[dict]) -> dict:
+    def _portal_server_access_log_policy(
+        self,
+        account: S3Account,
+        log_bucket: str,
+        existing_policy: Optional[dict],
+        *,
+        remote_manager_principals: tuple[str, ...] = (),
+    ) -> dict:
         if isinstance(existing_policy, dict) and "raw" in existing_policy:
             raise PortalOperationError(f"Unable to merge unreadable bucket policy on Portal access log bucket '{log_bucket}'.")
         policy = copy.deepcopy(existing_policy) if isinstance(existing_policy, dict) else None
@@ -398,7 +405,10 @@ class PortalServerAccessLoggingMixin:
                 },
             }
         )
-        manager_principals = self._portal_manager_principal_arns(account)
+        manager_principals = sorted({
+            *self._portal_manager_principal_arns(account),
+            *remote_manager_principals,
+        })
         if manager_principals:
             filtered.append(
                 {
@@ -423,7 +433,21 @@ class PortalServerAccessLoggingMixin:
             secret_key=secret_key,
             **kwargs,
         )
-        policy = self._portal_server_access_log_policy(account, log_bucket, existing_policy)
+        # A role transaction may have changed several local grants while
+        # their remote group memberships are being reconciled one at a time.
+        # Do not remove the technical-bucket Deny from an identity that still
+        # receives account-wide access through the managed manager group.
+        iam = self._get_iam_service(account)
+        remote_manager_principals: set[str] = set()
+        if iam.get_group_inline_policy(self._manager_group_name, self._manager_group_policy_name) is not None:
+            for member in iam.list_group_users(self._manager_group_name):
+                remote_manager_principals.update(
+                    self._portal_iam_principal_arns(account, member.name, member.arn)
+                )
+        policy = self._portal_server_access_log_policy(
+            account, log_bucket, existing_policy,
+            remote_manager_principals=tuple(remote_manager_principals),
+        )
         s3_bucket_access.put_bucket_policy(
             log_bucket,
             policy=policy,

@@ -5012,6 +5012,53 @@ def test_portal_server_access_log_bucket_policy_removes_manager_deny_when_no_man
     assert not any(statement.get("Sid") == "BucketReefPortalManagerDeny" for statement in policy["Statement"])
 
 
+def test_log_bucket_policy_keeps_deny_until_remote_manager_membership_is_removed(monkeypatch, db_session):
+    account = make_s3_account(
+        db_session, name="portal-log-downgrades", rgw_account_id="rgw-policy-account",
+        rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK",
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = PortalService(db_session)
+    log_bucket = service._portal_server_access_log_bucket_name(account)
+    iam = Mock()
+    iam.get_group_inline_policy.return_value = {"Statement": []}
+    iam.list_group_users.return_value = [IAMUser(name="remaining-manager")]
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", Mock(return_value=None))
+    write_policy = Mock()
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", write_policy)
+
+    # All local grants were already downgraded, but the second remote
+    # manager membership has not yet been removed.
+    service._ensure_portal_server_access_log_bucket_policy(account, log_bucket)
+    policy = write_policy.call_args.kwargs["policy"]
+    deny = _storage_space_policy_statement(policy, "BucketReefPortalManagerDeny")
+    assert deny["Principal"]["AWS"] == [
+        "arn:aws:iam:::user/remaining-manager",
+        "arn:aws:iam::rgw-policy-account:user/remaining-manager",
+    ]
+    iam.list_group_users.return_value = []
+    service._ensure_portal_server_access_log_bucket_policy(account, log_bucket)
+    policy = write_policy.call_args.kwargs["policy"]
+    assert not any(statement.get("Sid") == "BucketReefPortalManagerDeny" for statement in policy["Statement"])
+
+    # Do not rewrite the boundary if its remote membership cannot be read.
+    write_policy.reset_mock()
+    iam.list_group_users.side_effect = RGWIAMError("provider unavailable")
+    with pytest.raises(RGWIAMError, match="provider unavailable"):
+        service._ensure_portal_server_access_log_bucket_policy(account, log_bucket)
+    write_policy.assert_not_called()
+
+    # A reserved group without the management marker is not adopted.
+    iam.get_group_inline_policy.return_value = None
+    iam.list_group_users.reset_mock()
+    service._ensure_portal_server_access_log_bucket_policy(account, log_bucket)
+    iam.list_group_users.assert_not_called()
+    policy = write_policy.call_args.kwargs["policy"]
+    assert not any(statement.get("Sid") == "BucketReefPortalManagerDeny" for statement in policy["Statement"])
+
+
 @pytest.mark.parametrize("retention_days", [1, 30, 45])
 def test_portal_server_access_log_bucket_creation_sets_retention_lifecycle(monkeypatch, db_session, retention_days):
     account = make_s3_account(db_session,
@@ -5420,6 +5467,9 @@ def _mock_portal_server_access_logging_remote_state(
         "created": [],
         "deleted": [],
     }
+    iam = Mock()
+    iam.get_group_inline_policy.return_value = None
+    monkeypatch.setattr(PortalService, "_get_iam_service", lambda _self, _account: iam)
 
     class _Client:
         def head_bucket(self, *, Bucket):
