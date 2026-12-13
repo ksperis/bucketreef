@@ -8,7 +8,7 @@ from typing import List, Literal, Optional, Union
 from app.models.iam import AccessKey, IAMGroup, IAMRole, IAMTag, IAMUser
 from app.models.policy import Policy
 from app.core.config import get_settings
-from app.services.aws_client_config import build_interactive_aws_config
+from app.services.aws_client_config import build_aws_config
 from app.services.rgw_iam_errors import RGWIAMError, RGWIAMGroupAlreadyExistsError
 from app.services.rgw_iam_pagination import iam_matches_fields, list_iam_all, list_iam_page
 from app.services.s3_execution_context import S3ExecutionContext
@@ -53,7 +53,7 @@ def get_iam_client(
         endpoint_url=endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        config=build_interactive_aws_config(),
+        config=build_aws_config(request_profile="interactive"),
         region_name=region or settings.seed_s3_region,
         verify=verify_tls,
     )

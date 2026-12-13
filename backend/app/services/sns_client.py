@@ -9,7 +9,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import get_settings
-from app.services.aws_client_config import build_interactive_aws_config
+from app.services.aws_client_config import build_aws_config
 from app.utils.aws_errors import aws_error_code
 
 settings = get_settings()
@@ -89,7 +89,7 @@ def get_sns_client(
         aws_secret_access_key=secret_key or settings.seed_s3_secret_key,
         region_name=region or settings.seed_s3_region,
         verify=verify_tls,
-        config=build_interactive_aws_config(),
+        config=build_aws_config(request_profile="interactive"),
     )
 
 

@@ -53,17 +53,3 @@ def build_aws_config(
     if user_agent_extra:
         kwargs["user_agent_extra"] = user_agent_extra
     return Config(**kwargs)
-
-
-def build_interactive_aws_config(
-    *,
-    signature_version: str = "s3v4",
-    s3: Optional[dict[str, Any]] = None,
-    user_agent_extra: Optional[str] = None,
-) -> Config:
-    return build_aws_config(
-        request_profile="interactive",
-        signature_version=signature_version,
-        s3=s3,
-        user_agent_extra=user_agent_extra,
-    )

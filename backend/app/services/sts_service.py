@@ -8,7 +8,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import get_settings
-from app.services.aws_client_config import build_interactive_aws_config
+from app.services.aws_client_config import build_aws_config
 from app.utils.time import normalize_utc, utcnow
 
 settings = get_settings()
@@ -36,7 +36,7 @@ def get_sts_client(
         aws_session_token=session_token,
         region_name=region or settings.seed_s3_region,
         verify=verify_tls,
-        config=build_interactive_aws_config(),
+        config=build_aws_config(request_profile="interactive"),
     )
 
 

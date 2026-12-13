@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.aws_client_config import build_interactive_aws_config
+from app.services.aws_client_config import build_aws_config
 from app.services import aws_client_config, rgw_iam, s3_client, sns_client, sts_service
 
 
@@ -15,7 +15,7 @@ def _assert_interactive_config(config):
 
 
 def test_interactive_aws_config_has_bounded_timeouts_and_attempts():
-    config = build_interactive_aws_config()
+    config = build_aws_config(request_profile="interactive")
 
     assert config.connect_timeout == 2.0
     assert config.read_timeout == 5.0
@@ -24,7 +24,8 @@ def test_interactive_aws_config_has_bounded_timeouts_and_attempts():
 
 
 def test_interactive_aws_config_preserves_service_options():
-    config = build_interactive_aws_config(
+    config = build_aws_config(
+        request_profile="interactive",
         s3={"addressing_style": "path"},
         user_agent_extra="bucketreef-test",
     )
@@ -62,7 +63,7 @@ def test_interactive_aws_config_matches_botocore_checksum_capabilities(
 
     monkeypatch.setattr(aws_client_config, "Config", FakeConfig)
 
-    config = aws_client_config.build_interactive_aws_config()
+    config = aws_client_config.build_aws_config(request_profile="interactive")
 
     actual_checksum_options = {
         name: value
@@ -92,6 +93,27 @@ def test_s3_iam_sns_and_sts_clients_share_interactive_profile(monkeypatch):
     assert set(captured) == {"s3", "iam", "sns", "sts"}
     for config in captured.values():
         _assert_interactive_config(config)
+
+
+def test_iam_sns_and_sts_clients_explicitly_request_interactive_profile(monkeypatch):
+    requests: list[dict[str, object]] = []
+
+    def fake_build_aws_config(**kwargs):
+        requests.append(kwargs)
+        return object()
+
+    def fake_client(_service_name, **_kwargs):
+        return object()
+
+    for module in (rgw_iam, sns_client, sts_service):
+        monkeypatch.setattr(module, "build_aws_config", fake_build_aws_config)
+        monkeypatch.setattr(module.boto3, "client", fake_client)
+
+    rgw_iam.get_iam_client("AK", "SK", endpoint="https://iam.example.test")
+    sns_client.get_sns_client("AK", "SK", endpoint="https://sns.example.test")
+    sts_service.get_sts_client("AK", "SK", endpoint="https://sts.example.test")
+
+    assert requests == [{"request_profile": "interactive"}] * 3
 
 
 def test_s3_client_selects_long_running_profile(monkeypatch):
