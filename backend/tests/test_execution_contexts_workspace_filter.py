@@ -399,15 +399,14 @@ def test_browser_workspace_omits_portal_account_when_project_access_is_disabled(
 
 
 @pytest.mark.parametrize(
-    ("manager_role", "portal_role", "expected_portal_role", "expected_manager_role"),
+    ("manager_role", "portal_role", "expected_portal_role"),
     [
-        (None, PortalAccountRole.PORTAL_USER.value, PortalAccountRole.PORTAL_USER.value, None),
-        (None, PortalAccountRole.PORTAL_MANAGER.value, PortalAccountRole.PORTAL_MANAGER.value, None),
+        (None, PortalAccountRole.PORTAL_USER.value, PortalAccountRole.PORTAL_USER.value),
+        (None, PortalAccountRole.PORTAL_MANAGER.value, PortalAccountRole.PORTAL_MANAGER.value),
         (
             ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
             PortalAccountRole.PORTAL_MANAGER.value,
             PortalAccountRole.PORTAL_MANAGER.value,
-            ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
         ),
     ],
 )
@@ -417,7 +416,6 @@ def test_browser_workspace_returns_enabled_portal_account_roles(
     manager_role,
     portal_role,
     expected_portal_role,
-    expected_manager_role,
 ):
     user = _create_user(db_session)
     endpoint = _create_endpoint(db_session, name=f"portal-browser-{portal_role}")

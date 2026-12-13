@@ -245,7 +245,7 @@ def test_identical_concurrent_lookups_share_completion_and_release_state(monkeyp
             release.set()
     assert len(calls) == 1
     assert identity_service._INFLIGHT == {}
-    monkeypatch.setattr(identity_service, "get_rgw_admin_client", lambda **kwargs: SimpleNamespace(get_user_by_access_key=lambda *args, **kw: {"uid": "recovered"}))
+    monkeypatch.setattr(identity_service, "get_rgw_admin_client", lambda **kwargs: SimpleNamespace(get_user_by_access_key=lambda *args, **_kw: {"uid": "recovered"}))
     if failure_type not in (None, RGWAdminError):
         assert resolve(connection).iam_identity == "recovered"
 

@@ -9351,7 +9351,7 @@ def test_create_access_key_rejects_when_limit_reached(monkeypatch, db_session):
     monkeypatch.setattr(
         service,
         "_list_access_keys",
-        lambda link_obj, iam_obj, include_portal=False: [
+        lambda _link_obj, _iam_obj, include_portal=False: [
             _portal_access_key("AK-1"),
             _portal_access_key("AK-2"),
         ],
@@ -9409,7 +9409,7 @@ def test_create_access_key_allows_when_below_limit(monkeypatch, db_session):
     monkeypatch.setattr(
         service,
         "_list_access_keys",
-        lambda link_obj, iam_obj, include_portal=False: [_portal_access_key("AK-1")],
+        lambda _link_obj, _iam_obj, include_portal=False: [_portal_access_key("AK-1")],
     )
 
     created = service.create_access_key(user, access, PortalAccessKeyCreate(target_type="self"))

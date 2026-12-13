@@ -1,6 +1,5 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
-from app.utils.storage_endpoint_features import parse_features_config
 import json
 from copy import deepcopy
 from contextlib import nullcontext
@@ -9,6 +8,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.db import AuditLog, EndpointServiceIdentity, KeyRotationIntent, StorageEndpoint
+from app.utils.storage_endpoint_features import parse_features_config
 from app.services import endpoint_service_identities as module
 from app.services.durable_key_rotation_service import DurableKeyRotationService
 from app.services.endpoint_service_identities import EndpointServiceIdentityService
@@ -29,7 +29,7 @@ from tests.db_transaction_test_utils import (
     fail_next_sqlite_statement_with_operational_error,
     fail_next_transaction_commit,
 )
-from tests.service_identity_helpers import service_identity, set_service_identity_credentials
+from tests.service_identity_helpers import service_identity
 from tests.storage_endpoint_features import persisted_endpoint_features
 
 

@@ -551,7 +551,7 @@ def test_manager_stats_dependency_rejects_connection_without_resolved_identity(d
 
     monkeypatch.setattr(
         "app.services.connection_identity_service.get_rgw_admin_client",
-        lambda **kwargs: SimpleNamespace(get_user_by_access_key=lambda *args, **kw: None),
+        lambda **kwargs: SimpleNamespace(get_user_by_access_key=lambda *args, **_kw: None),
     )
 
     account = dependencies.get_s3_execution_context(

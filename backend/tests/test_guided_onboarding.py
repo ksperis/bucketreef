@@ -31,7 +31,6 @@ from app.models.storage_endpoint import (
     StorageEndpointFeatureDetectionResult,
 )
 from app.services import app_settings_service as settings_service
-from app.services import onboarding_service as progress_module
 from app.services import onboarding_setup_service as setup_service
 from app.services import portal_role_sync as portal_role_sync_module
 from app.services.managed_resource_naming import onboarding_sample_account_name

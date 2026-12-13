@@ -246,11 +246,11 @@ def test_portal_browser_context_uses_portal_credentials_without_manager_admin(db
     )
     monkeypatch.setattr(
         "app.services.portal_service.PortalService.get_portal_credentials",
-        lambda self, user_arg, account_arg, portal_role: ("AK-PORTAL", "SK-PORTAL"),
+        lambda self, _user_arg, account_arg, portal_role: ("AK-PORTAL", "SK-PORTAL"),
     )
     monkeypatch.setattr(
         "app.services.portal_service.PortalService.list_storage_spaces",
-        lambda self, user_arg, access_arg: [],
+        lambda self, _user_arg, _access_arg: [],
     )
 
     account_ctx = dependencies.get_s3_execution_context(
@@ -316,11 +316,11 @@ def test_portal_browser_context_rejects_unavailable_storage_space_bucket(db_sess
     )
     monkeypatch.setattr(
         "app.services.portal_service.PortalService.get_portal_credentials",
-        lambda self, user_arg, account_arg, portal_role: ("AK-PORTAL", "SK-PORTAL"),
+        lambda self, _user_arg, account_arg, portal_role: ("AK-PORTAL", "SK-PORTAL"),
     )
     monkeypatch.setattr(
         "app.services.portal_service.PortalService.list_storage_spaces",
-        lambda self, user_arg, access_arg: [],
+        lambda self, _user_arg, _access_arg: [],
     )
 
     with pytest.raises(HTTPException) as exc:

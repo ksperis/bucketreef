@@ -17,7 +17,7 @@ def test_smtp_mailer_adds_message_id_and_date_headers(monkeypatch):
         def __enter__(self):
             return self
 
-        def __exit__(self, exc_type, exc, tb):
+        def __exit__(self, _exc_type, exc, _tb):
             return False
 
         def ehlo(self):
