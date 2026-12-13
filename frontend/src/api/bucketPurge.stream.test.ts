@@ -54,7 +54,7 @@ describe("bucket purge streams", () => {
     expect(result.status).toBe("completed");
     expect(progressEvents).toEqual([{ deleted: 1, listed: 3 }]);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/manager/bucket-purge/stream?context_id=s3u-1",
+      expect.stringContaining("/api/manager/bucket-purge/stream?context_id=s3u-1"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify(payload),
@@ -84,7 +84,7 @@ describe("bucket purge streams", () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/ceph-admin/endpoints/7/buckets/purge/stream",
+      expect.stringContaining("/api/ceph-admin/endpoints/7/buckets/purge/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
@@ -95,7 +95,7 @@ describe("bucket purge streams", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/storage-ops/buckets/purge/stream",
+      expect.stringContaining("/api/storage-ops/buckets/purge/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
@@ -127,7 +127,7 @@ describe("bucket purge streams", () => {
 
     expect(result.bucket_deleted).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/manager/buckets/bucket-a/delete/stream?context_id=s3u-1",
+      expect.stringContaining("/api/manager/buckets/bucket-a/delete/stream?context_id=s3u-1"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify(payload),

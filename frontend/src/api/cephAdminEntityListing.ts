@@ -2,9 +2,8 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import client from "./client";
+import client, { buildApiRequestUrl } from "./client";
 import {
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -90,7 +89,7 @@ export async function streamCephAdminEntities<TResult>(
   options?: CephAdminListingStreamOptions,
 ): Promise<TResult> {
   return streamApiResultWithSse<CephAdminListingStreamProgress, TResult>({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/ceph-admin/endpoints/${endpointId}/${resource}/stream`,
       buildCephAdminEntityListingQuery(params),
     ),

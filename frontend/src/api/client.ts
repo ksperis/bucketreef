@@ -24,7 +24,6 @@ type ApiRequestConfig = {
   signal?: AbortSignal;
   responseType?: "json" | "text" | "blob" | "arraybuffer";
   data?: unknown;
-  _retry?: boolean;
 };
 
 type ApiResponse<T> = {
@@ -68,6 +67,10 @@ export function buildApiUrl(path: string, params?: Record<string, unknown> | URL
     }
   });
   return url.toString();
+}
+
+export function buildApiRequestUrl(path: string, params?: Record<string, unknown> | URLSearchParams): string {
+  return buildApiUrl(path, withWorkspaceExecutionDestination(params));
 }
 
 function withWorkspaceExecutionDestination(
@@ -218,39 +221,59 @@ async function refreshCookies(): Promise<void> {
   });
 }
 
+async function fetchWithAuthRefresh(
+  url: string,
+  init: RequestInit,
+  retryAuth = true,
+): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const response = await fetch(url, {
+    ...init,
+    method,
+    headers: buildApiRequestHeaders(method, init.headers),
+    credentials: "include",
+  });
+
+  if ((response.status === 401 || response.status === 419) && !isAuthEndpoint(url) && retryAuth) {
+    try {
+      await refreshCookies();
+      return fetchWithAuthRefresh(url, init, false);
+    } catch (error) {
+      // A temporarily unreachable refresh endpoint is not an expired session.
+      if (isApiError(error) && [401, 403, 419].includes(error.response?.status ?? 0)) handleAuthRedirect();
+      throw error;
+    }
+  }
+  if ((response.status === 401 || response.status === 419) && !isAuthEndpoint(url) && !retryAuth) {
+    handleAuthRedirect();
+  }
+  return response;
+}
+
+export function fetchApiResponse(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetchWithAuthRefresh(url, init);
+}
+
 async function request<T>(method: string, path: string, data?: unknown, config: ApiRequestConfig = {}): Promise<ApiResponse<T>> {
-  const url = buildApiUrl(path, withWorkspaceExecutionDestination(config.params));
+  const url = buildApiRequestUrl(path, config.params);
   const headers = buildApiRequestHeaders(method, config.headers);
   const combined = combineSignal(config.signal, config.timeout ?? API_REQUEST_TIMEOUT_MS);
   try {
     let response: Response;
     try {
-      response = await fetch(url, {
+      response = await fetchApiResponse(url, {
         method,
         headers,
         body: requestBody(data ?? config.data, headers),
-        credentials: "include",
         signal: combined.signal,
       });
     } catch (error) {
+      if (isApiError(error)) throw error;
       const timeout = combined.signal?.aborted && !config.signal?.aborted;
       throw new ApiError(timeout ? "Request timeout" : "Failed to fetch", {
         code: timeout ? "ETIMEDOUT" : undefined,
         cause: error,
       });
-    }
-    if ((response.status === 401 || response.status === 419) && !isAuthEndpoint(url) && !config._retry) {
-      try {
-        await refreshCookies();
-        return request<T>(method, path, data, { ...config, _retry: true });
-      } catch (error) {
-        // A temporarily unreachable refresh endpoint is not an expired session.
-        if (isApiError(error) && [401, 403, 419].includes(error.response?.status ?? 0)) handleAuthRedirect();
-        throw error;
-      }
-    }
-    if ((response.status === 401 || response.status === 419) && !isAuthEndpoint(url) && config._retry) {
-      handleAuthRedirect();
     }
     const parsed = await parseResponse(response, config.responseType);
     const responseHeaders = Object.fromEntries(response.headers.entries());

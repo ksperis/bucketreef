@@ -1,5 +1,5 @@
-import client, { buildApiRequestHeaders } from "./client";
-import { isCancelledError, sanitizeErrorMessage } from "../utils/apiError";
+import { fetchApiResponse } from "./client";
+import { sanitizeErrorMessage } from "../utils/apiError";
 import { buildSseError, consumeJsonSseStream } from "./sseStream";
 
 export type SseStreamOptions<TProgress> = {
@@ -22,27 +22,6 @@ type OpenSseStreamParams = {
   requestInit?: RequestInit;
 };
 
-function resolveApiBaseUrl(): string {
-  const base = typeof client.defaults.baseURL === "string" && client.defaults.baseURL.trim() ? client.defaults.baseURL : "/api";
-  return base.endsWith("/") ? base.slice(0, -1) : base;
-}
-
-export function buildSseUrl(
-  path: string,
-  params?: URLSearchParams | Record<string, unknown>,
-): string {
-  const query = params instanceof URLSearchParams ? params : new URLSearchParams();
-  if (params && !(params instanceof URLSearchParams)) {
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        query.set(key, String(value));
-      }
-    });
-  }
-  const queryText = query.toString();
-  return `${resolveApiBaseUrl()}${path}${queryText ? `?${queryText}` : ""}`;
-}
-
 export function buildJsonPostRequestInit(payload: unknown): RequestInit {
   return {
     method: "POST",
@@ -53,38 +32,10 @@ export function buildJsonPostRequestInit(payload: unknown): RequestInit {
   };
 }
 
-function buildHeaders(method: string, extraHeaders?: HeadersInit): Headers {
-  const headers = buildApiRequestHeaders(method, extraHeaders);
+function buildHeaders(extraHeaders?: HeadersInit): Headers {
+  const headers = new Headers(extraHeaders);
   headers.set("Accept", "text/event-stream");
   return headers;
-}
-
-async function fetchStream(url: string, signal?: AbortSignal, requestInit?: RequestInit): Promise<Response> {
-  const method = requestInit?.method?.toUpperCase() ?? "GET";
-  let response = await fetch(url, {
-    ...requestInit,
-    method,
-    headers: buildHeaders(method, requestInit?.headers),
-    credentials: "include",
-    signal,
-  });
-
-  if (response.status === 401 || response.status === 419) {
-    try {
-      await client.post("/auth/refresh", undefined, { signal });
-      response = await fetch(url, {
-        ...requestInit,
-        method,
-        headers: buildHeaders(method, requestInit?.headers),
-        credentials: "include",
-        signal,
-      });
-    } catch (err) {
-      if (isCancelledError(err)) throw err;
-    }
-  }
-
-  return response;
 }
 
 export async function openSseStream({
@@ -93,7 +44,13 @@ export async function openSseStream({
   streamFailedLabel,
   requestInit,
 }: OpenSseStreamParams): Promise<ReadableStream<Uint8Array>> {
-  const response = await fetchStream(url, signal, requestInit);
+  const method = requestInit?.method?.toUpperCase() ?? "GET";
+  const response = await fetchApiResponse(url, {
+    ...requestInit,
+    method,
+    headers: buildHeaders(requestInit?.headers),
+    signal,
+  });
 
   if (!response.ok) {
     const text = await response.text();

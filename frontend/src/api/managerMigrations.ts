@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import client from "./client";
-import { buildSseUrl, openSseStream } from "./sseApiStream";
+import client, { buildApiRequestUrl } from "./client";
+import { openSseStream } from "./sseApiStream";
 import { buildSseError, consumeJsonSseStream } from "./sseStream";
 
 export type BucketMigrationMode = "one_shot" | "pre_sync";
@@ -207,7 +207,7 @@ export async function streamManagerMigration(
   migrationId: number,
   options?: ManagerMigrationStreamOptions
 ): Promise<BucketMigrationDetail> {
-  const url = buildSseUrl(`/manager/migrations/${migrationId}/stream`, {
+  const url = buildApiRequestUrl(`/manager/migrations/${migrationId}/stream`, {
     events_limit: Math.max(1, Math.min(1000, Math.floor(options?.eventsLimit ?? 200))),
   });
   const body = await openSseStream({

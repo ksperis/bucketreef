@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import client from "./client";
+import client, { buildApiRequestUrl } from "./client";
 import { managerBucketDetails } from "./bucketDetails";
 import type {
   BucketCors,
@@ -54,7 +54,6 @@ import {
   type BucketListingParams,
 } from "./bucketListingTransport";
 import {
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -161,7 +160,7 @@ export async function streamStorageOpsBuckets(
 ): Promise<PaginatedStorageOpsBucketsResponse> {
   const query = buildBucketListingQuery(params);
   return streamApiResultWithSse<CephAdminListingStreamProgress, PaginatedStorageOpsBucketsResponse>({
-    url: buildSseUrl("/storage-ops/buckets/stream", query),
+    url: buildApiRequestUrl("/storage-ops/buckets/stream", query),
     options,
     streamFailedLabel: "Advanced search stream failed",
     missingResultMessage: "Advanced search stream ended without a result payload",

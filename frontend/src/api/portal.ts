@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import client, { LONG_RUNNING_REQUEST_TIMEOUT_MS } from "./client";
+import client, { buildApiRequestUrl, LONG_RUNNING_REQUEST_TIMEOUT_MS } from "./client";
 import {
   buildS3AccountRequestConfig,
   type S3AccountSelector,
@@ -12,7 +12,6 @@ import { filenameFromContentDisposition } from "./contentDisposition";
 import { lastNonEmptyPathSegment } from "../utils/pathSegments";
 import {
   buildJsonPostRequestInit,
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -462,7 +461,7 @@ export function streamPortalDeletedPrefixRestore(
     PortalDeletedPrefixRestoreProgress,
     PortalDeletedPrefixRestoreResult
   >({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/portal/storage-spaces/${encodeURIComponent(spaceId)}/trash/restore-prefix/stream`,
       queryParams,
     ),
@@ -500,7 +499,7 @@ export function streamPortalStorageSpaceVersionCleanup(
     PortalStorageSpaceVersionCleanupProgress,
     PortalStorageSpaceVersionCleanupResult
   >({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/portal/storage-spaces/${encodeURIComponent(spaceId)}/versions/cleanup/stream`,
       queryParams,
     ),

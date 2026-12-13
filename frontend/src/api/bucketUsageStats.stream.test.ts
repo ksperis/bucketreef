@@ -43,7 +43,7 @@ describe("bucket usage stats streams", () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/ceph-admin/endpoints/7/bucket-usage-stats/stream",
+      expect.stringContaining("/api/ceph-admin/endpoints/7/bucket-usage-stats/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
@@ -53,7 +53,7 @@ describe("bucket usage stats streams", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/storage-ops/buckets/usage-stats/stream",
+      expect.stringContaining("/api/storage-ops/buckets/usage-stats/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ targets: [{ context_id: "s3u-1", bucket_name: "bucket-a" }] }),
@@ -78,7 +78,7 @@ describe("bucket usage stats streams", () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/manager/usage-stats/stream?context_id=s3u-1",
+      expect.stringContaining("/api/manager/usage-stats/stream?context_id=s3u-1"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ parallelism: 6 }),
@@ -86,7 +86,7 @@ describe("bucket usage stats streams", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/ceph-admin/endpoints/7/usage-stats/stream",
+      expect.stringContaining("/api/ceph-admin/endpoints/7/usage-stats/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ parallelism: 3 }),
@@ -94,7 +94,7 @@ describe("bucket usage stats streams", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
-      "/api/admin/usage-stats/stream?endpoint_id=7",
+      expect.stringContaining("/api/admin/usage-stats/stream?endpoint_id=7"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ parallelism: 2 }),
@@ -118,14 +118,14 @@ describe("bucket usage stats streams", () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/manager/buckets/bucket-a/usage-stats/stream?context_id=account-1",
+      expect.stringContaining("/api/manager/buckets/bucket-a/usage-stats/stream?context_id=account-1"),
       expect.objectContaining({ method: "POST" })
     );
     expect(fetchMock.mock.calls[0][1]).not.toHaveProperty("body");
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/ceph-admin/endpoints/7/buckets/bucket-a/usage-stats/stream?tenant=tenant-a",
+      expect.stringContaining("/api/ceph-admin/endpoints/7/buckets/bucket-a/usage-stats/stream?tenant=tenant-a"),
       expect.objectContaining({ method: "POST" })
     );
     expect(fetchMock.mock.calls[1][1]).not.toHaveProperty("body");

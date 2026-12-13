@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { buildApiRequestUrl } from "./client";
 import type { S3ExecutionContextSelector } from "./accountParams";
 import type {
   BucketTargetsPayload,
@@ -9,7 +10,6 @@ import type {
 } from "./bucketOperation";
 import {
   buildJsonPostRequestInit,
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -95,7 +95,7 @@ export function streamManagerBucketPurge(
   options?: BucketPurgeStreamOptions
 ): Promise<BucketPurgeResult> {
   return streamApiResultWithSse<BucketPurgeProgress, BucketPurgeResult>({
-    url: buildSseUrl("/manager/bucket-purge/stream", { context_id: contextId }),
+    url: buildApiRequestUrl("/manager/bucket-purge/stream", { context_id: contextId }),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket purge stream failed",
@@ -110,7 +110,7 @@ export function streamManagerBucketDeleteWithPurge(
   options?: BucketPurgeStreamOptions
 ): Promise<BucketPurgeResult> {
   return streamApiResultWithSse<BucketPurgeProgress, BucketPurgeResult>({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/manager/buckets/${encodeURIComponent(bucketName)}/delete/stream`,
       { context_id: contextId },
     ),
@@ -127,7 +127,7 @@ export function streamCephAdminBucketPurge(
   options?: BucketPurgeStreamOptions
 ): Promise<BucketPurgeResult> {
   return streamApiResultWithSse<BucketPurgeProgress, BucketPurgeResult>({
-    url: buildSseUrl(`/ceph-admin/endpoints/${endpointId}/buckets/purge/stream`),
+    url: buildApiRequestUrl(`/ceph-admin/endpoints/${endpointId}/buckets/purge/stream`),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket purge stream failed",
@@ -140,7 +140,7 @@ export function streamStorageOpsBucketPurge(
   options?: BucketPurgeStreamOptions
 ): Promise<BucketPurgeResult> {
   return streamApiResultWithSse<BucketPurgeProgress, BucketPurgeResult>({
-    url: buildSseUrl("/storage-ops/buckets/purge/stream"),
+    url: buildApiRequestUrl("/storage-ops/buckets/purge/stream"),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket purge stream failed",

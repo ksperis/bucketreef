@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import client, { timeoutForRequestProfile } from "./client";
+import client, { buildApiRequestUrl, timeoutForRequestProfile } from "./client";
 import type { PaginatedResponse } from "./types";
 import type { BucketUiTagDefinition } from "./bucketUiTags";
 import type { BucketFeatureStatus, BucketTag } from "./bucketContracts";
@@ -13,7 +13,6 @@ import {
   type BucketListingParams,
 } from "./bucketListingTransport";
 import {
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -145,7 +144,7 @@ export async function streamCephAdminBuckets(
 ): Promise<PaginatedCephAdminBucketsResponse> {
   const query = buildBucketListingQuery(params);
   return streamApiResultWithSse<CephAdminListingStreamProgress, PaginatedCephAdminBucketsResponse>({
-    url: buildSseUrl(`/ceph-admin/endpoints/${endpointId}/buckets/stream`, query),
+    url: buildApiRequestUrl(`/ceph-admin/endpoints/${endpointId}/buckets/stream`, query),
     options,
     streamFailedLabel: "Advanced search stream failed",
     missingResultMessage: "Advanced search stream ended without a result payload",

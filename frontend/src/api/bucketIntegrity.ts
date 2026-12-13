@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import { buildApiRequestUrl } from "./client";
 import type { S3ExecutionContextSelector } from "./accountParams";
 import type {
   BucketTargetsPayload,
@@ -9,7 +10,6 @@ import type {
 } from "./bucketOperation";
 import {
   buildJsonPostRequestInit,
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -85,7 +85,7 @@ export function streamManagerBucketIntegrityCheck(
   options?: BucketIntegrityStreamOptions
 ): Promise<BucketIntegrityResult> {
   return streamApiResultWithSse<BucketIntegrityProgress, BucketIntegrityResult>({
-    url: buildSseUrl("/manager/bucket-integrity/stream", { context_id: contextId }),
+    url: buildApiRequestUrl("/manager/bucket-integrity/stream", { context_id: contextId }),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket integrity check stream failed",
@@ -99,7 +99,7 @@ export function streamCephAdminBucketIntegrityCheck(
   options?: BucketIntegrityStreamOptions
 ): Promise<BucketIntegrityResult> {
   return streamApiResultWithSse<BucketIntegrityProgress, BucketIntegrityResult>({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/ceph-admin/endpoints/${endpointId}/buckets/integrity-check/stream`,
     ),
     options,
@@ -114,7 +114,7 @@ export function streamStorageOpsBucketIntegrityCheck(
   options?: BucketIntegrityStreamOptions
 ): Promise<BucketIntegrityResult> {
   return streamApiResultWithSse<BucketIntegrityProgress, BucketIntegrityResult>({
-    url: buildSseUrl("/storage-ops/buckets/integrity-check/stream"),
+    url: buildApiRequestUrl("/storage-ops/buckets/integrity-check/stream"),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket integrity check stream failed",

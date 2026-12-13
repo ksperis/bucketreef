@@ -48,7 +48,7 @@ describe("bucket integrity streams", () => {
     expect(result.status).toBe("passed");
     expect(progressEvents).toEqual([{ checked: 1, listed: 2 }]);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/manager/bucket-integrity/stream?context_id=s3u-1",
+      expect.stringContaining("/api/manager/bucket-integrity/stream?context_id=s3u-1"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ targets: ["bucket-a"], parallelism: 4, all_versions: true }),
@@ -77,7 +77,7 @@ describe("bucket integrity streams", () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/ceph-admin/endpoints/7/buckets/integrity-check/stream",
+      expect.stringContaining("/api/ceph-admin/endpoints/7/buckets/integrity-check/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
@@ -87,7 +87,7 @@ describe("bucket integrity streams", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/storage-ops/buckets/integrity-check/stream",
+      expect.stringContaining("/api/storage-ops/buckets/integrity-check/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ targets: [{ context_id: "s3u-1", bucket_name: "bucket-a" }] }),

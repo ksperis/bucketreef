@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import client, {
   API_REQUEST_TIMEOUT_MS,
   AUTH_REFRESH_TIMEOUT_MS,
+  buildApiRequestUrl,
   buildApiRequestHeaders,
   buildApiFetchHeaders,
   buildApiUrl,
@@ -14,6 +15,7 @@ import client, {
 } from "./client";
 import { CLIENT_STORAGE_KEYS } from "../utils/clientStorage";
 import { readStoredUser, setSessionUserCache } from "../utils/workspaces";
+import { openSseStream } from "./sseApiStream";
 import {
   clearExecutionDestinationState,
   setExecutionDestinationForContext,
@@ -142,5 +144,99 @@ describe("session refresh failures", () => {
     await expect(client.get("/users/me")).rejects.toMatchObject({ response: { status: 401 } });
     expect(readStoredUser()).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("coordinates one cookie refresh across HTTP and SSE requests", async () => {
+    setSessionUserCache({ id: 42, email: "reader@example.test", authType: "password" });
+
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+    let lockTail = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async <T>(
+          _name: string,
+          _options: { mode: "exclusive" },
+          callback: () => Promise<T>,
+        ): Promise<T> => {
+          const previous = lockTail;
+          let release = () => {};
+          lockTail = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          await previous;
+          try {
+            return await callback();
+          } finally {
+            release();
+          }
+        },
+      },
+    });
+
+    const pendingInitial: Array<(response: Response) => void> = [];
+    const requestCounts = new Map<string, number>();
+    let refreshCount = 0;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/auth/refresh")) {
+        refreshCount += 1;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+
+      const requestCount = requestCounts.get(url) ?? 0;
+      requestCounts.set(url, requestCount + 1);
+      if (requestCount === 0) {
+        return new Promise<Response>((resolve) => {
+          pendingInitial.push(resolve);
+          if (pendingInitial.length === 2) {
+            pendingInitial.forEach((resolveInitial) => resolveInitial(new Response("", { status: 401 })));
+          }
+        });
+      }
+
+      if (url.includes("/manager/jobs/stream")) {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.close();
+          },
+        });
+        return Promise.resolve(new Response(body, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }));
+      }
+
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    });
+
+    const controller = new AbortController();
+    try {
+      await Promise.all([
+        client.get("/users/me"),
+        openSseStream({
+          url: buildApiRequestUrl("/manager/jobs/stream"),
+          signal: controller.signal,
+          streamFailedLabel: "Job stream failed",
+        }),
+      ]);
+    } finally {
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+      else Reflect.deleteProperty(navigator, "locks");
+    }
+
+    expect(refreshCount).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(readStoredUser()?.id).toBe(42);
+
+    const streamCalls = fetchMock.mock.calls.filter(([input]) => String(input).includes("/manager/jobs/stream"));
+    expect(streamCalls).toHaveLength(2);
+    const retryInit = streamCalls[1][1];
+    expect(retryInit?.signal).toBe(controller.signal);
+    expect(retryInit?.credentials).toBe("include");
+    expect(new Headers(retryInit?.headers).get("Accept")).toBe("text/event-stream");
   });
 });

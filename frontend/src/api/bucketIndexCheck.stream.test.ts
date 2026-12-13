@@ -40,7 +40,7 @@ describe("Ceph Admin bucket index check stream", () => {
     expect(result.status).toBe("completed");
     expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ bucket_name: "bucket-a", completed_buckets: 1 }));
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/ceph-admin/endpoints/7/bucket-index-check/stream",
+      expect.stringContaining("/api/ceph-admin/endpoints/7/bucket-index-check/stream"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ targets: [{ name: "bucket-a", tenant: "tenant-a" }], parallelism: 4 }),

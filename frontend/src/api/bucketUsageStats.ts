@@ -8,10 +8,9 @@ import type {
   BucketTargetsPayload,
   RgwBucketTargetsPayload,
 } from "./bucketOperation";
-import client from "./client";
+import client, { buildApiRequestUrl } from "./client";
 import {
   buildJsonPostRequestInit,
-  buildSseUrl,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -190,7 +189,7 @@ export function streamManagerUsageStatsAggregate(
   options?: BucketUsageStatsStreamOptions
 ): Promise<BucketUsageStatsResult> {
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl("/manager/usage-stats/stream", { context_id: contextId }),
+    url: buildApiRequestUrl("/manager/usage-stats/stream", { context_id: contextId }),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket usage stats stream failed",
@@ -204,7 +203,7 @@ export function streamManagerBucketUsageStatsForBucket(
   options?: BucketUsageStatsStreamOptions
 ): Promise<BucketUsageStatsResult> {
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/manager/buckets/${encodeURIComponent(bucketName)}/usage-stats/stream`,
       { context_id: contextId },
     ),
@@ -221,7 +220,7 @@ export function streamCephAdminBucketUsageStats(
   options?: BucketUsageStatsStreamOptions
 ): Promise<BucketUsageStatsResult> {
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl(`/ceph-admin/endpoints/${endpointId}/bucket-usage-stats/stream`),
+    url: buildApiRequestUrl(`/ceph-admin/endpoints/${endpointId}/bucket-usage-stats/stream`),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket usage stats stream failed",
@@ -235,7 +234,7 @@ export function streamCephAdminUsageStatsAggregate(
   options?: BucketUsageStatsStreamOptions
 ): Promise<BucketUsageStatsResult> {
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl(`/ceph-admin/endpoints/${endpointId}/usage-stats/stream`),
+    url: buildApiRequestUrl(`/ceph-admin/endpoints/${endpointId}/usage-stats/stream`),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket usage stats stream failed",
@@ -249,7 +248,7 @@ export function streamAdminUsageStatsAggregate(
   options?: BucketUsageStatsStreamOptions
 ): Promise<BucketUsageStatsResult> {
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl("/admin/usage-stats/stream", { endpoint_id: endpointId }),
+    url: buildApiRequestUrl("/admin/usage-stats/stream", { endpoint_id: endpointId }),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket usage stats stream failed",
@@ -266,7 +265,7 @@ export function streamCephAdminBucketUsageStatsForBucket(
   const query = new URLSearchParams();
   if (tenant?.trim()) query.set("tenant", tenant.trim());
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl(
+    url: buildApiRequestUrl(
       `/ceph-admin/endpoints/${endpointId}/buckets/${encodeURIComponent(bucketName)}/usage-stats/stream`,
       query,
     ),
@@ -282,7 +281,7 @@ export function streamStorageOpsBucketUsageStats(
   options?: BucketUsageStatsStreamOptions
 ): Promise<BucketUsageStatsResult> {
   return streamApiResultWithSse<BucketUsageStatsProgress, BucketUsageStatsResult>({
-    url: buildSseUrl("/storage-ops/buckets/usage-stats/stream"),
+    url: buildApiRequestUrl("/storage-ops/buckets/usage-stats/stream"),
     options,
     requestInit: buildJsonPostRequestInit(payload),
     streamFailedLabel: "Bucket usage stats stream failed",
