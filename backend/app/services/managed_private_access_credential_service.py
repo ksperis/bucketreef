@@ -4,6 +4,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TypeVar
+
 from sqlalchemy.orm import Session
 
 from app.db import ManagedPrivateAccess
@@ -19,6 +22,9 @@ from app.services.rgw_iam import RGWIAMService
 from app.services.s3_user_key_management_service import S3UserKeyManagementService
 
 
+_T = TypeVar("_T")
+
+
 class ManagedPrivateAccessCredentialService:
     """Create remote credentials while checkpointing compensatable state."""
 
@@ -30,6 +36,36 @@ class ManagedPrivateAccessCredentialService:
     ) -> None:
         self.db = db
         self.state = state or ManagedPrivateAccessStateService(db)
+
+    @staticmethod
+    def _run_iam_mutation(
+        operation: Callable[[], _T],
+        checkpoint: Callable[[_T], None],
+        rollback: Callable[[_T], None],
+    ) -> _T:
+        """Undo a successful IAM mutation if its durable checkpoint fails."""
+        result = operation()
+        try:
+            checkpoint(result)
+        except Exception as checkpoint_error:
+            try:
+                rollback(result)
+            except Exception as rollback_error:
+                try:
+                    checkpoint(result)
+                except Exception:
+                    try:
+                        rollback(result)
+                    except Exception as retry_rollback_error:
+                        raise ManagedPrivateAccessError(
+                            "An IAM resource could not be checkpointed or removed after provisioning failed"
+                        ) from retry_rollback_error
+                    raise checkpoint_error
+                raise ManagedPrivateAccessError(
+                    "An IAM resource could not be removed immediately. Cleanup was recorded for retry."
+                ) from rollback_error
+            raise
+        return result
 
     def provision_iam(
         self,
@@ -45,37 +81,75 @@ class ManagedPrivateAccessCredentialService:
                 "The deterministic IAM user already exists and is not linked to a known provisioning"
             )
 
-        iam.create_user(username, create_key=False)
-        self.state.checkpoint(provisioning, created_remote_principal=True)
+        self._run_iam_mutation(
+            lambda: iam.create_user(username, create_key=False),
+            lambda _result: self.state.checkpoint(
+                provisioning,
+                created_remote_principal=True,
+            ),
+            lambda _result: iam.delete_user(username),
+        )
 
         for group_name in payload.groups:
-            iam.add_user_to_group(group_name, username)
-            self.state.append_list_value(provisioning, "iam_groups", group_name)
+            self._run_iam_mutation(
+                lambda group_name=group_name: iam.add_user_to_group(group_name, username),
+                lambda _result, group_name=group_name: self.state.append_list_value(
+                    provisioning,
+                    "iam_groups",
+                    group_name,
+                ),
+                lambda _result, group_name=group_name: iam.remove_user_from_group(
+                    group_name,
+                    username,
+                ),
+            )
         for policy_arn in payload.managed_policies:
-            iam.attach_user_policy(username, policy_arn)
-            self.state.append_list_value(
-                provisioning,
-                "iam_managed_policies",
-                policy_arn,
+            self._run_iam_mutation(
+                lambda policy_arn=policy_arn: iam.attach_user_policy(username, policy_arn),
+                lambda _result, policy_arn=policy_arn: self.state.append_list_value(
+                    provisioning,
+                    "iam_managed_policies",
+                    policy_arn,
+                ),
+                lambda _result, policy_arn=policy_arn: iam.detach_user_policy(
+                    username,
+                    policy_arn,
+                ),
             )
         for inline in payload.inline_policies:
-            iam.put_user_inline_policy(username, inline.name, inline.document)
-            self.state.append_list_value(
-                provisioning,
-                "iam_inline_policy_names",
-                inline.name,
+            self._run_iam_mutation(
+                lambda inline=inline: iam.put_user_inline_policy(
+                    username,
+                    inline.name,
+                    inline.document,
+                ),
+                lambda _result, inline=inline: self.state.append_list_value(
+                    provisioning,
+                    "iam_inline_policy_names",
+                    inline.name,
+                ),
+                lambda _result, inline=inline: iam.delete_user_inline_policy(
+                    username,
+                    inline.name,
+                ),
             )
 
-        key = iam.create_access_key(username)
+        key = self._run_iam_mutation(
+            lambda: iam.create_access_key(username),
+            lambda created_key: self.state.checkpoint(
+                provisioning,
+                access_key_id=created_key.access_key_id,
+                created_access_key=True,
+            ),
+            lambda created_key: iam.delete_access_key(
+                username,
+                created_key.access_key_id,
+            ),
+        )
         if not key.access_key_id or not key.secret_access_key:
             raise ManagedPrivateAccessError(
                 "RGW IAM did not return complete access credentials"
             )
-        self.state.checkpoint(
-            provisioning,
-            access_key_id=key.access_key_id,
-            created_access_key=True,
-        )
         return key.access_key_id, key.secret_access_key
 
     def provision_rgw_user(

@@ -88,8 +88,11 @@ class FakeIAM:
         self.deleted_keys: list[tuple[str, str]] = []
         self.deleted_users: list[str] = []
         self.groups: list[tuple[str, str]] = []
+        self.removed_groups: list[tuple[str, str]] = []
         self.attached: list[tuple[str, str]] = []
+        self.detached: list[tuple[str, str]] = []
         self.inline: list[tuple[str, str]] = []
+        self.deleted_inline: list[tuple[str, str]] = []
 
     def list_groups(self):
         return [IAMGroup(name="operators")]
@@ -123,14 +126,14 @@ class FakeIAM:
             raise RuntimeError("cleanup refused")
         self.deleted_keys.append((username, access_key_id))
 
-    def delete_user_inline_policy(self, _username, _name):
-        return None
+    def delete_user_inline_policy(self, username, name):
+        self.deleted_inline.append((username, name))
 
-    def detach_user_policy(self, _username, _arn):
-        return None
+    def detach_user_policy(self, username, arn):
+        self.detached.append((username, arn))
 
-    def remove_user_from_group(self, _group, _username):
-        return None
+    def remove_user_from_group(self, group, username):
+        self.removed_groups.append((group, username))
 
     def delete_user(self, username):
         self.deleted_users.append(username)
@@ -1427,6 +1430,129 @@ def test_failed_local_creation_compensates_remote_resources(db_session, monkeypa
         "LEAK-ME" not in f"{row.message or ''}{row.audit_metadata or {}}"
         for row in db_session.scalars(sa.select(AuditLog)).all()
     )
+
+
+@pytest.mark.parametrize(
+    ("failed_checkpoint", "expected_remote_cleanup"),
+    [
+        (1, (False, False, False, False)),
+        (2, (True, False, False, False)),
+        (3, (True, True, False, False)),
+        (4, (True, True, True, False)),
+        (5, (True, True, True, True)),
+    ],
+    ids=["principal", "group", "managed-policy", "inline-policy", "access-key"],
+)
+def test_iam_provisioning_rolls_back_remote_mutation_when_checkpoint_fails(
+    db_session,
+    monkeypatch,
+    failed_checkpoint,
+    expected_remote_cleanup,
+):
+    user = _user(db_session, email=f"checkpoint-failure-{failed_checkpoint}@example.test")
+    account = _account(db_session, user, _endpoint(db_session))
+    fake = FakeIAM()
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    original_checkpoint = service.credentials.state.checkpoint
+    checkpoint_count = 0
+
+    def fail_selected_checkpoint(provisioning, **changes):
+        nonlocal checkpoint_count
+        checkpoint_count += 1
+        if checkpoint_count == failed_checkpoint:
+            with fail_next_transaction_commit(db_session):
+                return original_checkpoint(provisioning, **changes)
+        return original_checkpoint(provisioning, **changes)
+
+    monkeypatch.setattr(
+        service.credentials.state,
+        "checkpoint",
+        fail_selected_checkpoint,
+    )
+
+    with pytest.raises(ManagedPrivateAccessError, match="Unable to create"):
+        service.provision_iam(
+            user=user,
+            context=_account_context(account),
+            payload=_payload(),
+        )
+
+    provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
+    username = provisioning.iam_username
+    assert provisioning.state == "failed"
+    assert fake.deleted_users == [username]
+    assert fake.removed_groups == (
+        [("operators", username)] if expected_remote_cleanup[0] else []
+    )
+    assert fake.detached == (
+        [(username, "arn:test:readonly")] if expected_remote_cleanup[1] else []
+    )
+    assert fake.deleted_inline == (
+        [(username, "inline-read")] if expected_remote_cleanup[2] else []
+    )
+    assert fake.deleted_keys == (
+        [(username, "AK-MANAGED")] if expected_remote_cleanup[3] else []
+    )
+    assert provisioning.iam_groups == []
+    assert provisioning.iam_managed_policies == []
+    assert provisioning.iam_inline_policy_names == []
+    assert provisioning.created_remote_principal is False
+    assert provisioning.created_access_key is False
+
+
+def test_iam_checkpoint_failure_records_cleanup_when_immediate_rollback_fails(
+    db_session,
+    monkeypatch,
+):
+    user = _user(db_session, email="checkpoint-cleanup-pending@example.test")
+    account = _account(db_session, user, _endpoint(db_session))
+    fake = FakeIAM(cleanup_fails=True)
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    original_checkpoint = service.credentials.state.checkpoint
+    checkpoint_count = 0
+
+    def fail_access_key_checkpoint(provisioning, **changes):
+        nonlocal checkpoint_count
+        checkpoint_count += 1
+        if checkpoint_count == 5:
+            with fail_next_transaction_commit(db_session):
+                return original_checkpoint(provisioning, **changes)
+        return original_checkpoint(provisioning, **changes)
+
+    monkeypatch.setattr(
+        service.credentials.state,
+        "checkpoint",
+        fail_access_key_checkpoint,
+    )
+
+    with pytest.raises(ManagedPrivateAccessError, match="remote cleanup requires remediation"):
+        service.provision_iam(
+            user=user,
+            context=_account_context(account),
+            payload=_payload(),
+        )
+
+    provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
+    provisioning_id = int(provisioning.id)
+    username = provisioning.iam_username
+    assert provisioning.state == "cleanup_pending"
+    assert provisioning.access_key_id == "AK-MANAGED"
+    assert provisioning.created_access_key is True
+    assert provisioning.created_remote_principal is False
+    assert provisioning.iam_groups == []
+    assert provisioning.iam_managed_policies == []
+    assert provisioning.iam_inline_policy_names == []
+
+    fake.cleanup_fails = False
+    service.cleanup.retry_provisioning_cleanup(
+        user=user,
+        provisioning_id=provisioning_id,
+    )
+
+    assert db_session.get(ManagedPrivateAccess, provisioning_id) is None
+    assert fake.deleted_keys == [(username, "AK-MANAGED")]
 
 
 def test_failed_capability_probe_rolls_back_flushed_local_connection(db_session, monkeypatch):
