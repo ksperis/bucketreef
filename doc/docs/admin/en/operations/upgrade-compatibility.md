@@ -7,6 +7,18 @@
 hourly history. Invalid dates and datetime strings receive HTTP 422.
 Deploy the backend and bundled frontend together. No schema migration is required.
 
+## Portal Storage Space policy synchronization
+
+Apply revision `0283_portal_iam_bucket_policy_sync` before starting the updated
+backend. It records pending Storage Space bucket-policy projection per Portal
+IAM link. If projection fails for a pending link, BucketReef retries it when
+resolving credentials for that identity.
+
+The migration initializes existing links as synchronized and makes no RGW
+calls. This flag therefore gives no evidence about the policies already on
+RGW. Check for and repair pre-upgrade drift with the
+[Storage Space bucket policy reconciliation procedure](#check-storage-space-bucket-policies-before-reopening-portal).
+
 ## Personal key revocation
 
 Apply revision `0282_personal_key_state` before starting the updated backend.
