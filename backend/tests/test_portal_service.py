@@ -9406,6 +9406,7 @@ def test_create_access_key_allows_when_below_limit(monkeypatch, db_session):
     monkeypatch.setattr(service, "_ensure_portal_user", lambda *args, **kwargs: (link, fake_iam_user, False))
     monkeypatch.setattr(service, "get_effective_portal_settings", lambda acc: portal_settings_fixture(max_portal_user_access_keys=2))
     monkeypatch.setattr(service, "_sync_user_group_membership", lambda *args, **kwargs: None)
+    monkeypatch.setattr(service, "_sync_personal_access_key_permissions", Mock())
     monkeypatch.setattr(
         service,
         "_list_access_keys",
@@ -9417,6 +9418,98 @@ def test_create_access_key_allows_when_below_limit(monkeypatch, db_session):
     assert created.access_key_id == "AK-NEW"
     assert created.secret_access_key == "SK-NEW"
     assert iam_service.create_calls == 1
+
+
+def test_personal_key_creation_retries_storage_space_projection_before_issuing_key(db_session, monkeypatch):
+    account = make_s3_account(db_session, name="personal-key-projection", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    user = User(email="personal-key-projection@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.flush()
+    db_session.add(UserS3Account(user_id=user.id, account_id=account.id, portal_role="portal_user"))
+    space = PortalStorageSpaceMetadata(account_id=account.id, bucket_name="owned-space", owner_user_id=user.id, visibility="private")
+    db_session.add(space)
+    db_session.commit()
+    service = PortalService(db_session)
+    access = _portal_access(account, user)
+    username = portal_iam_username(account.id, user.id)
+    iam = Mock()
+    remote_user = IAMUser(name=username, user_id="managed-uid")
+    portal_key = IAMAccessKey(access_key_id="AK-PORTAL", secret_access_key="SK-PORTAL")
+    iam.create_user.return_value = (remote_user, portal_key)
+    iam.list_access_keys.return_value = [portal_key]
+    iam.get_user_inline_policy.return_value = None
+    iam.create_access_key.return_value = IAMAccessKey(access_key_id="AK-NEW", secret_access_key="SK-NEW")
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "get_effective_portal_settings", lambda _account: portal_settings_fixture())
+    monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
+    monkeypatch.setattr(s3_bucket_access, "get_bucket_policy", Mock(return_value=None))
+    write_policy = Mock(side_effect=RuntimeError("bucket policy unavailable"))
+    monkeypatch.setattr(s3_bucket_access, "put_bucket_policy", write_policy)
+
+    with pytest.raises(RuntimeError, match="bucket policy unavailable"):
+        service.create_personal_access_key(user, access)
+
+    iam.create_access_key.assert_not_called()
+    assert service._existing_portal_link(user, account).iam_username == username
+    iam.get_user.return_value = remote_user
+    write_policy.side_effect = None
+
+    def issue_key(iam_username):
+        assert iam_username == username
+        statement = iam.put_user_inline_policy.call_args.args[2]["Statement"][0]
+        assert statement["Effect"] == "Allow"
+        assert statement["Sid"] == service._storage_space_share_sid("Owner")
+        assert statement["Resource"] == service._bucket_arns(space.bucket_name, account)
+        boundary = write_policy.call_args.kwargs["policy"]["Statement"][0]
+        assert boundary["Effect"] == "Deny"
+        assert f"arn:aws:iam::{account.rgw_account_id}:user/{username}" in boundary["NotPrincipal"]["AWS"]
+        return iam.create_access_key.return_value
+
+    iam.create_access_key.side_effect = issue_key
+    result = service.create_personal_access_key(user, access)
+
+    assert result.access_key_id == "AK-NEW"
+    iam.create_user.assert_called_once()
+    assert write_policy.call_count == 2
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_personal_key_status_projects_permissions_before_activation(db_session, monkeypatch, active):
+    account = make_s3_account(db_session, name="personal-key-status")
+    user = User(email="personal-key-status@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.commit()
+    service = PortalService(db_session)
+    access = _portal_access(account, user)
+    username = portal_iam_username(account.id, user.id)
+    link = AccountIAMUser(user_id=user.id, account_id=account.id, iam_user_id="managed-uid", iam_username=username)
+    iam = Mock()
+    status = "Active" if active else "Inactive"
+    iam.list_access_keys.return_value = [IAMAccessKey(access_key_id="AK-PERSONAL", status=status)]
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "_ensure_portal_user", lambda *_args: (link, None, False))
+    monkeypatch.setattr(service, "get_effective_portal_settings", lambda _account: portal_settings_fixture())
+    monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
+    projection = Mock(side_effect=RuntimeError("projection unavailable"))
+    monkeypatch.setattr(service, "_sync_personal_access_key_permissions", projection)
+
+    if active:
+        with pytest.raises(RuntimeError, match="projection unavailable"):
+            service.update_access_key_status(user, access, "AK-PERSONAL", active)
+        iam.update_access_key_status.assert_not_called()
+        projection.side_effect = None
+
+    def update_status(*args):
+        if active:
+            projection.assert_called_with(user, access, iam, username)
+        else:
+            projection.assert_not_called()
+
+    iam.update_access_key_status.side_effect = update_status
+    result = service.update_access_key_status(user, access, "AK-PERSONAL", active)
+
+    assert result.status == status
+    iam.update_access_key_status.assert_called_once_with(username, "AK-PERSONAL", status)
 
 
 @pytest.mark.parametrize(

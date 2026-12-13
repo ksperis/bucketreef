@@ -44,6 +44,7 @@ from app.utils.time import utcnow
 
 if TYPE_CHECKING:
     from app.services.access_context_contracts import AccountAccess
+    from app.services.rgw_iam import RGWIAMService
 
 logger = logging.getLogger(__name__)
 
@@ -205,6 +206,7 @@ class PortalAccessKeysMixin:
             portal_settings=portal_settings,
             personal_key_count=len(existing_user_keys),
         )
+        self._sync_personal_access_key_permissions(user, access, iam_service, link.iam_username)
         new_key = iam_service.create_access_key(link.iam_username)
         return portal_access_key_from_iam_metadata(
             new_key,
@@ -212,6 +214,20 @@ class PortalAccessKeysMixin:
             deletable=True,
             secret_access_key=new_key.secret_access_key,
         )
+
+    def _sync_personal_access_key_permissions(
+        self,
+        user: User,
+        access: "AccountAccess",
+        iam_service: RGWIAMService,
+        iam_username: str,
+    ) -> None:
+        self._sync_user_storage_space_projection(
+            user, access.account, access.portal_role, iam_service, iam_username
+        )
+        # A previous attempt can have persisted the IAM identity before the
+        # bucket policies were synchronized. Reconcile on retries as well.
+        self._sync_account_storage_space_bucket_policies(access.account)
 
     def _external_username(self, account: S3Account, metadata: PortalStorageSpaceMetadata, external_email: str) -> str:
         local_part = external_email.split("@", 1)[0]
@@ -614,6 +630,8 @@ class PortalAccessKeysMixin:
             raise PortalOperationError("IAM username missing for this portal user")
         if access_key_id == link.active_access_key:
             raise PortalAccessKeyProtected("Cannot update the portal access key")
+        if active:
+            self._sync_personal_access_key_permissions(user, access, iam_service, link.iam_username)
         status_value = "Active" if active else "Inactive"
         iam_service.update_access_key_status(link.iam_username, access_key_id, status_value)
         metas = iam_service.list_access_keys(link.iam_username)
