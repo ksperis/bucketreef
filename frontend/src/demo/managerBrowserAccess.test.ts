@@ -13,10 +13,35 @@ afterEach(() => {
 });
 
 describe("demo Manager Browser access", () => {
+  it("seeds every Account and RGW User association without Manager Browser data access", () => {
+    const state = createSeed();
+    const associationGrants = [
+      ...state.users.flatMap(user => [
+        ...user.account_links.map(link => link.allow_manager_browser_data_access),
+        ...user.s3_user_links.map(link => link.allow_manager_browser_data_access),
+      ]),
+      ...state.groups.flatMap(group => [
+        ...group.account_links.map(link => link.allow_manager_browser_data_access),
+        ...group.s3_user_links.map(link => link.allow_manager_browser_data_access),
+      ]),
+      ...state.accounts.flatMap(account => [
+        ...account.user_links.map(link => link.allow_manager_browser_data_access),
+        ...account.group_links.map(link => link.allow_manager_browser_data_access),
+      ]),
+    ];
+
+    expect(associationGrants.every(granted => granted === false)).toBe(true);
+    expect(settings.general.browser_manager_enabled).toBe(false);
+  });
+
   it("keeps explicit Account grants additive when the automatic policy is disabled", () => {
     const state = createSeed();
     const user = state.users[1];
     const account = state.accounts[0];
+    for (const link of account.user_links) {
+      if (link.user_id === user.id) link.allow_manager_browser_data_access = true;
+    }
+    for (const link of account.group_links) link.allow_manager_browser_data_access = true;
     settings.manager.feature_policies.manager_browser_data_access = "disabled";
 
     const access = resolveDemoAccountManagerBrowserAccess(state, account, user);

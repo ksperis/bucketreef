@@ -214,6 +214,22 @@ describe("ManagerLayout", () => {
     expect(capturedNavSections.flatMap((section) => section.links).map((link) => link.label)).not.toContain("Browser");
   });
 
+  it("hides embedded Browser navigation when the Manager Browser surface is disabled globally", () => {
+    setStoredManagerUser();
+    useExecutionContextMock.mockReturnValue(buildContext({ managerBrowserEnabled: true }));
+    useGeneralSettingsMock.mockReturnValue({
+      generalSettings: buildGeneralSettings({ browser_manager_enabled: false }),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/manager"]}>
+        <ManagerLayout />
+      </MemoryRouter>
+    );
+
+    expect(capturedNavSections.flatMap((section) => section.links).map((link) => link.label)).not.toContain("Browser");
+  });
+
   it("keeps Dashboard ungrouped and places Monitoring after operational sections", () => {
     setStoredManagerUser();
     useExecutionContextMock.mockReturnValue(buildContext({

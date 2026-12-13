@@ -82,6 +82,24 @@ export function updateAdministratorGrants(state: Pick<DemoState, "users" | "acco
   }
 }
 
+export function disableManagerBrowserAssociationGrants(
+  state: Pick<DemoState, "users" | "groups" | "accounts">,
+): void {
+  for (const principal of [...state.users, ...state.groups]) {
+    for (const link of principal.account_links) {
+      link.allow_manager_browser_data_access = false;
+    }
+    for (const link of principal.s3_user_links) {
+      link.allow_manager_browser_data_access = false;
+    }
+  }
+  for (const account of state.accounts) {
+    for (const link of [...account.user_links, ...account.group_links]) {
+      link.allow_manager_browser_data_access = false;
+    }
+  }
+}
+
 export function updateMemberGrants(state: Pick<DemoState, "users" | "accounts" | "groups" | "connections">): void {
   const member = state.users.find(user => user.id === personaIds.member);
   if (!member) return;
@@ -167,6 +185,11 @@ export async function loadState(): Promise<DemoState | null> {
         }
         refreshConnectionDetails(envelope.state);
         envelope.demoDataVersion = 10;
+        store.put(envelope, "state");
+      }
+      if (envelope?.demoDataVersion === 10) {
+        disableManagerBrowserAssociationGrants(envelope.state);
+        envelope.demoDataVersion = 11;
         store.put(envelope, "state");
       }
     };

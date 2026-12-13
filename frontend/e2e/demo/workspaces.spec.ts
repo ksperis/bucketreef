@@ -1,6 +1,82 @@
 import { test, expect } from "@playwright/test";
 import { demoApi, openDemo } from "./helpers";
 
+test("demo removes saved Manager Browser association grants from version 10 data", async ({ page }) => {
+  await openDemo(page, "/admin?demoPersona=admin");
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readwrite");
+      const store = tx.objectStore("demo");
+      const read = store.get("state");
+      read.onsuccess = () => {
+        const envelope = read.result;
+        for (const principal of [...envelope.state.users, ...envelope.state.groups]) {
+          for (const link of [...principal.account_links, ...principal.s3_user_links]) {
+            link.allow_manager_browser_data_access = true;
+          }
+        }
+        for (const account of envelope.state.accounts) {
+          for (const link of [...account.user_links, ...account.group_links]) {
+            link.allow_manager_browser_data_access = true;
+          }
+        }
+        store.put({ ...envelope, demoDataVersion: 10 }, "state");
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+
+  await page.reload();
+  await expect(page.locator("main")).toBeVisible();
+  const saved = await page.evaluate(() => new Promise<{ version: number; grants: boolean[] }>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readonly");
+      const read = tx.objectStore("demo").get("state");
+      read.onsuccess = () => {
+        const state = read.result.state;
+        const grants = [
+          ...state.users.flatMap((principal: { account_links: { allow_manager_browser_data_access: boolean }[]; s3_user_links: { allow_manager_browser_data_access: boolean }[] }) => [
+            ...principal.account_links.map(link => link.allow_manager_browser_data_access),
+            ...principal.s3_user_links.map(link => link.allow_manager_browser_data_access),
+          ]),
+          ...state.groups.flatMap((principal: { account_links: { allow_manager_browser_data_access: boolean }[]; s3_user_links: { allow_manager_browser_data_access: boolean }[] }) => [
+            ...principal.account_links.map(link => link.allow_manager_browser_data_access),
+            ...principal.s3_user_links.map(link => link.allow_manager_browser_data_access),
+          ]),
+          ...state.accounts.flatMap((account: { user_links: { allow_manager_browser_data_access: boolean }[]; group_links: { allow_manager_browser_data_access: boolean }[] }) => [
+            ...account.user_links.map(link => link.allow_manager_browser_data_access),
+            ...account.group_links.map(link => link.allow_manager_browser_data_access),
+          ]),
+        ];
+        resolve({ version: read.result.demoDataVersion, grants });
+      };
+      read.onerror = () => reject(read.error);
+      tx.oncomplete = () => db.close();
+    };
+  }));
+
+  expect(saved.version).toBe(11);
+  expect(saved.grants.length).toBeGreaterThan(0);
+  expect(saved.grants.every(granted => granted === false)).toBe(true);
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
+test("demo disables the embedded Manager Browser surface and direct route", async ({ page }) => {
+  await openDemo(page, "/manager?demoPersona=manager");
+  await expect(page.locator('a[href^="/manager/browser"]')).toHaveCount(0);
+
+  await page.goto("/manager/browser?ctx=101");
+  await expect(page.getByText(/The Browser feature is disabled/)).toBeVisible();
+  expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
+});
+
 test("demo migrates implicit RGW User Manager access and preserves Browser-only grants", async ({ page }) => {
   await openDemo(page, "/admin?demoPersona=admin");
   await page.evaluate(() => new Promise<void>((resolve, reject) => {

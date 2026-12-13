@@ -53,14 +53,14 @@ describe("demo RGW users", () => {
     expect(users.find(user => user.rgw_user_uid === "helios-analytics")?.user_links).toEqual([
       expect.objectContaining({
         user_full_name: "Sam Martin",
-        allow_manager_browser_data_access: true,
+        allow_manager_browser_data_access: false,
       }),
     ]);
     expect(users.find(user => user.rgw_user_uid === "helios-backup")?.group_links).toEqual([
       expect.objectContaining({ group_name: "Engineering" }),
     ]);
     expect(users.find(user => user.rgw_user_uid === "media-editor")?.group_links).toEqual([
-      expect.objectContaining({ group_name: "Design", allow_manager_browser_data_access: true }),
+      expect.objectContaining({ group_name: "Design", allow_manager_browser_data_access: false }),
     ]);
     expect(users.find(user => user.rgw_user_uid === "ops-backup")?.user_links).toEqual([]);
     expect(users.find(user => user.rgw_user_uid === "ops-backup")?.group_links).toEqual([]);

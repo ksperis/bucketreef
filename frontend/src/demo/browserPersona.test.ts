@@ -43,7 +43,7 @@ describe("demo profile workspaces", () => {
     expect(access.default_workspace).toBe(defaultWorkspace);
     const general = await readModels(request(state, persona, "/settings/general"))!.json();
     expect(general.browser_root_enabled).toBe(true);
-    if (persona === "manager") expect(general.browser_manager_enabled).toBe(true);
+    if (persona === "manager") expect(general.browser_manager_enabled).toBe(false);
     if (persona === "ceph-admin") expect(general.browser_ceph_admin_enabled).toBe(true);
   });
   it("keeps administrator rights and account grants consistent with Admin", async () => {

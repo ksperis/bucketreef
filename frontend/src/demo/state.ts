@@ -257,7 +257,7 @@ export const settings: AppSettings = {
     manager_enabled: true, managed_rgw_accounts_enabled: true, managed_rgw_users_enabled: false,
     shared_s3_connections_enabled: false, private_s3_connections_enabled: true,
     openstack_enabled: false, ceph_admin_enabled: true, storage_ops_enabled: false,
-    browser_enabled: true, browser_root_enabled: true, browser_manager_enabled: true,
+    browser_enabled: true, browser_root_enabled: true, browser_manager_enabled: false,
     browser_portal_enabled: true, browser_ceph_admin_enabled: true, portal_enabled: true,
     cost_enabled: false, endpoint_status_enabled: true, quota_alerts_enabled: true,
     usage_history_enabled: true,
@@ -381,7 +381,7 @@ export function createSeed(): DemoState {
       can_create_manual_private_connections: true, can_provision_managed_private_connections: false,
       browser_advanced_features_enabled: true, manager_tool_access: { ...tools }, last_login_at: at(i % 9),
       account_links: [{ account_id: 101 + (i < 5 ? 0 : i % 5), manager_role: i === 1 ? "account_administrator" : null,
-        portal_role: i === 3 ? "portal_manager" : i === 1 ? null : "portal_user", allow_manager_browser_data_access: i === 1 }],
+        portal_role: i === 3 ? "portal_manager" : i === 1 ? null : "portal_user", allow_manager_browser_data_access: false }],
       group_details: [], s3_user_details: [], s3_connection_details: [] });
   });
   for (const user of [users[0], users[4]]) {
@@ -392,7 +392,7 @@ export function createSeed(): DemoState {
     user.manager_tool_access.bucket_compare = false;
   }
   users[1].manager_tool_access.bucket_compare = false;
-  users[1].account_links = accounts.map(a => ({ account_id: a.id, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: true }));
+  users[1].account_links = accounts.map(a => ({ account_id: a.id, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: false }));
   users[2].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false }));
   users[3].account_links = accounts.slice(0, 2).map(a => ({ account_id: a.id, manager_role: null, portal_role: "portal_manager", allow_manager_browser_data_access: false }));
   users[5].account_links = [];
@@ -408,7 +408,7 @@ export function createSeed(): DemoState {
     created_at: at(90),
     updated_at: at(i),
   }));
-  const designGroupGrant = { account_id: accounts[0].id, manager_role: "account_administrator" as const, portal_role: null, allow_manager_browser_data_access: true };
+  const designGroupGrant = { account_id: accounts[0].id, manager_role: "account_administrator" as const, portal_role: null, allow_manager_browser_data_access: false };
   groups[2].account_links = [designGroupGrant];
   groups[2].account_details = [{ id: accounts[0].id, name: accounts[0].name, rgw_account_id: accounts[0].rgw_account_id }];
   accounts[0].group_links = [{ ...designGroupGrant, group_id: groups[2].id, group_name: groups[2].name, group_description: groups[2].description, group_avatar: groups[2].avatar }];
@@ -504,10 +504,10 @@ export function createSeed(): DemoState {
       expiration_last_error: null,
     }],
   }));
-  users[1].s3_user_links = [{ s3_user_id: 10100, manager_access: true, allow_manager_browser_data_access: true }];
+  users[1].s3_user_links = [{ s3_user_id: 10100, manager_access: true, allow_manager_browser_data_access: false }];
   users[8].s3_user_links = [{ s3_user_id: 10200, manager_access: true, allow_manager_browser_data_access: false }];
   groups[1].s3_user_links = [{ s3_user_id: 10101, manager_access: true, allow_manager_browser_data_access: false }];
-  groups[2].s3_user_links = [{ s3_user_id: 10300, manager_access: true, allow_manager_browser_data_access: true }];
+  groups[2].s3_user_links = [{ s3_user_id: 10300, manager_access: true, allow_manager_browser_data_access: false }];
   groups[3].s3_user_links = [{ s3_user_id: 10400, manager_access: true, allow_manager_browser_data_access: false }];
   for (const u of users) u.group_details = groups.filter(g => g.user_details?.some(m => m.id === u.id)).map(g => ({ id: g.id, name: g.name }));
   const state: DemoState = { initializedAt: now.toISOString(), nextId: 1000, endpoints, accounts, users, groups, buckets, spaces, s3Users, requests, iam,
