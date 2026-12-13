@@ -9,6 +9,8 @@ from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from app.core.domain_errors import ManagerIAMManagedUserConflictError
+from app.db import PortalExternalAccessCredential, PortalStorageSpaceMetadata
 from app.models.iam import (
     AccessKey, IAMGroup, IAMGroupCreate, IAMGroupUpdate, IAMRole,
     IAMRoleCreate, IAMRoleUpdate, IAMTag, IAMUser, IAMUserCreate, IAMUserUpdate,
@@ -19,6 +21,8 @@ from app.routers.manager import iam_common, iam_groups, iam_roles, iam_users
 from app.services import manager_iam_support
 from app.services.rgw_iam import RGWIAMError
 from app.services.s3_execution_context import S3ExecutionContext
+from app.utils.time import utcnow
+from tests.s3_account_factory import make_s3_account
 
 EXPLICIT_ROLE_TRUST = {
     "Version": "2012-10-17",
@@ -609,6 +613,77 @@ def test_update_user_blocks_bucketreef_managed_identity(monkeypatch):
 
     assert exc_info.value.status_code == 409
     assert service.update_calls == []
+
+
+def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_session):
+    account = make_s3_account(db_session, id=7, name="manager-iam-protection")
+    db_session.add(account)
+    db_session.flush()
+    storage_space = PortalStorageSpaceMetadata(
+        account_id=account.id,
+        bucket_name="managed-space",
+        visibility="shared",
+    )
+    db_session.add(storage_space)
+    db_session.flush()
+    active_username = "bkr-portal-external-active"
+    pending_username = "bkr-portal-external-pending"
+    revoked_username = "bkr-portal-external-revoked"
+    db_session.add_all(
+        [
+            PortalExternalAccessCredential(
+                account_id=account.id,
+                storage_space_metadata_id=storage_space.id,
+                bucket_name=storage_space.bucket_name,
+                external_email="active@example.test",
+                permission="read_only",
+                iam_username=active_username,
+                access_key_id="AKIA-ACTIVE",
+                status="Active",
+            ),
+            PortalExternalAccessCredential(
+                account_id=account.id,
+                storage_space_metadata_id=storage_space.id,
+                bucket_name=storage_space.bucket_name,
+                external_email="pending@example.test",
+                permission="read_write",
+                iam_username=pending_username,
+                access_key_id="AKIA-PENDING",
+                status="RevocationPending",
+            ),
+            PortalExternalAccessCredential(
+                account_id=account.id,
+                storage_space_metadata_id=storage_space.id,
+                bucket_name=storage_space.bucket_name,
+                external_email="revoked@example.test",
+                permission="read_only",
+                iam_username=revoked_username,
+                access_key_id="AKIA-REVOKED",
+                status="Inactive",
+                revoked_at=utcnow(),
+            ),
+        ]
+    )
+    db_session.flush()
+
+    for username in (active_username, pending_username):
+        assert manager_iam_support.managed_iam_user_source(
+            db_session,
+            _context(),
+            username,
+        ) == ("portal", None)
+        with pytest.raises(ManagerIAMManagedUserConflictError):
+            manager_iam_support.ensure_unmanaged_iam_user(
+                db_session,
+                _context(),
+                username,
+            )
+
+    assert manager_iam_support.managed_iam_user_source(
+        db_session,
+        _context(),
+        revoked_username,
+    ) is None
 
 
 def test_update_user_maps_provider_name_conflict_to_http_409(monkeypatch):

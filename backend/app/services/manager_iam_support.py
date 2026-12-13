@@ -14,7 +14,7 @@ from app.core.domain_errors import (
     ManagerIAMUserNotFoundError,
     ResourceConflictError,
 )
-from app.db import AccountIAMUser
+from app.db import AccountIAMUser, PortalExternalAccessCredential
 from app.models.iam import (
     IAMGroup,
     IAMGroupCreate,
@@ -67,6 +67,19 @@ def managed_iam_user_source(
             .where(
                 AccountIAMUser.account_id == context.id,
                 AccountIAMUser.iam_username == user_name,
+            )
+            .limit(1)
+        )
+        is not None
+    ):
+        return "portal", None
+    if context.id is not None and (
+        db.scalar(
+            select(PortalExternalAccessCredential.id)
+            .where(
+                PortalExternalAccessCredential.account_id == context.id,
+                PortalExternalAccessCredential.iam_username == user_name,
+                PortalExternalAccessCredential.revoked_at.is_(None),
             )
             .limit(1)
         )
