@@ -15,9 +15,9 @@ from app.services.bucket_listing_owner_metadata import (
 )
 from app.services.bucket_ui_tags_service import (
     BucketUiTagsService,
-    PhysicalBucketTarget,
     matches_bucket_ui_tag_filter,
 )
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.ceph_admin_bucket_listing_cache import (
     CephAdminBucketListingSnapshot,
     clone_ceph_admin_bucket_list,
@@ -101,7 +101,7 @@ class CephAdminBucketPageBuilder:
             return results
         results = clone_ceph_admin_bucket_list(results)
         targets = [
-            PhysicalBucketTarget.create(self.ctx.endpoint.id, bucket.tenant, bucket.name)
+            RgwBucketTarget.create(self.ctx.endpoint.id, bucket.tenant, bucket.name)
             for bucket in results
         ]
         tags_by_target = self.bucket_ui_tags_service.get_tags_for_targets(

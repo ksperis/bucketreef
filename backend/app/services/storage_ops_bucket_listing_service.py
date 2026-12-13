@@ -9,9 +9,9 @@ from app.models.bucket_listing import BucketListingRequest
 from app.models.storage_ops import PaginatedStorageOpsBucketsResponse, StorageOpsBucketSummary
 from app.services.bucket_ui_tags_service import (
     BucketUiTagsService,
-    PhysicalBucketTarget,
     matches_bucket_ui_tag_filter,
 )
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.buckets_service import BucketsService
 from app.services.listing_progress import (
     ListingProgressEmitter,
@@ -139,11 +139,11 @@ class _StorageOpsBucketListingPipeline:
     @staticmethod
     def _physical_target(
         bucket: StorageOpsBucketSummary,
-    ) -> PhysicalBucketTarget | None:
+    ) -> RgwBucketTarget | None:
         endpoint_id = int(bucket.endpoint_id or 0)
         if endpoint_id <= 0:
             return None
-        return PhysicalBucketTarget.create(
+        return RgwBucketTarget.create(
             endpoint_id,
             bucket.tenant,
             bucket.bucket_name or bucket.name,

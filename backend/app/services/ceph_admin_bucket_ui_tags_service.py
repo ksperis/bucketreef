@@ -18,8 +18,8 @@ from app.models.bucket_ui_tags import (
 from app.services.bucket_ui_tags_service import (
     BucketUiTagDefinitionUpdate,
     BucketUiTagsService,
-    PhysicalBucketTarget,
 )
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.rgw_admin import RGWAdminError
 from app.utils.tagging import TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN
 
@@ -70,9 +70,9 @@ class CephAdminBucketUiTagsWorkflow:
     def _targets(
         self,
         payload: CephAdminBucketUiTagPatchRequest,
-    ) -> list[PhysicalBucketTarget]:
+    ) -> list[RgwBucketTarget]:
         return [
-            PhysicalBucketTarget.create(
+            RgwBucketTarget.create(
                 self.endpoint_id,
                 target.tenant,
                 target.name,
@@ -80,7 +80,7 @@ class CephAdminBucketUiTagsWorkflow:
             for target in payload.targets
         ]
 
-    def _bucket_exists(self, target: PhysicalBucketTarget) -> bool:
+    def _bucket_exists(self, target: RgwBucketTarget) -> bool:
         try:
             payload = self.bucket_info.get_bucket_info(
                 target.name,
@@ -95,7 +95,7 @@ class CephAdminBucketUiTagsWorkflow:
     def _validate_targets(
         self,
         payload: CephAdminBucketUiTagPatchRequest,
-        targets: Sequence[PhysicalBucketTarget],
+        targets: Sequence[RgwBucketTarget],
     ) -> None:
         has_additions = bool(payload.add_tag_ids or payload.create_tags)
         for target in targets:
@@ -106,7 +106,7 @@ class CephAdminBucketUiTagsWorkflow:
     def _has_shared_mutation(
         self,
         payload: CephAdminBucketUiTagPatchRequest,
-        targets: Sequence[PhysicalBucketTarget],
+        targets: Sequence[RgwBucketTarget],
     ) -> bool:
         visible_by_id = {
             int(row.id): row

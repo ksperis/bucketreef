@@ -14,7 +14,8 @@ from app.core.domain_enums import PortalAccountRole
 from app.models.app_settings import PortalEffectiveSettings
 from app.models.bucket import Bucket
 from app.services import s3_bucket_access, s3_bucket_metadata, s3_client, s3_deletion
-from app.services.bucket_ui_tags_service import BucketUiTagsService, PhysicalBucketTarget
+from app.services.bucket_ui_tags_service import BucketUiTagsService
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.portal.exceptions import PortalConflictError, PortalForbiddenError, PortalOperationError
 from app.services.portal.iam_revocation import PortalIAMRevocationPreparation
 from app.services.rgw_iam import RGWIAMService
@@ -352,7 +353,7 @@ class PortalBucketsUsersMixin:
             **self._s3_client_kwargs(account),
         )
         BucketUiTagsService(self.db).remove_all_namespaces_for_bucket(
-            PhysicalBucketTarget.create(
+            RgwBucketTarget.create(
                 int(account.storage_endpoint_id),
                 resolve_storage_ops_context_tenant(account),
                 bucket_name,
@@ -373,7 +374,7 @@ class PortalBucketsUsersMixin:
             **self._s3_client_kwargs(account),
         )
         BucketUiTagsService(self.db).remove_all_namespaces_for_bucket(
-            PhysicalBucketTarget.create(
+            RgwBucketTarget.create(
                 int(account.storage_endpoint_id),
                 resolve_storage_ops_context_tenant(account),
                 bucket_name,

@@ -14,10 +14,8 @@ from app.models.bucket_ui_tags import (
     StorageOpsBucketUiTagDefinitionPatch,
     StorageOpsBucketUiTagPatchRequest,
 )
-from app.services.bucket_ui_tags_service import (
-    BucketUiTagsService,
-    PhysicalBucketTarget,
-)
+from app.services.bucket_ui_tags_service import BucketUiTagsService
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.buckets_service import BucketsService
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
@@ -91,10 +89,10 @@ class StorageOpsBucketUiTagsWorkflow:
         context_id: str,
         bucket_name: str,
         buckets: BucketsService,
-    ) -> tuple[PhysicalBucketTarget, bool]:
+    ) -> tuple[RgwBucketTarget, bool]:
         context, bucket_names = self._bucket_inventory(context_id, buckets)
         return (
-            PhysicalBucketTarget.create(
+            RgwBucketTarget.create(
                 int(context.storage_endpoint_id or 0),
                 resolve_storage_ops_context_tenant(context),
                 bucket_name,
@@ -106,8 +104,8 @@ class StorageOpsBucketUiTagsWorkflow:
         self,
         payload: StorageOpsBucketUiTagPatchRequest,
         buckets: BucketsService,
-    ) -> list[PhysicalBucketTarget]:
-        targets: list[PhysicalBucketTarget] = []
+    ) -> list[RgwBucketTarget]:
+        targets: list[RgwBucketTarget] = []
         has_additions = bool(payload.add_tag_ids or payload.create_tags)
         for item in payload.targets:
             target, exists = self._direct_target(

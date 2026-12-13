@@ -21,20 +21,6 @@ from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.ceph_admin_bucket_listing_cache import invalidate_bucket_listing_cache
 from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.s3_execution_context import S3ExecutionContext, build_ceph_admin_s3_context
-from app.utils.rgw_identifiers import validate_rgw_tenant
-
-
-def normalize_ceph_admin_bucket_tenant(tenant: str | None) -> str | None:
-    normalized = (tenant or "").strip()
-    if not normalized:
-        return None
-    try:
-        return validate_rgw_tenant(normalized)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid RGW tenant.",
-        ) from exc
 
 
 def ceph_admin_bucket_target(
@@ -51,26 +37,20 @@ def ceph_admin_bucket_target(
         ) from exc
 
 
-def ceph_admin_bucket_entity_id(bucket_name: str, tenant: str | None) -> str:
-    normalized_tenant = normalize_ceph_admin_bucket_tenant(tenant)
-    return f"{normalized_tenant}/{bucket_name}" if normalized_tenant else bucket_name
-
-
 def _record_bucket_config_mutation(
     ctx: CephAdminContext,
-    bucket_name: str,
+    target: RgwBucketTarget,
     *,
-    tenant: str | None = None,
-    config_area: str,
+    config_area: BucketConfigArea,
     operation: BucketConfigMutationOperation,
     metadata: dict[str, Any] | None = None,
 ) -> None:
-    invalidate_bucket_listing_cache(ctx.endpoint.id)
+    invalidate_bucket_listing_cache(target.endpoint_id)
     record_ceph_admin_action(
         ctx,
         action=f"bucket_config.{config_area}.{operation}",
         entity_type="bucket",
-        entity_id=ceph_admin_bucket_entity_id(bucket_name, tenant),
+        entity_id=target.admin_ops_name,
         metadata=bucket_config_actions.bucket_config_audit_metadata(
             config_area=config_area,
             operation=operation,
@@ -124,8 +104,7 @@ def _run_bucket_config_update(
         action=mutation.update_action,
         audit_recorder=lambda metadata: _record_bucket_config_mutation(
             ctx,
-            bucket_name,
-            tenant=tenant,
+            target,
             config_area=config_area,
             operation="update",
             metadata=metadata,
@@ -153,8 +132,7 @@ def _run_bucket_config_delete(
         action=mutation.delete_action,
         audit_recorder=lambda metadata: _record_bucket_config_mutation(
             ctx,
-            bucket_name,
-            tenant=tenant,
+            target,
             config_area=config_area,
             operation="delete",
             metadata=metadata,

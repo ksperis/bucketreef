@@ -17,7 +17,7 @@ from app.models.bucket_ui_tags import (
     BucketUiTagVisibility,
 )
 from app.services.tags_service import TagsService
-from app.services.rgw_bucket_target import PhysicalBucketTarget
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.utils.tagging import (
     DEFAULT_TAG_SCOPE,
     TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
@@ -152,13 +152,13 @@ class BucketUiTagsService:
 
     @staticmethod
     def _target_batches(
-        targets: Sequence[PhysicalBucketTarget],
-    ) -> Iterable[list[PhysicalBucketTarget]]:
+        targets: Sequence[RgwBucketTarget],
+    ) -> Iterable[list[RgwBucketTarget]]:
         for start in range(0, len(targets), _ASSIGNMENT_TARGET_BATCH_SIZE):
             yield list(targets[start : start + _ASSIGNMENT_TARGET_BATCH_SIZE])
 
     @staticmethod
-    def _target_filter(batch: Sequence[PhysicalBucketTarget]):
+    def _target_filter(batch: Sequence[RgwBucketTarget]):
         return tuple_(
             BucketUiTagAssignment.storage_endpoint_id,
             BucketUiTagAssignment.tenant_key,
@@ -199,15 +199,15 @@ class BucketUiTagsService:
 
     def _links_for_targets(
         self,
-        targets: Sequence[PhysicalBucketTarget],
-    ) -> dict[PhysicalBucketTarget, list[BucketUiTagAssignment]]:
+        targets: Sequence[RgwBucketTarget],
+    ) -> dict[RgwBucketTarget, list[BucketUiTagAssignment]]:
         grouped = {target: [] for target in targets}
         for batch in self._target_batches(targets):
             rows = self.db.scalars(
                 select(BucketUiTagAssignment).where(self._target_filter(batch))
             ).all()
             for row in rows:
-                target = PhysicalBucketTarget.create(
+                target = RgwBucketTarget.create(
                     row.storage_endpoint_id,
                     row.tenant_key,
                     row.bucket_name,
@@ -367,7 +367,7 @@ class BucketUiTagsService:
     def _apply_mutation_to_target(
         self,
         *,
-        target: PhysicalBucketTarget,
+        target: RgwBucketTarget,
         links: Sequence[BucketUiTagAssignment],
         plan: _BucketUiTagMutationPlan,
     ) -> None:
@@ -399,7 +399,7 @@ class BucketUiTagsService:
         *,
         domain_kind: str,
         actor_user_id: int,
-        targets: Sequence[PhysicalBucketTarget],
+        targets: Sequence[RgwBucketTarget],
         add_tag_ids: Sequence[int],
         create_tags: Sequence[tuple[str, str, BucketUiTagVisibility]],
         remove_tag_ids: Sequence[int],
@@ -432,8 +432,8 @@ class BucketUiTagsService:
         *,
         domain_kind: str,
         actor_user_id: int,
-        targets: Sequence[PhysicalBucketTarget],
-    ) -> dict[PhysicalBucketTarget, list[BucketUiTagDefinitionSummary]]:
+        targets: Sequence[RgwBucketTarget],
+    ) -> dict[RgwBucketTarget, list[BucketUiTagDefinitionSummary]]:
         unique_targets = list(dict.fromkeys(targets))
         result = {target: [] for target in unique_targets}
         if not unique_targets:
@@ -452,7 +452,7 @@ class BucketUiTagsService:
                 )
             ).all()
             for assignment, definition in rows:
-                target = PhysicalBucketTarget.create(
+                target = RgwBucketTarget.create(
                     assignment.storage_endpoint_id,
                     assignment.tenant_key,
                     assignment.bucket_name,
@@ -460,7 +460,7 @@ class BucketUiTagsService:
                 result[target].append(self._to_definition(definition))
         return result
 
-    def remove_all_namespaces_for_bucket(self, target: PhysicalBucketTarget) -> None:
+    def remove_all_namespaces_for_bucket(self, target: RgwBucketTarget) -> None:
         definition_ids = list(
             self.db.scalars(
                 select(TagDefinition.id).where(
@@ -491,7 +491,7 @@ class BucketUiTagsService:
                 ]
             )
 
-    def cleanup_deleted_bucket(self, target: PhysicalBucketTarget) -> None:
+    def cleanup_deleted_bucket(self, target: RgwBucketTarget) -> None:
         """Persist UI-tag cleanup after a bucket was deleted outside this transaction."""
 
         self.run_replayable_unit(

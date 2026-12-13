@@ -26,7 +26,8 @@ from app.routers.ceph_admin.dependencies import get_ceph_admin_context
 from app.services.ceph_admin_context import CephAdminContext
 from app.services.ceph_admin_audit import record_ceph_admin_action
 from app.services.rgw_admin import RGWAdminError
-from app.services.bucket_ui_tags_service import BucketUiTagsService, PhysicalBucketTarget
+from app.services.bucket_ui_tags_service import BucketUiTagsService
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.utils.rgw_identifiers import is_rgw_account_id
 from app.utils.normalize import normalize_optional_string
 from app.utils.rgw_payloads import extract_rgw_account_ids, extract_rgw_user_identity
@@ -154,7 +155,7 @@ def delete_bucket(
     )
     if response.status_code == status.HTTP_200_OK:
         BucketUiTagsService(db).cleanup_deleted_bucket(
-            PhysicalBucketTarget.create(ctx.endpoint.id, tenant, bucket)
+            RgwBucketTarget.create(ctx.endpoint.id, tenant, bucket)
         )
     return response
 

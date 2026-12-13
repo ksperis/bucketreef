@@ -39,8 +39,6 @@ class RgwBucketTarget:
     def admin_ops_name(self) -> str:
         return f"{self.tenant}/{self.name}" if self.tenant else self.name
 
-PhysicalBucketTarget = RgwBucketTarget
-
 
 def split_explicit_rgw_s3_bucket_name(value: str) -> tuple[str, str] | None:
     """Validate and split ``tenant:bucket`` names used by RGW cross-tenant S3 calls."""

@@ -2,8 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
+from app.models.bucket import BucketVersioningUpdate
 from app.routers.ceph_admin import bucket_config_common
 from app.services.s3_execution_client import s3_execution_bucket_request_kwargs
 from app.services.s3_execution_context import S3ExecutionContext
@@ -64,6 +66,41 @@ def test_ceph_admin_context_remains_executor_only(monkeypatch):
 
     assert resolved_context is context
     assert captured == {"ctx": ctx}
+
+
+@pytest.mark.parametrize(
+    ("tenant", "s3_name", "audit_name"),
+    [(" tenant_a ", "tenant_a:bucket-a", "tenant_a/bucket-a"), (None, "bucket-a", "bucket-a")],
+)
+def test_bucket_config_mutations_audit_the_resolved_target(monkeypatch, tenant, s3_name, audit_name):
+    service = SimpleNamespace(set_versioning=Mock(), delete_bucket_tags=Mock())
+    context = object()
+    ctx = SimpleNamespace(endpoint=SimpleNamespace(id=7))
+    audit = Mock()
+    invalidate = Mock()
+    monkeypatch.setattr(bucket_config_common, "_ceph_admin_bucket_config_context", lambda _ctx: (service, context))
+    monkeypatch.setattr(bucket_config_common, "record_ceph_admin_action", audit)
+    monkeypatch.setattr(bucket_config_common, "invalidate_bucket_listing_cache", invalidate)
+
+    bucket_config_common._run_bucket_config_update(
+        ctx, " bucket-a ", tenant=tenant, config_area="versioning",
+        payload=BucketVersioningUpdate(enabled=True),
+    )
+    bucket_config_common._run_bucket_config_delete(ctx, " bucket-a ", tenant=tenant, config_area="tags")
+
+    service.set_versioning.assert_called_once_with(s3_name, context, enabled=True)
+    service.delete_bucket_tags.assert_called_once_with(s3_name, context)
+    assert invalidate.call_args_list == [call(7), call(7)]
+    assert audit.call_args_list == [
+        call(
+            ctx, action="bucket_config.versioning.update", entity_type="bucket", entity_id=audit_name,
+            metadata={"config_area": "versioning", "operation": "update", "enabled": True},
+        ),
+        call(
+            ctx, action="bucket_config.tags.delete", entity_type="bucket", entity_id=audit_name,
+            metadata={"config_area": "tags", "operation": "delete"},
+        ),
+    ]
 
 
 def test_invalid_ceph_admin_bucket_tenant_is_rejected():

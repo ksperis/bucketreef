@@ -52,7 +52,8 @@ from app.services.bucket_listing_cache import (
 )
 from app.services.bucket_listing_shared import parse_includes
 from app.services.manager_bucket_listing import build_manager_bucket_listing
-from app.services.bucket_ui_tags_service import BucketUiTagsService, PhysicalBucketTarget
+from app.services.bucket_ui_tags_service import BucketUiTagsService
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.storage_ops_context_resolution import resolve_storage_ops_context_tenant
 from app.services.manager_bucket_compare_service import (
     InvalidManagerBucketComparisonError,
@@ -85,11 +86,11 @@ def _invalidate_bucket_listing_for_context(context: S3ExecutionContext) -> None:
 def _bucket_ui_target(
     context: S3ExecutionContext,
     bucket_name: str,
-) -> PhysicalBucketTarget | None:
+) -> RgwBucketTarget | None:
     endpoint_id = int(context.storage_endpoint_id or 0)
     if endpoint_id <= 0:
         return None
-    return PhysicalBucketTarget.create(
+    return RgwBucketTarget.create(
         endpoint_id,
         resolve_storage_ops_context_tenant(context),
         bucket_name,
@@ -114,7 +115,7 @@ def _manager_bucket_delete_result_metadata(result: BucketPurgeResult) -> dict[st
 
 def _manager_bucket_delete_after_result(
     context: S3ExecutionContext,
-    deleted_bucket_target: PhysicalBucketTarget | None,
+    deleted_bucket_target: RgwBucketTarget | None,
     result: BucketPurgeResult,
 ) -> None:
     if not result.bucket_deleted:
@@ -131,7 +132,7 @@ def _manager_bucket_delete_audit(
     context: S3ExecutionContext,
     bucket_name: str,
     options: BucketPurgeOptions,
-    deleted_bucket_target: PhysicalBucketTarget | None,
+    deleted_bucket_target: RgwBucketTarget | None,
 ) -> BucketPurgeAuditLifecycle:
     return BucketPurgeAuditLifecycle(
         record=partial(

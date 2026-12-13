@@ -12,10 +12,8 @@ from app.utils.time import utcnow
 from app.services.browser_service import BrowserService
 from app.services.bucket_listing_cache import invalidate_bucket_listing_cache_for_context
 from app.services.s3_deletion import purge_bucket_contents
-from app.services.bucket_ui_tags_service import (
-    BucketUiTagsService,
-    PhysicalBucketTarget,
-)
+from app.services.bucket_ui_tags_service import BucketUiTagsService
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.storage_ops_context_resolution import (
     resolve_storage_ops_context_tenant,
 )
@@ -374,7 +372,7 @@ class BucketMigrationMaintenanceMixin:
         endpoint_id = int(context.execution_context.storage_endpoint_id or 0)
         if endpoint_id > 0:
             BucketUiTagsService(self.db).remove_all_namespaces_for_bucket(
-                PhysicalBucketTarget.create(
+                RgwBucketTarget.create(
                     endpoint_id,
                     resolve_storage_ops_context_tenant(context.execution_context),
                     bucket,

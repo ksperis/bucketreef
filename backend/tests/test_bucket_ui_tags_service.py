@@ -19,8 +19,8 @@ from app.services.bucket_ui_tags_service import (
     BucketUiTagDefinitionNotFoundError,
     BucketUiTagNameConflictError,
     BucketUiTagsService,
-    PhysicalBucketTarget,
 )
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.ceph_admin_bucket_listing_service import compute_ceph_admin_bucket_listing
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.rgw_admin import RGWAdminError
@@ -95,7 +95,7 @@ def test_ceph_admin_labels_are_globally_unique_and_case_insensitive(db_session):
     endpoint = _endpoint(db_session, "ui-tags-ceph")
     db_session.add_all([owner, other])
     db_session.commit()
-    target = PhysicalBucketTarget.create(endpoint.id, "tenant_a", "bucket-a")
+    target = RgwBucketTarget.create(endpoint.id, "tenant_a", "bucket-a")
     service = BucketUiTagsService(db_session)
 
     service.mutate(
@@ -154,7 +154,7 @@ def test_ceph_admin_definition_settings_preserve_id_and_assignments(db_session):
     endpoint = _endpoint(db_session, "ui-tags-settings")
     db_session.add_all([owner, other])
     db_session.commit()
-    target = PhysicalBucketTarget.create(endpoint.id, "tenant_a", "bucket-a")
+    target = RgwBucketTarget.create(endpoint.id, "tenant_a", "bucket-a")
     service = BucketUiTagsService(db_session)
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
@@ -233,8 +233,8 @@ def test_storage_ops_tags_are_private_and_physical_identity_isolated(db_session)
     db_session.add_all([owner, other])
     db_session.commit()
     service = BucketUiTagsService(db_session)
-    target_a = PhysicalBucketTarget.create(endpoint_a.id, "", "same-name")
-    target_b = PhysicalBucketTarget.create(endpoint_b.id, "", "same-name")
+    target_a = RgwBucketTarget.create(endpoint_a.id, "", "same-name")
+    target_b = RgwBucketTarget.create(endpoint_b.id, "", "same-name")
 
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
@@ -375,7 +375,7 @@ def test_bucket_ui_tag_routes_persist_ceph_visibility_and_reject_forged_storage_
     storage_service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
         actor_user_id=owner.id,
-        targets=[PhysicalBucketTarget.create(endpoint.id, "", "revoked-bucket")],
+        targets=[RgwBucketTarget.create(endpoint.id, "", "revoked-bucket")],
         add_tag_ids=[],
         create_tags=[("Revoked context tag", "teal", "private")],
         remove_tag_ids=[],
@@ -589,7 +589,7 @@ def test_bucket_ui_tag_definition_routes_update_settings_and_enforce_visibility(
     storage_service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
         actor_user_id=owner.id,
-        targets=[PhysicalBucketTarget.create(endpoint.id, "", "bucket-storage")],
+        targets=[RgwBucketTarget.create(endpoint.id, "", "bucket-storage")],
         add_tag_ids=[],
         create_tags=[("Mine", "teal", "private")],
         remove_tag_ids=[],
@@ -819,7 +819,7 @@ def test_deleting_user_removes_private_bucket_definitions_without_promoting_them
     db_session.add(owner)
     db_session.commit()
     service = BucketUiTagsService(db_session)
-    target = PhysicalBucketTarget.create(endpoint.id, "", "bucket-a")
+    target = RgwBucketTarget.create(endpoint.id, "", "bucket-a")
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
         actor_user_id=owner.id,
@@ -850,8 +850,8 @@ def test_successful_bucket_deletion_cleanup_removes_both_namespaces_only_for_tar
     db_session.add(owner)
     db_session.commit()
     service = BucketUiTagsService(db_session)
-    deleted = PhysicalBucketTarget.create(endpoint.id, "tenant_a", "deleted")
-    survivor = PhysicalBucketTarget.create(endpoint.id, "tenant_a", "survivor")
+    deleted = RgwBucketTarget.create(endpoint.id, "tenant_a", "deleted")
+    survivor = RgwBucketTarget.create(endpoint.id, "tenant_a", "survivor")
 
     for domain in (TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN, TAG_DOMAIN_BUCKET_UI_STORAGE_OPS):
         service.mutate(
@@ -890,7 +890,7 @@ def test_endpoint_deletion_cascades_bucket_assignments_and_cleans_definitions(db
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
         actor_user_id=owner.id,
-        targets=[PhysicalBucketTarget.create(endpoint.id, "", "bucket-a")],
+        targets=[RgwBucketTarget.create(endpoint.id, "", "bucket-a")],
         add_tag_ids=[],
         create_tags=[("Endpoint tag", "blue", "private")],
         remove_tag_ids=[],
@@ -941,7 +941,7 @@ def test_target_tag_lookup_constrains_all_physical_identity_columns(db_session):
     db_session.add(owner)
     db_session.commit()
     service = BucketUiTagsService(db_session)
-    target = PhysicalBucketTarget.create(endpoint.id, "tenant_a", "bucket-a")
+    target = RgwBucketTarget.create(endpoint.id, "tenant_a", "bucket-a")
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
         actor_user_id=owner.id,
@@ -992,7 +992,7 @@ def test_storage_ops_ui_tag_filter_runs_before_pagination_and_supports_any_all(d
     db_session.commit()
     account = S3ExecutionContext.from_account(account_row)
     service = BucketUiTagsService(db_session)
-    targets = [PhysicalBucketTarget.create(endpoint.id, "", name) for name in ("a", "b", "c")]
+    targets = [RgwBucketTarget.create(endpoint.id, "", name) for name in ("a", "b", "c")]
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
         actor_user_id=owner.id,
@@ -1089,7 +1089,7 @@ def test_storage_ops_replicates_private_tags_across_contexts_for_the_same_physic
     service.mutate(
         domain_kind=TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
         actor_user_id=owner.id,
-        targets=[PhysicalBucketTarget.create(endpoint.id, "", "shared-bucket")],
+        targets=[RgwBucketTarget.create(endpoint.id, "", "shared-bucket")],
         add_tag_ids=[],
         create_tags=[("Across contexts", "violet", "private")],
         remove_tag_ids=[],
@@ -1139,7 +1139,7 @@ def test_ceph_admin_ui_tag_filter_runs_before_pagination_and_does_not_taint_shar
     db_session.commit()
     service = BucketUiTagsService(db_session)
     targets = [
-        PhysicalBucketTarget.create(endpoint.id, "tenant_a", name)
+        RgwBucketTarget.create(endpoint.id, "tenant_a", name)
         for name in ("a", "b", "c")
     ]
     service.mutate(
