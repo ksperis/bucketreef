@@ -220,26 +220,19 @@ def test_successful_oidc_starts_do_not_consume_failed_login_budget(
                 "state": "state-value",
             }
 
-    previous = app.dependency_overrides.get(auth_router.get_oidc_service_dependency)
-    app.dependency_overrides[auth_router.get_oidc_service_dependency] = lambda: FakeOidcService()
+    monkeypatch.setattr(auth_router, "OidcService", lambda _db: FakeOidcService())
     monkeypatch.setattr(auth_router.settings, "login_rate_limit_max_attempts", 1)
     monkeypatch.setattr(auth_router.settings, "login_rate_limit_window_seconds", 3600)
-    try:
-        first = auth_client.post(
-            "/api/auth/oidc/company/start",
-            json={},
-            headers=trusted_origin_headers(),
-        )
-        second = auth_client.post(
-            "/api/auth/oidc/company/start",
-            json={},
-            headers=trusted_origin_headers(),
-        )
-    finally:
-        if previous is None:
-            app.dependency_overrides.pop(auth_router.get_oidc_service_dependency, None)
-        else:
-            app.dependency_overrides[auth_router.get_oidc_service_dependency] = previous
+    first = auth_client.post(
+        "/api/auth/oidc/company/start",
+        json={},
+        headers=trusted_origin_headers(),
+    )
+    second = auth_client.post(
+        "/api/auth/oidc/company/start",
+        json={},
+        headers=trusted_origin_headers(),
+    )
 
     assert first.status_code == 200, first.text
     assert second.status_code == 200, second.text

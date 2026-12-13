@@ -40,12 +40,6 @@ from app.utils.request_security import require_trusted_origin
 router = APIRouter()
 
 
-def get_ldap_auth_service_dependency(
-    db: Session = Depends(get_db),
-) -> LDAPAuthService:
-    return LDAPAuthService(db)
-
-
 def _raise_ldap_login_failure(
     *,
     attempt: AuthAttemptContext,
@@ -93,9 +87,9 @@ def _raise_ldap_login_failure(
 
 @router.get("/ldap/providers", response_model=list[LDAPProviderInfo])
 def list_ldap_providers(
-    ldap_service: LDAPAuthService = Depends(get_ldap_auth_service_dependency),
+    db: Session = Depends(get_db),
 ) -> list[LDAPProviderInfo]:
-    return ldap_service.list_providers()
+    return LDAPAuthService(db).list_providers()
 
 
 @router.post("/ldap/{provider_id}/login", response_model=AuthenticationResponse)
@@ -104,7 +98,6 @@ def login_with_ldap(
     response: Response,
     provider_id: str,
     payload: LDAPLoginRequest,
-    ldap_service: LDAPAuthService = Depends(get_ldap_auth_service_dependency),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> AuthenticationResponse:
@@ -128,6 +121,7 @@ def login_with_ldap(
         public_detail="Too many failed login attempts",
     )
     _, browser_secret_hash = ensure_external_identity_browser_binding(request, response)
+    ldap_service = LDAPAuthService(db)
     try:
         user, created = ldap_service.authenticate(
             provider,

@@ -66,12 +66,6 @@ _OIDC_LOGIN_FAILURE_RESPONSES: dict[type[Exception], tuple[int, str]] = {
 }
 
 
-def get_oidc_service_dependency(
-    db: Session = Depends(get_db),
-) -> OidcService:
-    return OidcService(db)
-
-
 def _raise_oidc_login_failure(
     *,
     attempt: AuthAttemptContext,
@@ -92,9 +86,9 @@ def _raise_oidc_login_failure(
 
 @router.get("/oidc/providers", response_model=list[OIDCProviderInfo])
 def list_oidc_providers(
-    oidc_service: OidcService = Depends(get_oidc_service_dependency),
+    db: Session = Depends(get_db),
 ) -> list[OIDCProviderInfo]:
-    return oidc_service.list_providers()
+    return OidcService(db).list_providers()
 
 
 @router.post("/oidc/{provider_id}/start", response_model=OIDCStartResponse)
@@ -103,7 +97,6 @@ def start_oidc_login(
     response: Response,
     provider_id: str,
     payload: Optional[OIDCStartRequest] = None,
-    oidc_service: OidcService = Depends(get_oidc_service_dependency),
     db: Session = Depends(get_db),
 ) -> OIDCStartResponse:
     request_origin = require_trusted_origin(request)
@@ -124,6 +117,7 @@ def start_oidc_login(
         ) from exc
     try:
         _, browser_secret_hash = ensure_external_identity_browser_binding(request, response)
+        oidc_service = OidcService(db)
         result = oidc_service.start_login(
             provider,
             payload.redirect_path if payload else None,
@@ -145,7 +139,6 @@ def complete_oidc_login(
     response: Response,
     provider_id: str,
     payload: OIDCCallbackRequest,
-    oidc_service: OidcService = Depends(get_oidc_service_dependency),
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> AuthenticationResponse:
@@ -154,6 +147,7 @@ def complete_oidc_login(
         provider = normalize_identity_provider_id(provider_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="OIDC provider is unavailable") from exc
+    oidc_service = OidcService(db)
     account_key = f"oidc-callback:{provider}"
     user_email = f"oidc:{provider}"
     attempt = AuthAttemptContext.from_request(
