@@ -22,7 +22,7 @@ stockage et, lorsque l'information est disponible, quel peut être le coût du m
 | Imports et téléchargements | Mouvements de fichiers et activité lorsque la collecte du trafic est disponible. |
 | Coûts | Estimation mensuelle facultative pour le stockage et les transferts. |
 | Autre | Stockage anonyme utilisé ailleurs dans le projet. Ce n'est pas un espace que vous pouvez ouvrir et aucun nom ou identifiant masqué n'est révélé. |
-| Alertes | Avertissements dédupliqués, par exemple quota proche de la limite, lien public ou endpoint dégradé. |
+| Alertes | Avertissements dédupliqués sur l'utilisation du quota, les liens publics Portal actifs ou proches de leur expiration et la disponibilité des endpoints. |
 
 La vue **Par espace** permet de comparer les espaces visibles tout en conservant
 le contexte global de capacité et de nombre de fichiers du projet.

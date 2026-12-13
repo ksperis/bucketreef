@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, Optional, Sequence, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 
 from sqlalchemy import select
 
@@ -28,8 +28,6 @@ class PortalActivityMixin:
         self,
         user: User,
         access: "AccountAccess",
-        *,
-        spaces: Sequence[PortalStorageSpaceSummary] | None = None,
     ) -> dict[str, PortalStorageSpaceSummary]:
         lookup: dict[str, PortalStorageSpaceSummary] = {}
         visible_bucket_names = (
@@ -37,9 +35,7 @@ class PortalActivityMixin:
             if access.portal_role == PortalAccountRole.PORTAL_USER.value
             else None
         )
-        if spaces is None:
-            spaces = self.list_storage_spaces(user, access)
-        for item in spaces:
+        for item in self.list_storage_spaces(user, access):
             bucket_name = item.internal_bucket_name or item.id
             if visible_bucket_names is not None and bucket_name not in visible_bucket_names:
                 continue
@@ -168,12 +164,9 @@ class PortalActivityMixin:
         quota_alert = self._portal_quota_alert(user, access)
         if quota_alert is not None:
             alerts.append(quota_alert)
-        spaces = self.list_storage_spaces(user, access)
-        alerts.extend(self._public_storage_space_alerts(spaces))
-
         now = utcnow()
         link_cutoff = now + timedelta(days=7)
-        visible_spaces = self._visible_storage_space_lookup(user, access, spaces=spaces)
+        visible_spaces = self._visible_storage_space_lookup(user, access)
         active_link_alert = self._active_public_link_alert(
             access,
             visible_spaces,
@@ -215,25 +208,6 @@ class PortalActivityMixin:
         except PortalOperationError:
             pass
         return None
-
-    @staticmethod
-    def _public_storage_space_alerts(spaces: Sequence[PortalStorageSpaceSummary]) -> list[PortalAlert]:
-        alerts: list[PortalAlert] = []
-        for space in spaces:
-            bucket_name = (space.internal_bucket_name or space.id).lower()
-            if "public" in bucket_name or "website" in bucket_name:
-                alerts.append(
-                    PortalAlert(
-                        id=f"public-space-{space.id}",
-                        tone="danger",
-                        title="Public storage space detected",
-                        description=f"{space.name} appears to be publicly reachable.",
-                        severity_label="Critical",
-                        storage_space_id=space.id,
-                        created_at=None,
-                    )
-                )
-        return alerts
 
     def _active_public_link_alert(
         self,

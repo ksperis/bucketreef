@@ -22,7 +22,7 @@ cost.
 | Uploads & downloads | File movement and activity when traffic collection is available. |
 | Costs | Optional monthly estimate for storage and transfer activity. |
 | Other | Anonymous storage used elsewhere in the project. It is not a Storage Space you can open and does not reveal hidden names or identifiers. |
-| Alerts | Deduplicated warnings such as quota near limit, public links, or a degraded endpoint. |
+| Alerts | Deduplicated warnings about quota usage, active or soon-expiring Portal public links, and endpoint availability. |
 
 The **By space** view is useful when you need to compare visible spaces while
 keeping the project-level room and file-count context in view.

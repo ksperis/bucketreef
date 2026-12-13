@@ -9022,17 +9022,16 @@ def test_portal_alerts_are_derived_from_quota_and_public_sharing(monkeypatch, db
     user = User(email="alerts@example.com", hashed_password="x", role="ui_user")
     db_session.add_all([account, user])
     db_session.commit()
-    db_session.add(
-        PortalPublicLink(
-            token="expiring-token",
-            account_id=account.id,
-            bucket_name="public-data",
-            object_key="shared/report.pdf",
-            created_by_user_id=user.id,
-            created_by_email=user.email,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-        )
+    link = PortalPublicLink(
+        token="expiring-token",
+        account_id=account.id,
+        bucket_name="public-data",
+        object_key="shared/report.pdf",
+        created_by_user_id=user.id,
+        created_by_email=user.email,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
     )
+    db_session.add(link)
     db_session.commit()
     service = PortalService(db_session)
     list_storage_spaces = Mock(
@@ -9059,11 +9058,11 @@ def test_portal_alerts_are_derived_from_quota_and_public_sharing(monkeypatch, db
     alerts = service.list_portal_alerts(user, access)
 
     list_storage_spaces.assert_called_once_with(user, access)
-    assert alerts[0].id == "public-space-public-data"
-    assert alerts[0].severity_label == "Critical"
-    assert alerts[1].id.startswith("public-link-")
-    assert alerts[2].id.startswith("link-expiring-")
-    assert alerts[3].id == "quota-near"
+    assert [alert.id for alert in alerts] == [
+        f"public-link-{link.id}",
+        f"link-expiring-{link.id}",
+        "quota-near",
+    ]
     assert any("public link" in alert.description for alert in alerts)
     assert any("expires soon" in alert.description for alert in alerts)
 
@@ -9333,26 +9332,29 @@ def test_portal_root_router_is_a_pure_aggregator():
     )
 
 
-def test_portal_alerts_are_empty_for_isolated_tenant_and_no_signals(monkeypatch, db_session):
+def test_portal_alerts_ignore_bucket_names_and_other_accounts_links(monkeypatch, db_session):
     account = make_s3_account(db_session, name="portal-alert-empty", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
     other_account = make_s3_account(db_session, name="portal-alert-other", rgw_access_key="ROOT-AK2", rgw_secret_key="ROOT-SK2")
     user = User(email="empty-alerts@example.com", hashed_password="x", role="ui_user")
     db_session.add_all([account, other_account, user])
     db_session.commit()
-    db_session.add(
-        PortalPublicLink(
-            token="other-token",
-            account_id=other_account.id,
-            bucket_name="research-data",
-            object_key="shared/report.pdf",
-            created_by_user_id=user.id,
-            created_by_email=user.email,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-        )
+    db_session.add_all(
+        [
+            PortalStorageSpaceMetadata(account_id=account.id, bucket_name="public-data", visibility="shared"),
+            PortalStorageSpaceMetadata(account_id=account.id, bucket_name="project-website", visibility="shared"),
+            PortalPublicLink(
+                token="other-token",
+                account_id=other_account.id,
+                bucket_name="public-data",
+                object_key="shared/report.pdf",
+                created_by_user_id=user.id,
+                created_by_email=user.email,
+                expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+            ),
+        ]
     )
     db_session.commit()
     service = PortalService(db_session)
-    monkeypatch.setattr(service, "list_storage_spaces", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
         service,
         "get_usage",
