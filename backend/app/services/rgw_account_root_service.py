@@ -10,6 +10,7 @@ from app.utils.rgw_identifiers import normalize_rgw_identifier
 from app.utils.rgw_payloads import (
     extract_rgw_account_payload,
     extract_rgw_account_tenant,
+    extract_rgw_account_user_list,
     extract_rgw_user_account_ids,
     extract_rgw_user_listing_identity,
     require_rgw_user_identity,
@@ -84,12 +85,10 @@ class RgwAccountRootService:
                 raise ValueError("Root UID tenant does not match the RGW account tenant")
             return uid, selected_tenant
 
-        candidates = account_info.get("user_list", account_info.get("users"))
+        candidates = extract_rgw_account_user_list(account_info)
         account_scoped_candidates = candidates is not None
         if candidates is None:
             candidates = admin.list_user_ids()
-        elif not isinstance(candidates, list):
-            raise ValueError("RGW account user list is malformed")
 
         roots: set[tuple[str, str]] = set()
         for candidate in candidates:

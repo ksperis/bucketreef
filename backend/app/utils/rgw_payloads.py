@@ -128,6 +128,22 @@ def extract_rgw_account_bucket_count(payload: Any) -> int | None:
     return len(buckets) if isinstance(buckets, list) else None
 
 
+def extract_rgw_account_user_list(payload: Any) -> list[Any] | None:
+    """Return the account-scoped RGW user list, if the response includes one."""
+    account = extract_rgw_account_payload(payload)
+    if "user_list" in account:
+        users = account["user_list"]
+    elif "users" in account:
+        users = account["users"]
+    else:
+        return None
+    if users is None:
+        return None
+    if not isinstance(users, list):
+        raise ValueError("RGW account user list is malformed")
+    return users
+
+
 def extract_rgw_account_user_count(payload: Any) -> int | None:
     account = extract_rgw_account_payload(payload)
     direct = _extract_rgw_count(account, ("user_count", "users_count", "num_users", "users"))
@@ -138,8 +154,11 @@ def extract_rgw_account_user_count(payload: Any) -> int | None:
         from_stats = _extract_rgw_count(stats, ("user_count", "users_count", "num_users"))
         if from_stats is not None:
             return from_stats
-    users = account.get("user_list")
-    return len(users) if isinstance(users, list) else None
+    try:
+        users = extract_rgw_account_user_list(account)
+    except ValueError:
+        return None
+    return len(users) if users is not None else None
 
 
 def extract_rgw_account_tenant_optional(payload: Any) -> str | None:

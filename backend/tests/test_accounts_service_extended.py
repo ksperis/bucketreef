@@ -290,6 +290,13 @@ def test_account_rgw_users_returns_unknown_for_conflicting_user_identity(db_sess
     assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
 
 
+def test_account_rgw_users_returns_unknown_for_malformed_embedded_user_list(db_session):
+    service, admin = _service(db_session)
+    admin.account_payload = {"user_list": {"uid": "root"}}
+
+    assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
+
+
 def test_account_rgw_users_does_not_scan_endpoint_inventory(db_session):
     service, admin = _service(db_session)
     admin.account_payload = {"id": "RGW1", "tenant": ""}

@@ -9,8 +9,8 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_account_root_service import RgwAccountRootService
 from app.services.rgw_account_topics_resolver import normalize_account_key
 from app.utils.rgw_payloads import (
-    extract_rgw_account_payload,
     extract_rgw_account_tenant,
+    extract_rgw_account_user_list,
     extract_rgw_user_listing_identity,
     rgw_qualified_uid,
 )
@@ -56,9 +56,16 @@ class S3AccountRgwUsersService:
             return None, None
         if not account_info:
             return 0, []
-        info = extract_rgw_account_payload(account_info)
-        user_list = info.get("user_list", info.get("users"))
-        if not isinstance(user_list, list):
+        try:
+            user_list = extract_rgw_account_user_list(account_info)
+        except ValueError as exc:
+            logger.debug(
+                "Unable to read RGW account users for %s: %s",
+                account_identifier,
+                exc,
+            )
+            return None, None
+        if user_list is None:
             # Standard Ceph AccountInfo does not embed the account's users.
             # Do not scan the endpoint-wide user inventory here: account
             # listings call this resolver once per account and a large default

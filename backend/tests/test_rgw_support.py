@@ -22,6 +22,7 @@ from app.utils.rgw_payloads import (
     extract_rgw_account_payload,
     extract_rgw_account_tenant_optional,
     extract_rgw_account_user_count,
+    extract_rgw_account_user_list,
     extract_rgw_user_account_id,
     extract_rgw_user_account_ids,
     extract_rgw_user_account_aliases,
@@ -110,6 +111,19 @@ def test_extract_rgw_account_counts_preserve_aliases_fallbacks_and_nested_preced
     assert extract_rgw_account_user_count(
         {"user_count": 99, "account": {"user_list": ["root", "alice", "bob"]}}
     ) == 3
+    assert extract_rgw_account_user_count({"users": ["root", "alice"]}) == 2
+
+
+def test_extract_rgw_account_user_list_normalizes_supported_envelopes_and_aliases():
+    users = ["root", "alice"]
+    assert extract_rgw_account_user_list({"user_list": users}) is users
+    assert extract_rgw_account_user_list({"users": users}) is users
+    assert extract_rgw_account_user_list({"account": {"user_list": users}}) is users
+    assert extract_rgw_account_user_list({"user_list": None, "users": users}) is None
+    assert extract_rgw_account_user_list({"id": "RGW001"}) is None
+
+    with pytest.raises(ValueError, match="account user list is malformed"):
+        extract_rgw_account_user_list({"account": {"user_list": {"uid": "root"}}})
 
 
 def test_extract_rgw_account_tenant_optional_preserves_presence_and_nested_payload():
