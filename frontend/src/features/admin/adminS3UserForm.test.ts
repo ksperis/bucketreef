@@ -113,6 +113,45 @@ describe("adminS3UserForm", () => {
     expect(adminS3UserPayload(form, baseline, false, false, true)).not.toHaveProperty("quota_max_size_bytes");
   });
 
+  it("omits unchanged quota dimensions and emits only changed or explicitly cleared values", () => {
+    const baseline = adminS3UserForm(makeUser({
+      quota_max_size_bytes: 1024 ** 3,
+      quota_max_objects: 100,
+    }));
+
+    expect(adminS3UserPayload(baseline, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_size_bytes");
+    expect(adminS3UserPayload(baseline, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_objects");
+
+    const storageChanged = { ...baseline, quota_max_size_value: "2" };
+    expect(adminS3UserPayload(storageChanged, baseline, true, false, false))
+      .toEqual(expect.objectContaining({ quota_max_size_bytes: 2 * 1024 ** 3 }));
+    expect(adminS3UserPayload(storageChanged, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_objects");
+
+    const objectsChanged = { ...baseline, quota_max_objects: "200" };
+    expect(adminS3UserPayload(objectsChanged, baseline, true, false, false))
+      .toEqual(expect.objectContaining({ quota_max_objects: 200 }));
+    expect(adminS3UserPayload(objectsChanged, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_size_bytes");
+
+    const storageCleared = { ...baseline, quota_max_size_value: "" };
+    expect(adminS3UserPayload(storageCleared, baseline, true, false, false))
+      .toEqual(expect.objectContaining({ quota_max_size_bytes: null }));
+    expect(adminS3UserPayload(storageCleared, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_objects");
+
+    const objectsCleared = { ...baseline, quota_max_objects: "" };
+    expect(adminS3UserPayload(objectsCleared, baseline, true, false, false))
+      .toEqual(expect.objectContaining({ quota_max_objects: null }));
+    expect(adminS3UserPayload(objectsCleared, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_size_bytes");
+
+    expect(adminS3UserPayload(storageChanged, baseline, false, false, false))
+      .not.toHaveProperty("quota_max_size_bytes");
+  });
+
   it("uses null to clear an existing email address", () => {
     const form = adminS3UserForm(makeUser({ email: "user@example.test" }));
     form.email = "   ";

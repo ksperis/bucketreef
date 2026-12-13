@@ -1857,7 +1857,7 @@ describe("AccountsPage modal tabs", () => {
     expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_size_bytes: 0.5 * 1024 ** 4, quota_max_objects: 0 }));
   });
 
-  it("keeps a fractional storage quota exact when changing only the object limit", async () => {
+  it("omits an unchanged fractional storage quota when changing only the object limit", async () => {
     const account = await getS3AccountMock();
     getS3AccountMock.mockResolvedValue({ ...account, quota_max_size_bytes: 512 * 1024 ** 2 + 1024, quota_max_objects: 100 });
     renderPage();
@@ -1869,7 +1869,8 @@ describe("AccountsPage modal tabs", () => {
     fireEvent.change(objects, { target: { value: "" } });
     fireEvent.submit(screen.getByRole("form", { name: "Edit RGW account" }));
     await waitFor(() => expect(updateS3AccountMock).toHaveBeenCalledOnce());
-    expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_size_bytes: 512 * 1024 ** 2 + 1024, quota_max_objects: null }));
+    expect(updateS3AccountMock.mock.calls[0][1]).toEqual(expect.objectContaining({ quota_max_objects: null }));
+    expect(updateS3AccountMock.mock.calls[0][1]).not.toHaveProperty("quota_max_size_bytes");
   });
 
   it("keeps endpoint-permission failures retryable without authorizing quota edits", async () => {

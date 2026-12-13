@@ -136,4 +136,22 @@ describe("adminAccountForm", () => {
     expect(adminAccountPayload(cleared, baseline, false, false, false).description).toBeNull();
   });
 
+  it("sends only changed quota dimensions and preserves explicit clears", () => {
+    const baseline = adminAccountForm(makeAccount({
+      quota_max_size_bytes: 1024 ** 3,
+      quota_max_objects: 100,
+    }));
+    const storageChanged = { ...baseline, quota_max_size_value: "2" };
+    expect(adminAccountPayload(storageChanged, baseline, true, false, false))
+      .toEqual(expect.objectContaining({ quota_max_size_bytes: 2 * 1024 ** 3 }));
+    expect(adminAccountPayload(storageChanged, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_objects");
+
+    const objectsCleared = { ...baseline, quota_max_objects: "" };
+    expect(adminAccountPayload(objectsCleared, baseline, true, false, false))
+      .toEqual(expect.objectContaining({ quota_max_objects: null }));
+    expect(adminAccountPayload(objectsCleared, baseline, true, false, false))
+      .not.toHaveProperty("quota_max_size_bytes");
+  });
+
 });

@@ -36,9 +36,9 @@ import {
   ADMIN_ACCOUNT_LIMIT_FIELDS,
   adminAccountForm,
   adminAccountPayload,
-  accountQuotaChanged,
   type AdminAccountForm,
 } from "./adminAccountForm";
+import { adminQuotaChanged } from "./adminQuotaForm";
 import AdminAccountUiAccess from "./AdminAccountUiAccess";
 import { useAdminI18n } from "./adminI18n";
 import useAdminEndpointAdminOpsPermissions from "./useAdminEndpointAdminOpsPermissions";
@@ -158,7 +158,7 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
       focusFirstInvalidField(event.currentTarget);
       return;
     }
-    if (accountQuotaChanged(form.draft, form.baseline) && !allowQuotaUpdates) {
+    if (adminQuotaChanged(form.draft, form.baseline) && !allowQuotaUpdates) {
       setTab("general");
       setError(adminText("Quota changes require verified accounts=write permission on this endpoint."));
       return;

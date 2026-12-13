@@ -1,5 +1,4 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { quotaSizeBytes } from "../../utils/quotaUnits";
 import type {
   S3Account,
   AccountUserLink,
@@ -7,7 +6,7 @@ import type {
   updateS3Account,
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
+import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
 
 export const ADMIN_ACCOUNT_LIMIT_FIELDS = [
@@ -71,12 +70,6 @@ export function adminAccountForm(account: S3Account) {
 
 export type AdminAccountForm = ReturnType<typeof adminAccountForm>;
 
-export function accountQuotaChanged(draft: AdminAccountForm, baseline: AdminAccountForm) {
-  return draft.quota_max_size_value !== baseline.quota_max_size_value
-    || draft.quota_max_size_unit !== baseline.quota_max_size_unit
-    || draft.quota_max_objects !== baseline.quota_max_objects;
-}
-
 function accountLimitsChanged(draft: AdminAccountForm, baseline: AdminAccountForm) {
   return ADMIN_ACCOUNT_LIMIT_FIELDS.some(([field]) => draft[field] !== baseline[field]);
 }
@@ -131,10 +124,7 @@ export function adminAccountPayload(
       allow_multisite_endpoint_switching: draft.allow_multisite_endpoint_switching,
       allow_manager_browser_data_access_for_all_admins: draft.allow_manager_browser_data_access_for_all_admins,
     } : {}),
-    ...(allowQuotaUpdates && accountQuotaChanged(draft, baseline) ? {
-      quota_max_size_bytes: draft.quota_max_size_value !== "" ? quotaSizeBytes(draft.quota_max_size_value, draft.quota_max_size_unit) : null,
-      quota_max_objects: draft.quota_max_objects !== "" ? Number(draft.quota_max_objects) : null,
-    } : {}),
+    ...(allowQuotaUpdates ? adminQuotaChanges(draft, baseline) : {}),
     ...(allowLimitUpdates && accountLimitsChanged(draft, baseline) ? Object.fromEntries(
       ADMIN_ACCOUNT_LIMIT_FIELDS
         .filter(([field]) => draft[field] !== baseline[field])
