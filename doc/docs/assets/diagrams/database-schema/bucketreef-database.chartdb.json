@@ -23234,27 +23234,6 @@
           "check": null
         },
         {
-          "id": "field:bucket_usage_stats_snapshots.version_listing_available",
-          "name": "version_listing_available",
-          "type": {
-            "id": "boolean",
-            "name": "boolean"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "1",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:bucket_usage_stats_snapshots.object_version_count",
           "name": "object_version_count",
           "type": {
@@ -29207,7 +29186,7 @@
       "x": 0,
       "y": 6738,
       "width": 1320,
-      "height": 3856,
+      "height": 3826,
       "color": "#D97706",
       "order": 4
     },

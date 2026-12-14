@@ -173,7 +173,7 @@ def test_bucket_usage_stats_counts_current_and_noncurrent_version_bytes(
     assert result["status"] in {"completed", "completed_with_warnings"}
     bucket_result = result["buckets"][0]
     snapshot = bucket_result["snapshot"]
-    if not snapshot["version_listing_available"]:
+    if snapshot["scan_mode"] == "current_only":
         pytest.skip("Endpoint does not support object version listing; current/non-current bytes unavailable.")
 
     assert snapshot["object_version_count"] >= 3

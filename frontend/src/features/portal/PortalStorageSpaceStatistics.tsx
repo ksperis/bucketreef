@@ -217,7 +217,7 @@ export default function PortalStorageSpaceStatistics({
                     de: "Die Verteilung aktueller und älterer Versionen ist nicht verfügbar.",
                     zh: "无法获取当前版本与旧版本的分布。",
                   })}
-                  showVersionListingWarning={!usageStatsSnapshot.version_listing_available}
+                  showVersionListingWarning={usageStatsSnapshot.scan_mode === "current_only"}
                   labels={portalUsageCompositionLabels(t)}
                 />
               ) : (

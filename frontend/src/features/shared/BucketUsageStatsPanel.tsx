@@ -97,7 +97,7 @@ export default function BucketUsageStatsPanel({
             value: formatCompactNumber(snapshot.delete_marker_count),
             hint: text("calculatedDate", { date: formatLocalDateTime(snapshot.calculated_at) }),
           }}
-          showVersionListingWarning={!snapshot.version_listing_available}
+          showVersionListingWarning={snapshot.scan_mode === "current_only"}
           currentVsNoncurrentEmptyMessage={text("fallbackScanUnavailable")}
         />
       )}

@@ -6,7 +6,7 @@ import type { S3AccountSelector } from "./accountParams";
 import { buildS3AccountRequestConfig } from "./accountParams";
 import type {
   BucketUsageStatsAggregateResponse,
-  BucketUsageStatsSnapshot,
+  BucketUsageStatsSnapshotData,
 } from "./bucketUsageStats";
 import client from "./client";
 import type {
@@ -38,10 +38,7 @@ export type PortalUsageStorageSpace = {
   quota_max_objects: number | null;
 };
 
-export type PortalStorageSpaceUsageStatsSnapshot = Omit<
-  BucketUsageStatsSnapshot,
-  "scope_kind" | "scope_id" | "scope_name" | "bucket_name" | "warnings"
->;
+export type PortalStorageSpaceUsageStatsSnapshot = BucketUsageStatsSnapshotData;
 
 type PortalStorageSpaceUsageStatsResponse = {
   snapshot: PortalStorageSpaceUsageStatsSnapshot | null;

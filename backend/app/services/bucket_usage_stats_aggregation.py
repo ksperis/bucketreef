@@ -105,12 +105,7 @@ def _aggregate_totals(
         snapshot.calculated_at for snapshot in snapshots if snapshot.calculated_at
     ]
     return _BucketUsageAggregateTotals(
-        partial_scan_count=sum(
-            1
-            for snapshot in snapshots
-            if snapshot.scan_mode == "current_only"
-            or not snapshot.version_listing_available
-        ),
+        partial_scan_count=sum(snapshot.scan_mode == "current_only" for snapshot in snapshots),
         object_version_count=sum(
             snapshot.object_version_count for snapshot in snapshots
         ),

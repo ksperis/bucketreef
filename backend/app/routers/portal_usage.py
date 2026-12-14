@@ -168,24 +168,6 @@ def portal_storage_space_usage_stats(
         return PortalStorageSpaceUsageStatsResponse(snapshot=None)
     return PortalStorageSpaceUsageStatsResponse(
         snapshot=PortalStorageSpaceUsageStatsSnapshot.model_validate(
-            snapshot.model_dump(
-                include={
-                    "scan_mode",
-                    "version_listing_available",
-                    "object_version_count",
-                    "current_version_count",
-                    "noncurrent_version_count",
-                    "delete_marker_count",
-                    "total_bytes",
-                    "current_bytes",
-                    "noncurrent_bytes",
-                    "data_type_distribution",
-                    "storage_class_distribution",
-                    "size_distribution",
-                    "age_distribution",
-                    "current_vs_noncurrent",
-                    "calculated_at",
-                }
-            )
+            snapshot.model_dump(include=set(PortalStorageSpaceUsageStatsSnapshot.model_fields))
         )
     )

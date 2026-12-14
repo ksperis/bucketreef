@@ -262,7 +262,6 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
             calculated_at = utcnow()
             warnings: list[str] = []
             scan_mode: BucketUsageStatsScanMode = "versions"
-            version_listing_available = True
             scan = BucketUsageScan(calculated_at)
             try:
                 self._scan_entries(
@@ -289,7 +288,6 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
                     "Statistics were calculated from current objects only."
                 )
                 scan_mode = "current_only"
-                version_listing_available = False
                 scan = BucketUsageScan(calculated_at)
                 try:
                     self._scan_entries(
@@ -313,7 +311,6 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
             return scan.snapshot(
                 target,
                 scan_mode=scan_mode,
-                version_listing_available=version_listing_available,
                 warnings=warnings,
             )
 
@@ -506,7 +503,6 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
             db.add(row)
         row.scope_name = snapshot.scope_name
         row.scan_mode = snapshot.scan_mode
-        row.version_listing_available = snapshot.version_listing_available
         row.object_version_count = snapshot.object_version_count
         row.current_version_count = snapshot.current_version_count
         row.noncurrent_version_count = snapshot.noncurrent_version_count
@@ -693,7 +689,6 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
             bucket_name=row.bucket_name,
             bucket_tenant=row.bucket_tenant,
             scan_mode=row.scan_mode,
-            version_listing_available=row.version_listing_available,
             object_version_count=int(row.object_version_count),
             current_version_count=int(row.current_version_count),
             noncurrent_version_count=int(row.noncurrent_version_count),

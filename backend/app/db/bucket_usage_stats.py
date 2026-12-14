@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, Column, Index, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import Column, Index, Integer, JSON, String, UniqueConstraint
 
 from .base import Base
 
@@ -32,7 +32,6 @@ class BucketUsageStatsSnapshot(Base):
     bucket_name = Column(String, nullable=False)
 
     scan_mode = Column(String, nullable=False, default="versions", server_default="versions")
-    version_listing_available = Column(Boolean, nullable=False, default=True, server_default="1")
 
     object_version_count = Column(Integer, nullable=False, default=0, server_default="0")
     current_version_count = Column(Integer, nullable=False, default=0, server_default="0")

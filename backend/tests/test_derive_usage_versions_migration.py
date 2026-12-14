@@ -12,12 +12,13 @@ from app.services.bucket_usage_stats_service import BucketUsageStatsService
 
 _BACKEND = Path(__file__).resolve().parents[1]
 _PREVIOUS_REVISION = "0283_portal_iam_bucket_policy_sync"
-_REVISION = "0284_derive_usage_versions"
+_DISTRIBUTION_REVISION = "0284_derive_usage_versions"
+_SCAN_MODE_REVISION = "0285_usage_scan_mode"
 _TABLE = "bucket_usage_stats_snapshots"
 _COLUMN = "current_noncurrent_distribution"
 
 
-def test_bucket_version_distribution_survives_upgrade_and_downgrade(tmp_path):
+def test_bucket_version_statistics_survive_upgrade_and_downgrade(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'bucket-usage-versions.sqlite'}"
     config = Config(str(_BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(_BACKEND / "alembic"))
@@ -67,7 +68,7 @@ def test_bucket_version_distribution_survives_upgrade_and_downgrade(tmp_path):
         {
             "bucket_name": "empty",
             "scan_mode": "versions",
-            "version_listing_available": True,
+            "version_listing_available": False,
             "object_version_count": 0,
             "current_version_count": 0,
             "noncurrent_version_count": 0,
@@ -98,8 +99,12 @@ def test_bucket_version_distribution_survives_upgrade_and_downgrade(tmp_path):
                 historical_snapshots,
             )
 
-        command.upgrade(config, _REVISION)
+        command.upgrade(config, _DISTRIBUTION_REVISION)
         assert _COLUMN not in {column["name"] for column in sa.inspect(engine).get_columns(_TABLE)}
+        command.upgrade(config, _SCAN_MODE_REVISION)
+        assert "version_listing_available" not in {
+            column["name"] for column in sa.inspect(engine).get_columns(_TABLE)
+        }
         with Session(engine) as db:
             service = BucketUsageStatsService()
             for historical in historical_snapshots:
@@ -110,8 +115,23 @@ def test_bucket_version_distribution_survives_upgrade_and_downgrade(tmp_path):
                     bucket_name=historical["bucket_name"],
                 )
                 assert snapshot is not None
+                assert snapshot.scan_mode == historical["scan_mode"]
                 assert snapshot.delete_marker_count == historical["delete_marker_count"]
+                assert snapshot.total_bytes == historical["total_bytes"]
                 assert [entry.model_dump() for entry in snapshot.current_vs_noncurrent] == historical[_COLUMN]
+
+        command.downgrade(config, _DISTRIBUTION_REVISION)
+        restored_modes = sa.Table(_TABLE, sa.MetaData(), autoload_with=engine)
+        assert not restored_modes.c.version_listing_available.nullable
+        with engine.connect() as connection:
+            restored_availability = dict(connection.execute(sa.select(
+                restored_modes.c.bucket_name,
+                restored_modes.c.version_listing_available,
+            )).all())
+        assert restored_availability == {
+            historical["bucket_name"]: historical["scan_mode"] == "versions"
+            for historical in historical_snapshots
+        }
 
         command.downgrade(config, _PREVIOUS_REVISION)
         restored = sa.Table(_TABLE, sa.MetaData(), autoload_with=engine)

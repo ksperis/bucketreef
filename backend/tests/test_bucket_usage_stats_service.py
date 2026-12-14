@@ -185,7 +185,6 @@ def test_usage_stats_calculates_versions_current_noncurrent_and_delete_markers()
     snapshot = service.calculate_bucket(_target())
 
     assert snapshot.scan_mode == "versions"
-    assert snapshot.version_listing_available is True
     assert snapshot.object_version_count == 3
     assert snapshot.current_version_count == 2
     assert snapshot.noncurrent_version_count == 1
@@ -230,7 +229,6 @@ def test_usage_stats_falls_back_to_current_objects_when_versions_are_unsupported
     snapshot = service.calculate_bucket(_target())
 
     assert snapshot.scan_mode == "current_only"
-    assert snapshot.version_listing_available is False
     assert snapshot.object_version_count == 1
     assert snapshot.current_version_count == 1
     assert snapshot.noncurrent_version_count == 0

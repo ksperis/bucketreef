@@ -31,14 +31,7 @@ export type BucketUsageStatsDistributionEntry = {
   ratio_bytes: number;
 };
 
-export type BucketUsageStatsSnapshot = {
-  scope_kind: string;
-  scope_id: string;
-  scope_name: string | null;
-  bucket_name: string;
-  bucket_tenant: string;
-  scan_mode: "versions" | "current_only";
-  version_listing_available: boolean;
+type BucketUsageStatsMetrics = {
   object_version_count: number;
   current_version_count: number;
   noncurrent_version_count: number;
@@ -51,15 +44,27 @@ export type BucketUsageStatsSnapshot = {
   size_distribution: BucketUsageStatsDistributionEntry[];
   age_distribution: BucketUsageStatsDistributionEntry[];
   current_vs_noncurrent: BucketUsageStatsDistributionEntry[];
-  warnings: string[];
+};
+
+export type BucketUsageStatsSnapshotData = BucketUsageStatsMetrics & {
+  scan_mode: "versions" | "current_only";
   calculated_at: string;
+};
+
+export type BucketUsageStatsSnapshot = BucketUsageStatsSnapshotData & {
+  scope_kind: string;
+  scope_id: string;
+  scope_name: string | null;
+  bucket_name: string;
+  bucket_tenant: string;
+  warnings: string[];
 };
 
 type BucketUsageStatsLatestResponse = {
   snapshot: BucketUsageStatsSnapshot | null;
 };
 
-export type BucketUsageStatsAggregate = {
+export type BucketUsageStatsAggregate = BucketUsageStatsMetrics & {
   scope_kind: string;
   scope_id: string;
   scope_name: string | null;
@@ -70,18 +75,6 @@ export type BucketUsageStatsAggregate = {
   buckets_with_snapshot: number;
   missing_bucket_count: number;
   partial_scan_count: number;
-  object_version_count: number;
-  current_version_count: number;
-  noncurrent_version_count: number;
-  delete_marker_count: number;
-  total_bytes: number;
-  current_bytes: number;
-  noncurrent_bytes: number;
-  data_type_distribution: BucketUsageStatsDistributionEntry[];
-  storage_class_distribution: BucketUsageStatsDistributionEntry[];
-  size_distribution: BucketUsageStatsDistributionEntry[];
-  age_distribution: BucketUsageStatsDistributionEntry[];
-  current_vs_noncurrent: BucketUsageStatsDistributionEntry[];
   warnings: string[];
   oldest_snapshot_at: string | null;
   newest_snapshot_at: string | null;

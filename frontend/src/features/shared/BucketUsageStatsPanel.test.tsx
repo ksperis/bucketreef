@@ -33,7 +33,6 @@ const snapshot: BucketUsageStatsSnapshot = {
   bucket_name: "bucket-a",
   bucket_tenant: "",
   scan_mode: "versions",
-  version_listing_available: true,
   object_version_count: 3,
   current_version_count: 2,
   noncurrent_version_count: 1,
@@ -145,7 +144,7 @@ describe("BucketUsageStatsPanel", () => {
   });
 
   it("shows fallback warning when version listing was unavailable", () => {
-    render(<BucketUsageStatsPanel snapshot={{ ...snapshot, version_listing_available: false, current_vs_noncurrent: [] }} />);
+    render(<BucketUsageStatsPanel snapshot={{ ...snapshot, scan_mode: "current_only", current_vs_noncurrent: [] }} />);
 
     expect(screen.getByText(/Version listing was unavailable/i)).toBeInTheDocument();
     expect(screen.getByText("Unavailable for fallback current-only scans.")).toBeInTheDocument();

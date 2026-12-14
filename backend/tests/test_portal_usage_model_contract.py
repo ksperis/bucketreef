@@ -47,7 +47,6 @@ def test_portal_usage_models_require_complete_canonical_payloads() -> None:
     }
     assert set(PortalStorageSpaceUsageStatsSnapshot.model_json_schema()["required"]) == {
         "scan_mode",
-        "version_listing_available",
         "object_version_count",
         "current_version_count",
         "noncurrent_version_count",

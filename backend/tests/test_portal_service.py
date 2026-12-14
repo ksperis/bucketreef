@@ -303,7 +303,6 @@ def _bucket_usage_snapshot(bucket_name: str, *, scope_id: str, bytes_value: int)
         bucket_name=bucket_name,
         bucket_tenant="",
         scan_mode="versions",
-        version_listing_available=True,
         object_version_count=1,
         current_version_count=1,
         noncurrent_version_count=0,
@@ -8778,7 +8777,6 @@ def test_portal_storage_space_usage_stats_returns_sanitized_snapshot(monkeypatch
     assert payload.snapshot.data_type_distribution[0].key == "documents"
     assert set(payload.snapshot.model_dump()) == {
         "scan_mode",
-        "version_listing_available",
         "object_version_count",
         "current_version_count",
         "noncurrent_version_count",

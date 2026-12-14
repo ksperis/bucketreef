@@ -1,5 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Bucket usage scan mode
+
+Apply revision `0285_usage_scan_mode` before starting the updated backend and
+deploy the bundled frontend with it. Usage snapshots report their coverage
+through `scan_mode`. The value `current_only` indicates a partial scan based
+on the current objects. The migration drops `version_listing_available` and
+preserves each snapshot's scan mode and measurements. The downgrade rebuilds
+the boolean from the saved scan mode.
+
 ## Ceph Admin bucket references
 
 Bucket deletion, linking, unlinking, and index checks take an unqualified

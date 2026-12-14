@@ -57,7 +57,6 @@ class BucketUsageStatsMetrics(ApiModel):
 
 class BucketUsageStatsSnapshotData(BucketUsageStatsMetrics):
     scan_mode: BucketUsageStatsScanMode
-    version_listing_available: bool
     calculated_at: datetime
 
 

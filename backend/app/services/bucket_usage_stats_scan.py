@@ -461,7 +461,6 @@ class BucketUsageScan:
         target: BucketUsageStatsScanTarget,
         *,
         scan_mode: BucketUsageStatsScanMode,
-        version_listing_available: bool,
         warnings: list[str],
     ) -> BucketUsageStatsSnapshot:
         return BucketUsageStatsSnapshot(
@@ -471,7 +470,6 @@ class BucketUsageScan:
             bucket_name=target.bucket_name,
             bucket_tenant=target.bucket_tenant,
             scan_mode=scan_mode,
-            version_listing_available=version_listing_available,
             object_version_count=self.object_version_count,
             current_version_count=self.current_version_count,
             noncurrent_version_count=self.noncurrent_version_count,

@@ -363,7 +363,6 @@ describe("PortalStorageSpaceDetailPage", () => {
     mocks.fetchUsageStatsMock.mockResolvedValue({
       snapshot: {
         scan_mode: "versions",
-        version_listing_available: true,
         object_version_count: 12,
         current_version_count: 10,
         noncurrent_version_count: 2,

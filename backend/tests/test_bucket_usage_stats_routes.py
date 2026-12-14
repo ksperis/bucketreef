@@ -44,7 +44,6 @@ def _snapshot(bucket_name: str, *, scope_kind: str = "manager", scope_id: str = 
         bucket_name=bucket_name,
         bucket_tenant="",
         scan_mode="versions",
-        version_listing_available=True,
         object_version_count=1,
         current_version_count=1,
         noncurrent_version_count=0,

@@ -924,7 +924,6 @@ const PORTAL_USAGE_STATS_AGGREGATE = {
 const PORTAL_STORAGE_SPACE_USAGE_STATS = {
   snapshot: {
     scan_mode: "versions",
-    version_listing_available: true,
     object_version_count: 12_920_000,
     current_version_count: 12_800_000,
     noncurrent_version_count: 120_000,
