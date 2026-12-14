@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { ListActionButton } from "../../components/list/ListControls";
+import { ListActionButton, ListActions } from "../../components/list/ListControls";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { listUserOptions } from "../../api/users";
@@ -251,8 +251,19 @@ export default function AdminPortalRequestsPage() {
         label: "Actions",
         align: "right",
         mobileRole: "actions",
+        cellClassName: "min-w-[220px]",
+        mobileActions: (request) => [
+          {
+            id: "request-details", label: adminText("Details"), isDefault: true,
+            onSelect: () => setExpandedId((current) => (current === request.id ? null : request.id)),
+          },
+          ...(request.status === "pending" ? [
+            { id: "approve", label: adminText("Approve"), onSelect: () => void runAction(request, "approve"), disabled: busy === `approve:${request.id}` },
+            { id: "reject", label: adminText("Reject"), onSelect: () => void runAction(request, "reject"), disabled: busy === `reject:${request.id}`, danger: true },
+          ] : []),
+        ],
         render: (request) => (
-          <div className="flex flex-wrap justify-end gap-2">
+          <ListActions>
             <ListActionButton
               variant="secondary"
               onClick={() => setExpandedId((current) => (current === request.id ? null : request.id))}
@@ -274,7 +285,7 @@ export default function AdminPortalRequestsPage() {
                   {adminText("Reject")}</ListActionButton>
               </>
             ) : null}
-          </div>
+          </ListActions>
         ),
       },
     ],
@@ -360,6 +371,7 @@ export default function AdminPortalRequestsPage() {
           errorMessage={error ?? "Unable to load Portal requests."}
           emptyMessage="No Portal requests match the current filters."
           responsiveCards
+          compactMobile
           pagination={{
             page,
             pageSize,

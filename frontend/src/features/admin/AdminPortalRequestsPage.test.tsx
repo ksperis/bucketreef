@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -166,6 +166,24 @@ describe("AdminPortalRequestsPage", () => {
     await waitFor(() => {
       expect(mocks.addAdminPortalRequestMessage).toHaveBeenCalledWith(7, { message: "Need more context" });
     });
+  });
+
+  it("uses the shared desktop action group and hides decisions on resolved requests", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const row = (await screen.findByText("Jane Viewer <jane@example.org> · Portal manager")).closest("tr")!;
+    const actions = within(row).getByRole("button", { name: "Details" }).closest(".ui-list-actions")!;
+    expect(actions).toBeInTheDocument();
+    expect(within(actions as HTMLElement).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Details", "Approve", "Reject",
+    ]);
+    expect(actions.closest("td")).toHaveClass("min-w-[220px]");
+    await user.click(within(row).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(mocks.rejectAdminPortalRequest).toHaveBeenCalledWith(7, { message: null }));
+    await waitFor(() => expect(within(row).queryByRole("button", { name: "Reject" })).not.toBeInTheDocument());
+    expect(within(row).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Details" })).toBeInTheDocument();
   });
 
   it("offers project-setting requests in the type filter", async () => {

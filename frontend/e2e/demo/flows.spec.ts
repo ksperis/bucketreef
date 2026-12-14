@@ -101,6 +101,46 @@ test("portal-approval: fractional storage limit keeps the same byte target", asy
   expect(errors).toEqual([]);
 });
 
+test("portal requests use desktop row actions and the mobile More menu", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "/admin/portal-requests");
+  const row = page.locator("tbody tr:has(td[data-mobile-primary=true])").filter({ hasText: "new-colleague-1@example.com" });
+  const actions = row.locator(".ui-list-actions");
+  await expect(actions.getByRole("button")).toHaveCount(3);
+  const positions = await actions.getByRole("button").evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+  expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1);
+  await expect(row.getByRole("button", { name: "More actions" })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  const more = row.getByRole("button", { name: "More actions" });
+  await expect(more).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(1);
+  await row.locator("td[data-mobile-primary=true]").click();
+  await expect(page.getByLabel("Message", { exact: true })).toBeVisible();
+  await row.locator("td[data-mobile-primary=true]").click();
+  await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
+  await more.click();
+  const menu = page.getByRole("dialog", { name: "More actions" });
+  await expect(menu).toHaveClass(/modal-dialog-bottom-sheet/);
+  await expect(menu.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Reject", exact: true })).toBeVisible();
+  await menu.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByLabel("Message", { exact: true })).toBeVisible();
+  await page.getByLabel("Message", { exact: true }).fill("Reviewed on mobile");
+  await more.click();
+  await menu.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect.poll(async () => (await api(page, "/admin/portal-requests")).data.items.find(
+    (request: { id: number }) => request.id === 502,
+  )?.status).toBe("rejected");
+  await more.click();
+  await expect(menu.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "Reject", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "Details", exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("files: bytes, tags, versions, restore, deletion and reload", async ({ page }) => {
   const browserPage = "/browser?demoPersona=browser-user&ctx=conn-303&bucket=helios-documents";
   const browserBucketApi = "/browser/buckets/helios-documents";
