@@ -21,6 +21,7 @@ from app.services.s3_deletion import BucketNotEmptyError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
 from app.utils.time import utcnow
+from .command_state import MigrationCommandState
 from .diagnostics import (
     MigrationCopyGrantError,
     MigrationPrecheckError,
@@ -35,6 +36,7 @@ from .workflow import require_action
 class BucketMigrationPreparationMixin:
     def request_precheck(self, migration_id: int, *, active_checks: bool = False):
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         self._assert_migration_creator_access(migration)
         require_action(migration, "precheck")
         requested_at = utcnow()
@@ -59,7 +61,7 @@ class BucketMigrationPreparationMixin:
             )
 
         return self._persist_transition_command(
-            migration,
+            expected,
             values={"preparation_status": "checking"},
             mutate=mutate,
         )

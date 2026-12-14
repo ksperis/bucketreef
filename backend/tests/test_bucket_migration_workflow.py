@@ -35,7 +35,7 @@ from app.services.bucket_migration.diagnostics import (
 from app.services.bucket_migration.execution_object_models import BucketVersionEntry
 from app.services.bucket_migration_service import BucketMigrationService
 from app.services.s3_client import S3OperationError
-from app.services.bucket_migration.workflow import available_actions, preparation_state
+from app.services.bucket_migration.workflow import PRECHECK_MAX_AGE, available_actions, preparation_state
 from app.services.managed_resource_naming import MIGRATION_PROBE_OBJECT_KEY
 from app.services.mappers.bucket_migration import bucket_migration_to_detail, bucket_migration_to_list_item
 from app.utils.time import utcnow
@@ -282,6 +282,88 @@ def test_start_failure_cannot_overwrite_a_new_precheck(prepared):
     current = service.get_migration(migration_id)
     assert current.preparation_status == "checking"
     assert current.precheck_report is None
+
+
+def test_start_cannot_queue_a_draft_with_a_replacement_precheck(prepared):
+    service, migration, _ = prepared
+    migration_id = migration.id
+    service.run_precheck(migration_id, active_checks=True)
+    replacement_checked_at = migration.precheck_checked_at + timedelta(microseconds=1)
+
+    def replace_report_while_revalidating(_migration):
+        with service.db.get_bind().begin() as connection:
+            connection.execute(
+                sa.update(BucketMigration)
+                .where(BucketMigration.id == migration_id)
+                .values(precheck_checked_at=replacement_checked_at)
+            )
+
+    service._revalidate_transfer_preconditions = replace_report_while_revalidating
+    with pytest.raises(ValueError, match="migration changed"):
+        service.start_migration(migration_id, configuration_revision=1)
+
+    current = service.get_migration(migration_id)
+    assert current.status == "draft"
+    assert current.preparation_status == "ready"
+    assert current.precheck_checked_at == replacement_checked_at
+
+
+def test_start_rolls_back_if_the_report_expires_during_checks(prepared, monkeypatch):
+    service, migration, _ = prepared
+    migration_id = migration.id
+    service.run_precheck(migration_id, active_checks=True)
+    now = migration.precheck_checked_at
+    monkeypatch.setattr("app.services.bucket_migration.workflow.utcnow", lambda: now)
+
+    def finish_checks_after_expiration(_migration):
+        nonlocal now
+        now += PRECHECK_MAX_AGE + timedelta(seconds=1)
+
+    service._revalidate_transfer_preconditions = finish_checks_after_expiration
+    with pytest.raises(ValueError, match="Precheck must pass before start"):
+        service.start_migration(migration_id, configuration_revision=1)
+
+    current = service.get_migration(migration_id)
+    assert current.status == "draft"
+    assert preparation_state(current) == "stale"
+    assert not any(event.message == "Migration queued." for event in current.events)
+
+
+@pytest.mark.parametrize(
+    ("command", "status", "item_status"),
+    [
+        ("resume_migration", "paused", "paused"),
+        ("continue_after_presync", "awaiting_cutover", "awaiting_cutover"),
+        ("retry_item", "failed", "failed"),
+        ("retry_failed_items", "failed", "failed"),
+    ],
+)
+def test_transfer_commands_reject_a_changed_migration_after_checks(prepared, command, status, item_status):
+    service, migration, _ = prepared
+    migration_id = migration.id
+    item = migration.items[0]
+    item_id = item.id
+    migration.status, item.status = status, item_status
+    service._commit()
+    replacement_updated_at = migration.updated_at + timedelta(microseconds=1)
+
+    def finish_another_operation(_migration, **_kwargs):
+        with service.db.get_bind().begin() as connection:
+            connection.execute(
+                sa.update(BucketMigration)
+                .where(BucketMigration.id == migration_id)
+                .values(updated_at=replacement_updated_at)
+            )
+
+    service._revalidate_transfer_preconditions = finish_another_operation
+    kwargs = {"continue_after_presync": {"confirmed": True}, "retry_item": {"item_id": item_id}}
+    with pytest.raises(ValueError, match="migration changed"):
+        getattr(service, command)(migration_id, **kwargs.get(command, {}))
+
+    current = service.get_migration(migration_id)
+    assert current.status == status
+    assert current.updated_at == replacement_updated_at
+    assert current.items[0].status == item_status
 
 
 def test_immediate_copy_requires_interruption_confirmation(prepared):
@@ -942,18 +1024,18 @@ def test_pause_tolerates_worker_transition_from_queued_to_running(prepared):
     service, migration, _ = prepared
     migration.status = "queued"
     service._commit()
-    original_transition = service._transition_command
+    original_transition = service._persist_transition_command
 
-    def transition_after_worker_claim(migration_arg, **values):
-        service.db.execute(
-            sa.update(BucketMigration)
-            .where(BucketMigration.id == migration_arg.id)
-            .values(status="running")
-            .execution_options(synchronize_session=False)
-        )
-        return original_transition(migration_arg, **values)
+    def transition_after_worker_claim(expected, **kwargs):
+        with service.db.get_bind().begin() as connection:
+            connection.execute(
+                sa.update(BucketMigration)
+                .where(BucketMigration.id == expected.migration_id)
+                .values(status="running", updated_at=utcnow())
+            )
+        return original_transition(expected, **kwargs)
 
-    service._transition_command = transition_after_worker_claim
+    service._persist_transition_command = transition_after_worker_claim
 
     paused = service.request_pause(migration.id)
 

@@ -7,6 +7,7 @@ from datetime import datetime
 from app.core.domain_errors import BucketMigrationItemNotFoundError
 from app.db import BucketMigration, BucketMigrationItem
 from app.utils.time import utcnow
+from .command_state import MigrationCommandState
 from .workflow import ACTIVE_MAINTENANCE_STATUSES, ACTIVE_STATUSES, require_action
 
 
@@ -68,55 +69,53 @@ class BucketMigrationRetryMixin:
 
     def retry_item(self, migration_id: int, item_id: int) -> BucketMigration:
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         item = self._find_migration_item(migration, item_id)
         self._ensure_manual_item_operation_allowed(migration)
         if item.status != "failed":
             raise ValueError("Retry is only available for failed bucket items")
 
         require_action(migration, "retry")
+        source_bucket = item.source_bucket
         self._revalidate_transfer_preconditions(migration, items=[item])
-        item_id = int(item.id)
-        source_bucket = str(item.source_bucket)
-        updated_at = utcnow()
-
-        def mutate(current: BucketMigration) -> None:
-            current_item = self._find_migration_item(current, item_id)
-            if current_item.status != "failed":
-                raise ValueError("Retry is only available for failed bucket items")
-            self._prepare_item_retry(
-                current,
-                current_item,
-                updated_at=updated_at,
-            )
-            self._prepare_migration_retry(
-                current,
-                message=f"Retry requested for bucket '{source_bucket}'.",
-                updated_at=updated_at,
-            )
-
-        return self._persist_transition_command(
-            migration,
-            values={"status": "queued"},
-            mutate=mutate,
+        return self._queue_failed_items(
+            expected,
+            (item_id,),
+            message=f"Retry requested for bucket '{source_bucket}'.",
         )
 
     def retry_failed_items(self, migration_id: int) -> tuple[BucketMigration, int]:
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         self._ensure_manual_item_operation_allowed(migration)
         failed_items = [item for item in migration.items if item.status == "failed"]
         if not failed_items:
             raise ValueError("No failed bucket items to retry")
 
         require_action(migration, "retry")
-        self._revalidate_transfer_preconditions(migration, items=failed_items)
         failed_item_ids = tuple(int(item.id) for item in failed_items)
         retried_count = len(failed_item_ids)
+        self._revalidate_transfer_preconditions(migration, items=failed_items)
+        current = self._queue_failed_items(
+            expected,
+            failed_item_ids,
+            message=f"Retry requested for {retried_count} failed bucket item(s).",
+        )
+        return current, retried_count
+
+    def _queue_failed_items(
+        self,
+        expected: MigrationCommandState,
+        item_ids: tuple[int, ...],
+        *,
+        message: str,
+    ) -> BucketMigration:
         updated_at = utcnow()
 
         def mutate(current: BucketMigration) -> None:
             current_items = [
                 self._find_migration_item(current, item_id)
-                for item_id in failed_item_ids
+                for item_id in item_ids
             ]
             if any(item.status != "failed" for item in current_items):
                 raise ValueError("One or more failed bucket items changed. Reload and retry.")
@@ -128,13 +127,12 @@ class BucketMigrationRetryMixin:
                 )
             self._prepare_migration_retry(
                 current,
-                message=f"Retry requested for {retried_count} failed bucket item(s).",
+                message=message,
                 updated_at=updated_at,
             )
 
-        current = self._persist_transition_command(
-            migration,
+        return self._persist_transition_command(
+            expected,
             values={"status": "queued"},
             mutate=mutate,
         )
-        return current, retried_count

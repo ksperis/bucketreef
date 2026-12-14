@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -20,6 +19,7 @@ from app.models.bucket_migration import (
 from app.utils.resource_names import validate_s3_bucket_name
 from app.utils.time import utcnow
 
+from .command_state import MigrationCommandState
 from .diagnostics import MigrationExecutionStrategyError
 from .precheck_reporting import build_diagnostic
 from .workflow import FINAL_STATUSES, preparation_is_current, require_action
@@ -34,58 +34,24 @@ class _DraftMigrationConfiguration:
 
 
 class BucketMigrationPlanningMixin:
-    def _transition_command(
-        self,
-        migration: BucketMigration,
-        *,
-        allowed_statuses: tuple[str, ...] | None = None,
-        rollback_on_conflict: bool = True,
-        **values,
-    ) -> None:
-        """Fence competing commands before a worker or another editor can act."""
-        status_filter = (
-            BucketMigration.status.in_(allowed_statuses)
-            if allowed_statuses
-            else BucketMigration.status == migration.status
-        )
-        changed = self.db.execute(
-            update(BucketMigration)
-            .where(
-                BucketMigration.id == migration.id,
-                status_filter,
-                BucketMigration.configuration_revision
-                == migration.configuration_revision,
-                BucketMigration.preparation_status == migration.preparation_status,
-                BucketMigration.maintenance_status == migration.maintenance_status,
-            )
-            .values(**values)
-            .execution_options(synchronize_session=False)
-        ).rowcount
-        if changed != 1:
-            if rollback_on_conflict:
-                self.db.rollback()
-            raise ValueError("This migration changed. Reload it before trying again.")
-        for name, value in values.items():
-            setattr(migration, name, value)
-
     def _persist_transition_command(
         self,
-        migration: BucketMigration,
+        expected: MigrationCommandState,
         *,
         values: dict[str, object],
         mutate: Callable[[BucketMigration], None],
-        allowed_statuses: tuple[str, ...] | None = None,
+        live_statuses: tuple[str, ...] = (),
     ) -> BucketMigration:
-        """Persist one replayable DB-only command transition."""
+        """Apply a command and its item changes to the state the caller checked."""
 
-        migration_id = int(migration.id)
-        expected_status = str(migration.status)
-        expected_revision = int(migration.configuration_revision)
-        expected_preparation_status = str(migration.preparation_status)
-        expected_maintenance_status = str(migration.maintenance_status)
+        migration_id = expected.migration_id
         replay_timestamp = utcnow()
 
-        def persist_once(write_db: Session) -> int:
+        def persist_once(write_db: Session) -> None:
+            statement = expected.update(live_statuses=live_statuses).values(values)
+            changed = write_db.execute(statement).rowcount
+            if changed != 1:
+                raise ValueError("This migration changed. Reload it before trying again.")
             with self._using_db_session(
                 write_db,
                 replay_timestamp=replay_timestamp,
@@ -97,26 +63,7 @@ class BucketMigrationPlanningMixin:
                 )
                 if current is None:
                     raise ValueError("Migration not found")
-                if int(current.configuration_revision) != expected_revision:
-                    raise ValueError("This migration changed. Reload it before trying again.")
-                if str(current.preparation_status) != expected_preparation_status:
-                    raise ValueError("This migration changed. Reload it before trying again.")
-                if str(current.maintenance_status) != expected_maintenance_status:
-                    raise ValueError("This migration changed. Reload it before trying again.")
-                if allowed_statuses:
-                    if current.status not in allowed_statuses:
-                        raise ValueError("This migration changed. Reload it before trying again.")
-                elif current.status != expected_status:
-                    raise ValueError("This migration changed. Reload it before trying again.")
-
-                self._transition_command(
-                    current,
-                    allowed_statuses=allowed_statuses,
-                    rollback_on_conflict=False,
-                    **values,
-                )
                 mutate(current)
-            return migration_id
 
         run_replayable_db_unit(self.db, persist_once)
         current = self.db.get(BucketMigration, migration_id, populate_existing=True)
@@ -382,11 +329,12 @@ class BucketMigrationPlanningMixin:
         self, migration_id: int, payload: BucketMigrationUpdateRequest
     ) -> BucketMigration:
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         if migration.status != "draft":
             raise ValueError("Only draft migrations can be updated")
 
         require_action(migration, "edit")
-        if payload.configuration_revision != migration.configuration_revision:
+        if payload.configuration_revision != expected.configuration_revision:
             raise ValueError(
                 "This draft changed. Reload it before saving your changes."
             )
@@ -427,9 +375,9 @@ class BucketMigrationPlanningMixin:
             )
 
         return self._persist_transition_command(
-            migration,
+            expected,
             values={
-                "configuration_revision": migration.configuration_revision + 1,
+                "configuration_revision": expected.configuration_revision + 1,
                 "preparation_status": "stale",
             },
             mutate=mutate,
@@ -469,10 +417,9 @@ class BucketMigrationPlanningMixin:
                 "Confirm the source write interruption before starting an immediate migration"
             )
 
-    def _revalidate_start_preconditions(self, migration: BucketMigration) -> None:
-        migration_id = int(migration.id)
-        revision = migration.configuration_revision
-        checked_at = migration.precheck_checked_at
+    def _revalidate_start_preconditions(
+        self, migration: BucketMigration, expected: MigrationCommandState
+    ) -> None:
         saved_report = migration.precheck_report
         try:
             self._revalidate_transfer_preconditions(migration)
@@ -492,24 +439,16 @@ class BucketMigrationPlanningMixin:
 
             def record_failure(write_db: Session) -> None:
                 write_db.execute(
-                    update(BucketMigration)
-                    .where(
-                        BucketMigration.id == migration_id,
-                        BucketMigration.status == "draft",
-                        BucketMigration.configuration_revision == revision,
-                        BucketMigration.preparation_status == "ready",
-                        BucketMigration.precheck_checked_at == checked_at,
+                    expected.update().values(
+                        preparation_status="stale",
+                        precheck_report=report,
                     )
-                    .values(preparation_status="stale", precheck_report=report)
-                    .execution_options(synchronize_session=False)
                 )
 
             run_replayable_db_unit(self.db, record_failure)
             raise
 
     def _validate_start_execution_plan(self, migration: BucketMigration) -> None:
-        if migration.status != "draft":
-            raise ValueError("Migration cannot be started from current status")
         if not preparation_is_current(migration):
             raise ValueError("Precheck must pass before start. Run /precheck first.")
         for item in migration.items:
@@ -521,10 +460,25 @@ class BucketMigrationPlanningMixin:
                     f"Item '{item.source_bucket}' -> '{item.target_bucket}' is not runnable: {exc}"
                 ) from exc
 
-    def _queue_migration_for_start(self, migration: BucketMigration) -> BucketMigration:
+    def start_migration(
+        self,
+        migration_id: int,
+        *,
+        configuration_revision: int | None = None,
+        confirm_write_interruption: bool = False,
+    ) -> BucketMigration:
+        migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
+        self._validate_start_request(
+            migration,
+            configuration_revision=configuration_revision,
+            confirm_write_interruption=confirm_write_interruption,
+        )
+        self._revalidate_start_preconditions(migration, expected)
         updated_at = utcnow()
 
         def mutate(current: BucketMigration) -> None:
+            self._validate_start_execution_plan(current)
             current.worker_lease_owner = None
             current.worker_lease_until = None
             current.error_message = None
@@ -539,27 +493,10 @@ class BucketMigrationPlanningMixin:
             self._add_event(current, level="info", message="Migration queued.")
 
         return self._persist_transition_command(
-            migration,
+            expected,
             values={"status": "queued"},
             mutate=mutate,
         )
-
-    def start_migration(
-        self,
-        migration_id: int,
-        *,
-        configuration_revision: int | None = None,
-        confirm_write_interruption: bool = False,
-    ) -> BucketMigration:
-        migration = self.get_migration(migration_id)
-        self._validate_start_request(
-            migration,
-            configuration_revision=configuration_revision,
-            confirm_write_interruption=confirm_write_interruption,
-        )
-        self._revalidate_start_preconditions(migration)
-        self._validate_start_execution_plan(migration)
-        return self._queue_migration_for_start(migration)
 
     def request_pause(self, migration_id: int) -> BucketMigration:
         migration = self.get_migration(migration_id)
@@ -575,18 +512,17 @@ class BucketMigrationPlanningMixin:
             self._add_event(current, level="info", message="Pause requested.")
 
         return self._persist_transition_command(
-            migration,
-            allowed_statuses=("queued", "running", "pause_requested"),
+            MigrationCommandState.capture(migration),
+            live_statuses=("queued", "running", "pause_requested"),
             values={"status": "pause_requested"},
             mutate=mutate,
         )
 
     def resume_migration(self, migration_id: int) -> BucketMigration:
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         require_action(migration, "resume")
         self._revalidate_transfer_preconditions(migration)
-        if migration.status not in {"paused"}:
-            raise ValueError("Resume is only available from paused status")
         updated_at = utcnow()
 
         def mutate(current: BucketMigration) -> None:
@@ -600,13 +536,14 @@ class BucketMigrationPlanningMixin:
             self._add_event(current, level="info", message="Migration resumed.")
 
         return self._persist_transition_command(
-            migration,
+            expected,
             values={"status": "queued"},
             mutate=mutate,
         )
 
     def stop_migration(self, migration_id: int) -> BucketMigration:
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         require_action(migration, "stop")
         updated_at = utcnow()
 
@@ -615,7 +552,8 @@ class BucketMigrationPlanningMixin:
             self._add_event(current, level="info", message="Stop requested.")
 
         return self._persist_transition_command(
-            migration,
+            expected,
+            live_statuses=(expected.status,),
             values={"status": "cancel_requested"},
             mutate=mutate,
         )
@@ -624,14 +562,11 @@ class BucketMigrationPlanningMixin:
         self, migration_id: int, *, confirmed: bool = False
     ) -> BucketMigration:
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         require_action(migration, "cutover")
         if not confirmed:
             raise ValueError("Confirm source write interruption before cutover")
         self._revalidate_transfer_preconditions(migration)
-        if migration.status != "awaiting_cutover":
-            raise ValueError(
-                "Continue is only available when migration is awaiting cutover"
-            )
         updated_at = utcnow()
 
         def mutate(current: BucketMigration) -> None:
@@ -650,7 +585,7 @@ class BucketMigrationPlanningMixin:
             )
 
         return self._persist_transition_command(
-            migration,
+            expected,
             values={"status": "queued"},
             mutate=mutate,
         )

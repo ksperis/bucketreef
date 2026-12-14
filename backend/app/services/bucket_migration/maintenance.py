@@ -18,6 +18,7 @@ from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.storage_ops_context_resolution import (
     resolve_storage_ops_context_tenant,
 )
+from .command_state import MigrationCommandState
 from .execution_object_models import BucketVersionEntry
 from .execution_runtime import MIGRATION_USER_AGENT_MARKER
 from .execution_signals import WorkerLeaseLostError
@@ -37,6 +38,7 @@ class BucketMigrationMaintenanceMixin:
         if operation not in {"restore_access", "cleanup_source", "cleanup_target"}:
             raise ValueError("Unknown recovery operation")
         migration = self.get_migration(migration_id)
+        expected = MigrationCommandState.capture(migration)
         operator_id = requested_by_user_id or migration.created_by_user_id
         if not {
             migration.source_context_id,
@@ -61,7 +63,7 @@ class BucketMigrationMaintenanceMixin:
             )
 
         return self._persist_transition_command(
-            migration,
+            expected,
             values={
                 "maintenance_status": "queued",
                 "maintenance_operation": operation,
