@@ -95,17 +95,16 @@ def _delete_object(
     )
 
 
-def _super_admin_id(session: BackendSession, email: str) -> int:
+def _super_admin_user(session: BackendSession, email: str) -> dict[str, Any]:
     payload = session.get(
         "/admin/users",
         params={"page": 1, "page_size": 200, "search": email},
     )
-    user = next(
+    return next(
         item
         for item in payload.get("items", [])
         if str(item.get("email") or "").strip().lower() == email.strip().lower()
     )
-    return int(user["id"])
 
 
 def _purge_bucket_history(client, bucket: str) -> None:
@@ -208,14 +207,15 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
         assert managed_user["rgw_tenant"] == tenant
         assert managed_user["rgw_user_uid"] == user_name
 
-        super_admin_user_id = _super_admin_id(
+        super_admin = _super_admin_user(
             super_admin_session,
             ceph_test_settings.super_admin_email,
         )
         super_admin_session.patch(
-            f"/admin/users/{super_admin_user_id}",
+            f"/admin/users/{super_admin['id']}",
             json={
                 "account_links": [
+                    *super_admin["account_links"],
                     {
                         "account_id": managed_account_id,
                         "manager_role": "account_administrator",
@@ -224,6 +224,7 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
                     }
                 ],
                 "s3_user_links": [
+                    *super_admin["s3_user_links"],
                     {
                         "s3_user_id": managed_s3_user_id,
                         "manager_access": True,
@@ -625,11 +626,12 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
     assert imported_user["rgw_tenant"] == user_tenant
     assert imported_user["rgw_user_uid"] == standalone_uid
 
-    super_admin_user_id = _super_admin_id(super_admin_session, ceph_test_settings.super_admin_email)
+    super_admin = _super_admin_user(super_admin_session, ceph_test_settings.super_admin_email)
     super_admin_session.patch(
-        f"/admin/users/{super_admin_user_id}",
+        f"/admin/users/{super_admin['id']}",
         json={
             "account_links": [
+                *super_admin["account_links"],
                 {
                     "account_id": account_id,
                     "manager_role": "account_administrator",
@@ -638,6 +640,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
                 }
             ],
             "s3_user_links": [
+                *super_admin["s3_user_links"],
                 {
                     "s3_user_id": s3_user_id,
                     "manager_access": True,
@@ -847,17 +850,8 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
     )
 
     super_admin_session.patch(
-        f"/admin/users/{super_admin_user_id}",
-        json={
-            "account_links": [],
-            "s3_user_links": [
-                {
-                    "s3_user_id": s3_user_id,
-                    "manager_access": True,
-                    "allow_manager_browser_data_access": True,
-                }
-            ],
-        },
+        f"/admin/users/{super_admin['id']}",
+        json={"account_links": super_admin["account_links"]},
     )
 
     super_admin_session.delete(
