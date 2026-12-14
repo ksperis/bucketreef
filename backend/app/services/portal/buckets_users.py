@@ -413,6 +413,8 @@ class PortalBucketsUsersMixin:
         target: User,
         account: S3Account,
         portal_role: str,
+        *,
+        persist_in_caller_transaction: bool = False,
     ) -> None:
         """Synchronize an existing IAM identity without creating credentials.
 
@@ -420,6 +422,9 @@ class PortalBucketsUsersMixin:
         creating credentials. Durable role removal is coordinated by
         ``commit_portal_role_changes`` so local access removal is committed
         before destructive IAM cleanup.
+
+        Pre-commit downgrades stage the policy sync marker in the caller's
+        transaction so the caller can roll back and compensate the IAM effects.
         """
         link = self.db.scalar(
             select(AccountIAMUser).where(
@@ -436,7 +441,9 @@ class PortalBucketsUsersMixin:
             raise ValueError("Portal role is required for IAM reconciliation")
 
         iam_service = self._get_iam_service(account)
-        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=False)
+        self._set_portal_storage_space_bucket_policy_sync_state(
+            link, synced=False, persist_in_caller_transaction=persist_in_caller_transaction,
+        )
         self._sync_user_group_membership(
             iam_service,
             link.iam_username,
@@ -451,7 +458,9 @@ class PortalBucketsUsersMixin:
             link.iam_username,
         )
         self._sync_account_storage_space_bucket_policies(account)
-        self._set_portal_storage_space_bucket_policy_sync_state(link, synced=True)
+        self._set_portal_storage_space_bucket_policy_sync_state(
+            link, synced=True, persist_in_caller_transaction=persist_in_caller_transaction,
+        )
 
     def _delete_portal_iam_user(self, iam_service: RGWIAMService, iam_username: str) -> None:
         iam_user = iam_service.get_user(iam_username)

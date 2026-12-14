@@ -901,7 +901,7 @@ def test_delegated_role_change_is_applied_immediately(
     monkeypatch.setattr(
         PortalService,
         "sync_existing_portal_user_access",
-        lambda _service, user, target_account, role: iam_projection_calls.append(
+        lambda _service, user, target_account, role, **_kwargs: iam_projection_calls.append(
             (int(user.id), int(target_account.id), role)
         ),
     )

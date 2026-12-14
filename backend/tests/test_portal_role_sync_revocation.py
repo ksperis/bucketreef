@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.services.app_settings_service import enable_onboarding_features
 from app.core.domain_enums import PortalAccountRole
 from app.db import AccountIAMUser, PortalIAMRevocation, User, UserS3Account
 from app.services.portal.exceptions import PortalConflictError
-from app.services.portal_role_sync import commit_portal_role_changes
+from app.services.portal_role_sync import acquire_portal_role_write_transaction, commit_portal_role_changes
 from app.services.portal_service import PortalService
 from tests.db_transaction_test_utils import fail_next_sqlite_statement_with_busy_snapshot
 from tests.portal_iam_test_support import (
@@ -143,42 +144,70 @@ def test_role_removal_flush_failure_restores_disabled_portal_key(monkeypatch, db
     ]
 
 
-def test_role_downgrade_commit_failure_restores_previous_remote_role(monkeypatch, db_session):
-    account, user, association, _iam_link = _seed_portal_identity(
+@pytest.mark.parametrize("failure", [None, "commit", "policy"])
+def test_role_downgrade_preserves_transaction_and_restores_previous_remote_role(monkeypatch, db_session, failure):
+    enable_onboarding_features(db_session, ("portal_enabled",))
+    account, user, association, iam_link = _seed_portal_identity(
         db_session,
         suffix="role-rollback",
         portal_role=PortalAccountRole.PORTAL_MANAGER.value,
     )
-    before = {(user.id, account.id): PortalAccountRole.PORTAL_MANAGER.value}
+    iam_link.storage_space_bucket_policies_synced = True
+    db_session.commit()
+    user_id, account_id, link_id = user.id, account.id, iam_link.id
+    before = {(user_id, account_id): PortalAccountRole.PORTAL_MANAGER.value}
+    acquire_portal_role_write_transaction(db_session)
     association.portal_role = PortalAccountRole.PORTAL_USER.value
-    db_session.add(association)
     db_session.flush()
     synced_roles: list[str | None] = []
-    monkeypatch.setattr(
-        PortalService,
-        "sync_existing_portal_user_access",
-        lambda _service, _user, _account, role: synced_roles.append(role),
-    )
-    monkeypatch.setattr(
-        db_session,
-        "commit",
-        lambda: (_ for _ in ()).throw(RuntimeError("simulated downgrade commit failure")),
-    )
 
-    with pytest.raises(RuntimeError, match="simulated downgrade commit failure"):
+    def sync_group(_service, _iam, _username, role, **_kwargs):
+        synced_roles.append(role)
+        # A concurrent reader must still observe the original committed role.
+        with Session(db_session.get_bind()) as reader:
+            assert reader.scalar(select(UserS3Account.portal_role).where(
+                UserS3Account.user_id == user_id, UserS3Account.account_id == account_id,
+            )) == PortalAccountRole.PORTAL_MANAGER.value
+        assert db_session.get(AccountIAMUser, link_id).storage_space_bucket_policies_synced is False
+
+    def sync_policies(_service, _account):
+        if failure == "policy" and synced_roles[-1] == PortalAccountRole.PORTAL_USER.value:
+            raise RuntimeError("simulated downgrade policy failure")
+
+    monkeypatch.setattr(PortalService, "_get_iam_service", lambda *_args: object())
+    monkeypatch.setattr(PortalService, "_sync_user_group_membership", sync_group)
+    monkeypatch.setattr(PortalService, "_sync_user_storage_space_projection", lambda *_args: None)
+    monkeypatch.setattr(PortalService, "_sync_account_storage_space_bucket_policies", sync_policies)
+    if failure == "commit":
+        monkeypatch.setattr(
+            db_session,
+            "commit",
+            lambda: (_ for _ in ()).throw(RuntimeError("simulated downgrade commit failure")),
+        )
+
+    def change_role():
         commit_portal_role_changes(
             db_session,
             before=before,
-            user_ids=[user.id],
-            account_ids=[account.id],
+            user_ids=[user_id],
+            account_ids=[account_id],
         )
 
+    if failure is None:
+        change_role()
+    else:
+        with pytest.raises(RuntimeError, match=f"simulated downgrade {failure} failure"):
+            change_role()
+
     db_session.refresh(association)
-    assert association.portal_role == PortalAccountRole.PORTAL_MANAGER.value
-    assert synced_roles == [
-        PortalAccountRole.PORTAL_USER.value,
-        PortalAccountRole.PORTAL_MANAGER.value,
-    ]
+    db_session.refresh(iam_link)
+    assert iam_link.storage_space_bucket_policies_synced is True
+    if failure is None:
+        assert association.portal_role == PortalAccountRole.PORTAL_USER.value
+        assert synced_roles == [PortalAccountRole.PORTAL_USER.value]
+    else:
+        assert association.portal_role == PortalAccountRole.PORTAL_MANAGER.value
+        assert synced_roles == [PortalAccountRole.PORTAL_USER.value, PortalAccountRole.PORTAL_MANAGER.value]
 
 
 def test_role_removal_cleanup_failure_is_pending_and_retryable(monkeypatch, db_session):

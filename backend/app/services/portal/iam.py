@@ -267,6 +267,7 @@ class PortalIamMixin:
         link: AccountIAMUser,
         *,
         synced: bool,
+        persist_in_caller_transaction: bool = False,
     ) -> None:
         if link.id is None:
             raise PortalOperationError("Portal IAM link must be persisted before recording its policy projection")
@@ -284,8 +285,14 @@ class PortalIamMixin:
                 )
             current.storage_space_bucket_policies_synced = synced
 
-        run_replayable_db_unit(self.db, persist_once)
-        self.db.refresh(link)
+        if persist_in_caller_transaction:
+            # Role downgrades already own a write transaction and compensate
+            # remote effects if it fails. Keep the marker in that same unit.
+            persist_once(self.db)
+            self.db.flush()
+        else:
+            run_replayable_db_unit(self.db, persist_once)
+            self.db.refresh(link)
 
     def _ensure_portal_storage_space_bucket_policies_synced(
         self,

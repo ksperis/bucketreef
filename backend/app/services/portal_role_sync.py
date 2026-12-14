@@ -111,7 +111,9 @@ def _apply_portal_role_downgrades(
                 next_role=next_role,
             )
         )
-        service.sync_existing_portal_user_access(user, account, next_role)
+        service.sync_existing_portal_user_access(
+            user, account, next_role, persist_in_caller_transaction=True,
+        )
 
 
 def _restore_portal_role_downgrades(
