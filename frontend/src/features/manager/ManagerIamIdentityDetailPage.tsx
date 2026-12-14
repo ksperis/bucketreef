@@ -67,7 +67,7 @@ export default function ManagerIamIdentityDetailPage({ kind, embedded = false }:
   const pathError = iamPathFormatError(normalizedDraft.path);
   const dirty = !equalSettings(baseline, normalizedDraft);
   const user = kind === "user" ? entity as IAMUser | null : null;
-  const managed = Boolean(entity?.is_bucketreef_managed && user?.management_source !== "private_access");
+  const managed = Boolean(entity?.is_bucketreef_managed);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     if (saving || loading || managed || nameError || pathError || !normalizedDraft.name) {
       focusFirstInvalidField(event.currentTarget);

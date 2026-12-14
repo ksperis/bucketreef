@@ -521,12 +521,15 @@ Ordinary key rotation skips these three states.
 Connections created through this flow have `server_managed = true`. The Profile
 and generic connection APIs retain their managed-connection protections. In
 Manager, authorized IAM and RGW key operations expose the actual storage-side
-state and identify personal Browser or Portal ownership. Explicit Manager
-changes to native personal Browser IAM users and keys are allowed under the
-existing RGW permissions. Deleting a tracked key or principal marks its local
-connection unavailable without automatically provisioning a replacement.
-Portal-owned identities, technical interface keys, and retained historical
-connection-sourced managed identities retain their protections.
+state and identify personal Browser or Portal ownership. The Manager API protects
+Browser IAM principals and all their keys from generic lifecycle mutations.
+Ordinary group membership and policy mutations remain available for Browser
+personal identities under native IAM authorization. For RGW Users, only the
+tracked personal key and the technical interface key are protected; other keys
+remain manageable. Portal and retained historical connection-sourced managed
+identities keep their existing protections. Previously scheduled personal-key
+expirations are blocked before provider mutation. This change does not recreate,
+reactivate, or delete existing credentials.
 
 ## Quick troubleshooting matrix
 

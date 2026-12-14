@@ -16,7 +16,7 @@ from app.models.iam import AccessKey
 from app.services.audit_service import AuditService
 from app.services.rgw_iam import RGWIAMService
 from app.services.personal_key_service import PersonalKeyService
-from app.services.manager_personal_access_service import ManagerPersonalAccessService
+from app.services.managed_private_access_query_service import ManagedPrivateAccessQueryService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -110,19 +110,17 @@ class AccessKeyExpirationService:
         if account is None:
             return self._remove_missing(row_id)
         principal_name = self._validated_iam_principal(row, account)
+        if ManagedPrivateAccessQueryService(self.db).managed_iam_user("account", account_id, principal_name) is not None:
+            raise PermanentExpirationError("BucketReef managed IAM access keys cannot be expired")
         context, iam = self._iam_service_for_account(account)
         access_key_id = row.access_key_id
-        personal = ManagerPersonalAccessService(self.db)
-        record_id = personal.prepare(("account", account_id), username=principal_name, access_key=access_key_id)
         self.db.rollback()
         if not self._ensure_iam_key_inactive(
             iam,
             principal_name=principal_name,
             access_key_id=access_key_id,
         ):
-            personal.reconcile(record_id, username=principal_name, deleted_key=access_key_id)
             return self._remove_missing(row_id)
-        personal.reconcile(record_id, username=principal_name, active=False, access_key=access_key_id)
         self._mark_enforced(
             row_id,
             entity_type="iam_user",
@@ -233,11 +231,11 @@ class AccessKeyExpirationService:
             raise PermanentExpirationError("Individual access-key expiration is supported only for Ceph RGW users")
         if row.access_key_id == s3_user.rgw_access_key:
             raise PermanentExpirationError("BucketReef interface access keys cannot be expired; rotate them instead")
+        if ManagedPrivateAccessQueryService(self.db).managed_key("s3_user", s3_user_id, row.access_key_id) is not None:
+            raise PermanentExpirationError("BucketReef managed personal access keys cannot be expired")
         admin = S3UserRgwContextService.admin_for_endpoint(endpoint)
         access_keys = S3UserAccessKeyService()
         access_key_id = row.access_key_id
-        personal = ManagerPersonalAccessService(self.db)
-        record_id = personal.prepare(("s3_user", s3_user_id), access_key=access_key_id)
         execution_context = S3ExecutionContext.from_s3_user(s3_user)
         self.db.expunge(s3_user)
         self.db.expunge(endpoint)
@@ -251,7 +249,6 @@ class AccessKeyExpirationService:
             None,
         )
         if remote is None:
-            personal.reconcile(record_id, deleted_key=access_key_id)
             return self._remove_missing(row_id)
         if remote.is_active:
             remote = access_keys.set_key_status(
@@ -264,7 +261,6 @@ class AccessKeyExpirationService:
                 raise RetryableExpirationError(
                     "Provider did not confirm the RGW access key as inactive"
                 )
-        personal.reconcile(record_id, active=False, access_key=access_key_id)
         self._mark_enforced(
             row_id,
             entity_type="s3_user",

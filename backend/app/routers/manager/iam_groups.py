@@ -221,7 +221,7 @@ def add_user_to_group(
     db: Session = Depends(get_db),
 ) -> IAMUser:
     _ensure_unmanaged_group(group_name)
-    ensure_unmanaged_iam_user(db, context, payload.name)
+    ensure_unmanaged_iam_user(db, context, payload.name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     try:
         service.add_user_to_group(group_name, payload.name)
@@ -249,7 +249,7 @@ def remove_user_from_group(
     db: Session = Depends(get_db),
 ) -> None:
     _ensure_unmanaged_group(group_name)
-    ensure_unmanaged_iam_user(db, context, user_name)
+    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     try:
         service.remove_user_from_group(group_name, user_name)

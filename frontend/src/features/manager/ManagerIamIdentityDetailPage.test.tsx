@@ -155,7 +155,7 @@ it("renders Portal-managed identities read-only", async () => {
   expect(api.updateUser).not.toHaveBeenCalled();
 });
 
-it("allows editing a Browser personal IAM identity", async () => {
+it("protects a Browser personal IAM identity", async () => {
   api.getUser.mockResolvedValue({
     name: "bkr-private-u1-acc7",
     path: "/",
@@ -169,8 +169,8 @@ it("allows editing a Browser personal IAM identity", async () => {
   ], { initialEntries: ["/manager/users/bkr-private-u1-acc7"] });
   render(<RouterProvider router={router} />);
   await screen.findByText("Browser · Alice");
-  expect(screen.getByLabelText("User name")).not.toHaveAttribute("readonly");
-  expect(screen.getByLabelText("IAM path")).not.toHaveAttribute("readonly");
+  expect(screen.getByLabelText("User name")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("IAM path")).toHaveAttribute("readonly");
 });
 
 it("validates IAM paths before sending an identity update", async () => {

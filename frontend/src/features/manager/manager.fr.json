@@ -413,6 +413,7 @@
   "Inline policy updated.": "Politique intégrée mise à jour.",
   "Insert template": "Insérer un modèle",
   "Interface key is locked": "La clé d'interface est verrouillée",
+  "Personal access key is locked": "La clé d’accès personnel est verrouillée",
   "KMS key ID (optional)": "ID de clé KMS (facultatif)",
   "Key ID, alias, or ARN supported by the endpoint": "ID de clé, alias ou ARN pris en charge par l’endpoint",
   "Keys": "Clés",

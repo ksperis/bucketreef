@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Event
 from types import SimpleNamespace
 
@@ -16,6 +17,7 @@ from app.db import (
     AuditLog,
     KeyRotationIntent,
     ManagedPrivateAccess,
+    ManagerAccessKeyMetadata,
     S3Account,
     S3Connection,
     S3User,
@@ -58,6 +60,7 @@ from app.services.managed_private_access_remote_cleanup_service import (
 )
 from app.services.managed_private_access_state_service import ManagedPrivateAccessStateService
 from app.services.access_key_expiration_service import AccessKeyExpirationService
+from app.utils.time import utcnow
 from app.services.key_rotation_service import KeyRotationService
 from app.services.native_s3_access_service import NativeS3AccessService
 from app.services.s3_account_update_service import S3AccountUpdateService
@@ -65,7 +68,6 @@ from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.s3_user_update_service import S3UserUpdateService
 from app.services.ui_groups_service import UiGroupsService
 from app.services.user_update_service import UserUpdateService
-from app.services.rgw_iam import RGWIAMError
 from tests.s3_connection_factory import custom_endpoint_fields
 from tests.storage_endpoint_features import persisted_endpoint_features
 from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
@@ -480,133 +482,66 @@ def _browser_account(db):
     return user, account, db.scalars(sa.select(ManagedPrivateAccess)).one()
 
 
-def test_manager_delete_personal_iam_key_preserves_association_and_profile_protection(
-    db_session, personal_iam, monkeypatch,
-):
-    from app.routers.manager import iam_users
-
-    user, account, access = _browser_account(db_session)
-    username = access.iam_username
-    connection_id = access.s3_connection_id
-    context = S3ExecutionContext.from_account(account)
-    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: personal_iam)
-    audit = SimpleNamespace(record_action=lambda **_kwargs: None)
-
-    iam_users.delete_access_key(username, "AK-MANAGED", context, user, audit, db_session)
-
-    db_session.refresh(access)
-    assert personal_iam.deleted_keys == [(username, "AK-MANAGED")]
-    assert not personal_iam.deleted_users
-    assert access.iam_username == username
-    assert access.state == "active" and access.key_state == "revoked"
-    assert access.access_key_id is None and not access.created_access_key
-    assert access.connection.server_managed and access.connection.remediation_required
-    assert not access.connection.access_key_id and not access.connection.secret_access_key
-    assert not access.connection.is_active
-    assert db_session.scalar(sa.select(UserS3Account)).browser_mode == "personal_iam"
-    with pytest.raises(ManagedPrivateAccessConflict):
-        ManagedPrivateAccessService(db_session).browser_credentials(user, account)
-    assert personal_iam.created_keys == [username]
-    with pytest.raises(ValueError, match="Manage native S3 access"):
-        S3ConnectionsService(db_session).update(user.id, connection_id, S3ConnectionUpdate(name="new"))
-    with pytest.raises(ValueError, match="deleted by the provisioning service"):
-        S3ConnectionsService(db_session).delete(user.id, connection_id)
-
-
-def test_manager_failed_personal_key_deletion_keeps_credentials(
-    db_session, personal_iam, monkeypatch,
-):
+def test_manager_personal_iam_key_deletion_is_protected(db_session, personal_iam, monkeypatch):
     from fastapi import HTTPException
     from app.routers.manager import iam_users
 
     user, account, access = _browser_account(db_session)
     username = access.iam_username
     context = S3ExecutionContext.from_account(account)
-
-    def rejected(*_args):
-        assert not db_session.in_transaction()
-        raise RGWIAMError("Provider refused deletion")
-
-    monkeypatch.setattr(personal_iam, "delete_access_key", rejected)
-    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: personal_iam)
-    with pytest.raises(HTTPException):
-        iam_users.delete_access_key(username, "AK-MANAGED", context, user,
-                                    SimpleNamespace(record_action=lambda **_kwargs: None), db_session)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _: pytest.fail("IAM must not be called"))
+    audit = SimpleNamespace(record_action=lambda **_: pytest.fail("Unexpected audit"))
+    with pytest.raises(HTTPException) as exc:
+        iam_users.delete_access_key(username, "AK-MANAGED", context, user, audit, db_session)
+    assert exc.value.status_code == 409
     db_session.refresh(access)
     assert access.access_key_id == "AK-MANAGED"
     assert access.connection.is_active and not access.connection.remediation_required
-    assert access.connection.secret_access_key == "NEVER-IN-RESPONSE"
+    assert not personal_iam.deleted_keys
+    assert db_session.scalar(sa.select(UserS3Account)).browser_mode == "personal_iam"
 
 
-def test_manager_personal_key_reconciliation_ignores_changed_key(db_session, personal_iam):
-    from app.services.manager_personal_access_service import ManagerPersonalAccessService
-
-    _user_row, account, access = _browser_account(db_session)
-    service = ManagerPersonalAccessService(db_session)
-    record_id = service.prepare(("account", account.id), access_key="AK-MANAGED")
-    access.access_key_id = access.connection.access_key_id = "ROTATED"
-    db_session.commit()
-    service.reconcile(record_id, active=False, access_key="AK-MANAGED")
-    db_session.refresh(access)
-    assert not access.connection.remediation_required
-    assert access.connection.is_active and access.connection.access_key_id == "ROTATED"
-
-
-def test_manager_personal_user_rename_status_and_deletion(db_session, personal_iam, monkeypatch):
+def test_manager_personal_user_identity_and_status_are_protected(db_session, personal_iam, monkeypatch):
+    from fastapi import HTTPException
     from app.models.access_key_metadata import AccessKeyStatusChange
     from app.models.iam import IAMUserUpdate
     from app.routers.manager import iam_users
 
     user, account, access = _browser_account(db_session)
-    old_name = access.iam_username
+    name = access.iam_username
     context = S3ExecutionContext.from_account(account)
-    current_name = old_name
-    status_value = "Active"
-
-    def update_user(name, *, new_name, new_path):
-        nonlocal current_name
-        assert name == current_name and new_path is None
-        assert not db_session.in_transaction()
-        current_name = new_name
-
-    def update_status(name, key, status):
-        nonlocal status_value
-        assert (name, key) == (current_name, "AK-MANAGED")
-        assert not db_session.in_transaction()
-        status_value = status
-
-    monkeypatch.setattr(personal_iam, "update_user", update_user, raising=False)
-    monkeypatch.setattr(personal_iam, "get_user", lambda name: IAMUser(name=name) if name == current_name else None)
-    monkeypatch.setattr(personal_iam, "list_groups_for_user", lambda _name: [], raising=False)
-    monkeypatch.setattr(personal_iam, "list_user_policies", lambda _name: [], raising=False)
-    monkeypatch.setattr(personal_iam, "list_user_inline_policies", lambda _name: [], raising=False)
-    monkeypatch.setattr(personal_iam, "list_access_keys", lambda _name: [AccessKey(access_key_id="AK-MANAGED", status=status_value)], raising=False)
-    monkeypatch.setattr(personal_iam, "update_access_key_status", update_status, raising=False)
-    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: personal_iam)
-    audit = SimpleNamespace(record_action=lambda **_kwargs: None)
-
-    result = iam_users.update_user(old_name, IAMUserUpdate(name="renamed-personal-user"), context, user, audit, db_session)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _: personal_iam)
+    audit = SimpleNamespace(record_action=lambda **_: pytest.fail("Unexpected audit"))
+    for operation, args in [
+        (iam_users.update_user, (name, IAMUserUpdate(name="renamed-personal-user"))),
+        (iam_users.update_user, (name, IAMUserUpdate(path="/new/"))),
+        (iam_users.update_access_key_status, (name, "AK-MANAGED", AccessKeyStatusChange(active=False))),
+        (iam_users.delete_user, (name,)),
+    ]:
+        with pytest.raises(HTTPException) as exc:
+            operation(*args, context, user, audit, db_session)
+        assert exc.value.status_code == 409
     db_session.refresh(access)
-    assert result.management_source == "private_access" and result.management_owner == user.email
-    assert access.iam_username == access.remote_principal_identifier == current_name
-    assert access.connection.access_key_id == "AK-MANAGED"
+    assert access.iam_username == name and access.access_key_id == "AK-MANAGED"
+    assert access.connection.is_active and not access.connection.remediation_required
+    assert not personal_iam.deleted_users and not personal_iam.deleted_keys
 
-    iam_users.update_access_key_status(current_name, "AK-MANAGED", AccessKeyStatusChange(active=False), context, user, audit, db_session)
-    db_session.refresh(access)
-    assert access.connection.remediation_required and access.connection.access_key_id == "AK-MANAGED"
-    iam_users.update_access_key_status(current_name, "AK-MANAGED", AccessKeyStatusChange(active=True), context, user, audit, db_session)
-    db_session.refresh(access)
-    assert not access.connection.remediation_required
 
-    iam_users.delete_access_key(current_name, "AK-MANAGED", context, user, audit, db_session)
-    iam_users.delete_user(current_name, context, user, audit, db_session)
-    db_session.refresh(access)
-    assert personal_iam.deleted_users == [current_name]
-    assert access.iam_username is None and not access.created_remote_principal
-    assert access.connection.server_managed and access.connection.remediation_required
-    assert not access.connection.is_active and access.key_state == "revoked"
-    assert db_session.scalar(sa.select(UserS3Account)).browser_mode == "personal_iam"
-    assert personal_iam.created_keys == [old_name]
+@pytest.mark.parametrize("key_id", ["AK-MANAGED", "AK-ADDITIONAL"])
+def test_browser_iam_scheduled_expiration_is_blocked(db_session, personal_iam, monkeypatch, key_id):
+    _user, account, access = _browser_account(db_session)
+    row = ManagerAccessKeyMetadata(
+        account_id=account.id, principal_name=access.iam_username, access_key_id=key_id,
+        expires_at=utcnow() - timedelta(minutes=1), expiration_state="scheduled",
+    )
+    db_session.add(row)
+    db_session.commit()
+    monkeypatch.setattr(AccessKeyExpirationService, "_iam_service_for_account", lambda *_: pytest.fail("IAM must not be called"))
+    result = AccessKeyExpirationService(db_session).run_due()
+    db_session.refresh(row)
+    assert result.blocked == 1 and row.expiration_state == "blocked"
+    assert not personal_iam.deleted_keys
+    assert access.connection.is_active
 
 
 def test_last_direct_grant_retires_key_and_reissues_only_on_use(db_session, personal_iam):
@@ -856,15 +791,33 @@ def test_manager_rgw_personal_key_deletion_preserves_grant_and_technical_key(db_
     assert listed["TECHNICAL"].is_ui_managed
     with pytest.raises(HTTPException):
         ceph_keys.delete_ceph_access_key("TECHNICAL", context, user, audit, db_session)
-    ceph_keys.delete_ceph_access_key("PERSONAL", context, user, audit, db_session)
+    from app.models.access_key_metadata import AccessKeyMetadataInput, AccessKeyStatusChange
+    for operation, args in [
+        (ceph_keys.delete_ceph_access_key, ("PERSONAL",)),
+        (ceph_keys.update_ceph_access_key_status, ("PERSONAL", AccessKeyStatusChange(active=False))),
+        (ceph_keys.update_ceph_access_key_metadata, ("PERSONAL", AccessKeyMetadataInput(expires_at=None))),
+    ]:
+        with pytest.raises(HTTPException) as exc:
+            operation(*args, context, user, audit, db_session)
+        assert exc.value.status_code == 409
     access = db_session.scalar(sa.select(ManagedPrivateAccess))
-    assert keys == ["TECHNICAL", "FOREIGN"]
-    assert access.key_state == "revoked" and access.connection.remediation_required
-    assert access.connection.server_managed and not access.connection.is_active
-    assert not access.connection.secret_access_key
+    assert keys == ["TECHNICAL", "FOREIGN", "PERSONAL"]
+    assert access.connection.server_managed and access.connection.is_active
+    assert not access.connection.remediation_required
     assert db_session.scalar(sa.select(UserS3User)).browser_mode == "personal_key"
-    with pytest.raises(ManagedPrivateAccessConflict):
-        service.browser_credentials(user, resource)
+    assert service.browser_credentials(user, resource) == ("PERSONAL", "PERSONAL-SECRET")
+    row = ManagerAccessKeyMetadata(
+        s3_user_id=resource.id, access_key_id="PERSONAL", expires_at=utcnow() - timedelta(minutes=1),
+        expiration_state="scheduled",
+    )
+    db_session.add(row)
+    db_session.commit()
+    monkeypatch.setattr(S3UserRgwContextService, "admin_for_endpoint", lambda *_: pytest.fail("RGW must not be called"))
+    result = AccessKeyExpirationService(db_session).run_due()
+    db_session.refresh(row)
+    assert result.blocked == 1 and row.expiration_state == "blocked"
+    assert access.connection.is_active
+
 
 
 def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_session, monkeypatch, personal_iam):

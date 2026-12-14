@@ -20,8 +20,8 @@ from app.services.access_key_metadata_service import AccessKeyMetadataService
 from app.services.s3_user_key_management_service import S3UserKeyManagementService
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
+    owner_label,
 )
-from app.services.manager_personal_access_service import ManagerPersonalAccessService, owner_label
 from app.utils.http_errors import raise_http_error_from_value_error, raise_http_exception_from_exception
 
 router = APIRouter(prefix="/manager/ceph/keys", tags=["manager-ceph-keys"])
@@ -35,6 +35,14 @@ def _resolve_s3_user_id(context: S3ExecutionContext) -> int:
             detail="Ceph key management is not available for this context",
         )
     return s3_user_id
+
+
+def _ensure_unmanaged_key(db: Session, s3_user_id: int, access_key: str) -> None:
+    if ManagedPrivateAccessQueryService(db).managed_key("s3_user", s3_user_id, access_key) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This access key is protected by its BucketReef management workflow",
+        )
 
 
 @router.get("", response_model=list[S3UserAccessKey])
@@ -121,6 +129,8 @@ def update_ceph_access_key_metadata(
     db: Session = Depends(get_db),
 ) -> AccessKeyMetadata:
     s3_user_id = _resolve_s3_user_id(context)
+    if AccessKeyMetadataService(db).expiration_requested(payload):
+        _ensure_unmanaged_key(db, s3_user_id, access_key)
     service = S3UserKeyManagementService(db)
     metadata_service = AccessKeyMetadataService(db)
     try:
@@ -168,6 +178,7 @@ def update_ceph_access_key_status(
     db: Session = Depends(get_db),
 ) -> S3UserAccessKey:
     s3_user_id = _resolve_s3_user_id(context)
+    _ensure_unmanaged_key(db, s3_user_id, access_key)
     service = S3UserKeyManagementService(db)
     if payload.active and AccessKeyMetadataService(db).expiration_due(
         s3_user_id=s3_user_id,
@@ -178,10 +189,7 @@ def update_ceph_access_key_status(
             detail="Remove or move the expired access-key expiration before enabling this key",
         )
     try:
-        personal = ManagerPersonalAccessService(db)
-        record_id = personal.prepare(("s3_user", s3_user_id), access_key=access_key)
         updated = service.set_key_status(s3_user_id, access_key, payload.active)
-        personal.reconcile(record_id, active=payload.active, access_key=access_key)
         audit_service.record_action(
             user=current_user,
             scope="manager",
@@ -210,12 +218,10 @@ def delete_ceph_access_key(
     db: Session = Depends(get_db),
 ) -> Response:
     s3_user_id = _resolve_s3_user_id(context)
+    _ensure_unmanaged_key(db, s3_user_id, access_key)
     service = S3UserKeyManagementService(db)
     try:
-        personal = ManagerPersonalAccessService(db)
-        record_id = personal.prepare(("s3_user", s3_user_id), access_key=access_key)
         service.delete_key(s3_user_id, access_key)
-        personal.reconcile(record_id, deleted_key=access_key)
         AccessKeyMetadataService(db).delete_s3_user_metadata(s3_user_id, access_key)
         audit_service.record_action(
             user=current_user,

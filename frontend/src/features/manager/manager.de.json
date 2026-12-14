@@ -412,6 +412,7 @@
   "Inline policy updated.": "Inline-Richtlinie aktualisiert.",
   "Insert template": "Vorlage einfügen",
   "Interface key is locked": "Die Interface-ID ist gesperrt",
+  "Personal access key is locked": "Der persönliche Zugriffsschlüssel ist gesperrt",
   "KMS key ID (optional)": "KMS-Schlüssel-ID (optional)",
   "Key ID, alias, or ARN supported by the endpoint": "Schlüssel-ID, Alias oder ARN, die vom Endpunkt unterstützt werden",
   "Keys": "Schlüssel",

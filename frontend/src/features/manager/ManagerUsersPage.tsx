@@ -394,7 +394,7 @@ export default function ManagerUsersPage() {
       mobileActions: (user) => [
         { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/users/${encodeURIComponent(user.name)}` },
         { id: "delete", label: text(busy === user.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(user.name),
-          disabled: busy === user.name || (user.is_bucketreef_managed && user.management_source !== "private_access"), danger: true },
+          disabled: busy === user.name || user.is_bucketreef_managed, danger: true },
       ],
       actionWidth: "compact",
       render: (user) => (
@@ -408,7 +408,7 @@ export default function ManagerUsersPage() {
           <ListActionButton
             onClick={() => handleDelete(user.name)}
              variant="danger"
-            disabled={busy === user.name || (user.is_bucketreef_managed && user.management_source !== "private_access")}
+            disabled={busy === user.name || user.is_bucketreef_managed}
           >
             {text(busy === user.name ? "Deleting..." : "Delete")}
           </ListActionButton>

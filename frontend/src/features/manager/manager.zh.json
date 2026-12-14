@@ -412,6 +412,7 @@
   "Inline policy updated.": "内联策略已更新。",
   "Insert template": "插入模板",
   "Interface key is locked": "接口密钥已锁定",
+  "Personal access key is locked": "个人访问密钥已锁定",
   "KMS key ID (optional)": "KMS 密钥 ID（可选）",
   "Key ID, alias, or ARN supported by the endpoint": "端点支持的密钥 ID、别名或 ARN",
   "Keys": "密钥",

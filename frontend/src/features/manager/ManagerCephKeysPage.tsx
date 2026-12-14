@@ -140,7 +140,7 @@ export default function ManagerCephKeysPage() {
   };
 
   const toggleKey = async (key: ManagerCephAccessKey) => {
-    if (!canManageCephKeys || key.is_ui_managed) return;
+    if (!canManageCephKeys || key.is_ui_managed || key.is_private_access_managed) return;
     const currentlyActive = key.is_active;
     setBusy(`toggle:${key.access_key_id}`);
     setError(null);
@@ -157,7 +157,7 @@ export default function ManagerCephKeysPage() {
   };
 
   const deleteKey = async (key: ManagerCephAccessKey) => {
-    if (!canManageCephKeys || key.is_ui_managed) return;
+    if (!canManageCephKeys || key.is_ui_managed || key.is_private_access_managed) return;
     setBusy(`delete:${key.access_key_id}`);
     setError(null);
     setActionMessage(null);
@@ -285,7 +285,8 @@ export default function ManagerCephKeysPage() {
       mobileRole: "actions",
       render: (key) => {
         const active = key.is_active;
-        const locked = Boolean(key.is_ui_managed);
+        const locked = Boolean(key.is_ui_managed || key.is_private_access_managed);
+        const lockReason = key.is_ui_managed ? text("Interface key is locked") : text("Personal access key is locked");
         const expirationPast = accessKeyExpirationIsPast(key.expires_at);
         const canEditDetails = Boolean(managerAccessKeyMetadataEnabled || (managerAccessKeyExpirationEnabled && !locked));
         return (
@@ -307,7 +308,7 @@ export default function ManagerCephKeysPage() {
               onClick={() => handleToggleKey(key)}
               disabled={Boolean(busy) || locked || (!active && expirationPast)}
               title={locked
-                ? text("Interface key is locked")
+                ? lockReason
                 : (!active && expirationPast)
                   ? text("Remove or move the expired access-key expiration before enabling this key")
                   : undefined}
@@ -319,7 +320,7 @@ export default function ManagerCephKeysPage() {
               onClick={() => handleDeleteKey(key)}
                variant="danger"
               disabled={Boolean(busy) || locked}
-              title={locked ? text("Interface key is locked") : undefined}
+              title={locked ? lockReason : undefined}
             >
               {text(busy === `delete:${key.access_key_id}` ? "Deleting..." : "Delete")}
             </ListActionButton>
@@ -430,8 +431,9 @@ export default function ManagerCephKeysPage() {
           expirationEnabled={Boolean(
             managerAccessKeyExpirationEnabled
             && !metadataDialog.key?.is_ui_managed
+            && !metadataDialog.key?.is_private_access_managed
           )}
-          expirationLockedReason={metadataDialog.key?.expires_at && metadataDialog.key.is_ui_managed
+          expirationLockedReason={metadataDialog.key?.expires_at && (metadataDialog.key.is_ui_managed || metadataDialog.key.is_private_access_managed)
             ? "This key is managed by BucketReef. Its expiration cannot be changed from the generic key inventory."
             : undefined}
           busy={busy === "create" || busy?.startsWith("metadata:") === true}

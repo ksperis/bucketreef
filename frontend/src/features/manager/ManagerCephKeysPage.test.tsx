@@ -109,7 +109,7 @@ describe("ManagerCephKeysPage", () => {
     const personalRow = screen.getByText("Personal access").closest("tr")!;
     const actions = Array.from(personalRow.querySelectorAll("button")).filter(button => ["Enable", "Disable", "Delete"].includes(button.textContent ?? ""));
     expect(actions).toHaveLength(2);
-    actions.forEach(button => expect(button).toBeEnabled());
+    actions.forEach(button => expect(button).toBeDisabled());
   });
 
 

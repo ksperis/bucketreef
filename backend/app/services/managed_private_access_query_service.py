@@ -10,6 +10,11 @@ from app.core.domain_enums import MANAGED_PRIVATE_ACCESS_ACTIVE_STATES
 from app.db import ManagedPrivateAccess
 
 
+def owner_label(row: ManagedPrivateAccess) -> str | None:
+    owner = row.owner
+    return (owner.full_name or owner.email) if owner else None
+
+
 class ManagedPrivateAccessQueryService:
     """Centralize read-only queries used to protect managed private resources."""
 

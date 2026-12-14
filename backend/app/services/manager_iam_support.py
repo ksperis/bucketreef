@@ -31,7 +31,6 @@ from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
 from app.services.managed_private_access_sources import iam_source_reference
-from app.services.manager_personal_access_service import ManagerPersonalAccessService
 from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
 from app.services.resource_name_validation import validate_inline_policy_requests
 from app.services.rgw_iam import RGWIAMError, RGWIAMService, get_iam_service_for_execution_context
@@ -138,7 +137,7 @@ def portal_iam_owner(db: Session, context: S3ExecutionContext, username: str,
 
 
 def ensure_unmanaged_iam_user(
-    db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = True,
+    db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = False,
 ) -> None:
     managed = managed_iam_user_source(db, context, user_name)
     if managed is None or (allow_personal_access and managed[0] == "private_access"):
@@ -171,25 +170,16 @@ def update_iam_user(
     user_name: str,
     payload: IAMUserUpdate,
 ) -> ManagerIAMUserUpdateResult:
+    ensure_unmanaged_iam_user(db, context, user_name)
     existing = service.get_user(user_name)
     if existing is None:
         raise ManagerIAMUserNotFoundError("User not found")
-    ensure_unmanaged_iam_user(db, context, user_name)
 
     new_name = payload.name if payload.name is not None and payload.name != user_name else None
     if new_name is not None:
         ensure_unmanaged_iam_user(db, context, new_name, allow_personal_access=False)
     new_path = payload.path if payload.path is not None and payload.path != existing.path else None
-    personal = ManagerPersonalAccessService(db)
-    record_id = None
-    managed = managed_iam_user_source(db, context, user_name)
-    if new_name is not None and managed is not None and managed[0] == "private_access":
-        record_id = personal.prepare(iam_source_reference(context), username=user_name)
-        if record_id is not None:
-            db.rollback()
     service.update_user(user_name, new_name=new_name, new_path=new_path)
-    if record_id is not None:
-        personal.reconcile(record_id, username=user_name, new_name=new_name)
 
     effective_name = new_name or user_name
     if new_name is not None and context.id is not None:

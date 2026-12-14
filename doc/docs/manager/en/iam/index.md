@@ -36,9 +36,10 @@ instead.
      resource tab when possible.
    - Portal-managed identities are read-only on the Details page and protected
      by the Manager API. Use the Portal workflow to manage them. Browser personal
-     IAM identities and their keys are identified by their source and owner but
-     remain editable in Manager under native IAM permissions. An explicit change
-     can interrupt Browser access and BucketReef does not automatically undo it.
+     IAM identities are also protected against renaming, path changes, deletion,
+     and all generic key mutations, including key creation and expiration.
+     Manager can still edit their native IAM policies and ordinary group
+     memberships. These changes apply immediately to Browser storage permissions.
      Private Connection protections in Profile remain unchanged. Portal technical IAM groups
      (`bkr-portal-manager` and `bkr-portal-user`) also reject generic creation,
      deletion, membership and policy mutations in Manager.

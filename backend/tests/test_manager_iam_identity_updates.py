@@ -849,7 +849,7 @@ def test_portal_group_mutations_are_rejected_before_iam_calls(monkeypatch, group
     assert audit.calls == []
 
 
-@pytest.mark.parametrize("management_source", ["portal"])
+@pytest.mark.parametrize("management_source", ["portal", "private_access", "private_connection"])
 @pytest.mark.parametrize("operation,extra", [
     ("delete_user", {}),
     ("create_access_key", {}),
@@ -861,11 +861,25 @@ def test_portal_group_mutations_are_rejected_before_iam_calls(monkeypatch, group
     ("attach_user_policy", {"payload": Policy(name="read", arn="arn:policy/read")}),
     ("detach_user_policy", {"policy_arn": "arn:policy/read"}),
 ])
-def test_managed_user_mutations_are_rejected_before_iam_calls(monkeypatch, management_source, operation, extra):
+def test_managed_user_mutations_follow_workflow_permissions(monkeypatch, management_source, operation, extra):
     monkeypatch.setattr(
         manager_iam_support, "managed_iam_user_source",
         lambda _db, _account, _name: (management_source, None),
     )
+    if management_source == "private_access" and operation in {
+        "put_user_inline_policy", "delete_user_inline_policy", "attach_user_policy", "detach_user_policy",
+    }:
+        service = _CreateIdentityService()
+        monkeypatch.setattr(service, "get_user_inline_policy", lambda *_: None, raising=False)
+        monkeypatch.setattr(service, "get_policy", lambda *_: None, raising=False)
+        monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _: service)
+        audit = _Audit()
+        getattr(iam_users, operation)(
+            "alice", **extra, context=_context(), current_user=object(), audit_service=audit, db=object(),
+        )
+        assert len(service.calls) == 1 and service.calls[0][0] == operation
+        assert len(audit.calls) == 1
+        return
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: pytest.fail("IAM must not be called"))
     audit = _Audit()
     with pytest.raises(HTTPException) as exc_info:
@@ -876,16 +890,26 @@ def test_managed_user_mutations_are_rejected_before_iam_calls(monkeypatch, manag
     assert audit.calls == []
 
 
-@pytest.mark.parametrize("management_source", ["portal"])
+@pytest.mark.parametrize("management_source", ["portal", "private_access", "private_connection"])
 @pytest.mark.parametrize("operation,extra", [
     ("add_user_to_group", {"payload": IAMUser(name="alice")}),
     ("remove_user_from_group", {"user_name": "alice"}),
 ])
-def test_managed_user_cannot_be_added_to_or_removed_from_other_groups(monkeypatch, management_source, operation, extra):
+def test_managed_user_group_membership_follows_workflow_permissions(monkeypatch, management_source, operation, extra):
     monkeypatch.setattr(
         manager_iam_support, "managed_iam_user_source",
         lambda _db, _account, _name: (management_source, None),
     )
+    if management_source == "private_access":
+        service = _CreateIdentityService()
+        monkeypatch.setattr(iam_groups, "get_iam_service_for_context", lambda _: service)
+        audit = _Audit()
+        getattr(iam_groups, operation)(
+            "researchers", **extra, context=_context(), current_user=object(), audit_service=audit, db=object(),
+        )
+        assert service.calls == [(operation, ("researchers", "alice"), {})]
+        assert len(audit.calls) == 1
+        return
     monkeypatch.setattr(iam_groups, "get_iam_service_for_context", lambda _account: pytest.fail("IAM must not be called"))
     audit = _Audit()
     with pytest.raises(HTTPException) as exc_info:

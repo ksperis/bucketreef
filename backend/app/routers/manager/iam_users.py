@@ -57,9 +57,9 @@ from app.services.manager_iam_support import (
 )
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
+    owner_label,
 )
 from app.services.managed_private_access_sources import iam_source_reference
-from app.services.manager_personal_access_service import ManagerPersonalAccessService, owner_label
 from app.services.rgw_iam import RGWIAMError, RGWIAMService
 
 router = APIRouter(prefix="/manager/iam/users", tags=["manager-iam-users"])
@@ -81,8 +81,8 @@ def _annotate_managed_user(db: Session, context: S3ExecutionContext, item: IAMUs
     return item
 
 
-def _ensure_unmanaged_user(db: Session, context: S3ExecutionContext, user_name: str) -> None:
-    ensure_unmanaged_iam_user(db, context, user_name)
+def _ensure_unmanaged_user(db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = False) -> None:
+    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=allow_personal_access)
 
 
 @router.get("/page", response_model=IAMUserPage)
@@ -208,12 +208,7 @@ def delete_user(
     _ensure_unmanaged_user(db, context, user_name)
     service = get_iam_service_for_context(context)
     try:
-        personal = ManagerPersonalAccessService(db)
-        record_id = personal.prepare(iam_source_reference(context), username=user_name)
-        if record_id is not None:
-            db.rollback()
         service.delete_user(user_name)
-        personal.reconcile(record_id, username=user_name, deleted_user=True)
         if context.id is not None:
             AccessKeyMetadataService(db).delete_iam_principal_metadata(context.id, user_name)
         audit_service.record_action(
@@ -268,8 +263,8 @@ def list_access_keys(
                     key.management_source = "portal"
                     key.management_owner = (portal_iam_owner(db, context, user_name, access_key_id=key.access_key_id)
                                             or portal_iam_owner(db, context, user_name))
-                elif principal_source[0] == "private_connection" and source is not None:
-                    key.management_source = "private_connection"
+                elif principal_source[0] in {"private_connection", "private_access"} and source is not None:
+                    key.management_source = principal_source[0]
                     row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, user_name)
                     key.management_owner = owner_label(row) if row is not None else None
         return keys
@@ -394,12 +389,7 @@ def update_access_key_status(
     service = get_iam_service_for_context(context)
     status_value = "Active" if payload.active else "Inactive"
     try:
-        personal = ManagerPersonalAccessService(db)
-        record_id = personal.prepare(iam_source_reference(context), username=user_name, access_key=access_key_id)
-        if record_id is not None:
-            db.rollback()
         service.update_access_key_status(user_name, access_key_id, status_value)
-        personal.reconcile(record_id, username=user_name, active=payload.active, access_key=access_key_id)
         updated = next(
             (key for key in service.list_access_keys(user_name) if key.access_key_id == access_key_id),
             None,
@@ -434,12 +424,7 @@ def delete_access_key(
     _ensure_unmanaged_user(db, context, user_name)
     service = get_iam_service_for_context(context)
     try:
-        personal = ManagerPersonalAccessService(db)
-        record_id = personal.prepare(iam_source_reference(context), username=user_name, access_key=access_key_id)
-        if record_id is not None:
-            db.rollback()
         service.delete_access_key(user_name, access_key_id)
-        personal.reconcile(record_id, username=user_name, deleted_key=access_key_id)
         if context.id is not None:
             AccessKeyMetadataService(db).delete_iam_metadata(context.id, user_name, access_key_id)
         audit_service.record_action(
@@ -483,7 +468,7 @@ def put_user_inline_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> InlinePolicy:
-    _ensure_unmanaged_user(db, context, user_name)
+    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
     validate_inline_policy_request(payload.name, "user", context)
     validate_inline_policy_request(policy_name, "user", context, loc=("path", "policy_name"))
     ensure_inline_policy_name(payload, policy_name)
@@ -515,7 +500,7 @@ def delete_user_inline_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
-    _ensure_unmanaged_user(db, context, user_name)
+    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     run_audited_iam_mutation(
         mutation=lambda: service.delete_user_inline_policy(user_name, policy_name),
@@ -548,7 +533,7 @@ def attach_user_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> Policy:
-    _ensure_unmanaged_user(db, context, user_name)
+    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     return run_audited_iam_mutation(
         mutation=lambda: attach_iam_policy(
@@ -576,7 +561,7 @@ def detach_user_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
-    _ensure_unmanaged_user(db, context, user_name)
+    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     run_audited_iam_mutation(
         mutation=lambda: service.detach_user_policy(user_name, policy_arn),

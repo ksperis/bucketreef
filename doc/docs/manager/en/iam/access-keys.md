@@ -93,11 +93,10 @@ credentials.
 
 !!! note
     A key marked **Personal access** belongs to a server-managed private
-    connection. Manager allows explicit native key operations, including
-    disabling or deleting the key. These actions can interrupt Browser access
-    and BucketReef does not automatically recreate a key explicitly deleted in
-    Manager. The Profile protection remains unchanged. For access withdrawal,
-    manage the corresponding grant through Admin.
+    connection. Manager protects it against enabling, disabling, deletion and
+    expiration changes. Ordinary keys on the same RGW User remain manageable.
+    Names and notes can still be edited when metadata is enabled. For access
+    withdrawal, manage the corresponding grant through Admin.
 
 !!! note
     This feature does not grant storage permission by itself. The resulting key
@@ -129,7 +128,9 @@ credentials.
 !!! note
     BucketReef interface keys and keys owned by personal access cannot
     receive an expiration from this inventory because their lifecycle is owned
-    by their dedicated BucketReef workflows.
+    by their dedicated BucketReef workflows. Previously scheduled expirations
+    for protected personal keys are blocked when the scheduler encounters them.
+    Existing disabled or missing keys are not automatically repaired.
 
 ## Related pages
 

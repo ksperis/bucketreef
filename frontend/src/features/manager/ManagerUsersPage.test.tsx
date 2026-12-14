@@ -338,7 +338,7 @@ describe("ManagerUsersPage", () => {
 
 
 
-  it("marks personal IAM identities and permits deletion in Manager", async () => {
+  it("marks personal IAM identities and protects deletion in Manager", async () => {
     useExecutionContextMock.mockReturnValue({
       contexts: [{ id: "acc-1", kind: "account", display_name: "Tenant account", endpoint_name: "Default" }],
       selectedContextId: "acc-1",
@@ -358,6 +358,7 @@ describe("ManagerUsersPage", () => {
         inline_policies: [],
         has_keys: true,
         is_private_access_managed: true,
+        is_bucketreef_managed: true,
         managed_connection_id: 77,
         management_source: "private_access",
         management_owner: "Alice",
@@ -373,7 +374,7 @@ describe("ManagerUsersPage", () => {
 
     expect(await screen.findByText("Personal access")).toHaveAttribute("title", "Managed personal access identity");
     expect(screen.getByText("Browser · Alice")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
   });
 
   it("preserves mobile More actions, personal identity actions and focus", async () => {

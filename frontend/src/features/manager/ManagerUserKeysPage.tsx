@@ -11,6 +11,7 @@ import type { AccessKeyMetadataInput } from "../../api/accessKeyContracts";
 import {
   AccessKey,
   createIamAccessKey,
+  getIamUser,
   deleteIamAccessKey,
   listIamAccessKeys,
   updateIamAccessKeyMetadata,
@@ -47,6 +48,8 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
   } = useExecutionContext();
   const needsContextSelection = requiresContextSelection && !contextIdForApi;
   const isS3User = selectedContextKind === "s3_user";
+  const [identity, setIdentity] = useState<{ context: S3ExecutionContextSelector; name: string; managed: boolean } | null>(null);
+  const identityLocked = identity === null || identity.context !== contextIdForApi || identity.name !== userName || identity.managed;
   const [keys, setKeys] = useState<AccessKey[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +73,8 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
     setLoading(true);
     setError(null);
     try {
-      const data = await listIamAccessKeys(contextId, targetUser);
+      const [data, principal] = await Promise.all([listIamAccessKeys(contextId, targetUser), getIamUser(contextId, targetUser)]);
+      setIdentity({ context: contextId, name: targetUser, managed: Boolean(principal.is_bucketreef_managed) });
       setKeys(data);
     } catch (err) {
       setError(extractApiError(err, "Unexpected error"));
@@ -81,6 +85,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
 
   useEffect(() => {
     if (needsContextSelection || isS3User) {
+      setIdentity(null);
       setKeys([]);
       setLoading(false);
       return;
@@ -91,7 +96,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
   }, [contextIdForApi, needsContextSelection, isS3User, userName, accessMode, load]);
 
   const createKey = async (metadata?: AccessKeyMetadataInput) => {
-    if (needsContextSelection || !userName) return;
+    if (identityLocked || needsContextSelection || !userName) return;
     setBusy("create");
     setError(null);
     setActionMessage(null);
@@ -114,6 +119,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
   };
 
   const handleCreateKey = () => {
+    if (identityLocked) return;
     if (managerAccessKeyMetadataEnabled || managerAccessKeyExpirationEnabled) {
       setMetadataError(null);
       setMetadataDialog({ mode: "create" });
@@ -140,7 +146,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
   };
 
   const deleteKey = async (keyId: string) => {
-    if (needsContextSelection || !userName) return;
+    if (identityLocked || needsContextSelection || !userName) return;
     setBusy(`delete:${keyId}`);
     setError(null);
     setActionMessage(null);
@@ -156,7 +162,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
   };
 
   const toggleKey = async (keyId: string, nextActive: boolean) => {
-    if (needsContextSelection || !userName) return;
+    if (identityLocked || needsContextSelection || !userName) return;
     setBusy(`toggle:${keyId}`);
     setError(null);
     setActionMessage(null);
@@ -275,7 +281,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
       mobileRole: "actions",
       render: (key) => {
         const active = isKeyActive(key);
-        const managed = key.management_source === "portal" || key.management_source === "private_connection";
+        const managed = identityLocked || Boolean(key.management_source);
         const expirationPast = accessKeyExpirationIsPast(key.expires_at);
         const canEditDetails = !managed && Boolean(managerAccessKeyMetadataEnabled || managerAccessKeyExpirationEnabled);
         return (
@@ -360,7 +366,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
           title={text("Keys")}
           countLabel={text(keys.length === 1 ? "{count} key" : "{count} keys", { count: keys.length })}
           actions={embedded ? (
-            <ListActionButton type="button" onClick={handleCreateKey} disabled={busy === "create"}>
+            <ListActionButton type="button" onClick={handleCreateKey} disabled={identityLocked || busy === "create"}>
               {text(busy === "create" ? "Creating..." : "New key")}
             </ListActionButton>
           ) : undefined}
@@ -425,6 +431,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
         {
           label: text(busy === "create" ? "Creating..." : "New key"),
           onClick: handleCreateKey,
+          disabled: identityLocked || busy === "create",
           variant: "primary",
         },
       ]}

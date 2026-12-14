@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ManagerUserKeysPage from "./ManagerUserKeysPage";
 
 const listKeysMock = vi.fn();
+const getUserMock = vi.fn();
 const createKeyMock = vi.fn();
 const updateMetadataMock = vi.fn();
 const useExecutionContextMock = vi.fn();
@@ -18,6 +19,7 @@ vi.mock("../../api/managerIamUsers", async () => {
   const actual = await vi.importActual<typeof import("../../api/managerIamUsers")>("../../api/managerIamUsers");
   return {
     ...actual,
+    getIamUser: (...args: unknown[]) => getUserMock(...args),
     listIamAccessKeys: (...args: unknown[]) => listKeysMock(...args),
     createIamAccessKey: (...args: unknown[]) => createKeyMock(...args),
     updateIamAccessKeyMetadata: (...args: unknown[]) => updateMetadataMock(...args),
@@ -39,6 +41,7 @@ function renderPage(embedded = false) {
 describe("ManagerUserKeysPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getUserMock.mockResolvedValue({ name: "alice", is_bucketreef_managed: false });
     useExecutionContextMock.mockReturnValue({
       selectedContextKind: "account",
       contextIdForApi: "acc-2",
@@ -63,7 +66,8 @@ describe("ManagerUserKeysPage", () => {
     updateMetadataMock.mockResolvedValue({ name: "updated-name", notes: "Updated notes" });
   });
 
-  it("marks managed keys and permits direct lifecycle actions in Manager", async () => {
+  it("marks managed keys and blocks direct lifecycle actions in Manager", async () => {
+    getUserMock.mockResolvedValue({ name: "alice", is_bucketreef_managed: true });
     renderPage();
 
     expect(await screen.findByText("AK-MANAGED")).toBeInTheDocument();
@@ -74,8 +78,17 @@ describe("ManagerUserKeysPage", () => {
     const deleteButton = Array.from(row.querySelectorAll("button")).find(button => button.textContent === "Delete")!;
     expect(updateButton!.closest("td")).toHaveClass("w-px");
     expect(updateButton!.closest("td")).not.toHaveClass("w-64");
-    expect(updateButton).toBeEnabled();
-    expect(deleteButton).toBeEnabled();
+    expect(updateButton).toBeDisabled();
+    expect(deleteButton).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New key" })).toBeDisabled();
+  });
+
+  it("blocks creating keys for a managed identity even when it has no keys", async () => {
+    getUserMock.mockResolvedValue({ name: "alice", is_bucketreef_managed: true });
+    listKeysMock.mockResolvedValue([]);
+    renderPage(true);
+    await waitFor(() => expect(getUserMock).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "New key" })).toBeDisabled();
   });
 
   it("keeps embedded key actions and count in the shared list toolbar", async () => {
