@@ -2,6 +2,14 @@
 
 ## Bucket migration progress counts
 
+Apply revision `0288_derive_preparation_item_count` before starting the updated
+backend. The Manager list, detail and progress stream count checked buckets from
+the saved preparation report. A newly queued check starts at zero. During
+recovery from an interrupted check, the count follows the last saved report
+until a new report is recorded. The revision adds an empty item list to old
+reports that contain only diagnostics and preserves the diagnostics. Downgrade
+rebuilds the column from the saved reports. The Manager API fields are preserved.
+
 Apply revision `0287_derive_migration_item_counts` before starting the updated
 backend. The five progress counts in the Manager API and migration webhooks
 now reflect the stored bucket statuses. The migration removes the duplicate

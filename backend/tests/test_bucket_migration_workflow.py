@@ -8,6 +8,7 @@ import json
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.orm import Session
 from botocore.exceptions import ClientError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.db import BucketMigration, BucketMigrationItem, PortalStorageSpaceMetadata
@@ -36,7 +37,7 @@ from app.services.bucket_migration_service import BucketMigrationService
 from app.services.s3_client import S3OperationError
 from app.services.bucket_migration.workflow import available_actions, preparation_state
 from app.services.managed_resource_naming import MIGRATION_PROBE_OBJECT_KEY
-from app.services.mappers.bucket_migration import bucket_migration_to_detail
+from app.services.mappers.bucket_migration import bucket_migration_to_detail, bucket_migration_to_list_item
 from app.utils.time import utcnow
 from tests.test_bucket_migration_service import (
     _create_account,
@@ -262,6 +263,25 @@ def test_start_precondition_failure_retries_sqlite_busy(prepared, db_session):
     assert len(statements) >= 2
     assert migration.preparation_status == "stale"
     assert migration.precheck_report["checks"][0]["code"] == "start_precondition_changed"
+
+
+def test_start_failure_cannot_overwrite_a_new_precheck(prepared):
+    service, migration, _ = prepared
+    migration_id = migration.id
+    service.run_precheck(migration_id, active_checks=True)
+
+    def queue_checks_while_revalidating(_migration):
+        with Session(service.db.get_bind()) as db:
+            BucketMigrationService(db).request_precheck(migration_id, active_checks=True)
+        raise ValueError("Source versioning changed since preparation")
+
+    service._revalidate_transfer_preconditions = queue_checks_while_revalidating
+    with pytest.raises(ValueError, match="versioning changed"):
+        service.start_migration(migration_id, configuration_revision=1)
+
+    current = service.get_migration(migration_id)
+    assert current.preparation_status == "checking"
+    assert current.precheck_report is None
 
 
 def test_immediate_copy_requires_interruption_confirmation(prepared):
@@ -793,26 +813,39 @@ def test_stale_worker_cannot_publish_ready(prepared):
     assert service.get_migration(migration.id).preparation_status == "checking"
 
 
-def test_precheck_progress_checkpoint_persists_completed_item_count(prepared):
+@pytest.mark.parametrize("resuming", [False, True])
+def test_precheck_progress_tracks_the_saved_report(prepared, resuming):
     service, migration, _ = prepared
     progress_counts: list[int] = []
+    service.request_precheck(migration.id, active_checks=True)
+    if resuming:
+        migration.precheck_report = {"items": [{"bucket": "source-bucket"}]}
+        migration.worker_lease_owner = "expired-worker"
+        migration.worker_lease_until = utcnow() - timedelta(seconds=1)
+        service._commit()
+    assert service.claim_next_preparation_id(worker_id="checker", lease_seconds=60) == migration.id
+
+    def list_count():
+        (stored, counts), = service.list_migrations()
+        return bucket_migration_to_list_item(stored, counts).preparation_completed_items
 
     def run_planner(_migration, *, checked_at, on_progress):
+        progress_counts.append(list_count())
         report = {
             "checked_at": checked_at.isoformat(),
             "items": [{"bucket": "source-bucket"}],
             "errors": 0,
         }
         on_progress(report)
-        progress_counts.append(migration.preparation_completed_items)
+        progress_counts.append(list_count())
         return report
 
     service._precheck_planner.run = Mock(side_effect=run_planner)
 
-    checked = service.run_precheck(migration.id, active_checks=True)
+    checked = service.run_precheck(migration.id, worker_id="checker")
 
-    assert progress_counts == [1]
-    assert checked.preparation_completed_items == 1
+    assert progress_counts == [int(resuming), 1]
+    assert list_count() == 1
     assert checked.preparation_status == "ready"
 
 
@@ -1941,6 +1974,7 @@ def test_precheck_api_returns_202_and_result_survives_reopen(
         )
         assert response.status_code == 202
         assert response.json()["status"] == "draft"
+        assert response.json()["preparation_completed_items"] == 0
         assert (
             client.get(f"/api/manager/migrations/{migration.id}").json()[
                 "preparation_status"
@@ -1952,6 +1986,9 @@ def test_precheck_api_returns_202_and_result_survives_reopen(
         reopened = client.get(f"/api/manager/migrations/{migration.id}").json()
         assert reopened["status"] == "draft"
         assert reopened["preparation_status"] == "unverified"
+        assert reopened["preparation_completed_items"] == len(reopened["precheck_report"]["items"]) == 1
+        listed = client.get("/api/manager/migrations").json()["items"]
+        assert [row["preparation_completed_items"] for row in listed if row["id"] == migration.id] == [1]
         assert persisted_report["configuration_revision"] == 1
         assert "source_profile" in persisted_report["items"][0]
         assert set(reopened["precheck_report"]) == {
@@ -1974,6 +2011,10 @@ def test_precheck_api_returns_202_and_result_survives_reopen(
         }
         assert "source_profile" not in reopened["precheck_report"]["items"][0]
         assert not reopened["available_actions"]["start"]["enabled"]
+        queued_again = client.post(f"/api/manager/migrations/{migration.id}/precheck", json={})
+        assert queued_again.status_code == 202
+        assert queued_again.json()["preparation_completed_items"] == 0
+        assert queued_again.json()["precheck_report"] is None
     finally:
         app.dependency_overrides.pop(
             dependencies.get_current_bucket_migration_scope, None

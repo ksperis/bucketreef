@@ -41,7 +41,6 @@ class BucketMigrationPreparationMixin:
 
         def mutate(current: BucketMigration) -> None:
             current.preparation_active_checks = active_checks
-            current.preparation_completed_items = 0
             current.preparation_requested_at = requested_at
             current.precheck_report = None
             current.precheck_checked_at = None
@@ -88,9 +87,6 @@ class BucketMigrationPreparationMixin:
             def update_progress(current: BucketMigration) -> None:
                 if report_snapshot is not None:
                     current.precheck_report = deepcopy(report_snapshot)
-                    current.preparation_completed_items = len(
-                        report_snapshot.get("items", [])
-                    )
                 current.updated_at = checkpoint_at
 
             if item_plan_snapshot is None:
@@ -157,7 +153,6 @@ class BucketMigrationPreparationMixin:
             self._assert_migration_creator_access(current)
             current.preparation_status = "checking"
             current.preparation_active_checks = active_checks
-            current.preparation_completed_items = 0
             current.updated_at = checked_at
 
         self._preparation_checkpoint = None

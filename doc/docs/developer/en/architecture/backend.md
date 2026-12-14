@@ -228,7 +228,8 @@ The migration workflow separates draft preparation from transfer execution.
 `preparation.py` queues read-only and active checks. The recorded
 `configuration_revision` ties a successful report to its draft. Starting a
 transfer requires a successful report for the current draft. `workflow.py` uses
-the same action rules for the API and command validation.
+the same action rules for the API and command validation. The Manager API counts
+checked buckets from the saved report entries.
 Preparation, transfer and recovery share the worker lease rules. A worker can
 renew its lease and save checkpoints while it owns an unexpired lease. A new
 worker can claim the job when that lease expires. Preparation saves its final

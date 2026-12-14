@@ -4454,7 +4454,7 @@
       "name": "audit_logs",
       "schema": null,
       "x": 900,
-      "y": 7876,
+      "y": 7846,
       "fields": [
         {
           "id": "field:audit_logs.id",
@@ -21459,27 +21459,6 @@
           "check": null
         },
         {
-          "id": "field:bucket_migrations.preparation_completed_items",
-          "name": "preparation_completed_items",
-          "type": {
-            "id": "integer",
-            "name": "integer"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "0",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:bucket_migrations.preparation_requested_at",
           "name": "preparation_requested_at",
           "type": {
@@ -21844,7 +21823,7 @@
       "name": "bucket_migration_items",
       "schema": null,
       "x": 60,
-      "y": 7876,
+      "y": 7846,
       "fields": [
         {
           "id": "field:bucket_migration_items.id",
@@ -22895,7 +22874,7 @@
       "name": "bucket_usage_stats_snapshots",
       "schema": null,
       "x": 480,
-      "y": 9588,
+      "y": 9558,
       "fields": [
         {
           "id": "field:bucket_usage_stats_snapshots.id",
@@ -25740,7 +25719,7 @@
       "name": "backend_operation_leases",
       "schema": null,
       "x": 60,
-      "y": 9588,
+      "y": 9558,
       "fields": [
         {
           "id": "field:backend_operation_leases.operation_name",
@@ -25888,7 +25867,7 @@
       "name": "app_settings",
       "schema": null,
       "x": 900,
-      "y": 9002,
+      "y": 8972,
       "fields": [
         {
           "id": "field:app_settings.key",
@@ -26004,7 +25983,7 @@
       "name": "deployment_configuration",
       "schema": null,
       "x": 900,
-      "y": 9588,
+      "y": 9558,
       "fields": [
         {
           "id": "field:deployment_configuration.key",
@@ -26590,7 +26569,7 @@
       "name": "webhook_endpoints",
       "schema": null,
       "x": 480,
-      "y": 7876,
+      "y": 7846,
       "fields": [
         {
           "id": "field:webhook_endpoints.id",
@@ -26803,7 +26782,7 @@
       "name": "webhook_endpoint_subscriptions",
       "schema": null,
       "x": 480,
-      "y": 9002,
+      "y": 8972,
       "fields": [
         {
           "id": "field:webhook_endpoint_subscriptions.id",
@@ -26944,7 +26923,7 @@
       "name": "webhook_deliveries",
       "schema": null,
       "x": 60,
-      "y": 9002,
+      "y": 8972,
       "fields": [
         {
           "id": "field:webhook_deliveries.id",
@@ -28997,7 +28976,7 @@
       "x": 0,
       "y": 6708,
       "width": 1320,
-      "height": 3676,
+      "height": 3646,
       "color": "#D97706",
       "order": 4
     },

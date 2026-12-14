@@ -57,7 +57,6 @@ class BucketMigration(Base):
     configuration_revision = Column(Integer, nullable=False, default=1, server_default="1")
     preparation_status = Column(String, nullable=False, default="unverified", server_default="unverified", index=True)
     preparation_active_checks = Column(Boolean, nullable=False, default=False, server_default="0")
-    preparation_completed_items = Column(Integer, nullable=False, default=0, server_default="0")
     preparation_requested_at = Column(UTCDateTime(), nullable=True)
     maintenance_operation = Column(String, nullable=True)
     maintenance_status = Column(String, nullable=False, default="idle", server_default="idle")

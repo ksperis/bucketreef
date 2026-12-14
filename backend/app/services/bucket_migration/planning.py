@@ -395,7 +395,6 @@ class BucketMigrationPlanningMixin:
         event_metadata = self._configuration_event_metadata(payload, configuration)
 
         def mutate(current: BucketMigration) -> None:
-            current.preparation_completed_items = 0
             current.source_context_id = payload.source_context_id
             current.target_context_id = payload.target_context_id
             current.mode = payload.mode
@@ -470,37 +469,42 @@ class BucketMigrationPlanningMixin:
                 "Confirm the source write interruption before starting an immediate migration"
             )
 
-    def _record_start_precondition_failure(
-        self,
-        migration: BucketMigration,
-        exc: ValueError,
-    ) -> None:
+    def _revalidate_start_preconditions(self, migration: BucketMigration) -> None:
         migration_id = int(migration.id)
-        error_message = sanitized_error_log_detail(exc)
-
-        def mutate(current: BucketMigration) -> None:
-            current.preparation_status = "stale"
-            report = dict(current.precheck_report or {})
+        revision = migration.configuration_revision
+        checked_at = migration.precheck_checked_at
+        saved_report = migration.precheck_report
+        try:
+            self._revalidate_transfer_preconditions(migration)
+        except ValueError as exc:
+            report = dict(saved_report or {"items": []})
             report["checks"] = [
                 build_diagnostic(
                     code="start_precondition_changed",
                     severity="error",
                     blocking=True,
                     scope="migration",
-                    message=error_message,
+                    message=sanitized_error_log_detail(exc),
                 )
             ]
             report["errors"] = max(1, report.get("errors", 0))
             report["status"] = "failed"
-            current.precheck_report = report
 
-        self._persist_migration_checkpoint(migration_id, mutate)
+            def record_failure(write_db: Session) -> None:
+                write_db.execute(
+                    update(BucketMigration)
+                    .where(
+                        BucketMigration.id == migration_id,
+                        BucketMigration.status == "draft",
+                        BucketMigration.configuration_revision == revision,
+                        BucketMigration.preparation_status == "ready",
+                        BucketMigration.precheck_checked_at == checked_at,
+                    )
+                    .values(preparation_status="stale", precheck_report=report)
+                    .execution_options(synchronize_session=False)
+                )
 
-    def _revalidate_start_preconditions(self, migration: BucketMigration) -> None:
-        try:
-            self._revalidate_transfer_preconditions(migration)
-        except ValueError as exc:
-            self._record_start_precondition_failure(migration, exc)
+            run_replayable_db_unit(self.db, record_failure)
             raise
 
     def _validate_start_execution_plan(self, migration: BucketMigration) -> None:

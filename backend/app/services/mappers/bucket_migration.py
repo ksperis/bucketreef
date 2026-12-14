@@ -28,17 +28,21 @@ def load_migration_object(value: Any) -> Optional[dict[str, Any]]:
     return value
 
 
+def _precheck_report_items(report: dict[str, Any]) -> list[Any]:
+    raw_items = report.get("items")
+    if not isinstance(raw_items, list):
+        raise ValueError("Persisted bucket migration precheck items must be a list")
+    return raw_items
+
+
 def migration_precheck_report_to_view(
     value: Any,
 ) -> Optional[BucketMigrationPrecheckReportView]:
     report = load_migration_object(value)
     if report is None:
         return None
-    raw_items = report.get("items")
-    if not isinstance(raw_items, list):
-        raise ValueError("Persisted bucket migration precheck items must be a list")
     items: list[BucketMigrationPrecheckItemView] = []
-    for raw_item in raw_items:
+    for raw_item in _precheck_report_items(report):
         if not isinstance(raw_item, dict):
             raise ValueError("Persisted bucket migration precheck item must be an object")
         items.append(
@@ -94,6 +98,7 @@ def bucket_migration_event_to_view(entry: BucketMigrationEvent) -> BucketMigrati
 
 
 def _bucket_migration_to_view(migration: BucketMigration, counts: MigrationItemCounts) -> BucketMigrationView:
+    report = migration_precheck_report_to_view(migration.precheck_report)
     return BucketMigrationView(
         id=migration.id,
         source_context_id=migration.source_context_id,
@@ -104,12 +109,12 @@ def _bucket_migration_to_view(migration: BucketMigration, counts: MigrationItemC
         use_same_endpoint_copy=migration.use_same_endpoint_copy,
         auto_grant_source_read_for_copy=migration.auto_grant_source_read_for_copy,
         status=migration.status,
-        precheck_report=migration_precheck_report_to_view(migration.precheck_report),
+        precheck_report=report,
         precheck_checked_at=migration.precheck_checked_at,
         configuration_revision=migration.configuration_revision,
         preparation_status=preparation_state(migration),
         preparation_active_checks=migration.preparation_active_checks,
-        preparation_completed_items=migration.preparation_completed_items,
+        preparation_completed_items=len(report.items) if report is not None else 0,
         maintenance_operation=migration.maintenance_operation,
         maintenance_status=migration.maintenance_status,
         maintenance_error=migration.maintenance_error,
@@ -121,6 +126,7 @@ def _bucket_migration_to_view(migration: BucketMigration, counts: MigrationItemC
 
 
 def bucket_migration_to_list_item(migration: BucketMigration, counts: MigrationItemCounts) -> BucketMigrationListItem:
+    report = load_migration_object(migration.precheck_report)
     return BucketMigrationListItem(
         id=migration.id,
         source_context_id=migration.source_context_id,
@@ -128,7 +134,7 @@ def bucket_migration_to_list_item(migration: BucketMigration, counts: MigrationI
         status=migration.status,
         precheck_checked_at=migration.precheck_checked_at,
         preparation_status=preparation_state(migration),
-        preparation_completed_items=migration.preparation_completed_items,
+        preparation_completed_items=len(_precheck_report_items(report)) if report is not None else 0,
         maintenance_status=migration.maintenance_status,
         **counts,
         updated_at=migration.updated_at,
