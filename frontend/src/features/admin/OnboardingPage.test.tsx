@@ -436,7 +436,11 @@ describe("simplified onboarding", () => {
     let usageHasData = false;
     mocks.detectStorageEndpointFeatures.mockImplementation(
       async (payload: StorageEndpointFeatureDetectionPayload) => {
-        const result = detectionFor(payload);
+        const result = detectionFor({
+          ...payload,
+          admin_access_key: payload.admin_access_key
+            ?? (payload.endpoint_id === cephEndpoint.id ? cephEndpoint.admin_access_key : null),
+        });
         if (payload.supervision_access_key) {
           result.usage = usageHasData;
           result.usage_error = usageHasData
@@ -475,6 +479,37 @@ describe("simplified onboarding", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     expect(await screen.findByText("✓ Usage data · available")).toBeInTheDocument();
+  });
+
+  it("requests and validates Admin Ops before reviewing external supervision", async () => {
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: "S3 endpoint URL" }), {
+      target: { value: "https://new.example.test" },
+    });
+    await continueWhenReady();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Manager with a sample RGW Account/ }));
+    await continueWhenReady();
+    fireEvent.change(screen.getByRole("combobox", { name: "Identity management" }), {
+      target: { value: "external" },
+    });
+    fireEvent.change(await screen.findByLabelText("Supervision Ops access key"), {
+      target: { value: "supervision-access" },
+    });
+    fireEvent.change(screen.getByLabelText("Supervision Ops secret key"), {
+      target: { value: "supervision-secret" },
+    });
+
+    expect(await screen.findByText("✓ Bucket stats · available")).toBeInTheDocument();
+    expect(screen.getByLabelText("Admin Ops access key")).toBeRequired();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Admin Ops access key"), {
+      target: { value: "admin-access" },
+    });
+    fireEvent.change(screen.getByLabelText("Admin Ops secret key"), {
+      target: { value: "admin-secret" },
+    });
+    await continueWhenReady();
+    expect(screen.getByRole("heading", { name: "Review before applying" })).toBeInTheDocument();
   });
 
   it("reuses complete stored endpoint credentials instead of asking for them again", async () => {

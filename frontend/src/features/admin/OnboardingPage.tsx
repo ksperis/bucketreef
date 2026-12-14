@@ -748,7 +748,7 @@ export default function OnboardingPage() {
                               <AdminOpsPermissionsBadges
                                 permissions={endpointValidation.result?.admin_ops_permissions}
                               />
-                              <UiBadge
+                              {needsRuntime && <UiBadge
                                 tone={endpointValidation.result?.account ? "success" : "danger"}
                               >
                                 {t(copy.accountApi)} ·{" "}
@@ -757,7 +757,14 @@ export default function OnboardingPage() {
                                     ? copy.available
                                     : copy.unavailable,
                                 )}
-                              </UiBadge>
+                              </UiBadge>}
+                              {needsSupervision && !needsRuntime &&
+                                (!endpointValidation.result?.admin_ops_permissions.users_read ||
+                                  !endpointValidation.result?.admin_ops_permissions.accounts_read) && (
+                                  <UiInlineMessage tone="error">
+                                    {message("supervision_admin_ops_permissions_insufficient")}
+                                  </UiInlineMessage>
+                                )}
                             </>
                           )}
                       </>
@@ -898,7 +905,7 @@ export default function OnboardingPage() {
                       checking={endpointValidation.status === "loading"}
                       check={endpointValidation.result?.http_check}
                     />
-                    {(draft.manager || draft.portal) && (
+                    {needsAdmin && (
                       <div className="ui-wrap-row">
                         <span className="ui-caption-token-strong">
                           {t(copy.adminCredentials)}
@@ -910,10 +917,10 @@ export default function OnboardingPage() {
                         <AdminOpsPermissionsBadges
                           permissions={endpointValidation.result?.admin_ops_permissions}
                         />
-                        <UiBadge tone={endpointValidation.result?.account ? "success" : "danger"}>
+                        {needsRuntime && <UiBadge tone={endpointValidation.result?.account ? "success" : "danger"}>
                           {t(copy.accountApi)} ·{" "}
                           {t(endpointValidation.result?.account ? copy.available : copy.unavailable)}
-                        </UiBadge>
+                        </UiBadge>}
                       </div>
                     )}
                     {draft.supervision && (
@@ -921,16 +928,22 @@ export default function OnboardingPage() {
                         <span className="ui-caption-token-strong">
                           {t(copy.supervisionCredentials)}
                         </span>
-                        <CredentialStatusBadge
-                          status={supervisionCredentialCheck.status}
-                          message={supervisionCredentialCheck.message}
-                        />
-                        <SupervisionValidationBadges
-                          metrics={Boolean(endpointValidation.result?.metrics)}
-                          usage={Boolean(endpointValidation.result?.usage)}
-                          metricsError={endpointValidation.result?.metrics_error}
-                          usageError={endpointValidation.result?.usage_error}
-                        />
+                        {identityMode === "managed" && !managedServicesReady ? (
+                          <UiBadge tone="neutral">{t(copy.supervisionVerifiedOnApply)}</UiBadge>
+                        ) : (
+                          <>
+                            <CredentialStatusBadge
+                              status={supervisionCredentialCheck.status}
+                              message={supervisionCredentialCheck.message}
+                            />
+                            <SupervisionValidationBadges
+                              metrics={Boolean(endpointValidation.result?.metrics)}
+                              usage={Boolean(endpointValidation.result?.usage)}
+                              metricsError={endpointValidation.result?.metrics_error}
+                              usageError={endpointValidation.result?.usage_error}
+                            />
+                          </>
+                        )}
                       </div>
                     )}
                     {draft.ceph_admin && (

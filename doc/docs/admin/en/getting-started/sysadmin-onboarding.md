@@ -78,8 +78,10 @@ passkey policy. Secure the Admin identity separately before production:
    `buckets=write` and stay unavailable unless that optional capability is granted.
    Manager/Portal require Runtime; monitoring requires Supervision. Managed mode
    creates only the identities needed by the selected workflows. External mode
-   requires their dedicated pairs. Selecting Ceph Admin alone asks only for its
-   dedicated pair and validates it independently of Admin Ops. Storage/Traffic
+   requires their dedicated pairs. For external Supervision, Admin Ops needs
+   `users=read;accounts=read` to validate the identity and its permissions.
+   Selecting Ceph Admin alone asks only for its dedicated pair and validates it
+   independently of Admin Ops. Storage/Traffic
    metrics remain unavailable without Supervision, while Ceph Admin usage
    composition stays accessible. The private S3 connection keeps its own identity.
 4. **Review and apply.** Inspect the exact feature activations, resource
@@ -104,9 +106,10 @@ Initial checks use Admin Ops without creating resources. Applying creates manage
 identities and validates Runtime reads without keys and Supervision collection.
 No Runtime or monitoring read falls back to Admin Ops. Usage is checked only with
 Supervision, after provisioning in managed mode, and does not require Admin Ops
-`usage=read`. Empty usage data does not prevent metrics or service identity setup. Ceph Admin
-requires `users=write` and creates a dedicated managed admin identity for the selected
-endpoint. The private S3 connection is validated independently. ENV locks still apply.
+`usage=read`. Empty usage data does not prevent metrics or service identity setup.
+Ceph Admin validates a dedicated, externally configured identity with
+`admin=true` and `system=false`. The private S3 connection is validated independently.
+ENV locks still apply.
 
 Only a platform superadministrator can apply configuration changes, and apply
 uses the normal Admin sensitive-action guard. Recent WebAuthn is required when

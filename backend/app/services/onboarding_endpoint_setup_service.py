@@ -123,13 +123,11 @@ class OnboardingEndpointSetupService:
         return self.endpoints.detect_features(payload)
 
     @staticmethod
-    def _endpoint_requirements(draft, payload) -> _EndpointRequirements:
+    def _endpoint_requirements(draft) -> _EndpointRequirements:
         account_api = draft.manager or draft.portal
         ceph_admin = draft.ceph_admin
         ceph = account_api or draft.supervision or ceph_admin
-        admin_credentials = account_api or (
-            draft.supervision and payload.service_identity_mode == "managed"
-        )
+        admin_credentials = account_api or draft.supervision
         return _EndpointRequirements(
             account_api=account_api,
             ceph_admin=ceph_admin,
@@ -210,13 +208,19 @@ class OnboardingEndpointSetupService:
         requirements: _EndpointRequirements,
         detection,
     ) -> None:
-        if requirements.account_api:
+        if requirements.admin_credentials:
             if detection.credential_checks.admin.status != "valid" or not detection.admin:
                 raise OnboardingError("endpoint_credentials_invalid")
+        if requirements.account_api:
             if not has_account_provisioning_permissions(detection.admin_ops_permissions):
                 raise OnboardingError("admin_ops_permissions_insufficient")
             if not detection.account:
                 raise OnboardingError("account_api_unavailable")
+        elif draft.supervision and (
+            not detection.admin_ops_permissions.users_read
+            or not detection.admin_ops_permissions.accounts_read
+        ):
+            raise OnboardingError("supervision_admin_ops_permissions_insufficient")
         if draft.supervision and payload.service_identity_mode == "external" and (
             detection.credential_checks.supervision.status != "valid"
             or not detection.metrics
@@ -519,7 +523,7 @@ class OnboardingEndpointSetupService:
 
     def prepare(self, actor, row, draft, payload):
         resources = self.progress.resources(row)
-        requirements = self._endpoint_requirements(draft, payload)
+        requirements = self._endpoint_requirements(draft)
         endpoint = self._resolve_endpoint(draft, requirements)
 
         credentials = self._endpoint_credentials(

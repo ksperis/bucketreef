@@ -140,7 +140,7 @@ export function resolveOnboardingEndpointState({
   const needsRuntime = Boolean(isCeph && (draft.manager || draft.portal));
   const needsSupervision = Boolean(isCeph && draft.supervision);
   const needsServiceIdentities = needsRuntime || needsSupervision;
-  const needsAdmin = needsRuntime || (identityMode === "managed" && needsSupervision);
+  const needsAdmin = needsServiceIdentities;
   const managedServicesReady =
     (!needsRuntime ||
       (serviceIdentity(selectedEndpoint, "runtime")?.mode === "managed" &&
@@ -369,6 +369,8 @@ export function resolveOnboardingReadiness({
     !state.needsAdmin ||
     (adminCredentialStatus === "valid" &&
       result?.admin === true &&
+      result.admin_ops_permissions.users_read &&
+      result.admin_ops_permissions.accounts_read &&
       (!(draft.manager || draft.portal) ||
         (result.account === true && hasAccountProvisioningPermissions(result.admin_ops_permissions))));
   const supervisionValidationReady =

@@ -918,6 +918,45 @@ def test_manager_and_portal_role_axes_remain_independent(
     assert link.allow_manager_browser_data_access is manager
 
 
+@pytest.mark.parametrize(
+    ("admin_credentials", "error"),
+    [
+        ({}, "endpoint_admin_credentials_required"),
+        (
+            {"admin_access_key": "admin-ak", "admin_secret_key": "admin-sk"},
+            "supervision_admin_ops_permissions_insufficient",
+        ),
+    ],
+)
+def test_external_supervision_requires_admin_ops_lookup_permissions(
+    guided, db_session, monkeypatch, admin_credentials, error,
+):
+    user = actor(db_session)
+    monkeypatch.setattr(
+        guided.endpoints,
+        "detect_features",
+        lambda *_: detection(
+            admin_ops_permissions=detection().admin_ops_permissions.model_copy(
+                update={"accounts_read": False},
+            ),
+        ),
+    )
+    journey = save(guided, user, endpoint_url="https://new.example.test", supervision=True)
+
+    with pytest.raises(OnboardingError, match=error):
+        apply(
+            guided,
+            user,
+            journey,
+            service_identity_mode="external",
+            supervision_access_key="supervision-ak",
+            supervision_secret_key="supervision-sk",
+            **admin_credentials,
+        )
+
+    assert db_session.scalar(sa.select(StorageEndpoint.id)) is None
+
+
 def test_supervision_credentials_are_validated_stored_and_enable_endpoint_features(
     guided, db_session, monkeypatch
 ):
