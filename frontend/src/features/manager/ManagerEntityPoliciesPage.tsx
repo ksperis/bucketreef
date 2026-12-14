@@ -23,6 +23,7 @@ import ManagerIamAssociationPicker, {
 import { useExecutionContext } from "./ExecutionContextProvider";
 import { managerPageBreadcrumbs } from "./managerBreadcrumbs";
 import { useManagerI18n } from "./managerI18n";
+import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
 type ManagerPolicyEntityType = "user" | "group" | "role";
@@ -121,6 +122,7 @@ export default function ManagerEntityPoliciesPage({
   const { setItems: setAvailablePolicies } = availablePolicies;
 
   const decodedEntity = decodeRouteValue(rawEntityName);
+  const managed = entityType === "group" && isPortalManagedIamGroup(decodedEntity);
 
   const load = useCallback(async (contextId: S3ExecutionContextSelector, entityName: string) => {
     setLoading(true);
@@ -168,6 +170,7 @@ export default function ManagerEntityPoliciesPage({
   );
 
   const openPicker = () => {
+    if (managed) return;
     setSelectedPolicies([]);
     setAssociationFailures([]);
     setActionMessage(null);
@@ -192,7 +195,7 @@ export default function ManagerEntityPoliciesPage({
   };
 
   const handleAttach = async () => {
-    if (needsContextSelection || !rawEntityName || selectedPolicies.length === 0 || busy !== null || loading) return;
+    if (managed || needsContextSelection || !rawEntityName || selectedPolicies.length === 0 || busy !== null || loading) return;
     setBusy("attach");
     setError(null);
     setActionMessage(null);
@@ -223,7 +226,7 @@ export default function ManagerEntityPoliciesPage({
   };
 
   const detachPolicy = async (policyArn: string) => {
-    if (needsContextSelection || !rawEntityName) return;
+    if (managed || needsContextSelection || !rawEntityName) return;
     setBusy(policyArn);
     setError(null);
     setActionMessage(null);
@@ -258,12 +261,12 @@ export default function ManagerEntityPoliciesPage({
   }, [contextIdForApi, listInlinePoliciesForEntity, needsContextSelection, rawEntityName]);
 
   const saveInlinePolicy = async (name: string, document: Record<string, unknown>) => {
-    if (!rawEntityName) return;
+    if (managed || !rawEntityName) return;
     await putInlinePolicyForEntity(contextIdForApi, rawEntityName, name, document);
   };
 
   const removeInlinePolicy = async (name: string) => {
-    if (!rawEntityName) return;
+    if (managed || !rawEntityName) return;
     await deleteInlinePolicyForEntity(contextIdForApi, rawEntityName, name);
   };
 
@@ -319,7 +322,7 @@ export default function ManagerEntityPoliciesPage({
         <ListActionButton variant="danger"
           type="button"
           onClick={() => handleDetach(policy.arn)}
-          disabled={busy === policy.arn}
+          disabled={managed || busy === policy.arn}
         >
           {text(busy === policy.arn ? "Detaching..." : "Detach")}
         </ListActionButton>
@@ -341,6 +344,7 @@ export default function ManagerEntityPoliciesPage({
       );
 
   const content = <>
+      {managed && <PageBanner tone="info">{text("Managed by Portal")}</PageBanner>}
       {error && <PageBanner tone="error">{text(error)}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
       <div className="settings-compact settings-stack">
@@ -353,6 +357,7 @@ export default function ManagerEntityPoliciesPage({
           savePolicy={saveInlinePolicy}
           deletePolicy={removeInlinePolicy}
           disabled={needsContextSelection}
+          readOnly={managed}
           disabledReason={text("Select a context before editing {entity} inline policies.", { entity: singularLabel })}
           refreshToken={inlineRefreshToken}
           key={`${config.singularLabel}-inline-${contextIdForApi ?? "none"}-${rawEntityName ?? ""}`}
@@ -365,11 +370,11 @@ export default function ManagerEntityPoliciesPage({
         >
           <div className="settings-stack">
             <div className="flex justify-end">
-              <ListActionButton type="button" onClick={openPicker} disabled={pickerOpen || busy !== null || loading}>
+              <ListActionButton type="button" onClick={openPicker} disabled={managed || pickerOpen || busy !== null || loading}>
                 {text("Attach policies")}
               </ListActionButton>
             </div>
-            {pickerOpen ? (
+            {pickerOpen && !managed ? (
               <ManagerIamAssociationPicker
                 title={text("Attach policies")}
                 searchLabel={text("Search policies")}

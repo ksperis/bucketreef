@@ -52,6 +52,7 @@ from app.services.bucket_listing_cache import (
 )
 from app.services.bucket_listing_shared import parse_includes
 from app.services.manager_bucket_listing import build_manager_bucket_listing
+from app.services.manager_managed_buckets import ensure_manager_bucket_quota_allowed, ensure_manager_bucket_removal_allowed, managed_bucket_sources
 from app.services.bucket_ui_tags_service import BucketUiTagsService
 from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.storage_ops_context_resolution import resolve_storage_ops_context_tenant
@@ -217,9 +218,12 @@ def get_bucket_stats(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     service: BucketsService = Depends(BucketsService),
     _: ManagerActor = Depends(get_current_account_admin),
+    db: Session = Depends(get_db),
 ) -> Bucket:
     try:
-        return service.get_bucket_stats(bucket_name, context, with_stats=with_stats)
+        source = managed_bucket_sources(db, context, {bucket_name}).get(bucket_name)
+        result = service.get_bucket_stats(bucket_name, context, with_stats=with_stats)
+        return result.model_copy(update={"management_source": source})
     except S3OperationError as exc:
         raise_bad_gateway_from_runtime(exc)
 
@@ -236,7 +240,9 @@ def update_quota(
     service: BucketQuotaService = Depends(BucketQuotaService),
     current_user: User = Depends(get_current_user),
     audit_service: AuditService = Depends(get_audit_service),
+    db: Session = Depends(get_db),
 ) -> Response:
+    run_bucket_config_action(ensure_manager_bucket_quota_allowed, db=db, context=context, bucket_name=bucket_name)
     audit_metadata = run_bucket_config_action(
         bucket_config_actions.update_bucket_quota_config,
         service=service,
@@ -373,6 +379,7 @@ def delete_bucket(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> Response:
+    run_bucket_config_action(ensure_manager_bucket_removal_allowed, db=db, context=context, bucket_names={bucket_name})
     run_bucket_delete_action(
         bucket_config_actions.delete_bucket_config,
         service=service,
@@ -402,11 +409,13 @@ def stream_delete_bucket_with_purge(
     tool_user: User = Depends(require_bucket_purge_enabled),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     _: ManagerActor = Depends(get_current_account_admin),
+    db: Session = Depends(get_db),
 ) -> StreamingResponse:
     expected = bucket_delete_with_purge_confirmation_phrase(bucket_name)
     if (payload.confirmation or "").strip() != expected:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Confirmation must be exactly '{expected}'.")
     require_bucket_management_context(context)
+    run_bucket_config_action(ensure_manager_bucket_removal_allowed, db=db, context=context, bucket_names={bucket_name})
     options = BucketPurgeOptions(parallelism=payload.parallelism, include_versions=True)
     target = ResolvedS3BucketTarget.from_context(context, bucket_name)
     service = BucketPurgeService()

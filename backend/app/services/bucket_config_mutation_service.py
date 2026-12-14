@@ -15,6 +15,7 @@ from app.services.bucket_config_mutation_registry import (
 )
 from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.manager_managed_buckets import ManagerManagedBucketGuard
 
 _T = TypeVar("_T")
 BucketConfigAuditScope = Literal["browser", "manager"]
@@ -29,11 +30,13 @@ class BucketConfigMutationService:
         audit_service: AuditService,
         audit_scope: BucketConfigAuditScope,
         cache_invalidator: BucketConfigCacheInvalidator,
+        managed_guard: ManagerManagedBucketGuard | None = None,
     ) -> None:
         self.configuration_service = configuration_service
         self.audit_service = audit_service
         self.audit_scope = audit_scope
         self.cache_invalidator = cache_invalidator
+        self.managed_guard = managed_guard
 
     def _record(
         self,
@@ -64,6 +67,8 @@ class BucketConfigMutationService:
         config_area: BucketConfigArea,
         **kwargs: Any,
     ) -> _T:
+        if self.managed_guard:
+            self.managed_guard.validate(context, bucket_name, config_area, payload=kwargs.get("payload"))
         mutation = get_bucket_config_mutation(config_area)
         return bucket_config_actions.apply_bucket_config_update(
             service=self.configuration_service,
@@ -89,6 +94,8 @@ class BucketConfigMutationService:
         config_area: BucketConfigArea,
         **kwargs: Any,
     ) -> None:
+        if self.managed_guard:
+            self.managed_guard.validate(context, bucket_name, config_area, deleting=True)
         mutation = get_bucket_config_delete_mutation(config_area)
         assert mutation.delete_action is not None
         bucket_config_actions.apply_bucket_config_delete(

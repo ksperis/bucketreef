@@ -9,7 +9,8 @@ import json
 import pytest
 import sqlalchemy as sa
 from botocore.exceptions import ClientError
-from app.db import BucketMigration, BucketMigrationItem
+from app.services.s3_execution_context import S3ExecutionContext
+from app.db import BucketMigration, BucketMigrationItem, PortalStorageSpaceMetadata
 from app.models.bucket_migration import (
     BucketMigrationDiagnostic,
     BucketMigrationActionAvailability,
@@ -293,6 +294,25 @@ def test_existing_destination_blocks_instead_of_skipping(prepared):
     assert migration.items[0].status == "pending"
 
 
+@pytest.mark.parametrize("side", ["source", "target"])
+def test_managed_portal_bucket_blocks_migration_precheck(prepared, db_session, side):
+    service, migration, _ = prepared
+    db_session.add(PortalStorageSpaceMetadata(
+        account_id=int(getattr(migration, f"{side}_context_id")),
+        bucket_name=getattr(migration.items[0], f"{side}_bucket"),
+        owner_user_id=migration.created_by_user_id,
+        origin="imported",
+    ))
+    db_session.commit()
+    service.run_precheck(migration.id, active_checks=True)
+    assert migration.preparation_status == "blocked"
+    assert any(check["code"] == "portal_managed_bucket" and check["blocking"]
+               for check in migration.precheck_report["items"][0]["checks"])
+    service._precheck_can_list_bucket.assert_not_called()
+    service._precheck_policy_roundtrip.assert_not_called()
+    service._inspector.inspect_bucket_state.assert_not_called()
+
+
 def test_unknown_destination_existence_blocks_precheck(prepared):
     service, migration, _ = prepared
     service._precheck_bucket_exists.return_value = None
@@ -442,7 +462,7 @@ def test_policy_intent_precedes_mutation_and_survives_interruption(
     service._configuration = configuration
     with pytest.raises(KeyboardInterrupt):
         BucketMigrationService._precheck_policy_roundtrip(
-            service, SimpleNamespace(rgw_tenant=None), item.source_bucket
+            service, service._resolve_context(migration.source_context_id).execution_context, item.source_bucket
         )
     assert item.preparation_effects
     configuration.put_policy.side_effect = None
@@ -940,7 +960,7 @@ def test_prepare_migration_run_does_not_overwrite_pause_after_stale_read(
 
 def test_maintenance_bucket_delete_invalidates_bucket_list_caches(prepared, monkeypatch):
     service, _, _ = prepared
-    account = SimpleNamespace(id=17)
+    account = S3ExecutionContext(context_id="17", context_kind="account", id=17, name="test", access_key=None, secret_key=None)
     context = SimpleNamespace(execution_context=account)
     client = Mock()
     service._context_client = Mock(return_value=client)

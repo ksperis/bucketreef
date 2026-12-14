@@ -10,6 +10,7 @@ from app.core.sensitive_data import sanitized_error_log_detail
 from app.models.bucket_migration import BucketMigrationMaintenanceOperation
 from app.utils.time import utcnow
 from app.services.browser_service import BrowserService
+from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
 from app.services.bucket_listing_cache import invalidate_bucket_listing_cache_for_context
 from app.services.s3_deletion import purge_bucket_contents
 from app.services.bucket_ui_tags_service import BucketUiTagsService
@@ -120,6 +121,7 @@ class BucketMigrationMaintenanceMixin:
         return item.status == "failed" and item.target_created_by_migration
 
     def _cleanup_failed_target(self, item, source, target, check: Callable[[], str]) -> None:
+        ensure_manager_migration_bucket_allowed(self.db, target.execution_context, item.target_bucket)
         self._precheck_can_list_bucket(source, item.source_bucket)
         if self._item_execution_strategy(item) == "version_aware":
             self._precheck_version_aware_source_access(
@@ -344,6 +346,7 @@ class BucketMigrationMaintenanceMixin:
         return digest.hexdigest()
 
     def _delete_maintenance_bucket(self, context, bucket: str, check) -> None:
+        ensure_manager_migration_bucket_allowed(self.db, context.execution_context, bucket)
         # The migration client carries the policy's worker marker; generic bucket
         # deletion clients are deliberately denied while cleanup is in progress.
         client = self._context_client(context)
@@ -380,6 +383,8 @@ class BucketMigrationMaintenanceMixin:
             )
 
     def _cleanup_verified_source(self, item, source, target, check) -> None:
+        ensure_manager_migration_bucket_allowed(self.db, source.execution_context, item.source_bucket)
+        ensure_manager_migration_bucket_allowed(self.db, target.execution_context, item.target_bucket)
         if not item.target_created_by_migration:
             raise RuntimeError(
                 "Destination provenance is missing; source deletion is blocked"
@@ -469,6 +474,7 @@ class BucketMigrationMaintenanceMixin:
         return policy
 
     def _delete_verified_source_bucket(self, item, source, *, receipt, check) -> None:
+        ensure_manager_migration_bucket_allowed(self.db, source.execution_context, item.source_bucket)
         check()
         source_exists = self._precheck_bucket_exists(source, item.source_bucket)
         if source_exists is None:

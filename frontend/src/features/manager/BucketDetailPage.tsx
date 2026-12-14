@@ -519,12 +519,15 @@ function BucketDetailPageContent({
     withStats: usageFeatureEnabled,
   });
 
+  const portalManaged = Boolean(bucket?.management_source);
+  const portalLogBucket = bucket?.management_source === "portal_logs";
+
   const quotaController = useBucketQuotaController({
     contextId,
     bucketName,
     cephAdmin: isCephAdmin,
     cephAdminTenant: cephAdminTenantOverride,
-    editable: canEditQuota,
+    editable: canEditQuota && !portalLogBucket,
     enabled: quotaFeatureEnabled,
     endpointId,
     maxObjects: bucket?.quota_max_objects,
@@ -975,6 +978,7 @@ function BucketDetailPageContent({
       )}
 
       {bucketError && <PageBanner tone="error">{text(bucketError)}</PageBanner>}
+      {portalManaged && <PageBanner tone="warning">{text(portalLogBucket ? "This technical access-log bucket is managed by Portal. Bucket configuration cannot be changed here." : "This storage space is managed by Portal. Its access boundary, managed lifecycle rules, versioning and server access logging are protected. Complementary settings can still be managed here.")}</PageBanner>}
 
       <PageTabs
         variant="line"
@@ -1128,7 +1132,8 @@ function BucketDetailPageContent({
             id: "properties",
             label: text("Properties"),
             content: (
-              <BucketFeatureGrid
+              <fieldset disabled={portalLogBucket} className="min-w-0 border-0 p-0">
+                <BucketFeatureGrid
                 title={text("Bucket properties")}
                 description={text("Configured features are highlighted. Changes remain scoped to each S3 feature.")}
                 summary={text("{count} configured", { count: [
@@ -1144,6 +1149,7 @@ function BucketDetailPageContent({
                   <BucketVersioningFeature
                     controller={versioningController}
                     disableBlocked={versioningDisableBlocked}
+                    managed={portalManaged}
                   />
                   <BucketObjectLockFeature
                     controller={objectLockController}
@@ -1165,17 +1171,20 @@ function BucketDetailPageContent({
                   />
                   <BucketAccessLoggingFeature
                     controller={accessLoggingController}
+                    managed={portalManaged}
                     onRequestDisable={() => setPendingConfigurationDelete("access-logging")}
                   />
                   <BucketNotificationsFeature controller={notificationsController} />
               </BucketFeatureGrid>
+              </fieldset>
             ),
           },
           {
             id: "permissions",
             label: text("Permissions"),
             content: (
-              <BucketFeatureGrid
+              <fieldset disabled={portalLogBucket} className="min-w-0 border-0 p-0">
+                <BucketFeatureGrid
                 title={text("Bucket permissions")}
                 description={text("Configured protections and access rules are highlighted. Common list actions stay on this page.")}
                 summary={text("{count} configured", { count: [
@@ -1189,17 +1198,19 @@ function BucketDetailPageContent({
 
                 <BucketAclFeature controller={bucketAclController} />
 
-                <BucketPolicyFeature controller={policyController} />
+                <BucketPolicyFeature controller={policyController} managed={portalManaged} readOnly={portalLogBucket} />
 
                 <BucketCorsFeature controller={corsController} />
               </BucketFeatureGrid>
+              </fieldset>
             ),
           },
           {
             id: "data-management",
             label: text("Data management"),
             content: (
-              <BucketFeatureGrid
+              <fieldset disabled={portalLogBucket} className="min-w-0 border-0 p-0">
+                <BucketFeatureGrid
                 title={text("Bucket data management")}
                 description={text("Configure lifecycle and replication rules that control how bucket data is retained and copied.")}
                 summary={text("{count} configured", { count: [
@@ -1207,7 +1218,7 @@ function BucketDetailPageContent({
                   isCephEndpoint && replicationController.configured,
                 ].filter(Boolean).length })}
               >
-                <BucketLifecycleFeature controller={lifecycleController} />
+                <BucketLifecycleFeature controller={lifecycleController} managed={portalManaged} readOnly={portalLogBucket} />
                 {isCephEndpoint && (
                   <BucketReplicationFeature
                     blocked={!replicationFeatureEnabled}
@@ -1215,6 +1226,7 @@ function BucketDetailPageContent({
                   />
                 )}
               </BucketFeatureGrid>
+              </fieldset>
             ),
           },
           {
@@ -1258,7 +1270,7 @@ function BucketDetailPageContent({
                   <div className="settings-compact">
                     <BucketQuotaFeature
                       controller={quotaController}
-                      editable={canEditQuota}
+                      editable={canEditQuota && !portalLogBucket}
                       featureEnabled={quotaFeatureEnabled}
                       loading={loadingBucket}
                     />

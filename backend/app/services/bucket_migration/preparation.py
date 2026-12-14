@@ -22,6 +22,7 @@ from app.services.managed_resource_naming import (
 from app.services.s3_client import S3OperationError
 from app.services.s3_deletion import BucketNotEmptyError
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
 from app.utils.time import utcnow
 from .diagnostics import (
     MigrationCopyGrantError,
@@ -464,6 +465,7 @@ class BucketMigrationPreparationMixin:
         policy,
     ) -> None:
         self._assert_workflow_lease()
+        ensure_manager_migration_bucket_allowed(self.db, execution_context, bucket)
         try:
             if isinstance(policy, dict):
                 self._configuration.put_policy(bucket, execution_context, policy)
@@ -488,6 +490,7 @@ class BucketMigrationPreparationMixin:
         policy_tested: bool,
     ) -> None:
         self._assert_workflow_lease()
+        ensure_manager_migration_bucket_allowed(self.db, target_ctx.execution_context, probe)
         try:
             exists = self._precheck_bucket_exists(target_ctx, probe)
             if exists is None:
@@ -776,6 +779,8 @@ class BucketMigrationPreparationMixin:
         for item in items if items is not None else migration.items:
             if item.status == "completed":
                 continue
+            ensure_manager_migration_bucket_allowed(self.db, source.execution_context, item.source_bucket)
+            ensure_manager_migration_bucket_allowed(self.db, target.execution_context, item.target_bucket)
             if item.preparation_effects:
                 raise ValueError("Restore temporary changes before continuing")
             self._revalidate_source_transfer_preconditions(migration, source, item)

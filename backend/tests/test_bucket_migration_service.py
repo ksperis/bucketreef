@@ -2393,8 +2393,8 @@ def test_failed_strong_transfer_verification_retains_source(db_session):
         ["large-object.bin"],
         {"head_checksum": 0, "stream_sha256": 0},
     )
-    source_ctx = SimpleNamespace(execution_context=source)
-    target_ctx = SimpleNamespace(execution_context=target)
+    source_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(source))
+    target_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(target))
 
     service._run_item(migration, item, source_ctx, target_ctx, control_check=lambda: "run")
 
@@ -2441,8 +2441,8 @@ def test_verified_copy_retains_source_even_when_strong_check_is_selected(db_sess
         {"head_checksum": 0, "stream_sha256": 1},
     )
     service._set_managed_block_policy = lambda *_args, **_kwargs: None  # type: ignore[method-assign]
-    source_ctx = SimpleNamespace(execution_context=source)
-    target_ctx = SimpleNamespace(execution_context=target)
+    source_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(source))
+    target_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(target))
 
     service._run_item(migration, item, source_ctx, target_ctx, control_check=lambda: "run")
 
@@ -2485,8 +2485,8 @@ def test_verified_copy_retains_source_without_optional_strong_check(db_session):
 
     service._strong_verify_size_only_candidates_streamed = _unexpected_strong_verify  # type: ignore[method-assign]
     service._set_managed_block_policy = lambda *_args, **_kwargs: None  # type: ignore[method-assign]
-    source_ctx = SimpleNamespace(execution_context=source)
-    target_ctx = SimpleNamespace(execution_context=target)
+    source_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(source))
+    target_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(target))
 
     service._run_item(migration, item, source_ctx, target_ctx, control_check=lambda: "run")
 
@@ -2937,7 +2937,7 @@ def test_run_precheck_passed_then_start_allowed(db_session):
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -2988,7 +2988,7 @@ def test_run_precheck_failed_blocks_start(db_session):
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3118,7 +3118,7 @@ def test_run_precheck_skips_disabled_endpoint_website_probe_when_copy_bucket_set
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3176,7 +3176,7 @@ def test_run_precheck_skips_non_required_bucket_setting_probes_when_copy_bucket_
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3245,7 +3245,7 @@ def test_run_precheck_blocks_when_requested_website_inspection_is_unavailable(db
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3337,7 +3337,7 @@ def test_run_precheck_passes_when_source_bucket_requires_version_aware_strategy(
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3391,7 +3391,7 @@ def test_run_precheck_reports_object_lock_without_retired_rollback_diagnostic(db
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3446,7 +3446,7 @@ def test_run_precheck_fails_when_source_bucket_uses_unsupported_default_encrypti
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -3502,7 +3502,7 @@ def test_run_precheck_fails_when_copy_bucket_settings_hits_unsupported_source_se
     def _resolve_context(context_id: str):
         return SimpleNamespace(
             context_id=context_id,
-            execution_context=source if context_id == str(source.id) else target,
+            execution_context=S3ExecutionContext.from_account(source if context_id == str(source.id) else target),
             endpoint="https://s3.example.test",
             region="us-east-1",
             force_path_style=False,
@@ -4953,7 +4953,7 @@ def test_finalize_releases_target_lock_policy(db_session):
 
     service._finalize_or_wait_cutover(
         migration,
-        target_ctx=SimpleNamespace(execution_context=target),
+        target_ctx=SimpleNamespace(execution_context=S3ExecutionContext.from_account(target)),
     )
 
     assert migration.status == "completed"
@@ -5601,8 +5601,8 @@ def test_apply_target_lock_fails_when_lock_cannot_be_applied(db_session):
         ),
     )
 
-    source_ctx = SimpleNamespace(execution_context=source)
-    target_ctx = SimpleNamespace(execution_context=target)
+    source_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(source))
+    target_ctx = SimpleNamespace(execution_context=S3ExecutionContext.from_account(target))
     control_calls = {"count": 0}
 
     def _control_check() -> str:

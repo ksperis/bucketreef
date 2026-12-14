@@ -30,6 +30,7 @@ type InlinePolicyEditorProps = {
   savePolicy: (name: string, document: Record<string, unknown>) => Promise<void>;
   deletePolicy: (name: string) => Promise<void>;
   disabled?: boolean;
+  readOnly?: boolean;
   disabledReason?: string;
   refreshToken?: number;
 };
@@ -45,6 +46,7 @@ export default function InlinePolicyEditor({
   savePolicy,
   deletePolicy,
   disabled = false,
+  readOnly = false,
   disabledReason,
   refreshToken = 0,
 }: InlinePolicyEditorProps) {
@@ -63,7 +65,7 @@ export default function InlinePolicyEditor({
   const deleteConfirmation = useConfirmActionDialog();
   const [validationAttempted, setValidationAttempted] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const controlsDisabled = disabled || namingValidationProfile === null || loading || saving || deleting;
+  const controlsDisabled = disabled || readOnly || namingValidationProfile === null || loading || saving || deleting;
   let parsedDocument: Record<string, unknown> | undefined;
   let documentError: string | undefined;
   try {
@@ -78,7 +80,7 @@ export default function InlinePolicyEditor({
     : undefined;
   const hasPolicies = policies.length > 0;
   const selectedPolicy = activePolicyName ? policies.find((policy) => policy.name === activePolicyName) ?? null : null;
-  const canDelete = editorMode === "edit" && Boolean(selectedPolicy);
+  const canDelete = !readOnly && editorMode === "edit" && Boolean(selectedPolicy);
 
   const extractError = useCallback(
     (err: unknown): string => extractApiError(err, text("Unexpected error")),
@@ -136,6 +138,7 @@ export default function InlinePolicyEditor({
   };
 
   const handleStartCreate = () => {
+    if (controlsDisabled) return;
     setActivePolicyName(null);
     setSelectedName("");
     setPolicyText("");
@@ -249,9 +252,9 @@ export default function InlinePolicyEditor({
         <ListActionButton
           type="button"
           onClick={() => handleSelectExisting(policy.name)}
-          disabled={controlsDisabled}
+          disabled={disabled || loading || saving || deleting || (!readOnly && namingValidationProfile === null)}
         >
-          {text("Edit")}
+          {text(readOnly ? "View" : "Edit")}
         </ListActionButton>
       ),
     },
@@ -260,7 +263,7 @@ export default function InlinePolicyEditor({
   return (
     <>
       <SettingsSection title={text("Inline policies")} presentation="compact"
-        description={hasPolicies ? text("Select an existing inline policy to review or edit.") : text("No inline policies created yet.")}>
+        description={hasPolicies ? text(readOnly ? "Select an existing inline policy to review." : "Select an existing inline policy to review or edit.") : text("No inline policies created yet.")}>
         <div className="settings-stack">
           <div className="flex justify-end">
             <ListActionButton type="button" onClick={handleStartCreate} disabled={controlsDisabled}>
@@ -287,7 +290,7 @@ export default function InlinePolicyEditor({
       {editorMode !== "idle" && (
         <SettingsDialog
           title={editorMode === "edit" && selectedPolicy
-            ? `${text("Edit inline policy")} — ${selectedPolicy.name}`
+            ? `${text(readOnly ? "View inline policy" : "Edit inline policy")} — ${selectedPolicy.name}`
             : text("Create inline policy")}
           onClose={closeGuard.requestClose}
           closeDisabled={saving || deleting}
@@ -295,7 +298,7 @@ export default function InlinePolicyEditor({
           maxWidthClass="max-w-4xl"
           maxBodyHeightClass="max-h-[80vh]"
         >
-          <form aria-label={text(editorMode === "edit" ? "Edit inline policy" : "Create inline policy")} noValidate onSubmit={handleSave}>
+          <form aria-label={text(editorMode === "edit" ? (readOnly ? "View inline policy" : "Edit inline policy") : "Create inline policy")} noValidate onSubmit={handleSave}>
             <fieldset disabled={saving || deleting} className="settings-fields">
               {editorError && <UiInlineMessage tone="error">{text(editorError)}</UiInlineMessage>}
               {editorMode === "edit" && selectedPolicy ? (
@@ -305,21 +308,21 @@ export default function InlinePolicyEditor({
                   onChange={(event) => setSelectedName(event.target.value)} placeholder={text("inline-policy")}
                   error={nameFormatError ? text(nameFormatError) : validationAttempted && !trimmedName ? text("Inline policy name is required.") : undefined} />
               )}
-              <SettingsJsonEditor label={text("Inline policy document (JSON)")} value={policyText} onChange={setPolicyText}
+              <SettingsJsonEditor label={text("Inline policy document (JSON)")} value={policyText} onChange={setPolicyText} readOnly={readOnly}
                 rows={16} error={validationAttempted ? documentError : undefined}
-                hint={text("Blank JSON will save as an empty document.")} placeholder={text("{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": []\n}")} />
-              <div className="flex justify-end">
+                hint={readOnly ? undefined : text("Blank JSON will save as an empty document.")} placeholder={text("{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": []\n}")} />
+              {!readOnly && <div className="flex justify-end">
                 <SettingsButton type="button" variant="secondary" onClick={handleInsertTemplate}>{text("Insert template")}</SettingsButton>
-              </div>
+              </div>}
             </fieldset>
             <ModalActions>
               {canDelete && <SettingsButton type="button" variant="danger" className="mr-auto" onClick={handleDelete} disabled={saving || deleting}>
                 {text(deleting ? "Deleting..." : "Delete inline policy")}
               </SettingsButton>}
-              <SettingsButton type="button" variant="secondary" onClick={closeGuard.requestClose} disabled={saving || deleting}>{text("Cancel")}</SettingsButton>
-              <SettingsButton type="submit" disabled={saving || deleting}>
+              <SettingsButton type="button" variant="secondary" onClick={closeGuard.requestClose} disabled={saving || deleting}>{text(readOnly ? "Close" : "Cancel")}</SettingsButton>
+              {!readOnly && <SettingsButton type="submit" disabled={controlsDisabled}>
                 {text(saving ? "Saving..." : editorMode === "edit" ? "Save changes" : "Create inline policy")}
-              </SettingsButton>
+              </SettingsButton>}
             </ModalActions>
           </form>
         </SettingsDialog>

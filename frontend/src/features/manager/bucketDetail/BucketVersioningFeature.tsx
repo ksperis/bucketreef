@@ -15,11 +15,13 @@ type BucketVersioningController = ReturnType<typeof useBucketVersioningControlle
 type BucketVersioningFeatureProps = {
   controller: BucketVersioningController;
   disableBlocked: boolean;
+  managed?: boolean;
 };
 
 export default function BucketVersioningFeature({
   controller,
   disableBlocked,
+  managed = false,
 }: BucketVersioningFeatureProps) {
   const { text } = useManagerI18n();
   const {
@@ -56,8 +58,8 @@ export default function BucketVersioningFeature({
           <SettingsButton
             type="button"
             onClick={() => void save(disableBlocked)}
-            disabled={saving || loading || Boolean(loadError) || disableBlocked}
-            title={disableBlocked ? text("Disable Object Lock to change versioning.") : undefined}
+            disabled={saving || loading || Boolean(loadError) || disableBlocked || managed}
+            title={managed ? text("Managed by Portal") : disableBlocked ? text("Disable Object Lock to change versioning.") : undefined}
             variant="primary"
           >
             {text(saving ? "Saving..." : "Save")}
@@ -78,11 +80,12 @@ export default function BucketVersioningFeature({
         </div>
         <SettingsSwitch
           checked={draftEnabled}
-          disabled={saving || loading || Boolean(loadError) || disableBlocked}
+          disabled={saving || loading || Boolean(loadError) || disableBlocked || managed}
           ariaLabel={text("Enable versioning")}
           onChange={updateDraft}
         />
       </div>
+      {managed && <p className="mt-2 bucket-feature-summary-muted">{text("Managed by Portal")}</p>}
       {disableBlocked && (
         <p className="mt-2 bucket-feature-summary-muted">
           {text("Versioning cannot be disabled while Object Lock is enabled.")}

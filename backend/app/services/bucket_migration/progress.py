@@ -12,6 +12,7 @@ from app.core.db_transactions import run_replayable_db_unit
 from app.core.sensitive_data import sanitize_error_detail, sanitized_error_log_detail
 from app.db import BucketMigration, BucketMigrationEvent, BucketMigrationItem
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
 from app.services.webhook_catalog import MIGRATION_EVENT_TYPE
 from app.services.webhook_service import WebhookEventPublisher, WebhookQueueError
 from app.utils.time import utcnow
@@ -229,6 +230,7 @@ class BucketMigrationProgressMixin:
                 self._assert_workflow_lease()
                 migration_id = int(migration.id)
                 item_id = int(item.id)
+                ensure_manager_migration_bucket_allowed(self.db, target_ctx.execution_context, item.target_bucket)
                 expected_policy = item.target_policy_backup
                 if item.target_policy_backup is not None:
                     self._restore_target_write_lock_policy(target_ctx.execution_context, item.target_bucket, item)

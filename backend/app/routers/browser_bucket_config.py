@@ -24,6 +24,7 @@ from app.routers.manager import (
 from app.services import bucket_config_actions
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.buckets_service import BucketsService
+from app.services.manager_managed_buckets import managed_bucket_sources
 from app.services.s3_execution_context import S3ExecutionContext
 
 router = APIRouter()
@@ -58,14 +59,17 @@ def get_bucket_config_stats(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     service: BucketsService = Depends(BucketsService),
     _: ManagerActor = Depends(get_current_account_admin),
+    db: Session = Depends(get_db),
 ) -> Bucket:
-    return run_bucket_config_action(
+    source = managed_bucket_sources(db, context, {bucket_name}).get(bucket_name)
+    result = run_bucket_config_action(
         bucket_config_actions.get_bucket_config_stats,
         service=service,
         context=context,
         bucket_name=bucket_name,
         with_stats=with_stats,
     )
+    return result.model_copy(update={"management_source": source})
 
 
 router.include_router(

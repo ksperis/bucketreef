@@ -10,6 +10,7 @@ import { ListActionButton } from "../../components/list/ListControls";
 import ListPageSection from "../../components/list/ListPageSection";
 import { resolveListTableStatus } from "../../components/list/listTableStatus";
 import PageBanner from "../../components/PageBanner";
+import UiBadge from "../../components/ui/UiBadge";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import { extractApiError } from "../../utils/apiError";
 import { decodeRouteValue } from "../../utils/routeValues";
@@ -18,6 +19,7 @@ import ManagerIamAssociationPicker, {
   type ManagerIamAssociationPickerItem,
 } from "./ManagerIamAssociationPicker";
 import { useManagerI18n } from "./managerI18n";
+import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
 import { useExecutionContext } from "./ExecutionContextProvider";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
@@ -29,10 +31,12 @@ export default function ManagerUserGroupsPage() {
   const isS3User = selectedContextKind === "s3_user";
   const decodedUser = decodeRouteValue(userName);
   const [groups, setGroups] = useState<IAMGroup[]>([]);
+  const [identity, setIdentity] = useState<{ context: S3ExecutionContextSelector; name: string; locked: boolean } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedGroups, setSelectedGroups] = useState<IAMGroup[]>([]);
   const [associationFailures, setAssociationFailures] = useState<ManagerIamAssociationFailure[]>([]);
   const [loading, setLoading] = useState(false);
+  const identityLocked = !identity || identity.context !== contextIdForApi || identity.name !== userName || identity.locked || loading;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -45,8 +49,10 @@ export default function ManagerUserGroupsPage() {
     setError(null);
     try {
       const user = await getIamUser(contextId, targetUser);
+      setIdentity({ context: contextId, name: targetUser, locked: Boolean(user.is_bucketreef_managed && user.management_source !== "private_access") });
       setGroups((user.groups ?? []).map((name) => ({ name })));
     } catch (err) {
+      setIdentity(null);
       setError(extractApiError(err, text("Unable to load IAM groups.")));
     } finally {
       setLoading(false);
@@ -67,11 +73,12 @@ export default function ManagerUserGroupsPage() {
   }, [accessMode, contextIdForApi, isS3User, load, needsContextSelection, setGroupOptions, userName]);
 
   const availableGroups = useMemo(
-    () => groupOptions.items.filter((group) => !groups.some((current) => current.name === group.name)),
+    () => groupOptions.items.filter((group) => !group.is_bucketreef_managed && !isPortalManagedIamGroup(group.name) && !groups.some((current) => current.name === group.name)),
     [groupOptions.items, groups],
   );
 
   const openPicker = () => {
+    if (identityLocked) return;
     setSelectedGroups([]);
     setAssociationFailures([]);
     setActionMessage(null);
@@ -96,7 +103,7 @@ export default function ManagerUserGroupsPage() {
   };
 
   const handleAdd = async () => {
-    if (!userName || selectedGroups.length === 0 || busy) return;
+    if (identityLocked || !userName || selectedGroups.length === 0 || busy || selectedGroups.some((group) => group.is_bucketreef_managed || isPortalManagedIamGroup(group.name))) return;
     setBusy("add");
     setError(null);
     setActionMessage(null);
@@ -127,7 +134,7 @@ export default function ManagerUserGroupsPage() {
   };
 
   const removeGroup = async (groupName: string) => {
-    if (!userName) return;
+    if (identityLocked || !userName || isPortalManagedIamGroup(groupName)) return;
     setBusy(groupName);
     setError(null);
     setActionMessage(null);
@@ -144,7 +151,7 @@ export default function ManagerUserGroupsPage() {
 
   const tableStatus = resolveListTableStatus({ loading, error, rowCount: groups.length });
   const columns: Array<DataTableColumn<IAMGroup>> = [
-    { id: "group", label: text("Group"), primary: true, render: (group) => group.name },
+    { id: "group", label: text("Group"), primary: true, render: (group) => <span className="flex items-center gap-2">{group.name}{isPortalManagedIamGroup(group.name) && <UiBadge tone="neutral">{text("Managed by Portal")}</UiBadge>}</span> },
     {
       id: "actions",
       label: text("Actions"),
@@ -154,7 +161,7 @@ export default function ManagerUserGroupsPage() {
         <ListActionButton
           type="button"
           variant="danger"
-          disabled={busy === group.name}
+          disabled={identityLocked || busy === group.name || isPortalManagedIamGroup(group.name)}
           onClick={() => membershipConfirmation.requestConfirmation({
             title: text("Remove user from group?"),
             description: text("Detach this IAM user from the selected group."),
@@ -181,6 +188,7 @@ export default function ManagerUserGroupsPage() {
 
   return (
     <div className="space-y-4">
+      {identity?.locked && <PageBanner tone="info">{text("Managed by BucketReef")}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
       {error && <PageBanner tone="error">{text(error)}</PageBanner>}
       <ListPageSection
@@ -188,12 +196,12 @@ export default function ManagerUserGroupsPage() {
         title={text("Groups")}
         countLabel={text("Associated: {count}", { count: groups.length })}
         actions={(
-          <ListActionButton type="button" onClick={openPicker} disabled={pickerOpen || busy !== null}>
+          <ListActionButton type="button" onClick={openPicker} disabled={identityLocked || pickerOpen || busy !== null}>
             {text("Add to groups")}
           </ListActionButton>
         )}
       >
-        {pickerOpen ? (
+        {pickerOpen && !identityLocked ? (
           <ManagerIamAssociationPicker
             title={text("Add to groups")}
             searchLabel={text("Search IAM groups")}

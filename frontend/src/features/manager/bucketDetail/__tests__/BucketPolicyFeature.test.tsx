@@ -39,7 +39,7 @@ const simplePolicy = {
   ],
 };
 
-function PolicyHarness() {
+function PolicyHarness({ managed = false }: { managed?: boolean }) {
   const controller = useBucketPolicyController({
     contextId: "acc-1",
     bucketName: "reports",
@@ -52,14 +52,14 @@ function PolicyHarness() {
     void load();
   }, [load]);
   return (
-    <BucketPolicyFeature controller={controller} />
+    <BucketPolicyFeature controller={controller} managed={managed} />
   );
 }
 
-function renderPolicyFeature() {
+function renderPolicyFeature(managed = false) {
   return render(
     <MemoryRouter>
-      <PolicyHarness />
+      <PolicyHarness managed={managed} />
     </MemoryRouter>,
   );
 }
@@ -67,6 +67,20 @@ function renderPolicyFeature() {
 describe("BucketPolicyFeature", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("protects Portal statements while keeping complementary statements editable", async () => {
+    const boundary = { ...simplePolicy.Statement[0], Sid: "BucketReefPortalStorageSpaceAccess", Effect: "Deny" };
+    apiMocks.getBucketPolicy.mockResolvedValue({ policy: { ...simplePolicy, Statement: [boundary, ...simplePolicy.Statement] } });
+    renderPolicyFeature(true);
+    const section = await screen.findByTestId("bucket-feature-policy");
+    const managedRow = (await within(section).findByText(boundary.Sid)).closest("tr") as HTMLElement;
+    const ordinaryRow = within(section).getByText("ReadObjects").closest("tr") as HTMLElement;
+    expect(within(managedRow).getByRole("button", { name: "Edit" })).toBeDisabled();
+    expect(within(managedRow).getByRole("button", { name: "Remove" })).toBeDisabled();
+    expect(within(ordinaryRow).getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(within(ordinaryRow).getByRole("button", { name: "Remove" })).toBeEnabled();
+    expect(within(section).getByRole("button", { name: "Add statement" })).toBeEnabled();
   });
 
   it("disables policy saves while JSON is invalid", async () => {

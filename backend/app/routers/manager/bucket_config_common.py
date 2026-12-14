@@ -6,6 +6,9 @@
 from typing import Any
 
 from fastapi import Depends, Request, Response
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.services.manager_managed_buckets import ManagerManagedBucketGuard
 
 from app.core.config import get_settings
 from app.routers.bucket_config_errors import run_bucket_config_action, run_bucket_config_no_content
@@ -32,6 +35,7 @@ def get_manager_bucket_config_mutation_service(
     request: Request,
     configuration_service: BucketConfigurationService = Depends(BucketConfigurationService),
     audit_service: AuditService = Depends(get_audit_service),
+    db: Session = Depends(get_db),
 ) -> BucketConfigMutationService:
     return BucketConfigMutationService(
         configuration_service=configuration_service,
@@ -44,6 +48,7 @@ def get_manager_bucket_config_mutation_service(
             else "manager"
         ),
         cache_invalidator=_invalidate_manager_bucket_config_cache,
+        managed_guard=ManagerManagedBucketGuard(db, configuration_service),
     )
 
 

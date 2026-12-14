@@ -22,6 +22,7 @@ class BucketFeatureStatus(ApiModel):
 
 class Bucket(ApiModel):
     name: str
+    management_source: Literal["portal", "portal_logs"] | None = None
     tenant: Optional[str] = None
     creation_date: Optional[datetime] = None
     used_bytes: Optional[int] = None

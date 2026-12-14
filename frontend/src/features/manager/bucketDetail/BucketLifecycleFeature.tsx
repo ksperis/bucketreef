@@ -48,6 +48,8 @@ type BucketLifecycleController = ReturnType<typeof useBucketLifecycleController>
 
 type BucketLifecycleFeatureProps = {
   controller: BucketLifecycleController;
+  managed?: boolean;
+  readOnly?: boolean;
 };
 
 type LifecycleTableRow = {
@@ -266,7 +268,7 @@ function LifecycleRuleEditor({
   );
 }
 
-export default function BucketLifecycleFeature({ controller }: BucketLifecycleFeatureProps) {
+export default function BucketLifecycleFeature({ controller, managed = false, readOnly = false }: BucketLifecycleFeatureProps) {
   const { text } = useManagerI18n();
   const {
     addDraftRule,
@@ -321,6 +323,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
       }),
     [rules],
   );
+  const protectedRule = (rule: LifecycleRuleRecord | undefined) => managed && (rule?.ID === "BucketReefPortalExpireDeleteMarkers" || rule?.ID === "BucketReefPortalExpireOldVersions");
   const columns: Array<DataTableColumn<LifecycleTableRow>> = [
     {
       id: "id",
@@ -328,7 +331,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
       primary: true,
       headerClassName: "min-w-32",
       cellClassName: "min-w-32 max-w-48 break-all",
-      render: ({ rule }) => lifecycleRuleId(rule) ?? "(no ID)",
+      render: ({ rule }) => <div className="ui-wrap-row"><span>{lifecycleRuleId(rule) ?? "(no ID)"}</span>{protectedRule(rule) && <UiBadge tone="neutral">{text("Managed by Portal")}</UiBadge>}</div>,
     },
     {
       id: "filter",
@@ -358,7 +361,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
               checked={ruleStatus === "Enabled"}
               ariaLabel={`${lifecycleRuleId(rule) ?? `Rule ${index + 1}`} enabled`}
               onChange={(checked) => setRuleEnabled(index, checked)}
-              disabled={saving || notImplemented}
+              disabled={readOnly || saving || notImplemented || protectedRule(rule)}
             />
             <span>{ruleStatus}</span>
           </div>
@@ -369,7 +372,8 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
       label: text("Manage"),
       editLabel: text("Edit"),
       removeLabel: text("Remove"),
-      disabled: saving || notImplemented,
+      disabled: readOnly || saving || notImplemented,
+      isRowProtected: (index) => protectedRule(rules[index]),
       onEdit: openEditorFor,
       onRemove: removeRuleDirect,
     }),
@@ -429,7 +433,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
               key={uiId}
               index={index}
               rule={rule}
-              disabled={saving}
+              disabled={saving || protectedRule(rule)}
               onChange={(patch) => updateDraftRule(index, patch)}
               onRemove={() => removeDraftRule(index)}
             />
@@ -463,7 +467,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
         loading={loading}
         error={error}
         successMessage={status}
-        editDisabled={notImplemented || saving}
+        editDisabled={readOnly || notImplemented || saving}
         editLabel={text("Advanced editor")}
         onEdit={openEditor}
         primaryAction={
@@ -471,7 +475,7 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
             type="button"
             variant="primary"
             onClick={openEditorWithNew}
-            disabled={notImplemented || loading || saving}
+            disabled={readOnly || notImplemented || loading || saving}
           >
             {text("Add rule")}
           </SettingsButton>
@@ -496,14 +500,14 @@ export default function BucketLifecycleFeature({ controller }: BucketLifecycleFe
             type="button"
             variant="secondary"
             onClick={openEditorWithNew}
-            disabled={notImplemented || loading || saving}
+            disabled={readOnly || notImplemented || loading || saving}
           >
             {text("+ Add rule")}
           </SettingsButton>
         </div>
       </BucketFeatureSummarySection>
 
-      {editorOpen ? (
+      {editorOpen && !readOnly ? (
         <BucketFeatureEditorDialog
           title={text("Edit lifecycle rules")}
           mode={editorMode}

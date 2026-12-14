@@ -33,6 +33,7 @@ import SettingsWorkflowForm from "../../components/settings/SettingsWorkflowForm
 import { focusFirstInvalidField } from "../../utils/focusFirstInvalidField";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import UiInput from "../../components/ui/UiInput";
+import UiBadge from "../../components/ui/UiBadge";
 import { useManagerI18n } from "./managerI18n";
 
 export default function ManagerGroupsPage() {
@@ -210,7 +211,12 @@ export default function ManagerGroupsPage() {
       headerClassName: "w-[22%]",
       primary: true,
       mobileRole: "primary",
-      render: (group) => group.name,
+      render: (group) => (
+        <div className="ui-wrap-row">
+          <span>{group.name}</span>
+          {group.is_bucketreef_managed && <UiBadge tone="neutral">{text("Managed by Portal")}</UiBadge>}
+        </div>
+      ),
     },
     {
       id: "members",
@@ -239,7 +245,7 @@ export default function ManagerGroupsPage() {
       mobileRole: "actions",
       mobileActions: (group) => [
         { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/groups/${encodeURIComponent(group.name)}` },
-        { id: "delete", label: text(busy === group.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(group.name), disabled: busy === group.name, danger: true },
+        { id: "delete", label: text(busy === group.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(group.name), disabled: busy === group.name || group.is_bucketreef_managed, disabledReason: group.is_bucketreef_managed ? text("Managed by Portal") : undefined, danger: true },
       ],
       actionWidth: "compact",
       render: (group) => (
@@ -253,7 +259,8 @@ export default function ManagerGroupsPage() {
           <ListActionButton
             onClick={() => handleDelete(group.name)}
              variant="danger"
-            disabled={busy === group.name}
+            disabled={busy === group.name || group.is_bucketreef_managed}
+            title={group.is_bucketreef_managed ? text("Managed by Portal") : undefined}
           >
               {text(busy === group.name ? "Deleting..." : "Delete")}
           </ListActionButton>

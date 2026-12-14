@@ -26,7 +26,7 @@ vi.mock("../../../../api/cephAdminBucketDetails", () => ({
   putCephAdminBucketLifecycle: vi.fn(),
 }));
 
-function LifecycleHarness() {
+function LifecycleHarness({ managed = false }: { managed?: boolean }) {
   const controller = useBucketLifecycleController({
     contextId: "acc-1",
     bucketName: "reports",
@@ -38,13 +38,13 @@ function LifecycleHarness() {
   useEffect(() => {
     void load();
   }, [load]);
-  return <BucketLifecycleFeature controller={controller} />;
+  return <BucketLifecycleFeature controller={controller} managed={managed} />;
 }
 
-function renderLifecycleFeature() {
+function renderLifecycleFeature(managed = false) {
   return render(
     <MemoryRouter>
-      <LifecycleHarness />
+      <LifecycleHarness managed={managed} />
     </MemoryRouter>,
   );
 }
@@ -52,6 +52,25 @@ function renderLifecycleFeature() {
 describe("BucketLifecycleFeature", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("protects Portal lifecycle rules while keeping complementary rules editable", async () => {
+    const managedId = "BucketReefPortalExpireDeleteMarkers";
+    apiMocks.getBucketLifecycle.mockResolvedValue({ rules: [
+      { ID: managedId, Status: "Enabled", Expiration: { ExpiredObjectDeleteMarker: true } },
+      { ID: "expire-logs", Status: "Enabled", Expiration: { Days: 30 } },
+    ] });
+    renderLifecycleFeature(true);
+    const section = await screen.findByTestId("bucket-feature-lifecycle");
+    const managedRow = (await within(section).findByText(managedId)).closest("tr") as HTMLElement;
+    const ordinaryRow = within(section).getByText("expire-logs").closest("tr") as HTMLElement;
+    expect(within(managedRow).getByRole("button", { name: "Edit" })).toBeDisabled();
+    expect(within(managedRow).getByRole("button", { name: "Remove" })).toBeDisabled();
+    expect(within(managedRow).getByRole("switch")).toBeDisabled();
+    expect(within(ordinaryRow).getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(within(ordinaryRow).getByRole("button", { name: "Remove" })).toBeEnabled();
+    expect(within(ordinaryRow).getByRole("switch")).toBeEnabled();
+    expect(within(section).getByRole("button", { name: "Add rule" })).toBeEnabled();
   });
 
   it("uses native Visual validation before the transactional Save boundary", async () => {

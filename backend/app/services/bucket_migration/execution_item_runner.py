@@ -9,6 +9,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import BucketMigration, BucketMigrationItem
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
 from app.utils.aws_errors import aws_error_code
 from app.utils.s3_errors import is_s3_access_denied
 from app.utils.time import utcnow
@@ -466,6 +467,8 @@ class BucketMigrationItemRunnerMixin:
         *,
         control_check: Callable[[], str],
     ) -> None:
+        ensure_manager_migration_bucket_allowed(self.db, source_ctx.execution_context, item.source_bucket)
+        ensure_manager_migration_bucket_allowed(self.db, target_ctx.execution_context, item.target_bucket)
         self._execution_item = item
         # Setup copies the source policy to the destination. Installing the lock
         # before this step on resume would let the settings copy overwrite it.

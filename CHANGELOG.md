@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Protect Portal-managed storage spaces and access-log buckets from Manager deletion, purge and migration, preserve Portal-owned bucket settings while permitting complementary configuration, and identify managed resources in the interface. Existing migrations involving newly managed buckets may need manual policy reconciliation.
+
 ## 0.3.3 - 2026-11-21
 
 ### Added

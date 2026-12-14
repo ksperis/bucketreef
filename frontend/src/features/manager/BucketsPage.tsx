@@ -24,6 +24,7 @@ import { useExecutionContext } from "./ExecutionContextProvider";
 import { managerPageBreadcrumbs } from "./managerBreadcrumbs";
 import PageHeader from "../../components/PageHeader";
 import PageBanner from "../../components/PageBanner";
+import UiBadge from "../../components/ui/UiBadge";
 import { workflowPageHostClass } from "../../components/WorkflowPage";
 import DataTableShell, {
   dataTableDefaultActionProps,
@@ -608,6 +609,7 @@ export default function BucketsPage() {
         render: (bucket) => (
           <div className="min-w-0">
             <span className="block [overflow-wrap:anywhere] md:truncate">{bucket.name}</span>
+            {bucket.management_source && <UiBadge tone="neutral">{text(bucket.management_source === "portal_logs" ? "Portal access logs" : "Managed by Portal")}</UiBadge>}
             {bucket.portal_space_name && bucket.portal_space_name !== bucket.name && (
               <span className="ui-caption block [overflow-wrap:anywhere] text-slate-600 dark:text-slate-300">
                 {text("Portal space · {name}", { name: bucket.portal_space_name })}
@@ -706,7 +708,7 @@ export default function BucketsPage() {
       mobileRole: "actions",
       mobileActions: (bucket) => {
         const containsObjects = (bucket.object_count ?? 0) > 0;
-        const disabledReason = containsObjects && !canDeleteBucketWithPurge
+        const disabledReason = bucket.management_source ? text("Portal-managed buckets cannot be deleted from Manager.") : containsObjects && !canDeleteBucketWithPurge
           ? text("Bucket is not empty. Empty it first, or enable bucket purge access to delete it from Manager.") : undefined;
         return [
           { id: "configure", isDefault: true, label: text("Configure"), to: `/manager/buckets/${encodeURIComponent(bucket.name)}` },
@@ -717,8 +719,9 @@ export default function BucketsPage() {
       render: (bucket) => {
         const objectCount = bucket.object_count;
         const containsObjects = (objectCount ?? 0) > 0;
-        const deleteDisabledReason =
-          containsObjects && !canDeleteBucketWithPurge
+        const deleteDisabledReason = bucket.management_source
+          ? text("Portal-managed buckets cannot be deleted from Manager.")
+          : containsObjects && !canDeleteBucketWithPurge
             ? text("Bucket is not empty. Empty it first, or enable bucket purge access to delete it from Manager.")
             : null;
         const deleteLabel = text(containsObjects && canDeleteBucketWithPurge ? "Purge and Delete" : "Delete");

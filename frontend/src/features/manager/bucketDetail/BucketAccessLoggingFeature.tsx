@@ -19,11 +19,13 @@ type BucketAccessLoggingController = ReturnType<typeof useBucketAccessLoggingCon
 type BucketAccessLoggingFeatureProps = {
   controller: BucketAccessLoggingController;
   onRequestDisable: () => void;
+  managed?: boolean;
 };
 
 export default function BucketAccessLoggingFeature({
   controller,
   onRequestDisable,
+  managed = false,
 }: BucketAccessLoggingFeatureProps) {
   const { text } = useManagerI18n();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -60,7 +62,7 @@ export default function BucketAccessLoggingFeature({
     <>
       <BucketFeatureSection
         title={text("Server access logging")}
-        description={text("Deliver S3 access logs to another bucket.")}
+        description={text(managed ? "Managed by Portal" : "Deliver S3 access logs to another bucket.")}
         mode="graphical"
         visualState={visualState}
         stateLabel={dirty || notImplemented ? undefined : text(configured ? "Enabled" : "Inactive")}
@@ -86,14 +88,14 @@ export default function BucketAccessLoggingFeature({
             type="button"
             variant="secondary"
             onClick={() => setEditorOpen(true)}
-            disabled={notImplemented || loading || saving || clearing}
+            disabled={managed || notImplemented || loading || saving || clearing}
           >
             {text(configured ? "Edit" : "Configure")}
           </SettingsButton>
         </div>
       </BucketFeatureSection>
 
-      {editorOpen ? (
+      {editorOpen && !managed ? (
         <BucketFeatureSettingsDialog
           title={text("Edit server access logging")}
           dirty={dirty}
@@ -106,7 +108,7 @@ export default function BucketAccessLoggingFeature({
             <SettingsButton
               type="button"
               onClick={onRequestDisable}
-              disabled={notImplemented || clearing || !configured}
+              disabled={managed || notImplemented || clearing || !configured}
               variant="danger"
             >
               {text(clearing ? "Disabling..." : "Disable")}
@@ -121,7 +123,7 @@ export default function BucketAccessLoggingFeature({
                 ariaLabel={text("Enable server access logging")}
                 checked={loggingEnabled}
                 onChange={updateEnabled}
-                disabled={notImplemented || loading || saving || clearing}
+                disabled={managed || notImplemented || loading || saving || clearing}
               />
             }
           />
@@ -131,7 +133,7 @@ export default function BucketAccessLoggingFeature({
               value={targetBucket}
               onChange={updateTargetBucket}
               placeholder={text("logs-bucket")}
-              disabled={notImplemented || loading || saving || clearing}
+              disabled={managed || notImplemented || loading || saving || clearing}
               {...buckets}
             />
             <SettingsInput
@@ -140,7 +142,7 @@ export default function BucketAccessLoggingFeature({
               value={targetPrefix}
               onChange={(event) => updateTargetPrefix(event.target.value)}
               placeholder={text("access-logs/")}
-              disabled={notImplemented || loading || saving || clearing}
+              disabled={managed || notImplemented || loading || saving || clearing}
             />
           </div>
           <p className="settings-description">

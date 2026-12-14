@@ -1,5 +1,24 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Protection of Portal-managed resources in Manager
+
+Deploy the bundled frontend and backend together. No schema migration is
+required for these protections. Existing Portal storage spaces (including
+imported and archived spaces) retain their managed policy statements and
+lifecycle rules. Manager no longer permits bucket deletion, changes to
+Portal-managed settings, or migration of these buckets. Portal access-log
+buckets are protected from Manager configuration changes and deletion.
+Existing complementary settings remain in place. Portal-managed IAM groups
+remain visible with read-only membership and policy management.
+
+Review any migrations that were already running when a bucket became a Portal
+storage space. Manager now rejects restoration and cleanup of a newly managed
+bucket. Review and reconcile any remaining migration policy locks through the
+appropriate administrative workflow. The upgrade does not automatically repair
+existing policy or lifecycle drift, and direct S3 or Ceph administration is
+unchanged.
+
+
 ## Manager managed private provisioning removal
 
 Apply revision `0286_remove_manager_private_provisioning` before starting the

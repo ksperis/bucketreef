@@ -8,6 +8,10 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.db import User
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.routers.bucket_config_errors import run_bucket_config_action
+from app.services.manager_managed_buckets import ensure_manager_bucket_removal_allowed
 from app.services.access_context_contracts import ManagerActor
 from app.models.bucket_purge import BucketPurgeRequest
 from app.routers.bucket_purge_stream import stream_audited_resolved_bucket_purge
@@ -31,9 +35,11 @@ def stream_manager_bucket_purge(
     tool_user: User = Depends(require_bucket_purge_enabled),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     _: ManagerActor = Depends(get_current_account_admin),
+    db: Session = Depends(get_db),
 ) -> StreamingResponse:
     bucket_names = payload.targets
     require_bucket_management_context(context)
+    run_bucket_config_action(ensure_manager_bucket_removal_allowed, db=db, context=context, bucket_names=set(bucket_names))
     options = BucketPurgeOptions(parallelism=payload.parallelism, include_versions=payload.include_versions)
     targets = [
         ResolvedS3BucketTarget.from_context(context, bucket_name)

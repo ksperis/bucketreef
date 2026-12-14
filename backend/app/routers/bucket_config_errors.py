@@ -6,7 +6,7 @@ from typing import Any, Callable, TypeVar
 
 from fastapi import HTTPException, Response, status
 
-from app.core.domain_errors import BucketConfigValidationError
+from app.core.domain_errors import BucketConfigValidationError, ResourceConflictError
 from app.services.bucket_quota_service import BucketQuotaOperationError
 from app.services.s3_client import S3OperationError
 from app.services.s3_deletion import BucketNotEmptyError
@@ -18,6 +18,8 @@ _T = TypeVar("_T")
 def run_bucket_config_action(action: Callable[..., _T], /, **kwargs: Any) -> _T:
     try:
         return action(**kwargs)
+    except ResourceConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BucketConfigValidationError as exc:
         raise_bad_request_from_value_error(exc)
     except (S3OperationError, BucketQuotaOperationError) as exc:

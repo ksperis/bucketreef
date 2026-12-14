@@ -91,3 +91,27 @@ access for the specific setting.
 
 - [Feature: Buckets](index.md)
 - [Workspace: Manager](../index.md)
+
+## Portal-managed resources
+
+Manager identifies Portal storage spaces and technical access-log buckets, including
+storage spaces that are archived, imported, or not visible in the current user's
+Portal. These buckets cannot be deleted or purged from Manager.
+
+For storage spaces, the Portal access boundary and other Portal-managed policy
+statements must remain unchanged, as must the Portal-managed lifecycle rules.
+Versioning and server access logging are managed in Portal. You can continue to
+add and edit complementary policy statements, lifecycle rules, notifications,
+replication, and other supported configuration. The same protections apply when
+editing bucket configuration from Browser. JSON editing is subject to the same
+server-side validation as the visual editor. A missing or invalid access boundary
+must be repaired through Portal before Manager can save a bucket policy.
+
+Technical access-log bucket configuration and quotas are read-only in Manager.
+Bucket migration rejects Portal-managed source and destination buckets because the
+workflow can temporarily change their policies. If a bucket becomes managed during
+an existing migration, recovery can require an operator to reconcile the policy
+and outstanding migration locks manually.
+
+These safeguards cover the BucketReef Manager and Browser configuration workflows.
+They do not change the underlying S3 permissions of external clients or Ceph Admin.

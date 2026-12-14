@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from app.core.sensitive_data import sanitized_error_log_detail
+from app.services.manager_managed_buckets import managed_bucket_sources
 
 from .precheck_inspection import BucketMigrationInspector
 from .precheck_item_inspection import (
@@ -202,6 +203,30 @@ class BucketMigrationPrecheckPlanner:
             target_ctx,
             item,
         )
+        for scope, context, bucket in (
+            ("source_bucket", source_ctx, item.source_bucket),
+            ("target_bucket", target_ctx, item.target_bucket),
+        ):
+            if managed_bucket_sources(self._service.db, context.execution_context, {bucket}):
+                add_check(
+                    code="portal_managed_bucket",
+                    severity="error",
+                    blocking=True,
+                    scope=scope,
+                    message="Portal-managed buckets cannot participate in Manager migrations. Their configuration and lifecycle belong to Portal.",
+                )
+        if checks:
+            item_plan = self._build_item_plan(
+                item_id=int(item.id), checked_at=checked_at,
+                source_object_count=None, target_object_count=None,
+                source_profile=None, strategy="current_only",
+            )
+            return build_planned_item_report(
+                item=item, source_object_count=None, target_object_count=None,
+                source_profile=None, target_profile=None, strategy="current_only",
+                unsupported_features=frozenset(), checks=checks,
+                copy_bucket_settings=migration.copy_bucket_settings,
+            ), item_plan
         source, target = self._inspect_item_buckets(
             source_ctx,
             target_ctx,

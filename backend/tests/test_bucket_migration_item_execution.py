@@ -10,6 +10,7 @@ import pytest
 from app.services.bucket_migration import planning as migration_planning
 from app.services.bucket_migration.diagnostics import MigrationExecutionStrategyError
 from app.services.bucket_migration_service import BucketMigrationService
+from app.services.s3_execution_context import S3ExecutionContext
 
 
 def _migration(**overrides):
@@ -69,8 +70,8 @@ def test_run_item_dispatches_step_handlers_in_order(db_session):
     service = BucketMigrationService(db_session)
     migration = _migration()
     item = _item(step="copy_bucket_settings")
-    source_ctx = SimpleNamespace(execution_context=object())
-    target_ctx = SimpleNamespace(execution_context=object())
+    source_ctx = SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None))
+    target_ctx = SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None))
     calls: list[object] = []
     _install_in_memory_checkpoint(service, migration, item)
 
@@ -133,8 +134,8 @@ def test_resume_copies_destination_settings_before_applying_target_lock(db_sessi
 
     service._run_item(
         migration, item,
-        SimpleNamespace(execution_context=object()),
-        SimpleNamespace(execution_context=object()),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
         control_check=lambda: next(states),
     )
 
@@ -156,8 +157,8 @@ def test_run_item_turns_interrupted_sync_into_paused_state(db_session):
     service._run_item(
         migration,
         item,
-        SimpleNamespace(execution_context=object()),
-        SimpleNamespace(execution_context=object()),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
         control_check=lambda: next(control_states),
     )
 
@@ -177,8 +178,8 @@ def test_run_item_rejects_unknown_step(db_session):
         service._run_item(
             migration,
             item,
-            SimpleNamespace(execution_context=object()),
-            SimpleNamespace(execution_context=object()),
+            SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
+            SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
             control_check=lambda: "run",
         )
 
@@ -261,8 +262,8 @@ def test_verify_step_fails_non_clean_diff(db_session):
     should_continue = service._run_verify_step(
         migration,
         item,
-        SimpleNamespace(execution_context=object()),
-        SimpleNamespace(execution_context=object()),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
         strategy="current_only",
         control_check=lambda: "run",
     )
@@ -307,7 +308,7 @@ def test_verify_step_completes_clean_item_without_source_deletion(db_session):
     should_continue = service._run_verify_step(
         migration,
         item,
-        SimpleNamespace(execution_context=object()),
+        SimpleNamespace(execution_context=S3ExecutionContext(context_id="test", context_kind="connection", name="test", access_key=None, secret_key=None)),
         SimpleNamespace(execution_context=target_execution_context),
         strategy="current_only",
         control_check=lambda: "run",

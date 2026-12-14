@@ -52,6 +52,8 @@ type BucketPolicyController = ReturnType<typeof useBucketPolicyController>;
 
 type BucketPolicyFeatureProps = {
   controller: BucketPolicyController;
+  managed?: boolean;
+  readOnly?: boolean;
 };
 
 type PolicySummaryRow = {
@@ -328,6 +330,8 @@ function PolicyStatementEditor({
 
 export default function BucketPolicyFeature({
   controller,
+  managed = false,
+  readOnly = false,
 }: BucketPolicyFeatureProps) {
   const { text } = useManagerI18n();
   const {
@@ -376,6 +380,7 @@ export default function BucketPolicyFeature({
     [statements],
   );
   const draftStatements = useMemo(() => policyStatements(draftPolicy), [draftPolicy]);
+  const protectedStatement = (statement: PolicyStatementRecord | undefined) => managed && typeof statement?.Sid === "string" && statement.Sid.startsWith("BucketReefPortalStorageSpace");
   const metadata = text("{count} {statementLabel}", {
     count: configured ? statementCount : 0,
     statementLabel: text(configured && statementCount === 1 ? "statement" : "statements"),
@@ -390,6 +395,7 @@ export default function BucketPolicyFeature({
       render: ({ statement, index }) => (
         <div className="ui-wrap-row">
           <span className="break-all">{policyStatementSid(statement, index)}</span>
+          {protectedStatement(statement) && <UiBadge tone="neutral">{text("Managed by Portal")}</UiBadge>}
           {!isPolicyStatementVisuallyEditable(statement) ? <UiBadge tone="warning">{text("Advanced")}</UiBadge> : null}
         </div>
       ),
@@ -433,7 +439,8 @@ export default function BucketPolicyFeature({
       label: text("Manage"),
       editLabel: text("Edit"),
       removeLabel: text("Remove"),
-      disabled: saving || notImplemented,
+      disabled: readOnly || saving || notImplemented,
+      isRowProtected: (index) => protectedStatement(statements[index]),
       onEdit: openEditorFor,
       onRemove: removeStatementDirect,
     }),
@@ -468,7 +475,7 @@ export default function BucketPolicyFeature({
               key={draftStatementIds[index]}
               index={index}
               statement={statement}
-              disabled={saving}
+              disabled={saving || protectedStatement(statement)}
               onChange={(patch) => updateDraftStatement(index, patch)}
               onRemove={() => removeDraftStatement(index)}
               onConditionChange={(operator, key, values) => updateDraftCondition(index, operator, key, values)}
@@ -482,7 +489,7 @@ export default function BucketPolicyFeature({
 
   const jsonEditor = (
     <BucketFeatureJsonPane
-      description={text("Edit the complete S3 bucket policy document. Switching back to Visual validates the document shape first.")}
+      description={text(managed ? "Portal-managed statements must remain unchanged when editing JSON." : "Edit the complete S3 bucket policy document. Switching back to Visual validates the document shape first.")}
       label={text("Bucket policy (JSON)")}
       value={jsonText}
       onChange={updateJsonText}
@@ -501,7 +508,7 @@ export default function BucketPolicyFeature({
         loading={loading}
         error={error}
         successMessage={status}
-        editDisabled={notImplemented || saving}
+        editDisabled={readOnly || notImplemented || saving}
         editLabel="JSON"
         onEdit={openJsonEditor}
         primaryAction={
@@ -509,7 +516,7 @@ export default function BucketPolicyFeature({
             type="button"
             variant="primary"
             onClick={openEditorWithNew}
-            disabled={notImplemented || loading || saving}
+            disabled={readOnly || notImplemented || loading || saving}
           >
             {text("Add statement")}
           </SettingsButton>
@@ -534,14 +541,14 @@ export default function BucketPolicyFeature({
             type="button"
             variant="secondary"
             onClick={openEditorWithNew}
-            disabled={notImplemented || loading || saving}
+            disabled={readOnly || notImplemented || loading || saving}
           >
             {text("+ Add statement")}
           </SettingsButton>
         </div>
       </BucketFeatureSummarySection>
 
-      {editorOpen ? (
+      {editorOpen && !readOnly ? (
         <BucketFeatureEditorDialog
           title={text("Edit bucket policy")}
           mode={editorMode}

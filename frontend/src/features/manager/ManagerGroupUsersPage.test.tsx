@@ -32,9 +32,9 @@ vi.mock("../../api/managerIamUsers", async () => {
   };
 });
 
-function renderPage(embedded = false) {
+function renderPage(embedded = false, groupName = "operators") {
   return render(
-      <MemoryRouter initialEntries={["/manager/groups/operators/members"]}>
+      <MemoryRouter initialEntries={[`/manager/groups/${groupName}/members`]}>
       <Routes>
           <Route path="/manager/groups/:groupName/members" element={<ManagerGroupUsersPage embedded={embedded} />} />
       </Routes>
@@ -57,6 +57,18 @@ describe("ManagerGroupUsersPage", () => {
     });
     listIamGroupUsersMock.mockResolvedValue([]);
     listIamUsersPageMock.mockResolvedValue({ items: [], next_marker: null });
+  });
+
+  it.each(["bkr-portal-manager", "bkr-portal-user"])("protects the managed group %s while listing its members", async (groupName) => {
+    listIamGroupUsersMock.mockResolvedValue([{ name: "alice" }]);
+    renderPage(false, groupName);
+
+    expect(await screen.findByText("alice")).toBeInTheDocument();
+    expect(screen.getByText("Managed by Portal")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add members" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+    expect(addIamGroupUserMock).not.toHaveBeenCalled();
+    expect(removeIamGroupUserMock).not.toHaveBeenCalled();
   });
 
   it("shows current members first and adds an available user through the picker", async () => {

@@ -8,6 +8,7 @@ from app.services import app_settings_service
 from app.services.access_context_contracts import ManagerActor
 from app.services.portal_access_service import resolve_portal_account_access
 from app.services.portal_service import PortalService
+from app.services.manager_managed_buckets import managed_bucket_sources
 from app.services.s3_execution_context import S3ExecutionContext
 
 
@@ -18,8 +19,9 @@ def build_manager_bucket_listing(
     buckets: list[Bucket],
 ) -> list[ManagerBucketListItem]:
     names = _portal_space_names(db, actor, context, buckets)
+    sources = managed_bucket_sources(db, context, {bucket.name for bucket in buckets})
     return [
-        ManagerBucketListItem(**bucket.model_dump(), portal_space_name=names.get(bucket.name))
+        ManagerBucketListItem(**bucket.model_dump(exclude={"management_source"}), portal_space_name=names.get(bucket.name), management_source=sources.get(bucket.name))
         for bucket in buckets
     ]
 

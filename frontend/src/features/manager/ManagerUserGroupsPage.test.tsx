@@ -61,6 +61,34 @@ describe("ManagerUserGroupsPage", () => {
     api.removeUser.mockImplementation(async (_account, group) => { memberships.delete(group); });
   });
 
+  it("allows Browser personal IAM group configuration while protecting Portal group memberships", async () => {
+    api.getUser.mockResolvedValue({
+      name: "alice", groups: ["bkr-portal-manager", "operators"],
+      is_bucketreef_managed: true, management_source: "private_access",
+    });
+    api.listGroups.mockResolvedValue({
+      items: [{ name: "bkr-portal-user", is_bucketreef_managed: true }, { name: "auditors" }],
+      next_marker: null,
+    });
+    renderPage();
+    const managedRow = (await screen.findByText("bkr-portal-manager")).closest("tr")!;
+    expect(within(managedRow).getByRole("button", { name: "Remove" })).toBeDisabled();
+    expect(within(screen.getByText("operators").closest("tr")!).getByRole("button", { name: "Remove" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Add to groups" }));
+    expect(await screen.findByRole("checkbox", { name: /auditors/ })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /bkr-portal-user/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a Portal-managed user's memberships visible and read-only", async () => {
+    api.getUser.mockResolvedValue({
+      name: "alice", groups: ["operators"], is_bucketreef_managed: true, management_source: "portal",
+    });
+    renderPage();
+    expect(await screen.findByText("operators")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to groups" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+  });
+
   it("adds and removes memberships from the user workspace", async () => {
     renderPage();
 

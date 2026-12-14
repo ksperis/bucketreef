@@ -14,6 +14,7 @@ type BucketFeatureManageColumnOptions = {
   editLabel: string;
   removeLabel: string;
   disabled: boolean;
+  isRowProtected?: (index: number) => boolean;
   onEdit: (index: number) => void;
   onRemove: (index: number) => void | Promise<void>;
 };
@@ -23,6 +24,7 @@ export function createBucketFeatureManageColumn<Row extends IndexedRow>({
   editLabel,
   removeLabel,
   disabled,
+  isRowProtected,
   onEdit,
   onRemove,
 }: BucketFeatureManageColumnOptions): DataTableColumn<Row> {
@@ -38,7 +40,7 @@ export function createBucketFeatureManageColumn<Row extends IndexedRow>({
           type="button"
           variant="secondary"
           onClick={() => onEdit(index)}
-          disabled={disabled}
+          disabled={disabled || isRowProtected?.(index)}
         >
           {editLabel}
         </SettingsButton>
@@ -46,7 +48,7 @@ export function createBucketFeatureManageColumn<Row extends IndexedRow>({
           type="button"
           variant="danger"
           onClick={() => void onRemove(index)}
-          disabled={disabled}
+          disabled={disabled || isRowProtected?.(index)}
         >
           {removeLabel}
         </SettingsButton>

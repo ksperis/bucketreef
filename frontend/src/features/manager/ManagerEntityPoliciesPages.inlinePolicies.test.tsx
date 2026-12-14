@@ -114,6 +114,28 @@ describe("manager entity policy pages", () => {
     listRoleInlinePoliciesMock.mockResolvedValue([{ name: "readonly-inline", document: { Version: "2012-10-17", Statement: [] } }]);
   });
 
+  it.each(["bkr-portal-manager", "bkr-portal-user"])("protects managed policies and allows review for %s", async (groupName) => {
+    listGroupPoliciesMock.mockResolvedValue([{ name: "attached-policy", arn: "arn:aws:iam::aws:policy/attached-policy" }]);
+    render(
+      <MemoryRouter initialEntries={[`/manager/groups/${groupName}/policies`]}>
+        <Routes>
+          <Route path="/manager/groups/:groupName/policies" element={<ManagerGroupPoliciesPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("attached-policy")).toBeInTheDocument();
+    expect(screen.getByText("Managed by Portal")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach policies" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Detach" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create inline policy" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "View" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("Inline policy document (JSON)")).toHaveAttribute("readonly");
+    expect(within(dialog).queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Delete inline policy" })).not.toBeInTheDocument();
+  });
+
   it.each(pages)("keeps existing inline policies visible on the $label page before editing", async ({ path, element }) => {
     const url = path.replace(":userName", "alice").replace(":groupName", "admins").replace(":roleName", "auditor");
 

@@ -23,6 +23,7 @@ import ManagerIamAssociationPicker, {
   type ManagerIamAssociationPickerItem,
 } from "./ManagerIamAssociationPicker";
 import { useManagerI18n } from "./managerI18n";
+import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
 export default function ManagerGroupUsersPage({ embedded = false }: { embedded?: boolean }) {
@@ -45,6 +46,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   const { setItems: setUserOptions } = userOptions;
 
   const decodedGroup = decodeRouteValue(groupName);
+  const managed = isPortalManagedIamGroup(decodedGroup);
 
   const load = useCallback(async (contextId: S3ExecutionContextSelector, targetGroup: string) => {
     setLoading(true);
@@ -80,6 +82,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   );
 
   const openPicker = () => {
+    if (managed) return;
     setSelectedUsers([]);
     setAssociationFailures([]);
     setActionMessage(null);
@@ -104,7 +107,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   };
 
   const handleAdd = async () => {
-    if (needsContextSelection || !groupName || selectedUsers.length === 0 || busy) return;
+    if (managed || needsContextSelection || !groupName || selectedUsers.length === 0 || busy) return;
     setBusy("add");
     setError(null);
     setActionMessage(null);
@@ -135,7 +138,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   };
 
   const removeUser = async (userName: string) => {
-    if (needsContextSelection || !groupName) return;
+    if (managed || needsContextSelection || !groupName) return;
     setBusy(userName);
     setError(null);
     setActionMessage(null);
@@ -215,7 +218,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
         <ListActionButton variant="danger"
           type="button"
           onClick={() => handleRemove(user.name)}
-          disabled={busy === user.name}
+          disabled={managed || busy === user.name}
         >
           {text(busy === user.name ? "Removing..." : "Remove")}
         </ListActionButton>
@@ -224,6 +227,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   ];
 
   const content = <>
+      {managed && <PageBanner tone="info">{text("Managed by Portal")}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
       {error && <PageBanner tone="error">{text(error)}</PageBanner>}
       <ListPageSection
@@ -231,12 +235,12 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
         title={text("Members")}
         countLabel={text("Associated: {count}", { count: users.length })}
         actions={(
-          <ListActionButton type="button" onClick={openPicker} disabled={pickerOpen || busy !== null}>
+          <ListActionButton type="button" onClick={openPicker} disabled={managed || pickerOpen || busy !== null}>
             {text("Add members")}
           </ListActionButton>
         )}
       >
-        {pickerOpen ? (
+        {pickerOpen && !managed ? (
           <ManagerIamAssociationPicker
             title={text("Add members")}
             searchLabel={text("Search IAM users")}

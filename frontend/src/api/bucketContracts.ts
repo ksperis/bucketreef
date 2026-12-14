@@ -11,6 +11,7 @@ export type BucketFeatureStatus = {
 
 export type Bucket = {
   name: string;
+  management_source?: "portal" | "portal_logs" | null;
   tenant?: string | null;
   creation_date?: string;
   owner?: string | null;
