@@ -827,7 +827,12 @@ describe("UsersPage modal tabs", () => {
     ).toBeEnabled();
     fireEvent.change(managerRoleSelect, { target: { value: "" } });
     const portalRoleSelect = screen.getByRole("combobox", { name: "Portal role for acc-1" });
+    const browserRoleSelect = screen.getByRole("combobox", { name: "Browser access · acc-1" });
+    expect(browserRoleSelect).toHaveAttribute("aria-invalid", "true");
+    expect(browserRoleSelect).toHaveAttribute("aria-describedby", screen.getByText("Choose at least one role for this association.").id);
     fireEvent.change(portalRoleSelect, { target: { value: "portal_user" } });
+    expect(browserRoleSelect).not.toHaveAttribute("aria-invalid", "true");
+    expect(browserRoleSelect).not.toHaveAttribute("aria-describedby");
     expect(managerRoleSelect).toHaveValue("");
     expect(portalRoleSelect).toHaveValue("portal_user");
   });

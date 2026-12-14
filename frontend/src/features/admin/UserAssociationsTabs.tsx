@@ -111,6 +111,8 @@ export default function UserAssociationsTabs({
           browser: <BrowserAccountRoleSelect
             label={label}
             value={entry}
+            invalid={invalid}
+            describedBy={invalid ? accessErrorId : undefined}
             onChange={(value) => accounts.setSelected((current) =>
               current.map((item) => item.id === entry.id ? { ...item, ...value } : item))}
           />,

@@ -25,6 +25,7 @@ const listGroupOptionsMock = vi.fn();
 const listAdminTagDefinitionsMock = vi.fn();
 const adminAccountStatsMock = vi.fn();
 let portalEnabled = false;
+let browserEnabled = false;
 let managedTenantCreationEnabled = false;
 
 const makeTag = (id: number, label: string, color_key = "neutral", scope = "standard") => ({
@@ -150,6 +151,8 @@ vi.mock("../../components/GeneralSettingsContext", () => ({
   useGeneralSettings: () => ({
     generalSettings: {
       portal_enabled: portalEnabled,
+      browser_enabled: browserEnabled,
+      browser_root_enabled: browserEnabled,
       managed_rgw_accounts_enabled: true,
       allow_managed_rgw_tenant_creation: managedTenantCreationEnabled,
       project_feature_policies: DEFAULT_PROJECT_FEATURE_POLICIES,
@@ -194,6 +197,7 @@ describe("AccountsPage modal tabs", () => {
     vi.stubGlobal("AbortController", function () { return transferableAbortController(); });
 
     portalEnabled = false;
+    browserEnabled = false;
     managedTenantCreationEnabled = false;
     adminAccountStatsMock.mockReturnValue({ stats: null, loading: false, error: null, reload: vi.fn() });
     setSessionUserCache({ id: 1, role: "ui_superadmin" });
@@ -804,6 +808,7 @@ describe("AccountsPage modal tabs", () => {
 
   it("assigns portal roles while linking UI users and groups when Portal is enabled", async () => {
     portalEnabled = true;
+    browserEnabled = true;
     renderPage();
 
     await screen.findByText("acc-1");
@@ -819,14 +824,22 @@ describe("AccountsPage modal tabs", () => {
     const userPortalRole = screen.getByRole("combobox", { name: "Portal role for ui7@example.com" });
     expect(userManagerRole).toHaveValue("");
     expect(userPortalRole).toHaveValue("");
+    const userBrowserRole = screen.getByRole("combobox", { name: "Browser access · ui7@example.com" });
+    expect(userBrowserRole).not.toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByText("Choose at least one role for this association.")).not.toBeInTheDocument();
     fireEvent.click(userCheckbox);
-    expect(screen.getByText("Choose at least one role for this association.")).toBeInTheDocument();
+    const requiredMessage = screen.getByText("Choose at least one role for this association.");
+    for (const select of [userManagerRole, userPortalRole, userBrowserRole]) {
+      expect(select).toHaveAttribute("aria-invalid", "true");
+      expect(select).toHaveAttribute("aria-describedby", requiredMessage.id);
+    }
     expect(screen.getByRole("button", { name: "Add selected" })).toBeDisabled();
     fireEvent.change(userPortalRole, {
       target: { value: "portal_manager" },
     });
     expect(screen.queryByText("Choose at least one role for this association.")).not.toBeInTheDocument();
+    expect(userBrowserRole).not.toHaveAttribute("aria-invalid", "true");
+    expect(userBrowserRole).not.toHaveAttribute("aria-describedby");
     fireEvent.click(screen.getByRole("button", { name: "Add selected" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Add UI groups" }));
@@ -969,6 +982,7 @@ describe("AccountsPage modal tabs", () => {
 
   it("allows an account principal to use Portal access without a Manager role", async () => {
     portalEnabled = true;
+    browserEnabled = true;
     const accountWithManagerLink = {
       id: 1,
       name: "acc-1",
@@ -1019,7 +1033,22 @@ describe("AccountsPage modal tabs", () => {
     ).toBeEnabled();
     fireEvent.change(managerRoleSelect, { target: { value: "" } });
     const portalRoleSelect = screen.getByRole("combobox", { name: "Portal role for ui7@example.com" });
+    const browserRoleSelect = screen.getByRole("combobox", { name: "Browser access · ui7@example.com" });
+    const requiredMessage = screen.getByText("Choose at least one role for this association.");
+    for (const select of [managerRoleSelect, portalRoleSelect, browserRoleSelect]) {
+      expect(select).toHaveAttribute("aria-invalid", "true");
+      expect(select).toHaveAttribute("aria-describedby", requiredMessage.id);
+    }
+    fireEvent.change(browserRoleSelect, { target: { value: "personal_iam" } });
+    for (const select of [managerRoleSelect, portalRoleSelect, browserRoleSelect]) {
+      expect(select).not.toHaveAttribute("aria-invalid", "true");
+      expect(select).not.toHaveAttribute("aria-describedby");
+    }
+    expect(requiredMessage).not.toBeInTheDocument();
+    fireEvent.change(browserRoleSelect, { target: { value: "" } });
+    expect(browserRoleSelect).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(portalRoleSelect, { target: { value: "portal_manager" } });
+    expect(browserRoleSelect).not.toHaveAttribute("aria-invalid", "true");
     expect(managerRoleSelect).toHaveValue("");
     expect(portalRoleSelect).toHaveValue("portal_manager");
   });

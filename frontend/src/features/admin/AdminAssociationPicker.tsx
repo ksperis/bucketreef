@@ -347,8 +347,13 @@ export function AdminAssociationAccessPickerTable({
                   />
                 </td>}
                 {showBrowserRole && <td>
-                  <BrowserAccountRoleSelect label={option.label} value={option.access}
-                    onChange={(access) => onAccessChange(option.id, access)} />
+                  <BrowserAccountRoleSelect
+                    label={option.label}
+                    value={option.access}
+                    onChange={(access) => onAccessChange(option.id, access)}
+                    invalid={invalid}
+                    describedBy={invalid ? errorId : undefined}
+                  />
                 </td>}
               </tr>
             );

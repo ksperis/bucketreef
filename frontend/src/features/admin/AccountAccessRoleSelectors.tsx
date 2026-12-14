@@ -150,11 +150,19 @@ type AccountAccessRoleSelectorsProps = {
   showValidation?: boolean;
 };
 
-export function BrowserAccountRoleSelect({ value, onChange, label }: Pick<AccountRoleSelectProps, "value" | "onChange" | "label">) {
+export function BrowserAccountRoleSelect({
+  value,
+  onChange,
+  label,
+  invalid,
+  describedBy,
+}: Pick<AccountRoleSelectProps, "value" | "onChange" | "label" | "invalid" | "describedBy">) {
   return (
     <BrowserAccessModeSelect
       label={label}
       modes={ACCOUNT_BROWSER_MODES}
+      invalid={invalid}
+      describedBy={describedBy}
       value={value.browser_mode}
       className={value.browser_mode === "account_root" ? rootAccessClass : value.browser_mode ? standardAccessClass : undefined}
       onChange={(browser_mode) => onChange({ ...copyAccountAccessGrant(value), browser_mode })}

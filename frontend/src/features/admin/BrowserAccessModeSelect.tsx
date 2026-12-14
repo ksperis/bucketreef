@@ -20,6 +20,8 @@ export default function BrowserAccessModeSelect<Mode extends BrowserAccessMode>(
   onChange,
   allowEmpty = true,
   className,
+  invalid = false,
+  describedBy,
 }: {
   label: string;
   modes: readonly Mode[];
@@ -27,6 +29,8 @@ export default function BrowserAccessModeSelect<Mode extends BrowserAccessMode>(
   onChange: (mode: Mode | null) => void;
   allowEmpty?: boolean;
   className?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const { t } = useI18n();
   const { generalSettings } = useGeneralSettings();
@@ -40,6 +44,8 @@ export default function BrowserAccessModeSelect<Mode extends BrowserAccessMode>(
       size="compact"
       fieldClassName="w-full md:min-w-36"
       className={className}
+      {...(invalid ? { "aria-invalid": true } : {})}
+      {...(describedBy ? { "aria-describedby": describedBy } : {})}
       aria-label={`${t({ en: "Browser access", fr: "Accès Browser", de: "Browser-Zugriff", zh: "Browser 访问" })} · ${label}`}
       value={value ?? ""}
       onChange={(event) => onChange(modes.find((mode) => mode === event.target.value) ?? null)}

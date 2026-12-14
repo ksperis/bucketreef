@@ -727,6 +727,24 @@ for (const theme of ["light", "dark"] as const) {
     await expectColors(root, colors.standard);
     await root.focus();
     await expect(root).toBeFocused();
+
+    // Removing the final workspace grant must mark the whole association as invalid.
+    await portalUser.selectOption("");
+    await portalBrowser.selectOption("");
+    const requiredMessage = panel.getByText("Choose at least one role for this association.");
+    await expect(requiredMessage).toBeVisible();
+    const dangerBorder = theme === "dark" ? "rgb(251, 113, 133)" : "rgb(225, 29, 72)";
+    for (const control of [noManager, portalUser, portalBrowser]) {
+      await expect(control).toHaveAttribute("aria-invalid", "true");
+      await expect(control).toHaveCSS("border-top-color", dangerBorder);
+    }
+    await panel.screenshot({ path: info.outputPath(`account-access-invalid-${theme}.png`), animations: "disabled" });
+    await portalBrowser.selectOption("personal_iam");
+    await expect(requiredMessage).toHaveCount(0);
+    for (const control of [noManager, portalUser, portalBrowser]) {
+      await expect(control).not.toHaveAttribute("aria-invalid", "true");
+      await expect(control).not.toHaveCSS("border-top-color", dangerBorder);
+    }
   });
 }
 
