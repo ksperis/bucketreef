@@ -162,6 +162,60 @@ def _alembic_config() -> Config:
     return config
 
 
+def test_upgrade_from_0275_preserves_independent_browser_favorites(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'browser-favorites.sqlite'}"
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+    try:
+        command.upgrade(config, "0275_rgw_resource_descriptions")
+        with engine.begin() as bind:
+            metadata = sa.MetaData()
+            now = sa.func.current_timestamp()
+
+            def insert(table, **values):
+                bind.execute(sa.Table(table, metadata, autoload_with=bind).insert().values(**values))
+
+            insert("users", id=901, email="audit@example.test", is_active=True, updated_at=now)
+            insert("storage_endpoints", id=901, name="audit", endpoint_url="https://s3.example.test",
+                   provider="ceph", identity_namespace="a" * 32, features={}, created_at=now, updated_at=now)
+            insert("s3_accounts", id=901, name="audit", rgw_account_id="RGW901", rgw_user_uid="audit",
+                   storage_endpoint_id=901, created_at=now, updated_at=now)
+            insert("s3_connections", id=901, created_by_user_id=901, name="legacy private connection",
+                   is_shared=False, is_active=True, access_manager=True, access_browser=True, server_managed=True,
+                   storage_endpoint_id=901, access_key_id="AUDIT-DUMMY", secret_access_key="AUDIT-DUMMY",
+                   created_at=now, updated_at=now)
+            insert("managed_private_accesses", id=901, owner_user_id=901, source_context_type="account",
+                   source_context_id=901, remote_principal_type="iam_user", remote_principal_identifier="audit",
+                   access_key_id="AUDIT-DUMMY", s3_connection_id=901, state="active", created_access_key=True,
+                   created_at=now, updated_at=now)
+            for suffix, context in ((901, "conn-901"), (902, "901")):
+                insert("browser_favorites", id=f"00000000-0000-0000-0000-{suffix:012d}", user_id=901,
+                       name=f"favorite {suffix}", context=context, bucket="audit-bucket", prefix="folder/",
+                       revision=2, created_at=now, updated_at=now)
+            favorites = metadata.tables["browser_favorites"]
+            original = bind.execute(sa.select(favorites).order_by(favorites.c.id)).all()
+
+        command.upgrade(config, "0276_standalone_browser_access")
+        with engine.connect() as bind:
+            assert bind.execute(sa.select(favorites).order_by(favorites.c.id)).all() == original
+
+        command.upgrade(config, "head")
+        command.upgrade(config, "head")
+        with engine.connect() as bind:
+            assert bind.execute(sa.select(favorites).order_by(favorites.c.id)).all() == original
+            assert bind.execute(sa.text(
+                "SELECT created_by_user_id, server_managed, access_browser, access_manager, "
+                "access_key_id, secret_access_key FROM s3_connections WHERE id = 901"
+            )).one() == (901, False, True, True, "AUDIT-DUMMY", "AUDIT-DUMMY")
+            assert bind.scalar(sa.text("SELECT count(*) FROM managed_private_accesses WHERE id = 901")) == 0
+            assert bind.scalar(sa.text("SELECT count(*) FROM user_s3_accounts WHERE user_id = 901")) == 0
+            assert bind.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+            assert compare_metadata(MigrationContext.configure(bind, opts={"compare_type": True}), Base.metadata) == []
+    finally:
+        engine.dispose()
+
+
 def test_alembic_exposes_single_head_after_rejoined_merge():
     script = ScriptDirectory.from_config(_alembic_config())
 

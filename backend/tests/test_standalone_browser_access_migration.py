@@ -148,7 +148,7 @@ def test_offline_browser_migration_converts_effective_settings_and_native_self_s
             assert bind.scalar(sa.select(updated.c.browser_mode).where(updated.c.manager_role.is_not(None))) is None
         migrated = sa.Table(managed.name, sa.MetaData(), autoload_with=bind)
         assert set(bind.scalars(sa.select(migrated.c.id).where(migrated.c.browser_self_service.is_(True)))) == {10}
-        assert list(bind.scalars(sa.select(favorites.c.context).order_by(favorites.c.user_id))) == ["30", "conn-10"]
+        assert list(bind.scalars(sa.select(favorites.c.context).order_by(favorites.c.user_id))) == ["conn-10", "conn-10"]
         rotation = sa.Table("key_rotation_intents", sa.MetaData(), autoload_with=bind)
         bind.execute(rotation.insert(), {"key_type": "managed_private_access"})
 
@@ -304,6 +304,8 @@ def test_remove_manager_private_provisioning_preserves_credentials_and_grants(pr
         col("created_access_key", sa.Boolean),
     )
     settings = sa.Table("app_settings", meta, col("key", sa.String, primary_key=True), col("payload", sa.JSON))
+    favorites = sa.Table("browser_favorites", meta, col("id", sa.Integer, primary_key=True),
+                         col("user_id", sa.Integer), col("context", sa.String))
     intents = sa.Table("key_rotation_intents", meta, col("id", sa.Integer, primary_key=True),
                        col("key_type", sa.String), col("target_id", sa.Integer))
     connection_links = sa.Table(
@@ -368,6 +370,11 @@ def test_remove_manager_private_provisioning_preserves_credentials_and_grants(pr
             dict(id=i, user_id=1, s3_connection_id=i, manager_access=i not in {6, 19}, browser_access=i != 20)
             for i in (3, 5, 6, 10, 11, 16, 19, 20, 21, 22, 32)
         ])
+        bind.execute(favorites.insert(), [
+            dict(id=i, user_id=1, context=f"conn-{i}") for i in connection_ids
+        ] + [dict(id=200, user_id=2, context="conn-1"),
+             dict(id=201, user_id=1, context="1"),
+             dict(id=202, user_id=1, context="s3u-8")])
         original_connections = bind.execute(sa.select(connections).order_by(connections.c.id)).all()
         original_links = bind.execute(sa.select(connection_links)).all()
         original_grants = [bind.execute(sa.select(table)).all() for table in grants]
@@ -390,6 +397,10 @@ def test_remove_manager_private_provisioning_preserves_credentials_and_grants(pr
         assert bind.execute(sa.select(connections).order_by(connections.c.id)).all() == expected_connections
         assert bind.execute(sa.select(*managed_columns).order_by(managed.c.id)).all() == retained
         assert bind.execute(sa.select(connection_links)).all() == original_links
+        native_contexts = {1: "1", 7: "7", 8: "s3u-8", 17: "17", 18: "s3u-18"}
+        assert bind.execute(sa.select(favorites).order_by(favorites.c.id)).all() == [
+            (i, 1, native_contexts.get(i, f"conn-{i}")) for i in connection_ids
+        ] + [(200, 2, "conn-1"), (201, 1, "1"), (202, 1, "s3u-8")]
         for table, expected in zip(grants, original_grants):
             assert bind.execute(sa.select(table)).all() == expected
         assert bind.execute(sa.select(intents).order_by(intents.c.id)).all() == [

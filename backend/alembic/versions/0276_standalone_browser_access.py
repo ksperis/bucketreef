@@ -101,14 +101,7 @@ def _migrate_managed_access(bind):
         sa.or_(connections.c.expires_at.is_(None), connections.c.expires_at > sa.func.now()),
     )
     bind.execute(managed.update().where(managed.c.id.in_(eligible)).values(browser_self_service=True))
-    favorites = sa.table("browser_favorites", _column("user_id"), _column("context", sa.String))
-    for owner_id, kind, source_id, conn_id in bind.execute(sa.select(
-        managed.c.owner_user_id, managed.c.source_context_type, managed.c.source_context_id, managed.c.s3_connection_id,
-    ).where(managed.c.browser_self_service.is_(True))).all():
-        native_context = str(source_id) if kind == "account" else f"s3u-{source_id}"
-        bind.execute(favorites.update().where(
-            favorites.c.user_id == owner_id, favorites.c.context == f"conn-{conn_id}",
-        ).values(context=native_context))
+    # Keep favorite provenance until 0286 resolves the final connection ownership.
 
 
 def upgrade():

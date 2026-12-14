@@ -18,7 +18,10 @@ they have no native personal grant or pending lifecycle operation and no
 remaining dependent managed access. This includes historical Browser-only
 connections provisioned from another S3 Connection. Dependencies are converted
 from leaves to sources when eligible. Their owners, identifiers, workspace flags, credentials and
-associations are preserved. These converted connections are no longer
+associations are preserved. Their Browser favorites keep the original private
+connection context. Favorites belonging to eligible retained native personal
+grants move to the corresponding native resource context. No favorite is
+redirected to a native resource without a personal grant. These converted connections are no longer
 server-managed: owners are responsible for their credentials and any remote
 IAM users, keys and policies. Existing Browser associations are preserved and
 the migration creates no new grants or revocation intents. Ineligible records
@@ -231,8 +234,9 @@ The migration runs on SQLite and PostgreSQL using local database state. Portal
 associations inherit a **Portal access** Browser grant where the old project
 setting and its effective override enabled it. Eligible native managed private
 accesses become personal self-service grants using the existing identities,
-keys, and policies. Their saved Browser favorites are moved to the native
-resource context. Existing Manager access and manual connections keep their
+keys, and policies. Saved Browser favorites retain their connection context
+until revision `0286_remove_manager_private_provisioning` resolves the final
+ownership of the connection. Existing Manager access and manual connections keep their
 workspace settings. The migration starts with shared native identities disabled
 and does not contact RGW.
 

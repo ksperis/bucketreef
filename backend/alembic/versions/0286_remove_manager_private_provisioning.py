@@ -54,18 +54,9 @@ def _update_policy(*, restore: bool) -> None:
     bind.execute(settings.update().where(settings.c.key == "default").values(payload=payload))
 
 
-def _convert_independent_connections(managed, connections) -> None:
-    """Transfer healthy former self-service connections to their owner.
-
-    A persisted native grant (including an inherited or suspended grant) or an
-    unfinished lifecycle operation retains managed ownership. Never copy a key
-    or create an association. The existing connection becomes a regular private
-    connection and its remote resources become the owner's responsibility.
-    """
+def _native_personal_grant(managed):
     memberships = sa.table("user_ui_groups", sa.column("user_id"), sa.column("group_id"))
     groups = sa.table("ui_groups", sa.column("id"), sa.column("system_key"))
-    rotations = sa.table("key_rotation_intents", sa.column("key_type"), sa.column("target_id"))
-    dependents = managed.alias("dependent_access")
 
     def has_grant(kind, resource_column, mode):
         direct = sa.table(f"user_s3_{kind}s", sa.column("user_id"),
@@ -90,10 +81,22 @@ def _convert_independent_connections(managed, connections) -> None:
             ).correlate(managed)),
         )
 
-    native_grant = sa.or_(
+    return sa.or_(
         sa.and_(managed.c.source_context_type == "account", has_grant("account", "account_id", "personal_iam")),
         sa.and_(managed.c.source_context_type == "s3_user", has_grant("user", "s3_user_id", "personal_key")),
     )
+
+
+def _convert_independent_connections(managed, connections) -> None:
+    """Transfer healthy former self-service connections to their owner.
+
+    A persisted native grant (including an inherited or suspended grant) or an
+    unfinished lifecycle operation retains managed ownership. Never copy a key
+    or create an association. The existing connection becomes a regular private
+    connection and its remote resources become the owner's responsibility.
+    """
+    rotations = sa.table("key_rotation_intents", sa.column("key_type"), sa.column("target_id"))
+    dependents = managed.alias("dependent_access")
     candidates = sa.select(managed.c.id, connections.c.id.label("connection_id")).select_from(
         managed.join(connections, connections.c.id == managed.c.s3_connection_id)
     ).where(
@@ -111,7 +114,7 @@ def _convert_independent_connections(managed, connections) -> None:
                    # Connection-sourced Browser-only provisioning never set this marker.
                    managed.c.source_context_type == "connection",
                ))),
-        ~native_grant,
+        ~_native_personal_grant(managed),
         ~sa.exists(sa.select(1).select_from(rotations).where(
             rotations.c.key_type == "managed_private_access", rotations.c.target_id == managed.c.id,
         )),
@@ -127,6 +130,25 @@ def _convert_independent_connections(managed, connections) -> None:
         for row in rows:
             bind.execute(connections.update().where(connections.c.id == row.connection_id).values(server_managed=False))
             bind.execute(managed.delete().where(managed.c.id == row.id))
+
+
+def _migrate_native_favorites(managed, connections) -> None:
+    """Move favorites only for retained, explicitly granted native identities."""
+    favorites = sa.table("browser_favorites", sa.column("user_id", sa.Integer()), sa.column("context", sa.String()))
+    bind = op.get_bind()
+    rows = bind.execute(sa.select(
+        managed.c.owner_user_id, managed.c.source_context_type,
+        managed.c.source_context_id, managed.c.s3_connection_id,
+    ).select_from(managed.join(connections, connections.c.id == managed.c.s3_connection_id)).where(
+        managed.c.browser_self_service.is_(True),
+        managed.c.owner_user_id == connections.c.created_by_user_id,
+        _native_personal_grant(managed),
+    ))
+    for owner_id, kind, source_id, conn_id in rows.all():
+        native_context = str(source_id) if kind == "account" else f"s3u-{source_id}"
+        bind.execute(favorites.update().where(
+            favorites.c.user_id == owner_id, favorites.c.context == f"conn-{conn_id}",
+        ).values(context=native_context))
 
 
 def upgrade() -> None:
@@ -149,6 +171,7 @@ def upgrade() -> None:
         sa.column("remediation_required", sa.Boolean()),
     )
     _convert_independent_connections(managed, connections)
+    _migrate_native_favorites(managed, connections)
     # Native records remain managed by the resource's Browser lifecycle.
     # Retained connection-sourced records keep their existing workspace flags.
     # No key retirement intent or new Browser association is created.
