@@ -217,7 +217,9 @@ contradictory top-level and nested account IDs.
 
 Ceph Admin bucket linking requires the resolved target's RGW account ID or
 user UID and tenant to match the selected target; missing or contradictory
-identifiers block the mutation. Endpoint-managed Runtime and Supervision user
+identifiers block the mutation. Link and unlink send the source bucket with an
+explicit tenant prefix, including `/bucket` for the default tenant. The RGW
+owner UID retains its own tenant. Endpoint-managed Runtime and Supervision user
 creation passes its explicitly generated S3 credential pair through a dedicated
 internal client contract, while arbitrary user `extra_params` cannot set keys.
 

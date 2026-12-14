@@ -6,8 +6,27 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from app.services.rgw_admin_transport import RGWAdminOperationResponse
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.utils.rgw_identifiers import is_rgw_account_id
 from app.utils.rgw_payloads import rgw_qualified_uid
+
+
+def _bucket_owner_operation_params(
+    bucket: RgwBucketTarget,
+    *,
+    uid: str | None,
+    account_id: str | None,
+) -> dict[str, str]:
+    if bool(uid) == bool(account_id):
+        raise ValueError("Exactly one of uid or account_id is required")
+    # RGW infers the bucket tenant from uid unless bucket includes a slash.
+    # The leading slash selects the default bucket tenant explicitly.
+    params = {"bucket": f"{bucket.tenant}/{bucket.name}", "format": "json"}
+    if account_id:
+        params["account-id"] = account_id
+    else:
+        params["uid"] = rgw_qualified_uid(uid or "")
+    return params
 
 
 class RGWAdminBucketOperations:
@@ -69,22 +88,12 @@ class RGWAdminBucketOperations:
 
     def unlink_bucket_operation(
         self,
-        bucket: str,
+        bucket: RgwBucketTarget,
         *,
         uid: Optional[str] = None,
         account_id: Optional[str] = None,
-        tenant: Optional[str] = None,
     ) -> RGWAdminOperationResponse:
-        if bool(uid) == bool(account_id):
-            raise ValueError("Exactly one of uid or account_id is required")
-        params: Dict[str, Any] = {
-            "bucket": self._admin_bucket_identifier(bucket, tenant),
-            "format": "json",
-        }
-        if account_id:
-            params["account-id"] = account_id
-        else:
-            params["uid"] = rgw_qualified_uid(uid or "", tenant)
+        params = _bucket_owner_operation_params(bucket, uid=uid, account_id=account_id)
         return self._request_operation(
             "POST",
             "/admin/bucket",
@@ -93,23 +102,13 @@ class RGWAdminBucketOperations:
 
     def link_bucket_operation(
         self,
-        bucket: str,
+        bucket: RgwBucketTarget,
         *,
         uid: Optional[str] = None,
         account_id: Optional[str] = None,
         bucket_id: Optional[str] = None,
-        tenant: Optional[str] = None,
     ) -> RGWAdminOperationResponse:
-        if bool(uid) == bool(account_id):
-            raise ValueError("Exactly one of uid or account_id is required")
-        params: Dict[str, Any] = {
-            "bucket": self._admin_bucket_identifier(bucket, tenant),
-            "format": "json",
-        }
-        if account_id:
-            params["account-id"] = account_id
-        else:
-            params["uid"] = rgw_qualified_uid(uid or "", tenant)
+        params = _bucket_owner_operation_params(bucket, uid=uid, account_id=account_id)
         if bucket_id:
             params["bucket-id"] = bucket_id
         return self._request_operation("PUT", "/admin/bucket", params=params)

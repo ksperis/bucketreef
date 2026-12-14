@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError, get_rgw_admin_client
+from app.services.rgw_bucket_target import RgwBucketTarget
 
 
 def _client(**kwargs) -> RGWAdminClient:
@@ -258,8 +259,8 @@ def test_admin_ops_methods_send_exact_methods_and_omit_false_booleans(monkeypatc
     client.delete_user_operation("alice", purge_data=True)
     client.delete_bucket_operation("bucket-a", tenant="tenant-a")
     client.delete_bucket_operation("bucket-a", purge_objects=True, bypass_gc=True)
-    client.unlink_bucket_operation("bucket-a", tenant="tenant-a", uid="tenant-a$alice")
-    client.link_bucket_operation("bucket-a", account_id="RGW1", bucket_id="bucket-id-1")
+    client.unlink_bucket_operation(RgwBucketTarget.create(7, "tenant_a", "bucket-a"), uid="tenant_a$alice")
+    client.link_bucket_operation(RgwBucketTarget.create(7, "", "bucket-a"), account_id="RGW1", bucket_id="bucket-id-1")
     client.check_bucket_index_operation("bucket-a")
     client.check_bucket_index_operation("bucket-a", fix=True, check_objects=True)
 
@@ -277,9 +278,10 @@ def test_admin_ops_methods_send_exact_methods_and_omit_false_booleans(monkeypatc
     assert calls[3]["params"]["purge-objects"] == "true"
     assert calls[3]["params"]["bypass-gc"] == "true"
     assert calls[4]["method"] == "POST"
-    assert calls[4]["params"]["bucket"] == "tenant-a/bucket-a"
-    assert calls[4]["params"]["uid"] == "tenant-a$alice"
+    assert calls[4]["params"]["bucket"] == "tenant_a/bucket-a"
+    assert calls[4]["params"]["uid"] == "tenant_a$alice"
     assert calls[5]["method"] == "PUT"
+    assert calls[5]["params"]["bucket"] == "/bucket-a"
     assert calls[5]["params"]["account-id"] == "RGW1"
     assert "uid" not in calls[5]["params"]
     assert calls[5]["params"]["bucket-id"] == "bucket-id-1"
@@ -289,6 +291,32 @@ def test_admin_ops_methods_send_exact_methods_and_omit_false_booleans(monkeypatc
     assert "check-objects" not in calls[6]["params"]
     assert calls[7]["params"]["fix"] == "true"
     assert calls[7]["params"]["check-objects"] == "true"
+
+
+@pytest.mark.parametrize(("operation", "method"), [("link_bucket_operation", "PUT"), ("unlink_bucket_operation", "POST")])
+@pytest.mark.parametrize(
+    ("bucket_tenant", "uid", "bucket_identifier"),
+    [
+        ("tenant_a", "alice", "tenant_a/bucket-a"),
+        ("tenant_a", "tenant_b$alice", "tenant_a/bucket-a"),
+        ("", "tenant_b$alice", "/bucket-a"),
+    ],
+)
+def test_bucket_owner_operations_send_independent_bucket_and_owner_identities(
+    monkeypatch, operation, method, bucket_tenant, uid, bucket_identifier,
+):
+    client = _client()
+    calls = []
+
+    def capture(method, path, *, params):
+        calls.append((method, path, params))
+        return _Resp(200)
+
+    monkeypatch.setattr(client, "_request_operation", capture)
+
+    getattr(client, operation)(RgwBucketTarget.create(7, bucket_tenant, "bucket-a"), uid=uid)
+
+    assert calls == [(method, "/admin/bucket", {"bucket": bucket_identifier, "format": "json", "uid": uid})]
 
 
 def test_user_and_account_conflicts_remain_explicit(monkeypatch):

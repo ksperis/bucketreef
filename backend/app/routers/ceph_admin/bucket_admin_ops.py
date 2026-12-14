@@ -208,8 +208,7 @@ def unlink_bucket(
         entity_type="rgw_bucket",
         entity_id=target.admin_ops_name,
         call=lambda: ctx.rgw_admin.unlink_bucket_operation(
-            target.name,
-            tenant=target.tenant or None,
+            target,
             **unlink_identity,
         ),
         metadata={"old_owner": current_owner, "new_owner": None, "options": {}},
@@ -335,8 +334,7 @@ def link_bucket(
         entity_type="rgw_bucket",
         entity_id=target.admin_ops_name,
         call=lambda: ctx.rgw_admin.link_bucket_operation(
-            target.name,
-            tenant=target.tenant or None,
+            target,
             **link_identity,
             bucket_id=bucket_id,
         ),

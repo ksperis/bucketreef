@@ -57,7 +57,7 @@ class FakeAdmin:
         self.response = _upstream()
         self.active_identity = {"uid": "ceph-admin"}
         self.bucket_info = {"bucket": "bucket-a", "id": "bucket-instance-1", "owner": "tenant_a$owner"}
-        self.users = {"tenant_a$alice", "alice", "tenant_a$owner"}
+        self.users = {"tenant_a$alice", "tenant_b$alice", "alice", "tenant_a$owner"}
         self.accounts = {"RGW12345678901234567"}
 
     def get_user_by_access_key(self, access_key: str, allow_not_found: bool = True):
@@ -89,11 +89,11 @@ class FakeAdmin:
         self.calls.append(("delete_bucket", {"bucket": bucket, **kwargs}))
         return self.response
 
-    def unlink_bucket_operation(self, bucket: str, **kwargs):
+    def unlink_bucket_operation(self, bucket: RgwBucketTarget, **kwargs):
         self.calls.append(("unlink_bucket", {"bucket": bucket, **kwargs}))
         return self.response
 
-    def link_bucket_operation(self, bucket: str, **kwargs):
+    def link_bucket_operation(self, bucket: RgwBucketTarget, **kwargs):
         self.calls.append(("link_bucket", {"bucket": bucket, **kwargs}))
         return self.response
 
@@ -293,7 +293,12 @@ def test_bucket_delete_requires_purge_before_bypass_gc():
 
 @pytest.mark.parametrize(
     ("target_type", "target_id"),
-    (("user", "tenant_a$alice"), ("account", "RGW12345678901234567")),
+    (
+        ("user", "tenant_a$alice"),
+        ("user", "tenant_b$alice"),
+        ("user", "alice"),
+        ("account", "RGW12345678901234567"),
+    ),
 )
 def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     monkeypatch,
@@ -322,8 +327,7 @@ def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     )
     call = next(details for name, details in admin.calls if name == "link_bucket")
     expected = {
-        "bucket": "bucket-a",
-        "tenant": "tenant_a",
+        "bucket": RgwBucketTarget(91, "tenant_a", "bucket-a"),
         "bucket_id": "bucket-instance-1",
     }
     expected["account_id" if target_type == "account" else "uid"] = target_id
@@ -399,8 +403,10 @@ def test_bucket_link_missing_target_retains_not_found_response():
     assert not any(name == "link_bucket" for name, _ in ctx.rgw_admin.calls)
 
 
-def test_bucket_unlink_derives_current_owner(monkeypatch):
+@pytest.mark.parametrize("owner", ["tenant_a$owner", "tenant_b$owner", "owner"])
+def test_bucket_unlink_derives_current_owner(monkeypatch, owner):
     admin = FakeAdmin()
+    admin.bucket_info["owner"] = owner
     ctx, audit = _context(admin)
     monkeypatch.setattr(bucket_admin_ops, "invalidate_all_admin_ops_caches", lambda endpoint_id: None)
 
@@ -414,7 +420,7 @@ def test_bucket_unlink_derives_current_owner(monkeypatch):
     assert _body(response)["success"] is True
     assert admin.calls == [
         ("get_bucket_info", {"bucket": "bucket-a", "tenant": "tenant_a", "stats": False, "allow_not_found": True}),
-        ("unlink_bucket", {"bucket": "bucket-a", "tenant": "tenant_a", "uid": "tenant_a$owner"}),
+        ("unlink_bucket", {"bucket": RgwBucketTarget(91, "tenant_a", "bucket-a"), "uid": owner}),
     ]
     assert audit.calls[-1]["entity_id"] == "tenant_a/bucket-a"
 

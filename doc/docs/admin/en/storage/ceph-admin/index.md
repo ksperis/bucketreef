@@ -105,7 +105,9 @@ The bucket row menu provides these operations:
 - **Unlink bucket** removes the current owner association while leaving the
   bucket data in place.
 - **Link bucket** associates the bucket with a selected existing RGW User or
-  RGW Account. Link is not a `chown` and does not rewrite object ACLs.
+  RGW Account. RGW updates ownership and ACLs at bucket scope. With Ceph Squid,
+  linking to a user in another tenant moves the bucket into that user's
+  tenant and changes its qualified bucket name.
 - **Check bucket index** runs a read-only index check by default. Enabling
   **Check object state** requires **Fix detected index issues**.
 
