@@ -7,13 +7,13 @@ from time import monotonic
 from typing import Callable
 
 from app.core.sensitive_data import sanitized_error_log_detail
+from app.models.bucket_operation import RgwBucketReference
 from app.models.ceph_admin_bucket_index import (
     CephAdminBucketIndexCheckBatchBucketResult,
     CephAdminBucketIndexCheckBatchProgress,
     CephAdminBucketIndexCheckBatchResult,
-    CephAdminBucketIndexCheckTarget,
 )
-from app.services.rgw_admin import RGWAdminClient, RGWAdminError, RGWAdminOperationResponse
+from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.utils.time import utcnow
 
 
@@ -25,45 +25,29 @@ class BucketIndexCheckCancelled(Exception):
     pass
 
 
-def execute_bucket_index_check_operation(
-    rgw_admin: RGWAdminClient,
-    *,
-    bucket: str,
-    tenant: str | None,
-    fix: bool,
-    check_objects: bool,
-) -> RGWAdminOperationResponse:
-    return rgw_admin.check_bucket_index_operation(
-        bucket,
-        tenant=tenant,
-        fix=fix,
-        check_objects=check_objects,
-    )
-
-
 class BucketIndexCheckService:
     @staticmethod
     def _run_target(
         rgw_admin: RGWAdminClient,
-        target: CephAdminBucketIndexCheckTarget,
+        target: RgwBucketReference,
         *,
         cancel_check: CancelCheck | None,
     ) -> CephAdminBucketIndexCheckBatchBucketResult:
         if cancel_check:
             cancel_check()
         started = monotonic()
+        tenant = target.tenant or None
         try:
-            upstream = execute_bucket_index_check_operation(
-                rgw_admin,
-                bucket=target.name,
-                tenant=target.tenant,
+            upstream = rgw_admin.check_bucket_index_operation(
+                target.name,
+                tenant=tenant,
                 fix=False,
                 check_objects=False,
             )
             success = upstream.success
             return CephAdminBucketIndexCheckBatchBucketResult(
                 name=target.name,
-                tenant=target.tenant,
+                tenant=tenant,
                 status="completed" if success else "failed",
                 duration_seconds=monotonic() - started,
                 operation="check_bucket_index",
@@ -73,12 +57,10 @@ class BucketIndexCheckService:
                 or ("RGW bucket index check completed." if success else "RGW bucket index check failed."),
                 result=upstream.result,
             )
-        except BucketIndexCheckCancelled:
-            raise
         except RGWAdminError as exc:
             return CephAdminBucketIndexCheckBatchBucketResult(
                 name=target.name,
-                tenant=target.tenant,
+                tenant=tenant,
                 status="failed",
                 duration_seconds=monotonic() - started,
                 operation="check_bucket_index",
@@ -91,7 +73,7 @@ class BucketIndexCheckService:
     def _collect_results(
         self,
         rgw_admin: RGWAdminClient,
-        targets: list[CephAdminBucketIndexCheckTarget],
+        targets: list[RgwBucketReference],
         *,
         parallelism: int,
         progress_callback: ProgressCallback | None,
@@ -103,15 +85,14 @@ class BucketIndexCheckService:
 
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="bucket-index-check") as executor:
             pending = {
-                executor.submit(self._run_target, rgw_admin, target, cancel_check=cancel_check): target
+                executor.submit(self._run_target, rgw_admin, target, cancel_check=cancel_check)
                 for target in targets
             }
             while pending:
                 if cancel_check:
                     cancel_check()
-                done, _ = wait(pending.keys(), timeout=0.2, return_when=FIRST_COMPLETED)
+                done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
                 for future in done:
-                    target = pending.pop(future)
                     result = future.result()
                     results.append(result)
                     if result.status == "failed":
@@ -121,8 +102,8 @@ class BucketIndexCheckService:
                             CephAdminBucketIndexCheckBatchProgress(
                                 request_id=None,
                                 stage="completed",
-                                bucket_name=target.name,
-                                tenant=target.tenant,
+                                bucket_name=result.name,
+                                tenant=result.tenant,
                                 total_buckets=len(targets),
                                 completed_buckets=len(results),
                                 failed_buckets=failed_buckets,
@@ -142,7 +123,7 @@ class BucketIndexCheckService:
     def run(
         self,
         rgw_admin: RGWAdminClient,
-        targets: list[CephAdminBucketIndexCheckTarget],
+        targets: list[RgwBucketReference],
         *,
         parallelism: int,
         progress_callback: ProgressCallback | None = None,

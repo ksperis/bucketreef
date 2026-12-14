@@ -4,9 +4,12 @@
 
 Bucket deletion, linking, unlinking, and index checks take an unqualified
 bucket name and a separate tenant. Single-bucket operations reject invalid
-references with HTTP 400. Batch index checks reject them with HTTP 422.
-Confirmation phrases use `tenant/bucket` for named tenants and `bucket` for
-the default tenant after trimming surrounding whitespace.
+references with HTTP 400. Confirmation phrases use `tenant/bucket` for named
+tenants and `bucket` for the default tenant after trimming surrounding whitespace.
+
+Batch index checks use the shared bucket reference and reject invalid references
+with HTTP 422. Omit `tenant` or send an empty string for the default tenant.
+Deploy the backend and bundled frontend together.
 
 ## Bucket usage version distribution
 

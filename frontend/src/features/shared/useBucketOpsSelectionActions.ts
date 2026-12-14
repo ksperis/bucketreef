@@ -164,7 +164,7 @@ export function useBucketOpsSelectionActions({
       setIndexCheckTargets(
         targets.map((target) => ({
           name: target.name,
-          tenant: target.tenant,
+          tenant: target.tenant ?? "",
         })),
       );
     } catch (error) {

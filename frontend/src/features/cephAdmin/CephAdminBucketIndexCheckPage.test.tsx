@@ -14,7 +14,7 @@ vi.mock("../../api/bucketIndexCheck", async () => {
 import CephAdminBucketIndexCheckPage from "./CephAdminBucketIndexCheckPage";
 
 describe("CephAdminBucketIndexCheckPage", () => {
-  it("runs read-only tenant_aware index checks and renders partial failures", async () => {
+  it("runs read-only tenant-aware index checks and renders partial failures", async () => {
     mocks.streamCephAdminBucketIndexChecks.mockResolvedValue({
       status: "completed_with_errors",
       total_buckets: 2,

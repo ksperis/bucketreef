@@ -2,20 +2,20 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
-from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.main import app
+from app.models.bucket_operation import RgwBucketReference
 from app.models.ceph_admin_bucket_index import (
     CephAdminBucketIndexCheckBatchBucketResult,
     CephAdminBucketIndexCheckBatchProgress,
     CephAdminBucketIndexCheckBatchRequest,
     CephAdminBucketIndexCheckBatchResult,
-    CephAdminBucketIndexCheckTarget,
 )
 from app.routers import dependencies
 from app.routers.ceph_admin import bucket_index_ops
@@ -53,13 +53,14 @@ def test_batch_request_deduplicates_tenant_bucket_targets_and_caps_size():
             {"name": " bucket-a ", "tenant": " tenant_a "},
             {"name": "bucket-a", "tenant": "tenant_b"},
             {"name": "bucket-c", "tenant": "   "},
+            {"name": "bucket-c"},
         ]
     )
 
     assert [(target.tenant, target.name) for target in payload.targets] == [
         ("tenant_a", "bucket-a"),
         ("tenant_b", "bucket-a"),
-        (None, "bucket-c"),
+        ("", "bucket-c"),
     ]
 
     with pytest.raises(ValidationError):
@@ -69,9 +70,10 @@ def test_batch_request_deduplicates_tenant_bucket_targets_and_caps_size():
 @pytest.mark.parametrize(
     ("name", "tenant"),
     [
-        ("tenant_a:bucket-a", None),
-        ("tenant_a/bucket-a", None),
+        ("tenant_a:bucket-a", ""),
+        ("tenant_a/bucket-a", ""),
         ("bucket-a", "invalid-tenant"),
+        ("bucket-a", None),
     ],
 )
 def test_batch_request_rejects_invalid_rgw_bucket_targets(name, tenant):
@@ -99,7 +101,7 @@ def test_batch_service_is_read_only_and_keeps_partial_results():
 
     result = service.run(
         admin,
-        [CephAdminBucketIndexCheckTarget(name="bucket-a"), CephAdminBucketIndexCheckTarget(name="bucket-b")],
+        [RgwBucketReference(name="bucket-a"), RgwBucketReference(name="bucket-b")],
         parallelism=2,
         progress_callback=progress.append,
     )
@@ -120,7 +122,7 @@ def test_batch_service_is_read_only_and_keeps_partial_results():
 def test_batch_service_reports_failed_when_every_target_fails():
     result = BucketIndexCheckService().run(
         FakeAdmin(),
-        [CephAdminBucketIndexCheckTarget(name="bucket-b")],
+        [RgwBucketReference(name="bucket-b")],
         parallelism=1,
     )
 
@@ -138,7 +140,7 @@ def test_batch_service_keeps_transport_failures_as_partial_results():
 
     result = BucketIndexCheckService().run(
         TransportFailingAdmin(),
-        [CephAdminBucketIndexCheckTarget(name="bucket-a"), CephAdminBucketIndexCheckTarget(name="bucket-b")],
+        [RgwBucketReference(name="bucket-a"), RgwBucketReference(name="bucket-b")],
         parallelism=2,
     )
 
@@ -157,7 +159,7 @@ def test_batch_service_propagates_unexpected_worker_errors():
     with pytest.raises(RuntimeError, match="broken bucket index worker"):
         BucketIndexCheckService().run(
             BrokenAdmin(),
-            [CephAdminBucketIndexCheckTarget(name="bucket-a")],
+            [RgwBucketReference(name="bucket-a")],
             parallelism=1,
         )
 
@@ -168,59 +170,49 @@ def test_batch_service_honors_cooperative_cancellation():
     with pytest.raises(BucketIndexCheckCancelled):
         service.run(
             FakeAdmin(),
-            [CephAdminBucketIndexCheckTarget(name="bucket-a")],
+            [RgwBucketReference(name="bucket-a")],
             parallelism=1,
             cancel_check=lambda: (_ for _ in ()).throw(BucketIndexCheckCancelled()),
         )
 
 
-def test_batch_route_builds_stream_runner_and_invalidates_once(client: TestClient, monkeypatch):
-    captured: dict[str, object] = {}
+def test_batch_route_checks_unique_bucket_references_and_streams_results(client: TestClient, monkeypatch):
     ctx = SimpleNamespace(
         endpoint=SimpleNamespace(id=7, name="Lab"),
         rgw_admin=FakeAdmin(),
         actor=SimpleNamespace(id=1, email="admin@example.test", role="ui_superadmin"),
     )
 
-    class FakeService:
-        def __init__(self, *_args, **_kwargs):
-            pass
-
-        def run(self, rgw_admin, targets, **kwargs):
-            captured["rgw_admin"] = rgw_admin
-            captured["targets"] = targets
-            captured["kwargs"] = kwargs
-            return SimpleNamespace(status="completed")
-
-    def fake_stream(_request, *, run_check, **_kwargs):
-        result = run_check(lambda _event: None, lambda: None)
-        return JSONResponse({"status": result.status})
-
     invalidated: list[int] = []
-    monkeypatch.setattr(bucket_index_ops, "BucketIndexCheckService", FakeService)
-    monkeypatch.setattr(bucket_index_ops, "stream_bucket_index_checks", fake_stream)
     monkeypatch.setattr(bucket_index_ops, "invalidate_bucket_admin_ops_caches", invalidated.append)
-    app.dependency_overrides[dependencies.require_ceph_admin_enabled] = lambda: None
-    app.dependency_overrides[bucket_index_ops.get_ceph_admin_context] = lambda: ctx
+    monkeypatch.setitem(app.dependency_overrides, dependencies.require_ceph_admin_enabled, lambda: None)
+    monkeypatch.setitem(app.dependency_overrides, bucket_index_ops.get_ceph_admin_context, lambda: ctx)
 
-    try:
-        response = client.post(
-            "/api/ceph-admin/endpoints/7/bucket-index-check/stream",
-            json={
-                "targets": [
-                    {"name": "bucket-a", "tenant": "tenant_a"},
-                    {"name": "bucket-a", "tenant": "tenant_a"},
-                ],
-                "parallelism": 6,
-            },
-        )
-    finally:
-        app.dependency_overrides.pop(dependencies.require_ceph_admin_enabled, None)
-        app.dependency_overrides.pop(bucket_index_ops.get_ceph_admin_context, None)
+    response = client.post(
+        "/api/ceph-admin/endpoints/7/bucket-index-check/stream",
+        json={
+            "targets": [
+                {"name": "bucket-a", "tenant": "tenant_a"},
+                {"name": " bucket-a ", "tenant": " tenant_a "},
+                {"name": "bucket-a", "tenant": ""},
+                {"name": "bucket-a"},
+            ],
+            "parallelism": 6,
+        },
+    )
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"status": "completed"}
-    assert [(target.tenant, target.name) for target in captured["targets"]] == [("tenant_a", "bucket-a")]
-    assert set(captured["kwargs"]) == {"parallelism", "progress_callback", "cancel_check"}
-    assert captured["kwargs"]["parallelism"] == 6
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert len(ctx.rgw_admin.calls) == 2
+    assert {(name, params["tenant"]) for name, params in ctx.rgw_admin.calls} == {
+        ("bucket-a", None),
+        ("bucket-a", "tenant_a"),
+    }
+    result_event = next(block for block in response.text.split("\n\n") if block.startswith("event: result\n"))
+    result = json.loads(result_event.split("\ndata: ", 1)[1])
+    assert result["total_buckets"] == result["completed_buckets"] == 2
+    assert [(bucket["name"], bucket["tenant"]) for bucket in result["buckets"]] == [
+        ("bucket-a", None),
+        ("bucket-a", "tenant_a"),
+    ]
     assert invalidated == [7]

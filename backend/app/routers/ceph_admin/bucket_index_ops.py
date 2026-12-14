@@ -23,10 +23,7 @@ from app.routers.ceph_admin.admin_ops_common import (
 )
 from app.routers.ceph_admin.dependencies import ceph_admin_bucket_target, get_ceph_admin_context
 from app.services.ceph_admin_context import CephAdminContext
-from app.services.bucket_index_check_service import (
-    BucketIndexCheckService,
-    execute_bucket_index_check_operation,
-)
+from app.services.bucket_index_check_service import BucketIndexCheckService
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -58,9 +55,8 @@ def check_bucket_index(
         action=action,
         entity_type="rgw_bucket",
         entity_id=target.admin_ops_name,
-        call=lambda: execute_bucket_index_check_operation(
-            ctx.rgw_admin,
-            bucket=target.name,
+        call=lambda: ctx.rgw_admin.check_bucket_index_operation(
+            target.name,
             tenant=target.tenant or None,
             fix=payload.fix,
             check_objects=payload.check_objects,

@@ -17,7 +17,7 @@ describe("Ceph Admin bucket index check stream", () => {
     vi.restoreAllMocks();
   });
 
-  it("posts tenant_aware read-only targets and reports progress", async () => {
+  it("posts tenant-aware read-only targets and reports progress", async () => {
     const onProgress = vi.fn();
     const fetchMock = vi.fn(async () =>
       new Response(
@@ -33,7 +33,7 @@ describe("Ceph Admin bucket index check stream", () => {
 
     const result = await streamCephAdminBucketIndexChecks(
       7,
-      { targets: [{ name: "bucket-a", tenant: "tenant_a" }], parallelism: 4 },
+      { targets: [{ name: "bucket-a", tenant: "tenant_a" }, { name: "bucket-a", tenant: "" }], parallelism: 4 },
       { onProgress }
     );
 
@@ -43,7 +43,10 @@ describe("Ceph Admin bucket index check stream", () => {
       expect.stringContaining("/api/ceph-admin/endpoints/7/bucket-index-check/stream"),
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ targets: [{ name: "bucket-a", tenant: "tenant_a" }], parallelism: 4 }),
+        body: JSON.stringify({
+          targets: [{ name: "bucket-a", tenant: "tenant_a" }, { name: "bucket-a", tenant: "" }],
+          parallelism: 4,
+        }),
       })
     );
   });

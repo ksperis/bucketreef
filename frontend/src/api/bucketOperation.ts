@@ -10,7 +10,7 @@ export type BucketOperationTarget = {
 
 export type RgwBucketReference = {
   name: string;
-  tenant?: string | null;
+  tenant?: string;
 };
 
 export type BucketTargetsPayload = {

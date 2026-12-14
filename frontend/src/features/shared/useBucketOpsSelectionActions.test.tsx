@@ -86,8 +86,14 @@ describe("useBucketOpsSelectionActions", () => {
     );
   });
 
-  it("resolves canonical targets before opening an RGW index check", async () => {
+  it.each([null, "tenant_a"])("resolves RGW index check targets for tenant %s", async (tenant) => {
     const options = createOptions();
+    options.bucketNames = [tenant ? `${tenant}:alpha` : "alpha"];
+    options.listBuckets.mockResolvedValue({
+      items: [buildCephAdminBucket("alpha", { tenant })],
+      has_next: false,
+    });
+    options.resolveTarget.mockReturnValue({ ...target, tenant });
     const { result } = renderHook(() => useBucketOpsSelectionActions(options));
 
     await act(async () => result.current.openSelectedBucketIndexChecks());
@@ -97,7 +103,7 @@ describe("useBucketOpsSelectionActions", () => {
       expect.objectContaining({ with_stats: false }),
     );
     expect(result.current.indexCheckTargets).toEqual([
-      { name: "alpha", tenant: "tenant-a" },
+      { name: "alpha", tenant: tenant ?? "" },
     ]);
     expect(result.current.selectionActionProgress).toBeNull();
     expect(options.setError).not.toHaveBeenCalled();

@@ -8,10 +8,9 @@ import {
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
-import type { RgwBucketReference } from "./bucketOperation";
+import type { RgwBucketTargetsPayload } from "./bucketOperation";
 
-type BucketIndexCheckPayload = {
-  targets: RgwBucketReference[];
+type BucketIndexCheckPayload = RgwBucketTargetsPayload & {
   parallelism?: number;
 };
 

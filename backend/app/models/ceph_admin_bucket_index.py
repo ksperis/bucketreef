@@ -6,7 +6,7 @@ from typing import Any, Literal, Optional
 from pydantic import Field, model_validator
 
 from app.models.base import ApiModel
-from app.utils.rgw_identifiers import normalize_rgw_bucket_reference_name, validate_rgw_tenant
+from app.models.bucket_operation import RgwBucketReferenceList
 
 
 class CephAdminBucketIndexCheckRequest(ApiModel):
@@ -23,36 +23,9 @@ class CephAdminBucketIndexCheckRequest(ApiModel):
         return self
 
 
-class CephAdminBucketIndexCheckTarget(ApiModel):
-    name: str = Field(min_length=1, max_length=255)
-    tenant: Optional[str] = Field(default=None, max_length=255)
-
-    @model_validator(mode="after")
-    def normalize_target(self):
-        name = normalize_rgw_bucket_reference_name(self.name)
-        tenant = (self.tenant or "").strip()
-        validate_rgw_tenant(tenant)
-        self.name = name
-        self.tenant = tenant or None
-        return self
-
-
 class CephAdminBucketIndexCheckBatchRequest(ApiModel):
-    targets: list[CephAdminBucketIndexCheckTarget] = Field(min_length=1, max_length=200)
+    targets: RgwBucketReferenceList
     parallelism: int = Field(default=4, ge=1, le=16)
-
-    @model_validator(mode="after")
-    def deduplicate_targets(self):
-        deduped: list[CephAdminBucketIndexCheckTarget] = []
-        seen: set[tuple[Optional[str], str]] = set()
-        for target in self.targets:
-            key = (target.tenant, target.name)
-            if key in seen:
-                continue
-            seen.add(key)
-            deduped.append(target)
-        self.targets = deduped
-        return self
 
 
 CephAdminBucketIndexCheckBatchStatus = Literal["completed", "completed_with_errors", "failed", "canceled"]
