@@ -36,7 +36,6 @@ function testUser(id: number, email: string, role: AuthUser["role"]): AuthUser {
     can_access_ceph_admin: false,
     can_access_storage_ops: false,
     can_create_manual_private_connections: false,
-    can_provision_managed_private_connections: false,
     allow_multisite_endpoint_switching: false,
     manager_tool_access: buildManagerToolAccess(),
     browser_advanced_features_enabled: false,

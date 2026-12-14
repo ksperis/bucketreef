@@ -42,7 +42,6 @@ export default function AccountProfilePage() {
   const storedUser = useMemo(() => readStoredUser(), []);
   const isS3Session = storedUser?.authType === "s3_session";
   const [nativeAccess, setNativeAccess] = useState<NativeS3Access[]>([]);
-  const [accessRevision, setAccessRevision] = useState(0);
   useEffect(() => {
     if (isS3Session || !storedUser) return;
     const request = new AbortController();
@@ -50,7 +49,7 @@ export default function AccountProfilePage() {
       if (!request.signal.aborted && Array.isArray(items)) setNativeAccess(items);
     }).catch(() => undefined);
     return () => request.abort();
-  }, [accessRevision, isS3Session, storedUser]);
+  }, [isS3Session, storedUser]);
   const canAccessOpenStack = canAccessOpenStackProfileSection(
     storedUser,
     runtimeSurfaces,
@@ -137,8 +136,6 @@ export default function AccountProfilePage() {
             {nativeAccess.length > 0 && (
               <NativeS3AccessSection
                 items={nativeAccess}
-                reload={() => setAccessRevision((value) => value + 1)}
-                canRemoveSelfServiceLink={generalSettings.private_s3_connections_enabled}
               />
             )}
             {canAccessPrivateConnections && <ProfilePage profilePath={profilePath} showSettingsCards={false} showConnectionsSection

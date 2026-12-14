@@ -159,9 +159,10 @@ def test_backend_audit_matrix_tracks_managed_private_access_delegation():
         for row in collect_rows(backend_root)
     }
 
+    for removed in ("create_iam_private_access", "create_rgw_user_private_access"):
+        assert (Path("app/routers/manager/private_access.py"), removed) not in rows
+
     for key in (
-        (Path("app/routers/manager/private_access.py"), "create_iam_private_access"),
-        (Path("app/routers/manager/private_access.py"), "create_rgw_user_private_access"),
         (Path("app/routers/manager/private_access.py"), "retry_private_access_cleanup"),
         (
             Path("app/routers/manager/private_access.py"),

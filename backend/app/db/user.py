@@ -31,7 +31,6 @@ class User(UiPrincipalAccessMixin, Base):
             "role != 'ui_none' OR ("
             "can_access_storage_ops IS FALSE AND "
             "can_create_manual_private_connections IS FALSE AND "
-            "can_provision_managed_private_connections IS FALSE AND "
             "allow_multisite_endpoint_switching IS FALSE AND "
             "can_access_manager_bucket_compare IS FALSE AND "
             "can_access_manager_bucket_integrity_check IS FALSE AND "

@@ -10,7 +10,6 @@ import type {
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
 import type { ListTableStatus } from "../../components/list/listTableStatus";
 import UiBadge from "../../components/ui/UiBadge";
-import { ListActionButton, ListActions } from "../../components/list/ListControls";
 import type { UiTone } from "../../components/ui/styles";
 import { AssociationRoleTooltip } from "./AssociationSummary";
 import { useAccessAuditI18n, type AccessAuditText } from "./accessAuditMessage";
@@ -24,7 +23,6 @@ const rightTones: Record<AccessAuditRow["rights"][number]["code"], UiTone> = {
   manager_feature_rules: "primary",
   manager_bucket_purge: "primary",
   private_connection_create: "success",
-  managed_private_connection_provision: "success",
   browser_advanced_features: "success",
   account_administrator: "warning",
   portal_manager: "info",
@@ -110,7 +108,6 @@ function sourceLabel(source: AccessAuditRow["rights"][number]["sources"][number]
   if (source.kind === "platform") return text("platform");
   if (source.kind === "resource") return text("resource");
   if (source.kind === "direct") return text("direct");
-  if (source.kind === "self_service") return text("selfService");
   return source.group_name
     ? text("uiGroupContext", { name: source.group_name })
     : text("uiGroupNumber", { id: String(source.group_id) });
@@ -124,8 +121,6 @@ type Props = {
   sortBy?: AccessAuditSortBy;
   sortDir?: AccessAuditSortDir;
   onSort?: (field: AccessAuditSortBy) => void;
-  onRevokeSelfService?: (row: AccessAuditRow) => void;
-  revoking?: boolean;
   pagination?: {
     page: number;
     pageSize: number;
@@ -136,10 +131,6 @@ type Props = {
   };
 };
 
-function hasSelfService(row: AccessAuditRow) {
-  return row.rights.some((right) => right.sources.some((source) => source.kind === "self_service"));
-}
-
 export default function AccessAuditTable({
   rows,
   status,
@@ -149,8 +140,6 @@ export default function AccessAuditTable({
   sortDir,
   onSort,
   pagination,
-  onRevokeSelfService,
-  revoking,
 }: Props) {
   const { text, scopeLabel } = useAccessAuditI18n();
   const columns: Array<DataTableColumn<AccessAuditRow, AccessAuditSortBy>> = [
@@ -183,19 +172,6 @@ export default function AccessAuditTable({
       cellClassName: "w-full",
       render: (row) => <RightsCell row={row} />,
     },
-    ...(onRevokeSelfService && rows.some(hasSelfService) ? [{
-      id: "self-service-actions",
-      label: "Actions",
-      align: "right" as const,
-      mobileRole: "actions" as const,
-      render: (row: AccessAuditRow) => hasSelfService(row) && (
-        <ListActions>
-          <ListActionButton disabled={revoking} onClick={() => onRevokeSelfService(row)}>
-            {text("revokeSelfService")}
-          </ListActionButton>
-        </ListActions>
-      ),
-    }] : []),
   ];
 
   return (

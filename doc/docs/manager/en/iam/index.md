@@ -34,10 +34,12 @@ instead.
      path. You can rename the identity or change its path. After a rename,
      Manager follows the new provider name automatically and keeps the active
      resource tab when possible.
-   - BucketReef-managed identities used by Portal or personal access
-     are read-only on the Details page and protected by the Manager API. Change
-     their keys, IAM policies and group memberships, or remove them, only through
-     the BucketReef workflow that owns them. Portal technical IAM groups
+   - Portal-managed identities are read-only on the Details page and protected
+     by the Manager API. Use the Portal workflow to manage them. Browser personal
+     IAM identities and their keys are identified by their source and owner but
+     remain editable in Manager under native IAM permissions. An explicit change
+     can interrupt Browser access and BucketReef does not automatically undo it.
+     Private Connection protections in Profile remain unchanged. Portal technical IAM groups
      (`bkr-portal-manager` and `bkr-portal-user`) also reject generic creation,
      deletion, membership and policy mutations in Manager.
    - For roles, provide the trust policy explicitly when creating the role, then
@@ -56,16 +58,10 @@ instead.
    accepts an optional name and notes. Existing keys can be updated with
    **Edit details**. This metadata is stored only by BucketReef and does not
    change the IAM credential or its permissions.
-6. To create a personal private S3 connection without handling its secret,
-   select **Create my personal access** on the Users page. The default creates a
-   dedicated IAM identity with `AmazonS3FullAccess` and a Browser-enabled
-   private connection. Open **Advanced configuration** to replace that policy,
-   attach IAM groups or inline policies, or change Browser/Manager availability.
-   The action is disabled while a personal access already exists or still requires
-   cleanup for the selected execution context.
-   BucketReef creates the key on the server and never displays its generated
-   secret in this flow.
-7. Verify resulting access with your standard IAM validation process.
+6. Verify resulting access with your standard IAM validation process.
+
+Personal Browser credentials are available through administrator-granted
+**Personal IAM** associations.
 
 The Users view is the main IAM entry point and keeps the provider ARN, group and
 policy summary, and user-level actions visible together.
@@ -110,12 +106,8 @@ Check endpoint IAM capability, Manager access, and the selected execution contex
     enforced by Manager.
 
 !!! note
-    **Create my personal access** is available only for an authorized RGW Account
-    or S3 Connection that is executable in Manager and reports IAM capability.
-    It does not reuse a Portal identity or the credentials of a shared
-    connection. Ordinary **Create user** and **New key** actions still display
-    a secret once for manual use, but no longer offer **Add as S3 Connection**
-    in Manager.
+    Ordinary **Create user** and **New key** actions display a secret once
+    for manual use. They do not create private S3 connections in Manager.
 
 !!! note
     Access-key names and notes are an optional BucketReef extension. The global

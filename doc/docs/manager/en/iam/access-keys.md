@@ -45,21 +45,14 @@ This is different from:
    and notes before creation. When access-key expiration is enabled, optionally
    choose an expiration date and time. The secret is shown once. Use **Edit
    details** to add, change, or clear these optional values on an existing key.
-5. Select **Create my personal access** to have BucketReef create a distinct RGW
-   User key and private connection without transmitting the secret to the
-   browser. This separate workflow requires the UI right
-   `can_provision_managed_private_connections` and the S3 User opt-in
-   and is disabled while a personal access already exists or still requires cleanup
-   for the selected execution context.
-   `allow_managed_private_connection_provisioning`; it does not use
-   `allow_access_key_management`. The resulting private connection is available
-   in Browser by default. Open **Advanced configuration** only when you need to
-   change its Browser/Manager availability.
-6. Disable a key before deleting it when you need a reversible validation step.
-7. Delete unused keys only after confirming no external workflow still depends
+5. Disable a key before deleting it when you need a reversible validation step.
+6. Delete unused keys only after confirming no external workflow still depends
    on them.
-8. Review the audit trail for create, status-change, provisioning, cleanup, or
-   delete actions.
+7. Review the audit trail for create, status-change, cleanup, or delete actions.
+
+Personal credentials for Browser are provisioned through a dedicated **Personal
+key** association granted by an administrator. Manager does not create managed
+private connections.
 
 The key inventory distinguishes the locked BucketReef interface key, ordinary
 external-client keys, expiration state, and keys owned by personal access.
@@ -100,10 +93,11 @@ credentials.
 
 !!! note
     A key marked **Personal access** belongs to a server-managed private
-    connection. It cannot be disabled or deleted from this key inventory.
-    For native RGW access, use **Profile > S3 access** to withdraw your own
-    link. BucketReef revokes the key when its last link is removed. Direct
-    and inherited grants may still require it.
+    connection. Manager allows explicit native key operations, including
+    disabling or deleting the key. These actions can interrupt Browser access
+    and BucketReef does not automatically recreate a key explicitly deleted in
+    Manager. The Profile protection remains unchanged. For access withdrawal,
+    manage the corresponding grant through Admin.
 
 !!! note
     This feature does not grant storage permission by itself. The resulting key

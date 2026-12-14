@@ -14,6 +14,7 @@ from app.db import (
     BrowserFavorite,
     BucketMigration,
     BucketUsageStatsSnapshot,
+    ManagedPrivateAccess,
     S3Connection,
     StorageEndpoint,
     TagDefinition,
@@ -185,6 +186,51 @@ def test_workspace_connections_and_owned_private_filter_scopes(db_session):
     owned_private_list = [item.name for item in queries.list_owned_private(owner.id)]
     assert owned_private_list == ["inactive-private", "owned-private"]
     assert queries.list_owned_private(shared_user.id) == []
+
+
+def test_historical_managed_connections_follow_standard_workspace_access_after_upgrade(db_session):
+    enable_manager_features(db_session)
+    owner = _user(db_session, "historical-owner@example.test")
+    other = _user(db_session, "historical-other@example.test")
+    source = _create_row(db_session, created_by_user_id=owner.id, name="source", access_manager=True)
+    records = {}
+    for kind in ("connection", "account", "s3_user"):
+        # These are the persisted workspace flags after revision 0286.
+        visible = kind == "connection"
+        row = _create_row(
+            db_session, created_by_user_id=owner.id, name=kind,
+            access_manager=visible, access_browser=visible, access_key_id=f"AK-{kind}",
+        )
+        row.server_managed = True
+        db_session.add(ManagedPrivateAccess(
+            owner_user_id=owner.id, source_context_type=kind,
+            source_context_id=source.id, s3_connection_id=row.id,
+            remote_principal_type="rgw_user" if kind == "s3_user" else "iam_user",
+            remote_principal_identifier=f"principal-{kind}", access_key_id=row.access_key_id,
+            state="active", created_access_key=True,
+        ))
+        db_session.commit()
+        records[kind] = row
+
+    access = EffectiveAccessService(db_session)
+    queries = S3ConnectionQueryService(db_session)
+    for workspace in ("manager", "browser"):
+        assert {row.id for row in access.list_workspace_connections(owner, workspace=workspace)} == {
+            source.id, records["connection"].id,
+        }
+        assert access.list_workspace_connections(other, workspace=workspace) == []
+    assert {row.id for row in queries.list_owned_private(owner.id)} == {source.id, records["connection"].id}
+    assert queries.list_owned_private(other.id) == []
+
+    service = S3ConnectionsService(db_session)
+    connection = records["connection"]
+    assert service.update(owner.id, connection.id, S3ConnectionUpdate(name="renamed")).name == "renamed"
+    with pytest.raises(S3ConnectionConflictError, match="immutable"):
+        service.update(owner.id, connection.id, S3ConnectionUpdate(endpoint_url="https://other.example.test"))
+    for kind in ("account", "s3_user"):
+        with pytest.raises(S3ConnectionConflictError, match="native S3 access"):
+            service.update(owner.id, records[kind].id, S3ConnectionUpdate(access_manager=True))
+    assert all(row.secret_access_key == "SECRET-CONN-001" for row in records.values())
 
 
 def test_list_owned_private_is_sorted_case_insensitive(db_session):

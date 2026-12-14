@@ -10,7 +10,6 @@ import {
   ACCESS_AUDIT_SOURCES,
   downloadAccessAuditCsv,
   listAccessAudit,
-  revokeBrowserSelfService,
   type AccessAuditRightCode,
   type AccessAuditRow,
   type AccessAuditScope,
@@ -32,16 +31,11 @@ import { useAccessAuditI18n } from "./accessAuditMessage";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
 import useAdminPaginationState from "./useAdminPaginationState";
 import useAdminPaginatedResourceController from "./useAdminPaginatedResourceController";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
-import { isRecentWebAuthnVerificationCancelled, useRecentWebAuthnStepUp } from "../../auth/useRecentWebAuthnStepUp";
 
 type AllOr<T extends string> = "all" | T;
 
 export default function AccessAuditPage() {
   const { text, scopeLabel, rightLabel } = useAccessAuditI18n();
-  const showBrowserRights = useShowBrowserRights();
-  const { runWithStepUp, verificationDialog } = useRecentWebAuthnStepUp();
-  const [revoking, setRevoking] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialScope = searchParams.get("scope") as AccessAuditScope | null;
   const initialRight = searchParams.get("right") as AccessAuditRightCode | null;
@@ -99,7 +93,6 @@ export default function AccessAuditPage() {
     loading,
     error,
     setError,
-    refresh,
   } = useAdminPaginatedResourceController<AccessAuditRow>({
     loadPage: loadAccessAuditPage,
     ensurePageInRange,
@@ -134,22 +127,6 @@ export default function AccessAuditPage() {
       setError(extractApiError(cause, text("exportError")));
     } finally {
       setExporting(false);
-    }
-  }
-
-  async function revokeSelfService(row: AccessAuditRow) {
-    if (row.target.id === null || (row.scope !== "rgw_account" && row.scope !== "rgw_user")) return;
-    const kind = row.scope === "rgw_account" ? "account" : "s3_user";
-    const targetId = row.target.id;
-    setRevoking(true);
-    setError(null);
-    try {
-      await runWithStepUp(() => revokeBrowserSelfService(kind, targetId, row.principal.id));
-      await refresh();
-    } catch (error) {
-      if (!isRecentWebAuthnVerificationCancelled(error)) setError(extractApiError(error, text("revokeError")));
-    } finally {
-      setRevoking(false);
     }
   }
 
@@ -224,7 +201,6 @@ export default function AccessAuditPage() {
             <option value="resource">{text("resource")}</option>
             <option value="direct">{text("direct")}</option>
             <option value="group">{text("uiGroup")}</option>
-            <option value="self_service">{text("selfService")}</option>
           </UiSelect>
         </>}
         actions={<ListActionButton onClick={() => void handleExport()} loading={exporting}>{text("exportCsv")}</ListActionButton>}
@@ -248,8 +224,6 @@ export default function AccessAuditPage() {
           sortBy={sortBy}
           sortDir={sortDir}
           onSort={handleSort}
-          onRevokeSelfService={showBrowserRights ? (row) => void revokeSelfService(row) : undefined}
-          revoking={revoking}
           pagination={{
             page,
             pageSize,
@@ -260,7 +234,6 @@ export default function AccessAuditPage() {
           }}
         />
       </ListPageSection>
-      {verificationDialog}
     </PageShell>
   );
 }

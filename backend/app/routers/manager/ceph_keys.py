@@ -21,6 +21,7 @@ from app.services.s3_user_key_management_service import S3UserKeyManagementServi
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
+from app.services.manager_personal_access_service import ManagerPersonalAccessService, owner_label
 from app.utils.http_errors import raise_http_error_from_value_error, raise_http_exception_from_exception
 
 router = APIRouter(prefix="/manager/ceph/keys", tags=["manager-ceph-keys"])
@@ -65,6 +66,8 @@ def list_ceph_access_keys(
             if provisioning is not None:
                 key.is_private_access_managed = True
                 key.managed_connection_id = provisioning.s3_connection_id
+                key.management_source = "private_access"
+                key.management_owner = owner_label(provisioning)
         return keys
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
@@ -130,15 +133,10 @@ def update_ceph_access_key_metadata(
         existing = next((key for key in service.list_keys(s3_user_id) if key.access_key_id == access_key), None)
         if existing is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access key not found")
-        managed_private = ManagedPrivateAccessQueryService(db).managed_key(
-            "s3_user",
-            s3_user_id,
-            access_key,
-        ) is not None
-        if metadata_service.expiration_requested(payload) and (existing.is_ui_managed or managed_private):
+        if metadata_service.expiration_requested(payload) and existing.is_ui_managed:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Expiration cannot be managed for BucketReef interface or managed private-access keys",
+                detail="Expiration cannot be managed for BucketReef interface keys",
             )
         row = metadata_service.set_s3_user_metadata(s3_user_id, access_key, payload)
         audit_service.record_action(
@@ -171,15 +169,6 @@ def update_ceph_access_key_status(
 ) -> S3UserAccessKey:
     s3_user_id = _resolve_s3_user_id(context)
     service = S3UserKeyManagementService(db)
-    if ManagedPrivateAccessQueryService(db).managed_key(
-        "s3_user",
-        s3_user_id,
-        access_key,
-    ) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This key belongs to a managed private access; update or delete its private connection instead",
-        )
     if payload.active and AccessKeyMetadataService(db).expiration_due(
         s3_user_id=s3_user_id,
         access_key_id=access_key,
@@ -189,7 +178,10 @@ def update_ceph_access_key_status(
             detail="Remove or move the expired access-key expiration before enabling this key",
         )
     try:
+        personal = ManagerPersonalAccessService(db)
+        record_id = personal.prepare(("s3_user", s3_user_id), access_key=access_key)
         updated = service.set_key_status(s3_user_id, access_key, payload.active)
+        personal.reconcile(record_id, active=payload.active, access_key=access_key)
         audit_service.record_action(
             user=current_user,
             scope="manager",
@@ -219,17 +211,11 @@ def delete_ceph_access_key(
 ) -> Response:
     s3_user_id = _resolve_s3_user_id(context)
     service = S3UserKeyManagementService(db)
-    if ManagedPrivateAccessQueryService(db).managed_key(
-        "s3_user",
-        s3_user_id,
-        access_key,
-    ) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This key belongs to a managed private access; delete its private connection instead",
-        )
     try:
+        personal = ManagerPersonalAccessService(db)
+        record_id = personal.prepare(("s3_user", s3_user_id), access_key=access_key)
         service.delete_key(s3_user_id, access_key)
+        personal.reconcile(record_id, deleted_key=access_key)
         AccessKeyMetadataService(db).delete_s3_user_metadata(s3_user_id, access_key)
         audit_service.record_action(
             user=current_user,

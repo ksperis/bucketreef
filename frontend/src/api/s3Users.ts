@@ -39,7 +39,6 @@ export type S3User = {
   allow_bucket_usage_stats_collection: boolean | null;
   allow_multisite_endpoint_switching: boolean | null;
   allow_manager_browser_data_access_for_all_admins: boolean | null;
-  allow_managed_private_connection_provisioning: boolean | null;
 };
 
 export type S3UserUserLink = S3UserAccessGrant & {
@@ -81,7 +80,6 @@ export type S3UserSummary = {
   allow_bucket_usage_stats_collection: boolean | null;
   allow_multisite_endpoint_switching: boolean | null;
   allow_manager_browser_data_access_for_all_admins: boolean | null;
-  allow_managed_private_connection_provisioning: boolean | null;
 };
 
 type CreateS3UserPayload = {
@@ -102,7 +100,6 @@ type CreateS3UserPayload = {
   allow_activity_history?: boolean | null;
   allow_rgw_usage_metrics?: boolean | null;
   allow_cost_estimation?: boolean | null;
-  allow_managed_private_connection_provisioning?: boolean | null;
 };
 
 type ImportS3UserPayload = {
@@ -134,7 +131,6 @@ export type UpdateS3UserPayload = {
   allow_bucket_usage_stats_collection?: boolean | null;
   allow_multisite_endpoint_switching?: boolean | null;
   allow_manager_browser_data_access_for_all_admins?: boolean | null;
-  allow_managed_private_connection_provisioning?: boolean | null;
 };
 
 export type S3UserAccessKey = AccessKeyMetadata & {

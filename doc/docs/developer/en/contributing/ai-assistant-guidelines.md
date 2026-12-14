@@ -208,7 +208,11 @@ flows unless the pathway is explicit, authorized, and audited.
 - Server-managed private access provisioning must never return the generated
   secret to the frontend. Store it only in the encrypted S3 Connection field;
   keep durable provenance and compensation state secret-free, and route remote
-  key/principal deletion through the provisioning orchestrator.
+  key/principal deletion through the provisioning orchestrator for Profile and
+  managed-access lifecycle operations. Explicit native IAM/RGW mutations in
+  Manager may affect Browser personal resources; reconcile local provenance after
+  confirmed provider success without additional remote mutations or automatic
+  recreation. Portal and technical interface protections remain in force.
 - Validate inputs strictly.
 - Enforce tenant isolation.
 - Treat external data as a potential XSS surface.

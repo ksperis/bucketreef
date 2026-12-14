@@ -50,7 +50,6 @@ class ResolvedUserAccess:
     can_access_ceph_admin: bool
     can_access_storage_ops: bool
     can_create_manual_private_connections: bool
-    can_provision_managed_private_connections: bool
     allow_multisite_endpoint_switching: bool
     has_owned_private_connections: bool
     manager_tool_access: ManagerToolAccess

@@ -18,7 +18,6 @@ def test_resolved_user_access_checks_grant_membership_without_changing_grants() 
         can_access_ceph_admin=False,
         can_access_storage_ops=False,
         can_create_manual_private_connections=False,
-        can_provision_managed_private_connections=False,
         allow_multisite_endpoint_switching=False,
         has_owned_private_connections=False,
         manager_tool_access=ManagerToolAccess(),
@@ -58,7 +57,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
         can_access_ceph_admin=True,
         can_access_storage_ops=True,
         can_create_manual_private_connections=False,
-        can_provision_managed_private_connections=True,
         allow_multisite_endpoint_switching=False,
         has_owned_private_connections=True,
         manager_tool_access=ManagerToolAccess(
@@ -101,7 +99,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
     assert mapped.group_can_access_ceph_admin is True
     assert mapped.group_can_access_storage_ops is True
     assert mapped.group_can_create_manual_private_connections is False
-    assert mapped.group_can_provision_managed_private_connections is True
     assert mapped.group_allow_multisite_endpoint_switching is True
     assert mapped.group_browser_advanced_features_enabled is True
     assert mapped.group_manager_tool_access == ManagerToolAccess(bucket_migration=True)

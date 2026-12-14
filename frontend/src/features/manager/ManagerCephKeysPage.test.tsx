@@ -33,8 +33,6 @@ function buildContext(overrides?: Record<string, unknown>) {
     managerCephKeysEnabled: true,
     managerAccessKeyMetadataEnabled: false,
     managerAccessKeyExpirationEnabled: false,
-    managerPrivateAccessEnabled: false,
-    managerPrivateAccessState: null,
     accessMode: "s3_user",
     ...overrides,
   };
@@ -108,58 +106,13 @@ describe("ManagerCephKeysPage", () => {
     expect((lockedButtons[0] as HTMLButtonElement).className).toContain("ui-list-action");
     expect((lockedButtons[1] as HTMLButtonElement).className).toContain("ui-list-action");
     expect(screen.getByText("Personal access")).toHaveAttribute("title", "Managed personal access key");
-    expect(screen.getAllByTitle("Update the linked private connection instead")).toHaveLength(1);
-    expect(screen.getAllByTitle("Delete the linked private connection instead")).toHaveLength(1);
+    const personalRow = screen.getByText("Personal access").closest("tr")!;
+    const actions = Array.from(personalRow.querySelectorAll("button")).filter(button => ["Enable", "Disable", "Delete"].includes(button.textContent ?? ""));
+    expect(actions).toHaveLength(2);
+    actions.forEach(button => expect(button).toBeEnabled());
   });
 
-  it("shows the server-managed provisioning action only when enabled by the context", async () => {
-    const user = userEvent.setup();
-    useExecutionContextMock.mockReturnValue(buildContext({ managerPrivateAccessEnabled: true }));
 
-    render(<ManagerCephKeysPage />);
-
-    await screen.findByText("AK-SECONDARY");
-    expect(screen.getByText("Inactive")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Create my personal access" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByLabelText("Connection name")).toHaveValue("RGW user test personal access");
-    expect(screen.queryByText("IAM groups")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/secret/i)).not.toBeInTheDocument();
-  });
-
-  it("disables personal access creation when one already exists", async () => {
-    useExecutionContextMock.mockReturnValue(buildContext({
-      managerPrivateAccessEnabled: true,
-      managerPrivateAccessState: "active",
-    }));
-
-    render(<ManagerCephKeysPage />);
-
-    const action = await screen.findByRole("button", { name: "Create my personal access" });
-    expect(action).toBeDisabled();
-    expect(action).toHaveAttribute("title", "Personal access already created.");
-  });
-
-  it("allows managed provisioning without exposing the Ceph key inventory", async () => {
-    const user = userEvent.setup();
-    useExecutionContextMock.mockReturnValue(
-      buildContext({ managerCephKeysEnabled: false, managerPrivateAccessEnabled: true })
-    );
-
-    render(
-      <MemoryRouter>
-        <ManagerCephKeysPage />
-      </MemoryRouter>
-    );
-
-    expect(await screen.findByText("Ceph key inventory is unavailable for this context")).toBeInTheDocument();
-    expect(screen.getByText(/Personal access remains available/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New key" })).not.toBeInTheDocument();
-    expect(listManagerCephAccessKeysMock).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Create my personal access" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
 
   it("supports create, enable and delete for non-locked keys", async () => {
     const user = userEvent.setup();

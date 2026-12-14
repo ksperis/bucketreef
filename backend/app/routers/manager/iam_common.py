@@ -31,9 +31,11 @@ from app.utils.http_errors import (
 _T = TypeVar("_T")
 
 
-def ensure_unmanaged_iam_user(db: Session, context: S3ExecutionContext, user_name: str) -> None:
+def ensure_unmanaged_iam_user(
+    db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = True,
+) -> None:
     try:
-        ensure_unmanaged_iam_user_service(db, context, user_name)
+        ensure_unmanaged_iam_user_service(db, context, user_name, allow_personal_access=allow_personal_access)
     except ManagerIAMManagedUserConflictError as exc:
         raise_http_error_from_value_error(exc)
 

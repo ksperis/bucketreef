@@ -43,40 +43,37 @@ def test_manual_permission_has_no_admin_role_bypass(db_session):
     assert exc.value.status_code == 403
 
 
-def test_private_connection_permissions_aggregate_direct_and_groups_by_or(db_session):
+def test_manual_private_connection_permission_aggregates_direct_and_group_grants_by_or(db_session):
     user = _user(
         db_session,
         can_create_manual_private_connections=True,
-        can_provision_managed_private_connections=False,
     )
     manual_group = UiGroup(name="manual", can_create_manual_private_connections=True)
-    managed_group = UiGroup(name="managed", can_provision_managed_private_connections=True)
-    db_session.add_all([manual_group, managed_group])
+    db_session.add(manual_group)
     db_session.flush()
     db_session.add_all(
         [
             UserUiGroup(user_id=user.id, group_id=manual_group.id),
-            UserUiGroup(user_id=user.id, group_id=managed_group.id),
         ]
     )
     db_session.commit()
 
     resolved = EffectiveAccessService(db_session).resolve_user(user)
     assert resolved.can_create_manual_private_connections is True
-    assert resolved.can_provision_managed_private_connections is True
 
-    db_session.execute(sa.delete(UserUiGroup).where(UserUiGroup.group_id == managed_group.id))
+    user.can_create_manual_private_connections = False
     db_session.commit()
     resolved = EffectiveAccessService(db_session).resolve_user(user)
     assert resolved.can_create_manual_private_connections is True
-    assert resolved.can_provision_managed_private_connections is False
 
-    user.can_create_manual_private_connections = False
+    user.can_create_manual_private_connections = True
     db_session.execute(sa.delete(UserUiGroup))
+    db_session.commit()
+    assert EffectiveAccessService(db_session).resolve_user(user).can_create_manual_private_connections is True
+    user.can_create_manual_private_connections = False
     db_session.commit()
     resolved = EffectiveAccessService(db_session).resolve_user(user)
     assert resolved.can_create_manual_private_connections is False
-    assert resolved.can_provision_managed_private_connections is False
 
 
 def test_ui_none_cannot_inherit_private_connection_permissions(db_session):
@@ -84,7 +81,6 @@ def test_ui_none_cannot_inherit_private_connection_permissions(db_session):
     group = UiGroup(
         name="all-private-connection-rights",
         can_create_manual_private_connections=True,
-        can_provision_managed_private_connections=True,
     )
     db_session.add(group)
     db_session.flush()
@@ -93,7 +89,6 @@ def test_ui_none_cannot_inherit_private_connection_permissions(db_session):
 
     resolved = EffectiveAccessService(db_session).resolve_user(user)
     assert resolved.can_create_manual_private_connections is False
-    assert resolved.can_provision_managed_private_connections is False
 
 
 @contextmanager

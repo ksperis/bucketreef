@@ -63,18 +63,19 @@ describe("ManagerUserKeysPage", () => {
     updateMetadataMock.mockResolvedValue({ name: "updated-name", notes: "Updated notes" });
   });
 
-  it("marks managed keys and prevents direct lifecycle actions", async () => {
+  it("marks managed keys and permits direct lifecycle actions in Manager", async () => {
     renderPage();
 
     expect(await screen.findByText("AK-MANAGED")).toBeInTheDocument();
     expect(screen.getByText("Personal access")).toHaveAttribute("title", "Managed personal access key");
     expect(screen.getByRole("table")).toHaveClass("!table-auto", "!w-max");
-    const updateButton = screen.getByTitle("Update the linked private connection instead") as HTMLButtonElement;
-    const deleteButton = screen.getByTitle("Delete the linked private connection instead") as HTMLButtonElement;
-    expect(updateButton.closest("td")).toHaveClass("w-px");
-    expect(updateButton.closest("td")).not.toHaveClass("w-64");
-    expect(updateButton.disabled).toBe(true);
-    expect(deleteButton.disabled).toBe(true);
+    const row = screen.getByText("AK-MANAGED").closest("tr")!;
+    const updateButton = row.querySelector<HTMLButtonElement>('button:not([type="submit"])');
+    const deleteButton = Array.from(row.querySelectorAll("button")).find(button => button.textContent === "Delete")!;
+    expect(updateButton!.closest("td")).toHaveClass("w-px");
+    expect(updateButton!.closest("td")).not.toHaveClass("w-64");
+    expect(updateButton).toBeEnabled();
+    expect(deleteButton).toBeEnabled();
   });
 
   it("keeps embedded key actions and count in the shared list toolbar", async () => {

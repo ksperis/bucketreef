@@ -86,9 +86,9 @@ def portal_access_log_bucket_name(
     return f"{MANAGED_STORAGE_PREFIX}-portal-access-logs-{account_id}-{digest}"
 
 
-def managed_private_iam_username(user_id: int, source_kind: str, source_id: int) -> str:
-    kind = "acc" if source_kind == "account" else "conn"
-    return f"{MANAGED_STORAGE_PREFIX}-private-u{user_id}-{kind}{source_id}"
+def managed_browser_iam_username(user_id: int, account_id: int) -> str:
+    # Separate newly provisioned Browser principals from former Manager-owned IAM users.
+    return f"{MANAGED_STORAGE_PREFIX}-private-browser-u{user_id}-a{account_id}"
 
 
 def migration_probe_bucket_name(migration_id: int) -> str:

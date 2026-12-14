@@ -30,6 +30,8 @@ export type AccessKey = AccessKeyMetadata & {
   secret_access_key: string | null;
   is_private_access_managed: boolean;
   managed_connection_id: number | null;
+  management_source?: string | null;
+  management_owner?: string | null;
 };
 
 export type IAMUser = {
@@ -44,6 +46,7 @@ export type IAMUser = {
   managed_connection_id?: number | null;
   is_bucketreef_managed?: boolean;
   management_source?: string | null;
+  management_owner?: string | null;
 };
 
 type IAMUserWithKey = IAMUser & { access_key?: AccessKey };

@@ -1722,8 +1722,6 @@ export function buildBaseRules(): MockRule[] {
           manager_ceph_keys_enabled: isS3User,
           manager_access_key_metadata_enabled: isS3User,
           manager_access_key_expiration_enabled: isS3User,
-          manager_private_access_enabled: isS3User,
-          manager_private_access_state: null,
           quota_max_size_bytes: hasLimits ? 3 * 1024 ** 3 : null,
           quota_max_objects: hasLimits ? 4000 : null,
           max_buckets: hasLimits ? 4 : null,

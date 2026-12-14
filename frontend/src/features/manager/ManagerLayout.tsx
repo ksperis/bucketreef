@@ -67,7 +67,6 @@ function ManagerShell() {
     managerStatsMessage,
     managerBrowserEnabled,
     managerCephKeysEnabled,
-    managerPrivateAccessEnabled,
     managerFeatureStates,
   } = useExecutionContext();
   const { generalSettings } = useGeneralSettings();
@@ -300,16 +299,10 @@ function ManagerShell() {
     });
   }
 
-  if (isS3User && (managerCephKeysEnabled || managerPrivateAccessEnabled)) {
+  if (isS3User && managerCephKeysEnabled) {
     navSections.push({
       label: text("Ceph"),
-      links: [{
-        ...localizedPageLink(MANAGER_PAGE_CONTRACTS["ceph-keys"]),
-        disabled: managerCephKeysEnabled === false,
-        disabledHint: managerCephKeysEnabled === false
-          ? text("Ceph key inventory is unavailable for this context")
-          : undefined,
-      }],
+      links: [localizedPageLink(MANAGER_PAGE_CONTRACTS["ceph-keys"])],
     });
   }
 

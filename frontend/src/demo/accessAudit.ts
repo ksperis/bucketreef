@@ -27,7 +27,6 @@ const demoRightLabels = {
   manager_feature_rules: "Manager · Feature rules",
   manager_bucket_purge: "Manager · Bucket purge",
   private_connection_create: "Create manual private connections",
-  managed_private_connection_provision: "Provision managed private connections",
   browser_advanced_features: "Browser advanced features",
   account_administrator: "Account administrator",
   portal_manager: "Portal manager",
@@ -142,11 +141,6 @@ function addPlatformRows(rows: Map<string, AccessAuditRow>, user: DemoUser, grou
       user.can_create_manual_private_connections,
       groups,
       group => group.can_create_manual_private_connections,
-    ));
-    addRight(rows, user, "platform", target, "managed_private_connection_provision", flagSources(
-      user.can_provision_managed_private_connections,
-      groups,
-      group => group.can_provision_managed_private_connections,
     ));
     for (const [tool, code] of Object.entries(managerToolRights) as Array<[
       keyof NonNullable<DemoUser["manager_tool_access"]>,

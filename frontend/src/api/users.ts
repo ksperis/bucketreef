@@ -64,7 +64,6 @@ export type PlatformAccessFields = {
   can_access_ceph_admin: boolean;
   can_access_storage_ops: boolean;
   can_create_manual_private_connections: boolean;
-  can_provision_managed_private_connections: boolean;
   allow_multisite_endpoint_switching: boolean;
   manager_tool_access: ManagerToolAccess;
   browser_advanced_features_enabled: boolean;
@@ -92,7 +91,6 @@ export type EffectiveUserAccess = PlatformAccessFields & {
   group_can_access_ceph_admin: boolean;
   group_can_access_storage_ops: boolean;
   group_can_create_manual_private_connections: boolean;
-  group_can_provision_managed_private_connections: boolean;
   group_allow_multisite_endpoint_switching: boolean;
   group_browser_advanced_features_enabled: boolean;
   has_owned_private_connections: boolean;

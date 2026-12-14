@@ -2,6 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import ManagerManagedAccessSource from "./ManagerManagedAccessSource";
 import { iamNameFormatError } from "../../utils/resourceNames";
 import TableSortControls from "../../components/list/TableSortControls";
 import { ListActions, ListBadge, ListActionLink, ListActionButton } from "../../components/list/ListControls";
@@ -35,7 +36,6 @@ import ManagerIamNameListCell from "./ManagerIamNameListCell";
 import InlinePolicyDraftEditor from "./InlinePolicyDraftEditor";
 import ManagedPolicySelectionPanel from "./ManagedPolicySelectionPanel";
 import ManagerToolbarSearch from "./ManagerToolbarSearch";
-import CreateManagedPrivateAccessModal from "./CreateManagedPrivateAccessModal";
 import { useInlinePolicyDraftEditor } from "./useInlinePolicyDraftEditor";
 import { useManagedPolicySelection } from "./useManagedPolicySelection";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
@@ -46,7 +46,6 @@ import { SettingsSection } from "../../components/settings/SettingsLayout";
 import UiInput from "../../components/ui/UiInput";
 import { SettingsButton } from "../../components/settings/SettingsControls";
 import { useManagerI18n } from "./managerI18n";
-import { personalAccessDisabledReason } from "./managedPrivateAccessUi";
 
 export default function ManagerUsersPage() {
   const { text } = useManagerI18n();
@@ -55,17 +54,13 @@ export default function ManagerUsersPage() {
 
   const {
     selectedContextKind,
-    selectedContextName,
     contextIdForApi,
     requiresContextSelection,
     accessMode,
-    managerPrivateAccessEnabled,
-    managerPrivateAccessState,
     namingValidationProfile,
   } = useExecutionContext();
   const needsContextSelection = requiresContextSelection && !contextIdForApi;
   const isS3User = selectedContextKind === "s3_user";
-  const personalAccessUnavailableReason = personalAccessDisabledReason(managerPrivateAccessState);
   const {
     error,
     items: users,
@@ -115,7 +110,6 @@ export default function ManagerUsersPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
-  const [showPrivateAccessModal, setShowPrivateAccessModal] = useState(false);
   const groupOptionsId = useId();
   const [showGroupOptions, setShowGroupOptions] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -331,6 +325,7 @@ export default function ManagerUsersPage() {
             : "No access keys registered");
 
         return (
+          <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="min-w-0 [overflow-wrap:anywhere]">{user.name}</span>
             {user.is_private_access_managed && (
@@ -366,6 +361,8 @@ export default function ManagerUsersPage() {
               </span>
             )}
           </div>
+          <ManagerManagedAccessSource source={user.management_source} owner={user.management_owner} />
+          </div>
         );
       },
     },
@@ -397,8 +394,7 @@ export default function ManagerUsersPage() {
       mobileActions: (user) => [
         { id: "edit", isDefault: true, label: text("Edit"), to: `/manager/users/${encodeURIComponent(user.name)}` },
         { id: "delete", label: text(busy === user.name ? "Deleting..." : "Delete"), onSelect: () => handleDelete(user.name),
-          disabled: busy === user.name || user.is_private_access_managed,
-          disabledReason: user.is_private_access_managed ? text("Delete the linked private connection instead") : undefined, danger: true },
+          disabled: busy === user.name || (user.is_bucketreef_managed && user.management_source !== "private_access"), danger: true },
       ],
       actionWidth: "compact",
       render: (user) => (
@@ -412,8 +408,7 @@ export default function ManagerUsersPage() {
           <ListActionButton
             onClick={() => handleDelete(user.name)}
              variant="danger"
-            disabled={busy === user.name || user.is_private_access_managed}
-            title={user.is_private_access_managed ? text("Delete the linked private connection instead") : undefined}
+            disabled={busy === user.name || (user.is_bucketreef_managed && user.management_source !== "private_access")}
           >
             {text(busy === user.name ? "Deleting..." : "Delete")}
           </ListActionButton>
@@ -434,15 +429,6 @@ export default function ManagerUsersPage() {
                 label: text("Create user"),
                 onClick: openCreateForm,
               },
-              ...(managerPrivateAccessEnabled
-                ? [{
-                    label: text("Create my personal access"),
-                    onClick: () => setShowPrivateAccessModal(true),
-                    variant: "primary" as const,
-                    disabled: personalAccessUnavailableReason !== null,
-                    title: personalAccessUnavailableReason ? text(personalAccessUnavailableReason) : undefined,
-                  }]
-                : []),
             ]
           : []}
       />
@@ -611,20 +597,6 @@ export default function ManagerUsersPage() {
           />
           <InlinePolicyDraftEditor {...inlinePolicyEditorProps} />
         </SettingsWorkflowForm>
-      )}
-
-      {showPrivateAccessModal && (
-        <CreateManagedPrivateAccessModal
-          namingValidationProfile={namingValidationProfile}
-          variant="iam"
-          contextId={contextIdForApi}
-          contextName={selectedContextName}
-          onClose={() => setShowPrivateAccessModal(false)}
-          onCreated={(name) => {
-            setActionMessage(`Private connection ${name} created without exposing its secret.`);
-            setError(null);
-          }}
-        />
       )}
 
       {deleteConfirmation.confirmationDialog}

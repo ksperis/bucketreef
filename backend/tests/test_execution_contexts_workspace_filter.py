@@ -699,7 +699,7 @@ def test_browser_portal_only_uses_storage_profile_and_cannot_open_embedded_porta
     assert credential_roles == ["browser_portal"]
 
 
-def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, monkeypatch):
+def test_detached_native_identity_remains_retained_without_implicit_rgws_calls(db_session, monkeypatch):
     settings = _configure_portal_browser_catalog(monkeypatch, enabled=True)
     settings.general.private_s3_connections_enabled = True
     user = _create_user(db_session)
@@ -707,7 +707,7 @@ def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, 
     account = _create_account(db_session, name="retained-key", rgw_account_id="RGW-RETAIN", storage_endpoint=endpoint)
     connection = _create_connection(
         db_session, name="retained-managed", created_by_user_id=user.id,
-        access_manager=True, access_browser=True, can_manage_iam=False, storage_endpoint=endpoint,
+        access_manager=False, access_browser=False, can_manage_iam=False, storage_endpoint=endpoint,
     )
     connection.server_managed = True
     connection.rgw_account_id = account.rgw_account_id
@@ -720,7 +720,7 @@ def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, 
     )
     access = ManagedPrivateAccess(
         owner_user_id=user.id, source_context_type="account", source_context_id=account.id,
-        s3_connection_id=connection.id, state="active", browser_self_service=True,
+        s3_connection_id=connection.id, state="active",
         remote_principal_type="iam_user", remote_principal_identifier=username, iam_username=username,
         created_remote_principal=True, created_access_key=True,
         access_key_id=connection.access_key_id, iam_inline_policy_names=["CustomizedPolicy"],
@@ -728,17 +728,18 @@ def test_profile_withdrawal_retains_last_native_identity_and_policy(db_session, 
     db_session.add(access)
     db_session.commit()
     service = EffectiveAccessService(db_session)
-    assert service.resolve_user(user).browser_mode("account", account.id) == "personal_iam"
-    assert NativeS3AccessService(db_session).remove_self_service(user, user.id, provisioning_id=access.id)
     assert service.resolve_user(user).browser_mode("account", account.id) is None
+    native, = NativeS3AccessService(db_session).list(user)
+    assert native.state == "retained"
+    assert native.browser_available is False
     db_session.refresh(access)
     db_session.refresh(connection)
-    assert deleted == [(username, original_key)]
-    assert access.state == "active" and access.key_state == "revoked"
+    assert deleted == []
+    assert access.state == "active"
     assert access.iam_inline_policy_names == ["CustomizedPolicy"]
-    assert not (connection.is_active or connection.access_manager or connection.access_browser)
-    assert not connection.access_key_id and not connection.secret_access_key
-    assert NativeS3AccessService(db_session).list(user)[0].state == "retained"
+    assert not (connection.access_manager or connection.access_browser)
+    assert connection.is_active and connection.access_key_id == original_key
+    assert connection.secret_access_key
 
 
 def test_connection_context_includes_endpoint_capabilities_when_bound_to_endpoint(db_session):

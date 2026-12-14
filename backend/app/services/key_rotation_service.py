@@ -169,6 +169,7 @@ class KeyRotationService:
                     ManagedPrivateAccess.key_state.is_(None),
                     ManagedPrivateAccess.source_context_type.in_(("account", "s3_user")),
                     S3Connection.storage_endpoint_id == endpoint.id,
+                    S3Connection.remediation_required.is_(False),
                 )
                 .order_by(ManagedPrivateAccess.id)).all()
             return list(targets), "managed_private_access", None

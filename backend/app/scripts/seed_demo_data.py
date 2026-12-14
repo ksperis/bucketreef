@@ -650,7 +650,6 @@ def _link_seed_users(
                         can_access_ceph_admin=False,
                         can_access_storage_ops=False,
                         can_create_manual_private_connections=False,
-                        can_provision_managed_private_connections=False,
                         allow_multisite_endpoint_switching=False,
                         manager_tool_access=ManagerToolAccess(),
                         browser_advanced_features_enabled=False,

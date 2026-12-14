@@ -73,7 +73,6 @@ describe("AccountProfilePage", () => {
       authType: "password",
       effective_access: buildEffectiveUserAccess({
         can_create_manual_private_connections: true,
-        can_provision_managed_private_connections: false,
         has_owned_private_connections: false,
       }),
     });
@@ -109,7 +108,7 @@ describe("AccountProfilePage", () => {
 
   it("offers OpenStack independently of manual S3 connection rights", () => {
     setSessionUserCache({ role: "ui_user", authType: "password", effective_access: buildEffectiveUserAccess({
-      can_create_manual_private_connections: false, can_provision_managed_private_connections: false, has_owned_private_connections: false,
+      can_create_manual_private_connections: false, has_owned_private_connections: false,
     }) });
     renderPage();
     expect(screen.getByRole("tab", { name: "OpenStack" })).toBeInTheDocument();
@@ -132,7 +131,6 @@ describe("AccountProfilePage", () => {
       resource_name: "Project01",
       mode: "personal_iam",
       state: "active",
-      self_service: true,
       browser_available: true,
     }]);
 
@@ -142,7 +140,7 @@ describe("AccountProfilePage", () => {
     expect(screen.getByText("Project01")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Browser" })).toHaveAttribute("href", "/browser?ctx=2");
     if (privateConnectionsEnabled) {
-      expect(screen.getByRole("button", { name: "Remove my access link" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Remove my access link" })).not.toBeInTheDocument();
       expect(screen.getByText("Connections content")).toBeInTheDocument();
     } else {
       expect(screen.queryByRole("button", { name: "Remove my access link" })).not.toBeInTheDocument();
@@ -199,7 +197,6 @@ describe("AccountProfilePage", () => {
       authType: "password",
       effective_access: buildEffectiveUserAccess({
         can_create_manual_private_connections: false,
-        can_provision_managed_private_connections: false,
         has_owned_private_connections: true,
       }),
     });

@@ -111,7 +111,6 @@ def _build_linked_s3_user_context(
     endpoint: StorageEndpoint,
     email: str = "manager-ceph-keys-s3u@example.com",
     ceph_keys_access: bool = False,
-    managed_private_access: bool = False,
     resource_opt_in: bool | None = None,
 ):
     user = User(
@@ -119,7 +118,6 @@ def _build_linked_s3_user_context(
         hashed_password="x",
         is_active=True,
         role=UserRole.UI_USER.value,
-        can_provision_managed_private_connections=managed_private_access,
     )
     s3_user = S3User(
         name="managed-s3-user",
@@ -130,7 +128,6 @@ def _build_linked_s3_user_context(
         allow_access_key_management=(
             ceph_keys_access if resource_opt_in is None else resource_opt_in
         ),
-        allow_managed_private_connection_provisioning=managed_private_access,
     )
     db_session.add_all([user, endpoint, s3_user])
     db_session.commit()
@@ -1056,60 +1053,13 @@ def test_manager_context_s3_user_keys_do_not_require_s3_user_tool_access(db_sess
     assert payload.manager_ceph_keys_enabled is True
 
 
-def test_manager_context_exposes_managed_private_access_without_ceph_key_inventory(
-    db_session,
-    monkeypatch,
-):
-    from tests.feature_policy_fixtures import enable_manager_features
-    settings = enable_manager_features(db_session)
-    settings.manager.feature_policies.ceph_s3_user_keys = "targeted"
-    settings.manager.feature_policies.managed_private_connection_provisioning = "targeted"
-    monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
-    monkeypatch.setattr(manager_context_router, "load_app_settings_for_db", lambda _db: settings)
-
-    endpoint = _ceph_s3_user_management_endpoint(name="ceph-s3u-managed-only")
-    user, account = _build_linked_s3_user_context(
-        db_session,
-        endpoint=endpoint,
-        email="manager-managed-only@example.com",
-        ceph_keys_access=False,
-        managed_private_access=True,
-    )
-
-    payload = manager_context_router.get_manager_context(context=account, actor=user, db=db_session)
-    assert payload.manager_ceph_keys_enabled is False
-    assert payload.manager_private_access_enabled is True
-
-
-def test_manager_context_hides_managed_private_access_when_global_flag_is_disabled(
-    db_session,
-    monkeypatch,
-):
-    settings = AppSettings()
-    settings.general.managed_rgw_users_enabled = True
-    monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
-    monkeypatch.setattr(manager_context_router, "load_app_settings_for_db", lambda _db: settings)
-
-    endpoint = _ceph_s3_user_management_endpoint(name="ceph-s3u-managed-global-off")
-    user, account = _build_linked_s3_user_context(
-        db_session,
-        endpoint=endpoint,
-        email="manager-managed-global-off@example.com",
-        managed_private_access=True,
-    )
-
-    payload = manager_context_router.get_manager_context(context=account, actor=user, db=db_session)
-    assert payload.manager_private_access_enabled is False
-
-
-def test_manager_context_does_not_infer_managed_private_access_from_ceph_key_inventory(
+def test_manager_context_ceph_key_inventory_does_not_expose_retired_provisioning(
     db_session,
     monkeypatch,
 ):
     settings = AppSettings()
     settings.general.managed_rgw_users_enabled = True
     settings.manager.feature_policies.ceph_s3_user_keys = "targeted"
-    settings.manager.feature_policies.managed_private_connection_provisioning = "targeted"
     monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
     monkeypatch.setattr(manager_context_router, "load_app_settings_for_db", lambda _db: settings)
 
@@ -1119,12 +1069,11 @@ def test_manager_context_does_not_infer_managed_private_access_from_ceph_key_inv
         endpoint=endpoint,
         email="manager-inventory-only@example.com",
         ceph_keys_access=True,
-        managed_private_access=False,
     )
 
     payload = manager_context_router.get_manager_context(context=account, actor=user, db=db_session)
     assert payload.manager_ceph_keys_enabled is True
-    assert payload.manager_private_access_enabled is False
+    assert "manager_private_access_enabled" not in payload.model_dump()
 
 
 @pytest.mark.parametrize(

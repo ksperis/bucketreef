@@ -55,7 +55,6 @@ function canonicalUserFixture(input: UserFixture): User {
     can_access_ceph_admin: false,
     can_access_storage_ops: false,
     can_create_manual_private_connections: false,
-    can_provision_managed_private_connections: false,
     allow_multisite_endpoint_switching: false,
     browser_advanced_features_enabled: false,
     ui_language: null,
@@ -103,7 +102,6 @@ function canonicalS3UserSummary(id: number, name: string): S3UserSummary {
     allow_bucket_usage_stats: null,
     allow_bucket_usage_stats_collection: null,
     allow_multisite_endpoint_switching: null,
-    allow_managed_private_connection_provisioning: null,
     allow_manager_browser_data_access_for_all_admins: null,
   };
 }
@@ -119,7 +117,6 @@ function canonicalS3ConnectionSummary(id: number, name: string): S3ConnectionSum
 }
 const managerFeaturePolicies: ManagerFeaturePolicies = {
     ...DEFAULT_MANAGER_FEATURE_POLICIES,
-    managed_private_connection_provisioning: "targeted",
 };
 
 const generalSettingsState = {
@@ -245,7 +242,6 @@ describe("UsersPage modal tabs", () => {
     generalSettingsState.managed_rgw_users_enabled = true;
     generalSettingsState.shared_s3_connections_enabled = true;
     generalSettingsState.private_s3_connections_enabled = true;
-    generalSettingsState.manager_feature_policies.managed_private_connection_provisioning = "targeted";
     setSessionUserCache({ id: 1, role: "ui_superadmin" });
 
     listUsersMock.mockResolvedValue({
@@ -460,7 +456,6 @@ describe("UsersPage modal tabs", () => {
             can_access_ceph_admin: false,
             can_access_storage_ops: false,
             can_create_manual_private_connections: false,
-            can_provision_managed_private_connections: false,
             has_owned_private_connections: false,
             manager_tool_access: {
               bucket_compare: false,
@@ -661,7 +656,6 @@ describe("UsersPage modal tabs", () => {
             can_access_ceph_admin: false,
             can_access_storage_ops: false,
             can_create_manual_private_connections: false,
-            can_provision_managed_private_connections: false,
             has_owned_private_connections: false,
             manager_tool_access: {
               bucket_compare: false,
@@ -1336,7 +1330,6 @@ describe("UsersPage modal tabs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.click(screen.getByRole("tab", { name: "Platform access" }));
     fireEvent.click(screen.getByRole("switch", { name: "Allow manual private connection creation" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Allow managed private connection provisioning" }));
 
     expect(screen.getByRole("heading", { name: "Manager" })).toBeInTheDocument();
     expect(screen.queryByText("Privileged Ceph operations")).not.toBeInTheDocument();
@@ -1365,7 +1358,6 @@ describe("UsersPage modal tabs", () => {
       10,
       expect.objectContaining({
         can_create_manual_private_connections: true,
-        can_provision_managed_private_connections: true,
         manager_tool_access: {
           bucket_compare: true,
           bucket_integrity_check: true,
@@ -1504,47 +1496,6 @@ describe("UsersPage modal tabs", () => {
     expect(within(row).getByText("Group")).toBeInTheDocument();
   });
 
-  it("preserves a managed private provisioning grant while the feature is disabled globally", async () => {
-    generalSettingsState.manager_feature_policies.managed_private_connection_provisioning = "disabled";
-    listUsersMock.mockResolvedValue({
-      items: [
-        {
-          id: 10,
-          email: "managed.disabled@example.com",
-          role: "ui_user",
-          can_provision_managed_private_connections: true,
-          account_links: [],
-        },
-      ],
-      total: 1,
-      page: 1,
-      page_size: 25,
-      has_next: false,
-    });
-
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Platform access" }));
-
-    const featureRow = screen.getByText("Provision managed private connections").closest(".settings-item-compact") as HTMLElement;
-    const provisioningGrant = within(featureRow).getByRole("switch", {
-      name: "Allow managed private connection provisioning",
-    });
-    expect(provisioningGrant).toBeChecked();
-    expect(provisioningGrant).toBeEnabled();
-    expect(within(featureRow).queryByText("Platform disabled")).not.toBeInTheDocument();
-    expect(within(featureRow).queryByText("Saved grant: On")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("switch", { name: "Bucket compare" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateUserMock).toHaveBeenCalledTimes(1));
-    expect(updateUserMock).toHaveBeenCalledWith(
-      10,
-      expect.objectContaining({
-        can_provision_managed_private_connections: true,
-      })
-    );
-  });
 
   it("keeps role access note hidden by default in create modal and shows it on help button click", async () => {
     renderPage();

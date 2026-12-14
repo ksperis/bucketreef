@@ -25,7 +25,6 @@ _PLATFORM_GRANTS = {
     "can_access_ceph_admin": True,
     "can_access_storage_ops": True,
     "can_create_manual_private_connections": True,
-    "can_provision_managed_private_connections": True,
     "allow_multisite_endpoint_switching": True,
     "browser_advanced_features_enabled": True,
 }
@@ -43,7 +42,6 @@ def _user_create(**overrides) -> UserCreate:
         "can_access_ceph_admin": False,
         "can_access_storage_ops": False,
         "can_create_manual_private_connections": False,
-        "can_provision_managed_private_connections": False,
         "allow_multisite_endpoint_switching": False,
         "manager_tool_access": _access(()),
         "browser_advanced_features_enabled": False,
@@ -58,7 +56,6 @@ def _group_create(**overrides) -> UiGroupCreate:
         "can_access_ceph_admin": False,
         "can_access_storage_ops": False,
         "can_create_manual_private_connections": False,
-        "can_provision_managed_private_connections": False,
         "allow_multisite_endpoint_switching": False,
         "manager_tool_access": _access(()),
         "browser_advanced_features_enabled": False,

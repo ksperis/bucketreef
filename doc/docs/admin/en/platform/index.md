@@ -218,7 +218,7 @@ access-key names and notes and access-key expiration. **Privileged Ceph
 operations** contains grants such as bucket quota management that require
 delegated Ceph/RGW administrative capabilities.
 RGW Users use the same grouping; their privileged operations also include Ceph
-S3 User key management and managed private connection provisioning.
+S3 User key management.
 **RGW multisite** contains the per-resource **Endpoint switching** override for
 RGW Accounts and RGW Users. Both resource types inherit the same platform
 policy, while each Account or RGW User can still explicitly enable or disable

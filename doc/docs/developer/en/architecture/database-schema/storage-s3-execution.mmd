@@ -177,7 +177,6 @@ erDiagram
         boolean allow_bucket_usage_stats_collection
         boolean allow_multisite_endpoint_switching
         boolean allow_manager_browser_data_access_for_all_admins
-        boolean allow_managed_private_connection_provisioning
     }
     s3_user_import_intents {
         integer id PK "NN"
@@ -268,7 +267,6 @@ erDiagram
         boolean created_remote_principal "NN; default=0"
         boolean created_access_key "NN; default=0"
         varchar key_state
-        boolean browser_self_service "NN; default=0"
         datetime created_at "NN"
         datetime updated_at "NN"
     }

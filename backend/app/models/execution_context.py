@@ -92,8 +92,6 @@ class ManagerContext(ApiModel):
     manager_ceph_keys_enabled: bool
     manager_access_key_metadata_enabled: bool
     manager_access_key_expiration_enabled: bool
-    manager_private_access_enabled: bool
-    manager_private_access_state: Optional[ManagedPrivateAccessActiveState]
     quota_max_size_bytes: Optional[int]
     quota_max_objects: Optional[int]
     max_buckets: Optional[int]

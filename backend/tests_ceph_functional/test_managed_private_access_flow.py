@@ -16,7 +16,7 @@ def _bucket_name(prefix: str) -> str:
 
 
 @pytest.mark.ceph_functional
-def test_managed_personal_access_connection_preserves_identity_and_metrics(
+def test_standalone_browser_personal_iam_preserves_managed_identity(
     ceph_test_settings: CephTestSettings,
     super_admin_session: BackendSession,
     provisioned_account,
@@ -25,18 +25,36 @@ def test_managed_personal_access_connection_preserves_identity_and_metrics(
     account_id = provisioned_account.account_id
     manager_session: BackendSession = provisioned_account.manager_session
     manager_user_id = provisioned_account.manager_user_id
+    audit_path = f"/admin/access-audit/managed-access/{manager_user_id}"
 
-    super_admin_session.patch(
-        f"/admin/users/{manager_user_id}",
-        json={"can_provision_managed_private_connections": True},
-        expected_status=200,
-    )
+    def set_browser_mode(mode: str | None) -> None:
+        super_admin_session.patch(
+            f"/admin/users/{manager_user_id}",
+            json={
+                "account_links": [{
+                    "account_id": account_id,
+                    "manager_role": "account_administrator",
+                    "portal_role": None,
+                    "allow_manager_browser_data_access": True,
+                    "browser_mode": mode,
+                }]
+            },
+            expected_status=200,
+        )
+
+    def native_access() -> list[dict]:
+        return [
+            item for item in super_admin_session.get(audit_path)
+            if item["resource_kind"] == "account"
+            and int(item["resource_id"]) == account_id
+        ]
 
     account_context = manager_session.get(
         "/manager/context",
         params={"context_id": account_id, "include_limits": "true"},
     )
-    assert account_context["manager_private_access_enabled"] is True
+    assert "manager_private_access_enabled" not in account_context
+    assert "manager_private_access_state" not in account_context
 
     bucket_name = _bucket_name(ceph_test_settings.test_prefix)
     manager_session.post(
@@ -47,110 +65,46 @@ def test_managed_personal_access_connection_preserves_identity_and_metrics(
     )
     resource_tracker.track_bucket(account_id, bucket_name)
 
-    payload = {
-        "connection_name": f"{provisioned_account.account_name} personal access",
-        "access_browser": True,
-        "access_manager": True,
-        "groups": [],
-        "managed_policies": ["arn:aws:iam::aws:policy/AmazonS3FullAccess"],
-        "inline_policies": [],
-    }
-
-    connection_id: int | None = None
+    set_browser_mode("personal_iam")
     try:
-        created = manager_session.post(
-            "/manager/private-access/iam",
-            params={"context_id": account_id},
-            json=payload,
-            expected_status=201,
-        )
-        assert created["status"] == "active"
-        connection = created["connection"]
-        connection_id = int(connection["id"])
-        connection_context_id = f"conn-{connection_id}"
+        pending, = native_access()
+        assert pending["id"] is None
+        assert pending["state"] == "pending"
+        assert pending["mode"] == "personal_iam"
+        assert pending["browser_available"] is True
 
-        assert connection["server_managed"] is True
-        assert connection["managed_access_state"] == "active"
-        assert connection["access_browser"] is True
-        assert connection["access_manager"] is True
-        assert connection["rgw_account_id"] == provisioned_account.rgw_account_id
-        assert connection["rgw_user_uid"]
-        if provisioned_account.root_user_uid:
-            assert connection["rgw_user_uid"] == provisioned_account.root_user_uid
-        assert connection["access_key_id"]
-        assert "secret_access_key" not in connection
-
-        repeated = manager_session.post(
-            "/manager/private-access/iam",
-            params={"context_id": account_id},
-            json=payload,
-            expected_status=201,
-        )
-        assert repeated["provisioning_id"] == created["provisioning_id"]
-        assert repeated["connection"]["id"] == connection_id
-
-        renamed_payload = {**payload, "connection_name": f"{payload['connection_name']} duplicate"}
-        renamed = manager_session.post(
-            "/manager/private-access/iam",
-            params={"context_id": account_id},
-            json=renamed_payload,
-            expected_status=201,
-        )
-        assert renamed["provisioning_id"] == created["provisioning_id"]
-        assert renamed["connection"]["id"] == connection_id
-        assert renamed["connection"]["name"] == payload["connection_name"]
-
-        active_account_context = manager_session.get(
-            "/manager/context",
-            params={"context_id": account_id},
-        )
-        assert active_account_context["manager_private_access_state"] == "active"
-
-        connections = manager_session.get("/connections")
-        assert all(int(item["id"]) != connection_id for item in connections)
-
-        connection_context = manager_session.get(
-            "/manager/context",
-            params={"context_id": connection_context_id},
-        )
-        assert connection_context["access_mode"] == "connection"
-        assert connection_context["manager_browser_enabled"] is True
-        assert connection_context["manager_stats_enabled"] is True
-        assert connection_context["iam_identity"]
-
-        buckets = manager_session.get(
-            "/manager/buckets",
-            params={"context_id": connection_context_id},
-        )
-        assert any(bucket["name"] == bucket_name for bucket in buckets)
-
-        stats = manager_session.get(
-            "/manager/stats/overview",
-            params={"context_id": connection_context_id},
-        )
-        assert stats["total_buckets"] >= 1
-        assert any(bucket["name"] == bucket_name for bucket in stats["bucket_usage"])
-    finally:
-        if connection_id is not None:
-            manager_session.delete(
-                f"/connections/{connection_id}",
-                expected_status=(204, 404),
+        access_id = None
+        for _ in range(2):
+            buckets = manager_session.get(
+                "/browser/buckets/search",
+                params={"context_id": account_id, "search": bucket_name, "exact": True},
+                headers={"X-S3-Workspace": ""},
             )
+            assert any(item["name"] == bucket_name for item in buckets["items"])
+            active, = native_access()
+            assert active["state"] == "active"
+            assert active["mode"] == "personal_iam"
+            assert active["browser_available"] is True
+            assert active["id"] is not None
+            if access_id is None:
+                access_id = active["id"]
+            assert active["id"] == access_id
+            assert "self_service" not in active
+            assert "secret_access_key" not in active
 
-    after_delete = manager_session.get(
-        "/manager/context",
-        params={"context_id": account_id},
-    )
-    assert after_delete["manager_private_access_state"] == "active"
-
-    managed_access = super_admin_session.get(
-        f"/admin/access-audit/managed-access/{manager_user_id}",
-    )
-    retained = next(
-        item for item in managed_access
-        if int(item["id"]) == int(created["provisioning_id"])
-    )
-    assert retained["resource_kind"] == "account"
-    assert int(retained["resource_id"]) == account_id
-    assert retained["state"] == "retained"
-    assert retained["self_service"] is False
+        profile = manager_session.get("/connections/managed-access")
+        assert any(item == active for item in profile)
+        connections = manager_session.get("/connections")
+        assert not any(item.get("server_managed") for item in connections)
+    finally:
+        # Grant removal and native cleanup are explicit, and scoped to the test account.
+        set_browser_mode(None)
+        for record in native_access():
+            if record["id"] is not None:
+                assert record["state"] == "retained"
+                assert record["browser_available"] is False
+                super_admin_session.delete(
+                    f"{audit_path}/{record['id']}",
+                    expected_status=204,
+                )
+    assert native_access() == []

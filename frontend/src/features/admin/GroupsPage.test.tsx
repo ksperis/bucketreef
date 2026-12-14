@@ -41,7 +41,6 @@ function canonicalS3UserSummary(id: number, name: string): S3UserSummary {
     allow_bucket_usage_stats: null,
     allow_bucket_usage_stats_collection: null,
     allow_multisite_endpoint_switching: null,
-    allow_managed_private_connection_provisioning: null,
     allow_manager_browser_data_access_for_all_admins: null,
   };
 }
@@ -78,7 +77,6 @@ function canonicalGroup(input: Pick<UiGroup, "id" | "name"> & Partial<UiGroup>):
     can_access_ceph_admin: input.can_access_ceph_admin ?? false,
     can_access_storage_ops: input.can_access_storage_ops ?? false,
     can_create_manual_private_connections: input.can_create_manual_private_connections ?? false,
-    can_provision_managed_private_connections: input.can_provision_managed_private_connections ?? false,
     allow_multisite_endpoint_switching: input.allow_multisite_endpoint_switching ?? false,
     manager_tool_access: {
       bucket_compare: input.manager_tool_access?.bucket_compare ?? false,
@@ -117,7 +115,6 @@ function canonicalGroup(input: Pick<UiGroup, "id" | "name"> & Partial<UiGroup>):
 
 const managerFeaturePolicies: ManagerFeaturePolicies = {
     ...DEFAULT_MANAGER_FEATURE_POLICIES,
-    managed_private_connection_provisioning: "targeted",
 };
 
 const generalSettingsState = {
@@ -203,7 +200,6 @@ describe("GroupsPage", () => {
     generalSettingsState.managed_rgw_users_enabled = true;
     generalSettingsState.shared_s3_connections_enabled = true;
     generalSettingsState.private_s3_connections_enabled = true;
-    generalSettingsState.manager_feature_policies.managed_private_connection_provisioning = "targeted";
 
     listGroupsMock.mockResolvedValue({
       items: [],
@@ -618,7 +614,6 @@ describe("GroupsPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Platform access" }));
     fireEvent.click(screen.getByRole("switch", { name: "Allow manual private connection creation" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Allow managed private connection provisioning" }));
     fireEvent.click(screen.getByRole("switch", { name: "Allow RGW multisite endpoint switching" }));
     expect(screen.getByRole("switch", { name: "Bucket compare" })).not.toBeChecked();
     expect(screen.getByRole("switch", { name: "Bucket integrity check" })).not.toBeChecked();
@@ -642,7 +637,6 @@ describe("GroupsPage", () => {
       can_access_ceph_admin: false,
       can_access_storage_ops: false,
       can_create_manual_private_connections: true,
-      can_provision_managed_private_connections: true,
       allow_multisite_endpoint_switching: true,
       browser_advanced_features_enabled: true,
       manager_tool_access: {
@@ -704,48 +698,6 @@ describe("GroupsPage", () => {
     });
   });
 
-  it("preserves an inherited managed private provisioning grant while disabled globally", async () => {
-    generalSettingsState.manager_feature_policies.managed_private_connection_provisioning = "disabled";
-    listGroupsMock.mockResolvedValue({
-      items: [
-        {
-          id: 50,
-          name: "managed-private-operators",
-          description: null,
-          can_provision_managed_private_connections: true,
-          account_links: [],
-        },
-      ],
-      total: 1,
-      page: 1,
-      page_size: 25,
-      has_next: false,
-    });
-
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Platform access" }));
-
-    const featureRow = screen.getByText("Provision managed private connections").closest(".settings-item-compact") as HTMLElement;
-    const provisioningGrant = within(featureRow).getByRole("switch", {
-      name: "Allow managed private connection provisioning",
-    });
-    expect(provisioningGrant).toBeChecked();
-    expect(provisioningGrant).toBeEnabled();
-    expect(within(featureRow).queryByText("Platform disabled")).not.toBeInTheDocument();
-    expect(within(featureRow).queryByText("Saved grant: On")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("switch", { name: "Bucket compare" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => {
-      expect(updateGroupMock).toHaveBeenCalledWith(
-        50,
-        expect.objectContaining({
-          can_provision_managed_private_connections: true,
-        })
-      );
-    });
-  });
 
   it("lets an administrator choose a preset or upload a custom group image", async () => {
     renderPage();

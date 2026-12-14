@@ -21,7 +21,6 @@ from app.services.manager_tool_access import (
 _MANAGER_ROLE_SCOPED_FIELDS = (
     "can_access_storage_ops",
     "can_create_manual_private_connections",
-    "can_provision_managed_private_connections",
     "allow_multisite_endpoint_switching",
 )
 

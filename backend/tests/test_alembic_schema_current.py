@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0286_remove_manager_private_provisioning",
     "0285_usage_scan_mode",
     "0284_derive_usage_versions",
     "0283_portal_iam_bucket_policy_sync",
@@ -337,8 +338,11 @@ def test_alembic_head_matches_sqlalchemy_metadata(tmp_path, monkeypatch):
     config = _alembic_config()
     try:
         command.upgrade(config, "head")
+        # A restarted upgrade at the same revision must leave the schema intact.
+        command.upgrade(config, "head")
         engine = sa.create_engine(f"sqlite:///{database_path}")
         with engine.connect() as connection:
+            assert connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == "0286_remove_manager_private_provisioning"
             context = MigrationContext.configure(
                 connection,
                 opts={"compare_type": True},
@@ -645,6 +649,7 @@ def test_billing_0216_restore_preserves_history_and_resets_v2_configuration(
             )
             expected_settings = _static_app_settings_payload()
             del expected_settings["general"]["allow_shared_identity_access"]
+            expected_settings["manager"]["feature_policies"]["managed_private_connection_provisioning"] = "disabled"
             expected_settings["portal"]["feature_policies"]["browser_access"] = "default_on"
             expected_settings["general"]["cost_enabled"] = True
             expected_settings["general"]["managed_rgw_accounts_enabled"] = True

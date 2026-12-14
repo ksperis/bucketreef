@@ -446,9 +446,10 @@ def test_bootstrapped_settings_enable_access_key_extensions_and_preserve_disable
         assert _raw_db_settings(db_session)["manager"]["feature_policies"][feature] == "disabled"
 
 
-def test_managed_private_connection_provisioning_flag_default_disabled():
-    settings = AppSettings()
-    assert settings.manager.feature_policies.managed_private_connection_provisioning == "disabled"
+def test_removed_managed_private_connection_provisioning_policy_is_rejected():
+    assert "managed_private_connection_provisioning" not in AppSettings().manager.feature_policies.model_dump()
+    with pytest.raises(ValidationError):
+        AppSettings(manager={"feature_policies": {"managed_private_connection_provisioning": "targeted"}})
 
 
 def test_fresh_app_settings_defaults_admin_passkeys_to_optional():
@@ -643,28 +644,6 @@ def test_manager_ceph_s3_user_keys_flag_persists(monkeypatch, tmp_path, db_sessi
     assert saved.manager.feature_policies.ceph_s3_user_keys == "targeted"
     assert loaded.manager.feature_policies.ceph_s3_user_keys == "targeted"
     assert raw["manager"]["feature_policies"]["ceph_s3_user_keys"] == "targeted"
-
-
-def test_managed_private_connection_provisioning_flag_persists(monkeypatch, tmp_path, db_session):
-    settings_path = tmp_path / "app_settings.json"
-    monkeypatch.setattr(app_settings_service, "_settings_path", lambda: settings_path)
-    _use_settings_db(monkeypatch, db_session)
-    monkeypatch.setattr(
-        app_settings_service,
-        "get_settings",
-        lambda: _runtime_settings(),
-    )
-    app_settings_service.bootstrap_app_settings_for_db(db_session)
-
-    payload = AppSettings()
-    payload.manager.feature_policies.managed_private_connection_provisioning = "targeted"
-    saved = app_settings_service.save_app_settings_for_db(db_session, payload)
-    loaded = app_settings_service.load_app_settings()
-    raw = _raw_db_settings(db_session)
-
-    assert saved.manager.feature_policies.managed_private_connection_provisioning == "targeted"
-    assert loaded.manager.feature_policies.managed_private_connection_provisioning == "targeted"
-    assert raw["manager"]["feature_policies"]["managed_private_connection_provisioning"] == "targeted"
 
 
 def test_manager_rgw_usage_metrics_flag_persists(monkeypatch, tmp_path, db_session):

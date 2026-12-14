@@ -111,7 +111,7 @@ class ManagedPrivateAccessCleanupService:
                     raise ManagedPrivateAccessConflict("Complete the key rotation before cleaning up this access")
                 if cleanup_actor is not None or not use_persisted_source:
                     self._require_unused_native_access(
-                        write_db, owner_id, current_provisioning, current_connection, cleanup_actor is not None,
+                        write_db, owner_id, current_provisioning,
                     )
             current_provisioning.state = "deleting"
             current_provisioning.updated_at = deleting_at
@@ -156,17 +156,15 @@ class ManagedPrivateAccessCleanupService:
 
     @staticmethod
     def _require_unused_native_access(
-        db: Session, owner_id: int, record: ManagedPrivateAccess, connection: S3Connection, require_detached: bool,
+        db: Session, owner_id: int, record: ManagedPrivateAccess,
     ) -> None:
         kind = record.source_context_type
         owner = db.get(User, owner_id)
         if owner is None:
             raise ManagedPrivateAccessNotFound("Managed access owner not found")
         grants = EffectiveAccessLoader(db).load([owner]).browser_grants[owner_id].get((kind, record.source_context_id), [])
-        if any(grant.mode == NATIVE_MODE[kind] and grant.source.kind != "self_service" for grant in grants):
+        if any(grant.mode == NATIVE_MODE[kind] for grant in grants):
             raise ManagedPrivateAccessConflict("Remove the direct and inherited personal Browser grants first")
-        if require_detached and (record.browser_self_service or connection.access_manager):
-            raise ManagedPrivateAccessConflict("Remove the self-service link before cleaning up this access")
 
     def delete_unused_native_access(self, *, user: User, provisioning_id: int, actor: User) -> None:
         record = self.db.get(ManagedPrivateAccess, provisioning_id)

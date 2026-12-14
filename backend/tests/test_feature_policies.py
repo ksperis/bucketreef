@@ -370,21 +370,6 @@ def test_admin_portal_prohibition_returns_forbidden_before_logging_reconciliatio
     assert account.portal_settings_override is None
 
 
-def test_account_provisioning_state_uses_ui_grant_without_inventing_resource_opt_in(db_session):
-    settings = AppSettings()
-    settings.manager.feature_policies.managed_private_connection_provisioning = FeaturePolicy.TARGETED
-    account = make_s3_account(db_session, name="Account workflow")
-    states = manager_resource_states(settings.manager.feature_policies, account, {
-        "bucket_quota_management": False, "ceph_s3_user_keys": False, "access_key_metadata": False,
-        "access_key_expiration": False, "cost_estimation": True,
-        "managed_private_connection_provisioning": True,
-    }, provisioning_source="group")
-    state = states["managed_private_connection_provisioning"]
-    assert state.enabled is True
-    assert state.source == "group"
-    assert state.blocked_reason is None
-
-
 def _manager_availability() -> dict[str, bool]:
     return {
         "bucket_quota_management": True,
@@ -392,7 +377,6 @@ def _manager_availability() -> dict[str, bool]:
         "access_key_metadata": True,
         "access_key_expiration": True,
         "cost_estimation": True,
-        "managed_private_connection_provisioning": True,
     }
 
 

@@ -314,7 +314,6 @@ def _build_app_settings_payload() -> str:
                 "bucket_compare": "default_on",
                 "bucket_integrity_check": "default_on",
                 "ceph_s3_user_keys": "default_on",
-                "managed_private_connection_provisioning": "default_on",
             }
         },
     }

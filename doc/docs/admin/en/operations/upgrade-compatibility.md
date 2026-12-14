@@ -1,5 +1,49 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager managed private provisioning removal
+
+Apply revision `0286_remove_manager_private_provisioning` before starting the
+updated backend and deploy the bundled frontend with it. Stop older application
+instances and workers before applying the migration, and verify a restorable
+database backup.
+
+The migration removes the Manager provisioning policy, UI user and group
+permissions, RGW user override, and Browser self-service marker. Existing
+native managed access records for RGW Accounts and RGW Users with a direct or
+inherited personal Browser grant retain their identity, credentials and
+lifecycle state. Their private connection workspace flags are cleared.
+Healthy former self-service connections provisioned from RGW Accounts, RGW
+Users or S3 Connections become standard Private S3 Connections in place if
+they have no native personal grant or pending lifecycle operation and no
+remaining dependent managed access. This includes historical Browser-only
+connections provisioned from another S3 Connection. Dependencies are converted
+from leaves to sources when eligible. Their owners, identifiers, workspace flags, credentials and
+associations are preserved. These converted connections are no longer
+server-managed: owners are responsible for their credentials and any remote
+IAM users, keys and policies. Existing Browser associations are preserved and
+the migration creates no new grants or revocation intents. Ineligible records
+retain managed protection, including connections with a retained managed
+dependent, inconsistent credentials or ownership, or pending key operations.
+Retained connection-sourced records keep their existing workspace flags.
+New Browser personal IAM identities use
+the distinct `bkr-private-browser-u<user>-a<account>` namespace to avoid
+colliding with former Manager IAM users. Previously managed identities keep
+their existing names.
+The migration makes no RGW or IAM calls and leaves remote identities, keys and
+policies unchanged.
+
+After upgrading, review retained native managed accesses in the managed access
+inventory. Browser Personal IAM and Personal key remain available through
+explicit resource associations. Unused native managed identities can be removed
+through the explicit administrative cleanup action after reviewing their grants
+and pending rotations. This action can delete remote credentials and identities;
+review their use before invoking it.
+
+Downgrade restores the removed schema with provisioning disabled. It cannot
+reconstruct former permission values, workspace flags or converted provisioning
+records. Restore the verified
+pre-upgrade database backup if those values are required.
+
 ## Bucket usage scan mode
 
 Apply revision `0285_usage_scan_mode` before starting the updated backend and

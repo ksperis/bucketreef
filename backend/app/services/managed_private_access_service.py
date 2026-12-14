@@ -11,10 +11,8 @@ from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3User, User
 from app.models.managed_private_access import (
     ManagedInlinePolicy,
     ManagedIAMPrivateAccessRequest,
-    ManagedPrivateAccessResult,
     ManagedRGWUserPrivateAccessRequest,
 )
-from app.services.resource_name_validation import validate_inline_policy_requests
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.managed_private_access_audit_service import (
     ManagedPrivateAccessAuditService,
@@ -49,9 +47,6 @@ from app.services.managed_private_access_iam_source_service import (
 from app.services.managed_private_access_lifecycle_service import (
     ManagedPrivateAccessLifecycleService,
 )
-from app.services.managed_private_access_policy_service import (
-    ManagedPrivateAccessPolicyService,
-)
 from app.services.managed_private_access_remote_cleanup_service import (
     ManagedPrivateAccessRemoteCleanupService,
 )
@@ -63,7 +58,6 @@ from app.services.managed_private_access_state_service import (
 )
 from app.services.managed_private_access_sources import ManagedPrivateAccessSource
 from app.services.personal_key_service import PersonalKeyService
-from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.time import utcnow
 
 
@@ -77,14 +71,9 @@ class ManagedPrivateAccessService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.access = EffectiveAccessService(db)
-        self.iam_sources = ManagedPrivateAccessIAMSourceService(db, self.access)
-        self.rgw_user_sources = ManagedPrivateAccessRGWUserSourceService(db, self.access)
+        self.iam_sources = ManagedPrivateAccessIAMSourceService()
+        self.rgw_user_sources = ManagedPrivateAccessRGWUserSourceService()
         self.destinations = ManagedPrivateAccessDestinationService(db)
-        self.policy = ManagedPrivateAccessPolicyService(
-            db,
-            access=self.access,
-            rgw_user_sources=self.rgw_user_sources,
-        )
         self.audit = ManagedPrivateAccessAuditService(db)
         state = ManagedPrivateAccessStateService(db)
         self.iam = ManagedPrivateAccessIAMService(db, access=self.access)
@@ -93,7 +82,6 @@ class ManagedPrivateAccessService:
         self.connection = ManagedPrivateAccessConnectionService(
             db,
             audit=self.audit,
-            state=state,
         )
         remote_cleanup = ManagedPrivateAccessRemoteCleanupService(
             db,
@@ -104,8 +92,6 @@ class ManagedPrivateAccessService:
             db,
             audit=self.audit,
             state=state,
-            connection=self.connection,
-            personal_keys=self.personal_keys,
         )
         self.cleanup = ManagedPrivateAccessCleanupService(
             db,
@@ -121,25 +107,7 @@ class ManagedPrivateAccessService:
             remote=remote_cleanup,
         )
 
-    def provision_iam(
-        self,
-        *,
-        user: User,
-        context: S3ExecutionContext,
-        payload: ManagedIAMPrivateAccessRequest,
-    ) -> ManagedPrivateAccessResult:
-        self.policy.ensure_managed_private_connection_provisioning_allowed(user)
-        validate_inline_policy_requests(payload.inline_policies, "user", context)
-        source = self.iam_sources.resolve(user, context)
-        self.destinations.resolve(source)
-        iam = self.iam.for_context(context)
-        existing_result = self.lifecycle.existing_result_for_source(user, source, payload)
-        if existing_result is not None:
-            return existing_result
-        self.policy.validate_iam_provisioning_request(iam, payload)
-        return self._provision_iam(user, source, iam, payload)
-
-    def _provision_iam(self, user, source, iam, payload, *, self_service: bool = True):
+    def _provision_iam(self, user, source, iam, payload):
         destination = self.destinations.resolve(source)
         provisioning = self.lifecycle.start(user, source)
         try:
@@ -156,7 +124,6 @@ class ManagedPrivateAccessService:
                 payload=payload,
                 access_key_id=access_key_id,
                 secret_access_key=secret_access_key,
-                self_service=self_service,
             )
         except ManagedPrivateAccessConflict:
             self.audit.record(
@@ -176,21 +143,7 @@ class ManagedPrivateAccessService:
             )
             raise ManagedPrivateAccessError("Unable to create managed private access") from exc
 
-    def provision_rgw_user(
-        self,
-        *,
-        user: User,
-        context: S3ExecutionContext,
-        payload: ManagedRGWUserPrivateAccessRequest,
-    ) -> ManagedPrivateAccessResult:
-        self.policy.ensure_managed_private_connection_provisioning_allowed(user)
-        source = self.rgw_user_sources.resolve(user, context)
-        existing_result = self.lifecycle.existing_result_for_source(user, source, payload)
-        if existing_result is not None:
-            return existing_result
-        return self._provision_rgw_user(user, source, payload)
-
-    def _provision_rgw_user(self, user, source, payload, *, self_service: bool = True):
+    def _provision_rgw_user(self, user, source, payload):
         destination = self.destinations.resolve(source)
         provisioning = self.lifecycle.start(user, source)
         try:
@@ -205,7 +158,6 @@ class ManagedPrivateAccessService:
                 payload=payload,
                 access_key_id=access_key_id,
                 secret_access_key=secret_access_key,
-                self_service=self_service,
             )
         except Exception as exc:
             self.compensation.handle_rgw_user_provisioning_failure(
@@ -274,13 +226,14 @@ class ManagedPrivateAccessService:
         )
 
     def _provision_for_browser(self, user: User, resource: S3Account | S3User) -> None:
-        flags = {"connection_name": f"{resource.name[:220]} ({resource.id})", "access_browser": True, "access_manager": False}
+        kind = "account" if isinstance(resource, S3Account) else "user"
+        connection_name = f"Browser · {resource.name[:210]} ({kind} {resource.id})"
         if isinstance(resource, S3Account):
             source: ManagedPrivateAccessSource = self.iam_sources.account_source(user.id, resource)
             iam = self.iam.for_context(self.iam._account_context(resource))
             bucket_arn = f"arn:aws:s3::{resource.rgw_tenant or ''}:*"
             payload = ManagedIAMPrivateAccessRequest(
-                **flags,
+                connection_name=connection_name,
                 inline_policies=[ManagedInlinePolicy(
                     name="BucketReefPersonalBrowserAccess",
                     document={
@@ -304,9 +257,9 @@ class ManagedPrivateAccessService:
                     },
                 )],
             )
-            self._provision_iam(user, source, iam, payload, self_service=False)
+            self._provision_iam(user, source, iam, payload)
         else:
             source = self.rgw_user_sources.native_source(resource)
             self._provision_rgw_user(
-                user, source, ManagedRGWUserPrivateAccessRequest(**flags), self_service=False,
+                user, source, ManagedRGWUserPrivateAccessRequest(connection_name=connection_name),
             )

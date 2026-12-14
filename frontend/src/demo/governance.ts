@@ -128,7 +128,7 @@ export function governance(c: DemoRequest): Response | undefined {
     if (method === "PATCH" && user) {
       validateRgwUserLinks(body);
       const managerToolAccess = { ...user.manager_tool_access, ...(body.manager_tool_access as Partial<DemoUser["manager_tool_access"]>) };
-      Object.assign(user, body, { manager_tool_access: managerToolAccess, can_provision_managed_private_connections: false, can_access_storage_ops: false });
+      Object.assign(user, body, { manager_tool_access: managerToolAccess, can_access_storage_ops: false });
       user.is_admin = user.role === "ui_admin" || user.role === "ui_superadmin";
       updatePrincipalConnections(state, user, body);
       userGroups(c, user, body.group_ids); synchronizeLinks(c, "users"); return json(demoUserView(state, user));
@@ -154,7 +154,7 @@ export function governance(c: DemoRequest): Response | undefined {
     if ((creatingGroup || method === "PATCH") && group) {
       const managerToolAccess = { ...group.manager_tool_access, ...(body.manager_tool_access as Partial<UiGroup["manager_tool_access"]>) };
       Object.assign(group, body as Partial<UiGroup>);
-      group.manager_tool_access = managerToolAccess; group.can_provision_managed_private_connections = false; group.can_access_storage_ops = false;
+      group.manager_tool_access = managerToolAccess; group.can_access_storage_ops = false;
       if (Array.isArray(body.user_ids)) group.user_details = state.users.filter(u => (body.user_ids as number[]).includes(u.id)).map(demoGroupUser);
       updatePrincipalConnections(state, group, body);
       synchronizeLinks(c, "groups"); return json(group, creatingGroup ? 201 : 200);
@@ -214,13 +214,13 @@ export function governance(c: DemoRequest): Response | undefined {
     for (const account of state.accounts) {
       if (demoBrowserAccountMode(state, c.user, account) === "personal_iam") {
         managed.push({ id: null, resource_kind: "account", resource_id: account.id, resource_name: account.name,
-          mode: "personal_iam", state: "active", self_service: false, browser_available: true });
+          mode: "personal_iam", state: "active", browser_available: true });
       }
     }
     for (const user of state.s3Users) {
       if (demoBrowserS3UserMode(state, c.user, user.id) === "personal_key") {
         managed.push({ id: null, resource_kind: "s3_user", resource_id: user.id, resource_name: user.name,
-          mode: "personal_key", state: "active", self_service: false, browser_available: true });
+          mode: "personal_key", state: "active", browser_available: true });
       }
     }
     return json(managed);

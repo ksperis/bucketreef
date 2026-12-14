@@ -18,6 +18,8 @@ export type ManagerCephAccessKey = AccessKeyMetadata & {
   is_active: boolean;
   is_private_access_managed: boolean;
   managed_connection_id: number | null;
+  management_source?: string | null;
+  management_owner?: string | null;
 };
 
 export type ManagerCephGeneratedAccessKey = AccessKeyMetadata & {

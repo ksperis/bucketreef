@@ -50,6 +50,7 @@ from app.services.manager_iam_support import (
     load_iam_user_details,
     load_inline_policies,
     managed_iam_user_source,
+    portal_iam_owner,
     save_inline_policy,
     update_iam_user,
     validate_iam_user_create,
@@ -58,6 +59,7 @@ from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
 from app.services.managed_private_access_sources import iam_source_reference
+from app.services.manager_personal_access_service import ManagerPersonalAccessService, owner_label
 from app.services.rgw_iam import RGWIAMError, RGWIAMService
 
 router = APIRouter(prefix="/manager/iam/users", tags=["manager-iam-users"])
@@ -68,9 +70,14 @@ def _annotate_managed_user(db: Session, context: S3ExecutionContext, item: IAMUs
     if managed is not None:
         item.is_bucketreef_managed = True
         item.management_source = managed[0]
-        if managed[0] == "private_access":
+        if managed[0] in {"private_access", "private_connection"}:
             item.is_private_access_managed = True
             item.managed_connection_id = managed[1]
+            source = iam_source_reference(context)
+            row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, item.name) if source else None
+            item.management_owner = owner_label(row) if row is not None else None
+        else:
+            item.management_owner = portal_iam_owner(db, context, item.name)
     return item
 
 
@@ -145,7 +152,7 @@ def update_user(
                     "path_updated": result.path_updated,
                 },
             )
-        return result.user
+        return _annotate_managed_user(db, context, result.user)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:
@@ -166,7 +173,7 @@ def create_user(
         raise_resource_name_validation_error(exc)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
-    _ensure_unmanaged_user(db, context, payload.name)
+    ensure_unmanaged_iam_user(db, context, payload.name, allow_personal_access=False)
     service = get_iam_service_for_context(context)
     try:
         result = create_iam_user(service, payload)
@@ -201,7 +208,12 @@ def delete_user(
     _ensure_unmanaged_user(db, context, user_name)
     service = get_iam_service_for_context(context)
     try:
+        personal = ManagerPersonalAccessService(db)
+        record_id = personal.prepare(iam_source_reference(context), username=user_name)
+        if record_id is not None:
+            db.rollback()
         service.delete_user(user_name)
+        personal.reconcile(record_id, username=user_name, deleted_user=True)
         if context.id is not None:
             AccessKeyMetadataService(db).delete_iam_principal_metadata(context.id, user_name)
         audit_service.record_action(
@@ -212,6 +224,8 @@ def delete_user(
             entity_id=user_name,
             execution_context=context,
         )
+    except ValueError as exc:
+        raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
 
@@ -245,6 +259,19 @@ def list_access_keys(
                 if provisioning is not None:
                     key.is_private_access_managed = True
                     key.managed_connection_id = provisioning.s3_connection_id
+                    key.management_source = "private_access" if source[0] == "account" else "private_connection"
+                    key.management_owner = owner_label(provisioning)
+        principal_source = managed_iam_user_source(db, context, user_name)
+        for key in keys:
+            if not key.is_private_access_managed and principal_source is not None:
+                if principal_source[0] == "portal":
+                    key.management_source = "portal"
+                    key.management_owner = (portal_iam_owner(db, context, user_name, access_key_id=key.access_key_id)
+                                            or portal_iam_owner(db, context, user_name))
+                elif principal_source[0] == "private_connection" and source is not None:
+                    key.management_source = "private_connection"
+                    row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, user_name)
+                    key.management_owner = owner_label(row) if row is not None else None
         return keys
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
@@ -260,15 +287,6 @@ def create_access_key(
     db: Session = Depends(get_db),
 ) -> AccessKey:
     _ensure_unmanaged_user(db, context, user_name)
-    source = iam_source_reference(context)
-    if source is not None and ManagedPrivateAccessQueryService(db).managed_iam_user(
-        *source,
-        user_name,
-    ) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed private access IAM users cannot receive keys through the generic endpoint",
-        )
     metadata_service = AccessKeyMetadataService(db)
     if payload is not None and payload.model_fields_set:
         if context.id is None:
@@ -364,15 +382,6 @@ def update_access_key_status(
     db: Session = Depends(get_db),
 ) -> AccessKey:
     _ensure_unmanaged_user(db, context, user_name)
-    source = iam_source_reference(context)
-    if source is not None and ManagedPrivateAccessQueryService(db).managed_key(
-        *source,
-        access_key_id,
-    ) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This key belongs to a managed private access; update or delete its private connection instead",
-        )
     if payload.active and context.id is not None and AccessKeyMetadataService(db).expiration_due(
         account_id=context.id,
         principal_name=user_name,
@@ -385,7 +394,12 @@ def update_access_key_status(
     service = get_iam_service_for_context(context)
     status_value = "Active" if payload.active else "Inactive"
     try:
+        personal = ManagerPersonalAccessService(db)
+        record_id = personal.prepare(iam_source_reference(context), username=user_name, access_key=access_key_id)
+        if record_id is not None:
+            db.rollback()
         service.update_access_key_status(user_name, access_key_id, status_value)
+        personal.reconcile(record_id, username=user_name, active=payload.active, access_key=access_key_id)
         updated = next(
             (key for key in service.list_access_keys(user_name) if key.access_key_id == access_key_id),
             None,
@@ -402,6 +416,8 @@ def update_access_key_status(
         if updated:
             return updated
         return AccessKey(access_key_id=access_key_id, status=status_value)
+    except ValueError as exc:
+        raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
 
@@ -416,18 +432,14 @@ def delete_access_key(
     db: Session = Depends(get_db),
 ) -> None:
     _ensure_unmanaged_user(db, context, user_name)
-    source = iam_source_reference(context)
-    if source is not None and ManagedPrivateAccessQueryService(db).managed_key(
-        *source,
-        access_key_id,
-    ) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This key belongs to a managed private access; delete its private connection instead",
-        )
     service = get_iam_service_for_context(context)
     try:
+        personal = ManagerPersonalAccessService(db)
+        record_id = personal.prepare(iam_source_reference(context), username=user_name, access_key=access_key_id)
+        if record_id is not None:
+            db.rollback()
         service.delete_access_key(user_name, access_key_id)
+        personal.reconcile(record_id, username=user_name, deleted_key=access_key_id)
         if context.id is not None:
             AccessKeyMetadataService(db).delete_iam_metadata(context.id, user_name, access_key_id)
         audit_service.record_action(
@@ -439,6 +451,8 @@ def delete_access_key(
             execution_context=context,
             metadata={"access_key_id": access_key_id},
         )
+    except ValueError as exc:
+        raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
 

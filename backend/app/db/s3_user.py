@@ -47,11 +47,6 @@ class S3User(Base):
         default=None,
         nullable=True,
     )
-    allow_managed_private_connection_provisioning = Column(
-        Boolean,
-        default=None,
-        nullable=True,
-    )
 
     user_links = relationship(
         "UserS3User",

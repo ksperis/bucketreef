@@ -8,7 +8,6 @@ import {
   fetchManagerContext,
   type ManagerAccessMode,
   type ManagerContext,
-  type ManagerPrivateAccessState,
 } from "../../api/managerContext";
 import type { FeatureState } from "../../api/featurePolicies";
 import { useExecutionContextCatalog } from "../../hooks/useExecutionContextCatalog";
@@ -45,8 +44,6 @@ type ExecutionContextState = {
   managerCephKeysEnabled: boolean | null;
   managerAccessKeyMetadataEnabled: boolean | null;
   managerAccessKeyExpirationEnabled: boolean | null;
-  managerPrivateAccessEnabled: boolean | null;
-  managerPrivateAccessState: ManagerPrivateAccessState | null;
   managerFeatureStates: Record<string, FeatureState> | null;
 };
 
@@ -88,8 +85,6 @@ const defaultExecutionContextState: ExecutionContextState = {
   managerCephKeysEnabled: null,
   managerAccessKeyMetadataEnabled: null,
   managerAccessKeyExpirationEnabled: null,
-  managerPrivateAccessEnabled: null,
-  managerPrivateAccessState: null,
   managerFeatureStates: null,
 };
 const ExecutionContextStateContext = createContext<ExecutionContextState>(
@@ -192,8 +187,6 @@ export function ExecutionContextProvider({ children }: { children: ReactNode }) 
         managerCephKeysEnabled: managerContextState.data?.manager_ceph_keys_enabled ?? null,
         managerAccessKeyMetadataEnabled: managerContextState.data?.manager_access_key_metadata_enabled ?? null,
         managerAccessKeyExpirationEnabled: managerContextState.data?.manager_access_key_expiration_enabled ?? null,
-        managerPrivateAccessEnabled: managerContextState.data?.manager_private_access_enabled ?? null,
-        managerPrivateAccessState: managerContextState.data?.manager_private_access_state ?? null,
         managerFeatureStates: managerContextState.data?.feature_states
           ?? (managerContextState.failed ? {} : null),
       }}

@@ -49,7 +49,6 @@ const paths = [
   "manager.feature_policies.access_key_metadata",
   "manager.feature_policies.access_key_expiration",
   "manager.feature_policies.manager_browser_data_access",
-  "manager.feature_policies.managed_private_connection_provisioning",
   "manager.feature_policies.rgw_multisite_endpoint_switching",
   "manager.feature_policies.bucket_migration",
   "manager.feature_policies.bucket_compare",
@@ -109,8 +108,8 @@ export default function ManagerSettingsPage() {
         <div className="font-medium">{text("Preferred alternatives")}</div>
         <ul className="mt-1 list-disc space-y-1 pl-4">
           <li>
-            <span className="font-medium">{text("Provision managed private connections")}</span>{" "}
-            {text("When available, this lets administrators create personal access backed by a distinct RGW User credential and private S3 connection. The generated secret is not exposed to the browser.")}
+            <span className="font-medium">{text("Browser personal access")}</span>{" "}
+            {text("Grant Personal IAM or Personal key access through explicit Browser associations. BucketReef manages the credential without exposing its generated secret to the browser.")}
           </li>
           <li>
             <span className="font-medium">{text("Explicit association grants")}</span>{" "}
@@ -242,13 +241,6 @@ export default function ManagerSettingsPage() {
             description: managerBrowserDataAccessDetails,
           }}
           description={managerBrowserDataAccessDetails}
-        />
-        <AppSettingsPolicy
-          form={form}
-          field="manager.feature_policies.managed_private_connection_provisioning"
-          title={text("Provision managed private connections")}
-          description={text("Provision credentials for eligible users without revealing generated secrets.")}
-          experimental
         />
       </SettingsSection>
       <SettingsSection

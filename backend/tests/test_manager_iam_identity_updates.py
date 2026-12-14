@@ -575,6 +575,7 @@ def test_update_user_renames_moves_metadata_and_audits_changed_fields(monkeypatc
     metadata = _Metadata(object())
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: service)
     monkeypatch.setattr(manager_iam_support, "managed_iam_user_source", lambda *_args: None)
+    monkeypatch.setattr(iam_users, "managed_iam_user_source", lambda *_args: None)
     monkeypatch.setattr(manager_iam_support, "AccessKeyMetadataService", lambda _db: metadata)
     context = _context()
 
@@ -613,6 +614,23 @@ def test_update_user_blocks_bucketreef_managed_identity(monkeypatch):
 
     assert exc_info.value.status_code == 409
     assert service.update_calls == []
+
+
+def test_manager_cannot_claim_a_tracked_personal_iam_name(monkeypatch):
+    service = _UserService()
+    monkeypatch.setattr(manager_iam_support, "managed_iam_user_source", lambda _db, _context, name:
+                        ("private_access", 12) if name == "tracked" else None)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+    with pytest.raises(HTTPException) as exc_info:
+        iam_users.update_user("alice", IAMUserUpdate(name="tracked"), context=_context(),
+                              current_user=object(), audit_service=_Audit(), db=object())
+    assert exc_info.value.status_code == 409
+    assert service.update_calls == []
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: pytest.fail("IAM must not be called"))
+    with pytest.raises(HTTPException) as exc_info:
+        iam_users.create_user(IAMUserCreate(name="tracked", create_key=False, groups=[], policies=[], inline_policies=[]), context=_context(),
+                              current_user=object(), audit_service=_Audit(), db=object())
+    assert exc_info.value.status_code == 409
 
 
 def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_session):
@@ -831,7 +849,7 @@ def test_portal_group_mutations_are_rejected_before_iam_calls(monkeypatch, group
     assert audit.calls == []
 
 
-@pytest.mark.parametrize("management_source", ["portal", "private_access"])
+@pytest.mark.parametrize("management_source", ["portal"])
 @pytest.mark.parametrize("operation,extra", [
     ("delete_user", {}),
     ("create_access_key", {}),
@@ -858,7 +876,7 @@ def test_managed_user_mutations_are_rejected_before_iam_calls(monkeypatch, manag
     assert audit.calls == []
 
 
-@pytest.mark.parametrize("management_source", ["portal", "private_access"])
+@pytest.mark.parametrize("management_source", ["portal"])
 @pytest.mark.parametrize("operation,extra", [
     ("add_user_to_group", {"payload": IAMUser(name="alice")}),
     ("remove_user_from_group", {"user_name": "alice"}),

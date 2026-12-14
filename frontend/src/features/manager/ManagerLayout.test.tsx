@@ -307,42 +307,12 @@ describe("ManagerLayout", () => {
     expect(labels).not.toContain("Ceph");
   });
 
-  it("disables Ceph access-key navigation when key inventory access is unavailable", () => {
-    setStoredManagerUser({
-      managerToolAccess: {
-        bucket_compare: false,
-        bucket_integrity_check: false,
-        bucket_migration: false,
-        bucket_purge: false,
-        feature_rules: false,
-      },
-    });
-    useExecutionContextMock.mockReturnValue(
-      buildContext({ managerCephKeysEnabled: false, managerPrivateAccessEnabled: true })
-    );
-    useGeneralSettingsMock.mockReturnValue({ generalSettings: buildGeneralSettings() });
-
-    render(
-      <MemoryRouter initialEntries={["/manager"]}>
-        <ManagerLayout />
-      </MemoryRouter>
-    );
-
-    const cephSection = capturedNavSections.find((section) => section.label === "Ceph");
-    expect(cephSection?.links.map((link) => link.label)).toEqual(["Access keys"]);
-    expect(cephSection?.links[0]).toEqual(expect.objectContaining({
-      disabled: true,
-      disabledHint: "Ceph key inventory is unavailable for this context",
-    }));
-  });
-
   it("hides Ceph access-key navigation for RGW account contexts", () => {
     setStoredManagerUser();
     useExecutionContextMock.mockReturnValue(
       buildContext({
         selectedContextKind: "account",
         managerCephKeysEnabled: false,
-        managerPrivateAccessEnabled: true,
       })
     );
     useGeneralSettingsMock.mockReturnValue({ generalSettings: buildGeneralSettings() });

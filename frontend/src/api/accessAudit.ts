@@ -7,7 +7,7 @@ import type { PaginatedResponse } from "./types";
 import type { UiRole } from "./users";
 
 export type AccessAuditScope = "platform" | "rgw_account" | "rgw_user" | "s3_connection";
-export type AccessAuditSourceKind = "direct" | "group" | "resource" | "platform" | "self_service";
+export type AccessAuditSourceKind = "direct" | "group" | "resource" | "platform";
 export type AccessAuditRightCode =
   | "ceph_admin"
   | "storage_ops"
@@ -17,7 +17,6 @@ export type AccessAuditRightCode =
   | "manager_feature_rules"
   | "manager_bucket_purge"
   | "private_connection_create"
-  | "managed_private_connection_provision"
   | "browser_advanced_features"
   | "account_administrator"
   | "portal_manager"
@@ -92,7 +91,6 @@ export const ACCESS_AUDIT_SOURCES: readonly AccessAuditSourceKind[] = [
   "resource",
   "direct",
   "group",
-  "self_service",
 ];
 
 export const ACCESS_AUDIT_RIGHTS: readonly AccessAuditRightCode[] = [
@@ -104,7 +102,6 @@ export const ACCESS_AUDIT_RIGHTS: readonly AccessAuditRightCode[] = [
   "manager_feature_rules",
   "manager_bucket_purge",
   "private_connection_create",
-  "managed_private_connection_provision",
   "browser_advanced_features",
   "account_administrator",
   "portal_manager",
@@ -119,10 +116,6 @@ export const ACCESS_AUDIT_RIGHTS: readonly AccessAuditRightCode[] = [
   "browser_shared_key",
   "browser_connection",
 ];
-
-export async function revokeBrowserSelfService(kind: "account" | "s3_user", resourceId: number, userId: number): Promise<void> {
-  await client.delete(`/admin/access-audit/browser-self-service/${kind}/${resourceId}/${userId}`);
-}
 
 export async function listAccessAudit(params: AccessAuditQuery = {}): Promise<PaginatedResponse<AccessAuditRow>> {
   const { data } = await client.get<PaginatedResponse<AccessAuditRow>>("/admin/access-audit", { params });

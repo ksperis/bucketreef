@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from app.models.base import ApiModel
 from app.models.s3_connection import S3Connection
@@ -26,8 +26,6 @@ class ManagedInlinePolicy(ApiModel):
 
 class _ManagedPrivateAccessRequest(ApiModel):
     connection_name: str = Field(min_length=1, max_length=255)
-    access_browser: bool
-    access_manager: bool
 
     @field_validator("connection_name")
     @classmethod
@@ -36,13 +34,6 @@ class _ManagedPrivateAccessRequest(ApiModel):
         if not normalized:
             raise ValueError("Connection name is required")
         return normalized
-
-    @model_validator(mode="after")
-    def validate_access_flags(self):
-        if not self.access_browser and not self.access_manager:
-            raise ValueError("At least one access flag must be enabled")
-        return self
-
 
 class ManagedIAMPrivateAccessRequest(_ManagedPrivateAccessRequest):
     groups: list[str] = Field(default_factory=list)
@@ -79,5 +70,4 @@ class NativeS3Access(ApiModel):
     resource_name: str
     mode: Literal["personal_iam", "personal_key"]
     state: str
-    self_service: bool
     browser_available: bool

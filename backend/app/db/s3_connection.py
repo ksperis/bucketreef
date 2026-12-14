@@ -216,7 +216,6 @@ class ManagedPrivateAccess(Base):
     # Native keys can be retired and reissued while the principal stays active.
     # NULL is the ordinary provisioning / usable-key lifecycle.
     key_state = Column(String, nullable=True)
-    browser_self_service = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
 

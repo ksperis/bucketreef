@@ -264,3 +264,151 @@ def test_direct_user_grants_require_eligible_roles(previous_database, monkeypatc
         revision.downgrade()
         assert not sa.inspect(bind).get_check_constraints("users")
         assert list(bind.execute(sa.select(users).order_by(users.c.id)).mappings()) == expected
+
+
+def test_remove_manager_private_provisioning_preserves_credentials_and_grants(previous_database, monkeypatch):
+    revision = _migration("0286_remove_manager_private_provisioning")
+    meta = sa.MetaData()
+    col = sa.Column
+    permission = revision._PERMISSION
+    override = revision._OVERRIDE
+    policy = revision._POLICY
+    manager_columns = (*revision._MANAGER_COLUMNS, permission)
+    users = sa.Table(
+        "users", meta, col("id", sa.Integer, primary_key=True),
+        col("role", sa.String, nullable=False),
+        *(col(name, sa.Boolean, nullable=False, server_default=sa.false()) for name in manager_columns),
+        sa.CheckConstraint(revision._manager_check(manager_columns), name="ck_users_manager_access_role"),
+    )
+    groups = sa.Table("ui_groups", meta, col("id", sa.Integer, primary_key=True), col("system_key", sa.String),
+                      col(permission, sa.Boolean, nullable=False))
+    memberships = sa.Table("user_ui_groups", meta, col("user_id", sa.Integer), col("group_id", sa.Integer))
+    s3_users = sa.Table("s3_users", meta, col("id", sa.Integer, primary_key=True),
+                        col(override, sa.Boolean))
+    connections = sa.Table(
+        "s3_connections", meta, col("id", sa.Integer, primary_key=True),
+        col("created_by_user_id", sa.Integer, sa.ForeignKey("users.id")),
+        col("access_browser", sa.Boolean), col("access_manager", sa.Boolean),
+        col("access_key_id", sa.String), col("secret_access_key", sa.String),
+        col("server_managed", sa.Boolean), col("is_shared", sa.Boolean),
+        col("is_active", sa.Boolean), col("remediation_required", sa.Boolean),
+    )
+    managed = sa.Table(
+        "managed_private_accesses", meta, col("id", sa.Integer, primary_key=True),
+        col("owner_user_id", sa.Integer, sa.ForeignKey("users.id")),
+        col("source_context_type", sa.String), col("source_context_id", sa.Integer),
+        col("s3_connection_id", sa.Integer, sa.ForeignKey("s3_connections.id")),
+        col("browser_self_service", sa.Boolean, nullable=False),
+        col("access_key_id", sa.String), col("iam_inline_policy_names", sa.JSON),
+        col("state", sa.String), col("key_state", sa.String),
+        col("created_access_key", sa.Boolean),
+    )
+    settings = sa.Table("app_settings", meta, col("key", sa.String, primary_key=True), col("payload", sa.JSON))
+    intents = sa.Table("key_rotation_intents", meta, col("id", sa.Integer, primary_key=True),
+                       col("key_type", sa.String), col("target_id", sa.Integer))
+    connection_links = sa.Table(
+        "user_s3_connections", meta, col("id", sa.Integer, primary_key=True),
+        col("user_id", sa.Integer, sa.ForeignKey("users.id")),
+        col("s3_connection_id", sa.Integer, sa.ForeignKey("s3_connections.id")),
+        col("manager_access", sa.Boolean), col("browser_access", sa.Boolean),
+    )
+    grants = [
+        sa.Table(name, meta, col("id", sa.Integer, primary_key=True),
+                 col("account_id" if name.endswith("accounts") else "s3_user_id", sa.Integer),
+                 col("group_id" if name.startswith("ui_group") else "user_id", sa.Integer),
+                 col("browser_mode", sa.String))
+        for name in ("user_s3_accounts", "ui_group_s3_accounts", "user_s3_users", "ui_group_s3_users")
+    ]
+    with previous_database.begin() as bind:
+        meta.create_all(bind)
+        bind.execute(users.insert().values(id=1, role="ui_admin", **{permission: True,
+                                                                      "can_access_storage_ops": True}))
+        bind.execute(users.insert().values(id=2, role="ui_admin"))
+        bind.execute(groups.insert(), [dict(id=1, system_key=None, **{permission: True}),
+                                      dict(id=2, system_key="all_users", **{permission: True})])
+        bind.execute(memberships.insert().values(user_id=1, group_id=1))
+        bind.execute(s3_users.insert().values(id=1, **{override: True}))
+        # Connection-sourced cases cover both workspaces, chained sources,
+        # a retained dependent, and inconsistent or unfinished provisioning.
+        connection_sources = {
+            3: 4, 11: 10, 19: 101, 20: 102, 21: 103, 22: 21,
+            23: 104, 24: 105, 25: 106, 26: 107, 27: 28, 28: 27,
+            29: 108, 30: 109, 31: 110, 32: 11,
+        }
+        ordinary = {4, *range(101, 111)}
+        connection_ids = [*range(1, 33), *range(101, 111)]
+        bind.execute(connections.insert(), [
+            dict(id=i, created_by_user_id=1, access_browser=i not in {20, 23},
+                 access_manager=i not in {6, 19, 23}, access_key_id=f"AK-{i}",
+                 secret_access_key=f"SECRET-{i}", server_managed=i not in ordinary,
+                 is_shared=False, is_active=i not in {14, 24}, remediation_required=i in {15, 26})
+            for i in connection_ids
+        ])
+        bind.execute(managed.insert(), [
+            dict(id=i, owner_user_id=2 if i in {12, 29} else 1, source_context_type=kind,
+                 source_context_id=connection_sources.get(i, i),
+                 s3_connection_id=i, browser_self_service=kind != "connection",
+                 access_key_id="MISMATCH" if i in {13, 25} else f"AK-{i}", iam_inline_policy_names=["customized"],
+                 state="active", key_state="revoking" if i in {2, 30} else None, created_access_key=i != 31)
+            for i, kind in enumerate(("account", "s3_user", "connection", None, "account", "s3_user",
+                                      "account", "s3_user", "account", "account", "connection", "account",
+                                      "account", "account", "account", "account", "account", "s3_user",
+                                      *("connection",) * 14), 1)
+            if kind is not None
+        ])
+        bind.execute(grants[0].insert().values(id=1, user_id=1, account_id=1, browser_mode="personal_iam"))
+        bind.execute(grants[0].insert().values(id=2, user_id=2, account_id=16, browser_mode="personal_iam"))
+        bind.execute(grants[1].insert().values(id=1, group_id=2, account_id=7, browser_mode="personal_iam"))
+        bind.execute(grants[1].insert().values(id=2, group_id=1, account_id=17, browser_mode="personal_iam"))
+        bind.execute(grants[3].insert().values(id=1, group_id=1, s3_user_id=8, browser_mode="personal_key"))
+        bind.execute(grants[3].insert().values(id=2, group_id=2, s3_user_id=18, browser_mode="personal_key"))
+        bind.execute(intents.insert(), [dict(id=1, key_type="managed_private_access", target_id=9),
+                                        dict(id=2, key_type="managed_private_access", target_id=22)])
+        bind.execute(connection_links.insert(), [
+            dict(id=i, user_id=1, s3_connection_id=i, manager_access=i not in {6, 19}, browser_access=i != 20)
+            for i in (3, 5, 6, 10, 11, 16, 19, 20, 21, 22, 32)
+        ])
+        original_connections = bind.execute(sa.select(connections).order_by(connections.c.id)).all()
+        original_links = bind.execute(sa.select(connection_links)).all()
+        original_grants = [bind.execute(sa.select(table)).all() for table in grants]
+        managed_columns = [c for c in managed.c if c.name != "browser_self_service"]
+        original_managed = bind.execute(sa.select(*managed_columns).order_by(managed.c.id)).all()
+        payload = {"manager": {"feature_policies": {policy: "targeted", "bucket_compare": "default_on"}},
+                   "general": {"browser_root_enabled": True}}
+        bind.execute(settings.insert().values(key="default", payload=payload))
+        monkeypatch.setattr(revision, "op", Operations(MigrationContext.configure(bind)))
+        revision.upgrade()
+        converted = {3, 5, 6, 10, 11, 16, 19, 20, 32}
+        retained = [row for row in original_managed if row.id not in converted]
+        cleared = {row.s3_connection_id for row in retained if row.source_context_type in {"account", "s3_user"}}
+        expected_connections = [
+            (row.id, row.created_by_user_id, row.access_browser and row.id not in cleared,
+             row.access_manager and row.id not in cleared, row.access_key_id, row.secret_access_key,
+             row.server_managed and row.id not in converted, row.is_shared, row.is_active, row.remediation_required)
+            for row in original_connections
+        ]
+        assert bind.execute(sa.select(connections).order_by(connections.c.id)).all() == expected_connections
+        assert bind.execute(sa.select(*managed_columns).order_by(managed.c.id)).all() == retained
+        assert bind.execute(sa.select(connection_links)).all() == original_links
+        for table, expected in zip(grants, original_grants):
+            assert bind.execute(sa.select(table)).all() == expected
+        assert bind.execute(sa.select(intents).order_by(intents.c.id)).all() == [
+            (1, "managed_private_access", 9), (2, "managed_private_access", 22),
+        ]
+        assert bind.execute(sa.select(settings.c.payload)).scalar_one() == {
+            "manager": {"feature_policies": {"bucket_compare": "default_on"}},
+            "general": {"browser_root_enabled": True},
+        }
+        for table, field in ((users, permission), (groups, permission), (s3_users, override),
+                             (managed, "browser_self_service")):
+            assert field not in {c["name"] for c in sa.inspect(bind).get_columns(table.name)}
+        assert bind.execute(sa.select(users.c.can_access_storage_ops).where(users.c.id == 1)).scalar_one() is True
+        revision.downgrade()
+        assert bind.execute(sa.select(users.c[permission])).scalars().all() == [False, False]
+        assert bind.execute(sa.select(groups.c[permission])).scalars().all() == [False, False]
+        assert bind.execute(sa.select(s3_users.c[override])).scalar_one() is None
+        assert bind.execute(sa.select(managed.c.browser_self_service)).scalars().all() == [False] * len(retained)
+        assert bind.execute(sa.select(settings.c.payload)).scalar_one()["manager"]["feature_policies"][policy] == "disabled"
+        assert bind.execute(sa.select(connections).order_by(connections.c.id)).all() == expected_connections
+        assert bind.execute(sa.select(*managed_columns).order_by(managed.c.id)).all() == retained
+        assert bind.execute(sa.select(connection_links)).all() == original_links

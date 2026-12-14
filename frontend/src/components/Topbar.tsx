@@ -43,7 +43,6 @@ type StoredTopbarUser = {
   effective_access?: Pick<
     EffectiveUserAccess,
     | "can_create_manual_private_connections"
-    | "can_provision_managed_private_connections"
     | "has_owned_private_connections"
   > | null;
   authType?: "password" | "s3_session" | "oidc" | "ldap" | null;

@@ -32,7 +32,6 @@ function makeUser(overrides: Partial<User> = {}): User {
     can_access_ceph_admin: true,
     can_access_storage_ops: true,
     can_create_manual_private_connections: true,
-    can_provision_managed_private_connections: true,
     allow_multisite_endpoint_switching: true,
     manager_tool_access: {
       bucket_compare: true,
@@ -66,7 +65,6 @@ describe("adminUserForm", () => {
       can_access_ceph_admin: true,
       can_access_storage_ops: true,
       can_create_manual_private_connections: true,
-      can_provision_managed_private_connections: true,
       allow_multisite_endpoint_switching: true,
       browser_advanced_features_enabled: true,
       manager_tool_access: {
@@ -92,7 +90,6 @@ describe("adminUserForm", () => {
       can_access_ceph_admin: false,
       can_access_storage_ops: false,
       can_create_manual_private_connections: false,
-      can_provision_managed_private_connections: false,
       allow_multisite_endpoint_switching: false,
       manager_tool_access: DEFAULT_MANAGER_TOOL_ACCESS,
       browser_advanced_features_enabled: true,
@@ -139,7 +136,6 @@ describe("adminUserForm", () => {
       can_access_ceph_admin: false,
       can_access_storage_ops: false,
       can_create_manual_private_connections: false,
-      can_provision_managed_private_connections: false,
       allow_multisite_endpoint_switching: false,
       manager_tool_access: DEFAULT_MANAGER_TOOL_ACCESS,
       quota_alerts_global_watch: false,

@@ -92,12 +92,13 @@ describe("Manager i18n", () => {
       .toContain("S3");
   });
 
-  it("localizes personal-access security explanations", () => {
-    const message = "BucketReef creates a dedicated IAM user with AmazonS3FullAccess and a private connection for Browser. The generated secret is stored only on the server and is never sent to this browser.";
-
-    expect(managerText(message, "fr")).toContain("utilisateur IAM dédié");
-    expect(managerText(message, "de")).toContain("dedizierten IAM-Benutzer");
-    expect(managerText(message, "zh")).toContain("专用 IAM 用户");
+  it("localizes the managed personal access identity and key labels", () => {
+    expect(managerText("Managed personal access identity", "fr")).toBe("Identité d’accès personnel gérée");
+    expect(managerText("Managed personal access identity", "de")).toBe("Verwaltete persönliche Zugriffsidentität");
+    expect(managerText("Managed personal access identity", "zh")).toBe("托管的个人访问身份");
+    expect(managerText("Managed personal access key", "fr")).toBe("Clé d’accès personnel gérée");
+    expect(managerText("Managed personal access key", "de")).toBe("Verwalteter persönlicher Zugriffsschlüssel");
+    expect(managerText("Managed personal access key", "zh")).toBe("托管的个人访问密钥");
   });
 
   it("falls back to English when Manager copy is missing", () => {

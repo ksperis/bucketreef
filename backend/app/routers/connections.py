@@ -89,16 +89,6 @@ def list_native_s3_access(
     return NativeS3AccessService(db).list(user)
 
 
-@router.delete("/managed-access/{provisioning_id}/self-service", status_code=204)
-def remove_native_self_service(
-    provisioning_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_account_user),
-) -> Response:
-    if not NativeS3AccessService(db).remove_self_service(user, user.id, provisioning_id=provisioning_id):
-        raise HTTPException(status_code=404, detail="Self-service access not found")
-    return Response(status_code=204)
-
 @router.get("/storage-endpoints", response_model=list[StorageEndpointPublic])
 def list_private_connection_storage_endpoints(
     db: Session = Depends(get_db),
@@ -235,9 +225,7 @@ def delete_connection(
         connection = queries.get_owned(user.id, connection_id)
         managed = connection.managed_private_access
         if managed is not None and managed.source_context_type in {"account", "s3_user"}:
-            if not NativeS3AccessService(db).remove_self_service(user, user.id, connection_id=connection_id):
-                raise HTTPException(status_code=404, detail="Self-service access not found")
-            return Response(status_code=204)
+            raise HTTPException(status_code=409, detail="Native managed access must be administered through its resource")
         if ManagedPrivateAccessCleanupService(db).delete_owned_connection(
             user=user,
             connection_id=connection_id,

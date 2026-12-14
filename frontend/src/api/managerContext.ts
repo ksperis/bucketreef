@@ -9,7 +9,6 @@ import type { S3ExecutionContextSelector } from "./accountParams";
 import { buildS3ContextRequestConfig } from "./accountParams";
 
 export type ManagerAccessMode = "admin" | "session" | "s3_user" | "connection" | "openstack_project";
-export type ManagerPrivateAccessState = "provisioning" | "active" | "deleting" | "cleanup_pending";
 
 export type ManagerContext = {
   feature_states: Record<string, FeatureState>;
@@ -24,8 +23,6 @@ export type ManagerContext = {
   manager_ceph_keys_enabled: boolean;
   manager_access_key_metadata_enabled: boolean;
   manager_access_key_expiration_enabled: boolean;
-  manager_private_access_enabled: boolean;
-  manager_private_access_state: ManagerPrivateAccessState | null;
   quota_max_size_bytes: number | null;
   quota_max_objects: number | null;
   max_buckets: number | null;

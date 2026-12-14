@@ -108,7 +108,6 @@ async function ensureUser(page: Page, seed: UserSeed): Promise<CreatedUser> {
         can_create_manual_private_connections: Boolean(
           seed.canCreateManualPrivateConnections,
         ),
-        can_provision_managed_private_connections: false,
         allow_multisite_endpoint_switching: false,
         manager_tool_access: {
           bucket_compare: false,

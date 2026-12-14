@@ -386,13 +386,14 @@ def test_rotates_managed_personal_key_and_preserves_managed_access(db_session, m
     connection = S3Connection(
         created_by_user_id=owner.id, storage_endpoint_id=endpoint.id, name="Existing managed IAM",
         access_key_id="MANAGED-OLD", secret_access_key="MANAGED-OLD-SECRET", server_managed=True,
+        access_manager=False, access_browser=False,
     )
     db_session.add(connection)
     db_session.flush()
     access = ManagedPrivateAccess(
         owner_user_id=owner.id, source_context_type="account", source_context_id=account.id,
         s3_connection_id=connection.id, remote_principal_identifier=principal, remote_principal_type="iam_user",
-        iam_username=principal, iam_inline_policy_names=["customized"], state="active", browser_self_service=True,
+        iam_username=principal, iam_inline_policy_names=["customized"], state="active",
         created_remote_principal=True, created_access_key=True, access_key_id="MANAGED-OLD",
     )
     db_session.add(access)
@@ -413,7 +414,7 @@ def test_rotates_managed_personal_key_and_preserves_managed_access(db_session, m
     assert account.rgw_access_key == "ROOT-KEY"
     assert access.access_key_id == connection.access_key_id != "MANAGED-OLD"
     assert access.iam_username == principal and access.iam_inline_policy_names == ["customized"]
-    assert access.browser_self_service
+    assert not connection.access_manager and not connection.access_browser
     keys, = registry.resolve_identity(principal, None)["keys"]
     assert (keys["access_key"], keys["secret_key"]) == (connection.access_key_id, connection.secret_access_key)
     assert connection.secret_access_key not in outcome.model_dump_json()

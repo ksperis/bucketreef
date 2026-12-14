@@ -41,7 +41,6 @@ RIGHT_LABELS: dict[AccessAuditRightCode, str] = {
     "manager_feature_rules": "Manager · Feature rules",
     "manager_bucket_purge": "Manager · Bucket purge",
     "private_connection_create": "Create manual private connections",
-    "managed_private_connection_provision": "Provision managed private connections",
     "browser_advanced_features": "Browser advanced features",
     "account_administrator": "Account administrator",
     "portal_manager": "Portal manager",
@@ -228,7 +227,6 @@ class AccessAuditService:
             "manager_feature_rules",
             "manager_bucket_purge",
             "private_connection_create",
-            "managed_private_connection_provision",
             "browser_advanced_features",
         )
         rights = [
@@ -514,7 +512,7 @@ class AccessAuditService:
     def _source_label(source: AccessAuditGrantSource) -> str:
         if source.kind == "group":
             return f"UI Group: {source.group_name or source.group_id}"
-        return {"platform": "Platform", "direct": "Direct", "resource": "Resource", "self_service": "Self-service"}[source.kind]
+        return {"platform": "Platform", "direct": "Direct", "resource": "Resource"}[source.kind]
 
     def export_csv(self, filters: AccessAuditFilters) -> tuple[str, str]:
         rows = self.list_rows(filters)

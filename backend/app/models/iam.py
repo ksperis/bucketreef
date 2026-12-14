@@ -61,6 +61,7 @@ class IAMUser(ApiModel):
     managed_connection_id: Optional[int] = None
     is_bucketreef_managed: bool = False
     management_source: Optional[str] = None
+    management_owner: Optional[str] = None
 
 
 class AccessKey(AccessKeyMetadata):
@@ -70,6 +71,8 @@ class AccessKey(AccessKeyMetadata):
     secret_access_key: Optional[str] = None
     is_private_access_managed: bool = False
     managed_connection_id: Optional[int] = None
+    management_source: Optional[str] = None
+    management_owner: Optional[str] = None
 
 
 class IAMUserCreate(ApiModel):

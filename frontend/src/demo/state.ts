@@ -150,7 +150,6 @@ export function createDemoUser(input: Pick<DemoUser, "id" | "email"> & Partial<D
     can_access_ceph_admin: input.can_access_ceph_admin ?? false,
     can_access_storage_ops: input.can_access_storage_ops ?? false,
     can_create_manual_private_connections: input.can_create_manual_private_connections ?? false,
-    can_provision_managed_private_connections: input.can_provision_managed_private_connections ?? false,
     allow_multisite_endpoint_switching: input.allow_multisite_endpoint_switching ?? false,
     manager_tool_access: input.manager_tool_access ?? { ...tools },
     browser_advanced_features_enabled: input.browser_advanced_features_enabled ?? false,
@@ -209,7 +208,6 @@ export function createDemoGroup(input: Pick<UiGroup, "id" | "name"> & Partial<Ui
     can_access_ceph_admin: input.can_access_ceph_admin ?? false,
     can_access_storage_ops: input.can_access_storage_ops ?? false,
     can_create_manual_private_connections: input.can_create_manual_private_connections ?? false,
-    can_provision_managed_private_connections: input.can_provision_managed_private_connections ?? false,
     allow_multisite_endpoint_switching: input.allow_multisite_endpoint_switching ?? false,
     manager_tool_access: input.manager_tool_access ?? {
       bucket_compare: false,
@@ -378,7 +376,7 @@ export function createSeed(): DemoState {
     return createDemoUser({ id: i + 1, email: `${full_name.toLowerCase().replace(" ", ".")}@example.com`, full_name,
       role: i === 0 ? "ui_superadmin" : i === 4 ? "ui_admin" : "ui_user", is_active: true, has_local_password: true,
       can_access_ceph_admin: i === 4, can_access_storage_ops: false, ui_language: "en",
-      can_create_manual_private_connections: true, can_provision_managed_private_connections: false,
+      can_create_manual_private_connections: true,
       browser_advanced_features_enabled: true, manager_tool_access: { ...tools }, last_login_at: at(i % 9),
       account_links: [{ account_id: 101 + (i < 5 ? 0 : i % 5), manager_role: i === 1 ? "account_administrator" : null,
         portal_role: i === 3 ? "portal_manager" : i === 1 ? null : "portal_user", allow_manager_browser_data_access: false }],
@@ -486,7 +484,6 @@ export function createSeed(): DemoState {
     allow_bucket_usage_stats_collection: null,
     allow_multisite_endpoint_switching: null,
     allow_manager_browser_data_access_for_all_admins: null,
-    allow_managed_private_connection_provisioning: null,
     keys: [{
       access_key_id: `BRDEMO${seed.id}`,
       status: "Active",

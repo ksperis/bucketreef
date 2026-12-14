@@ -37,7 +37,6 @@ function makeUser(overrides: Partial<S3User> = {}): S3User {
     allow_bucket_usage_stats: null,
     allow_bucket_usage_stats_collection: null,
     allow_multisite_endpoint_switching: null,
-    allow_managed_private_connection_provisioning: null,
     allow_manager_browser_data_access_for_all_admins: null,
     ...overrides,
   };

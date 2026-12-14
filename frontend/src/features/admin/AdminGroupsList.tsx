@@ -113,8 +113,7 @@ export default function AdminGroupsList({
         render: (group) => {
           const access = group.manager_tool_access;
           const toolCount =
-            Object.values(access).filter(Boolean).length +
-            Number(group.can_provision_managed_private_connections);
+            Object.values(access).filter(Boolean).length;
           return (
             <div className="flex flex-wrap gap-2">
               {group.can_access_ceph_admin && (

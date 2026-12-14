@@ -28,13 +28,13 @@ from app.services.managed_private_access_errors import ManagedPrivateAccessNotFo
         ("verify_tls", False),
         ("user_id", 9),
         ("source_context_id", 11),
+        ("access_browser", True),
+        ("access_manager", True),
     ],
 )
 def test_iam_payload_forbids_server_derived_fields(forbidden_field, value):
     payload = {
         "connection_name": "private",
-        "access_browser": True,
-        "access_manager": False,
         "groups": [],
         "managed_policies": [],
         "inline_policies": [],
@@ -44,33 +44,23 @@ def test_iam_payload_forbids_server_derived_fields(forbidden_field, value):
         ManagedIAMPrivateAccessRequest.model_validate(payload)
 
 
-def test_access_flags_are_explicit_and_at_least_one_is_enabled():
-    with pytest.raises(ValidationError):
-        ManagedRGWUserPrivateAccessRequest.model_validate({"connection_name": "private"})
-    with pytest.raises(ValidationError, match="At least one access flag"):
-        ManagedRGWUserPrivateAccessRequest(
-            connection_name="private",
-            access_browser=False,
-            access_manager=False,
-        )
+@pytest.mark.parametrize("flag", ["access_browser", "access_manager"])
+def test_native_rgw_payload_cannot_select_connection_access_flags(flag):
+    assert ManagedRGWUserPrivateAccessRequest(connection_name="private").connection_name == "private"
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        ManagedRGWUserPrivateAccessRequest.model_validate({"connection_name": "private", flag: True})
 
 
-def test_openapi_response_has_no_secret_or_generated_key_model():
-    schema = app.openapi()
-    operation = schema["paths"]["/api/manager/private-access/iam"]["post"]
-    request_ref = operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
-    request_schema = schema["components"]["schemas"][request_ref.rsplit("/", 1)[-1]]
-    assert set(request_schema["required"]) >= {
-        "connection_name",
-        "access_browser",
-        "access_manager",
-    }
-    response_ref = operation["responses"]["201"]["content"]["application/json"]["schema"]["$ref"]
-    response_schema = schema["components"]["schemas"][response_ref.rsplit("/", 1)[-1]]
-    assert "secret_access_key" not in response_schema.get("properties", {})
-    assert set(response_schema.get("properties", {})) == {"provisioning_id", "status", "connection"}
-    assert "/api/manager/private-access/rgw-user" in schema["paths"]
-    assert "/api/manager/private-access/provisionings/{provisioning_id}/retry-cleanup" in schema["paths"]
+def test_openapi_removes_manager_provisioning_and_self_service_but_preserves_cleanup():
+    paths = app.openapi()["paths"]
+    assert "/api/manager/private-access/iam" not in paths
+    assert "/api/manager/private-access/rgw-user" not in paths
+    assert "/api/manager/private-access/provisionings/{provisioning_id}/retry-cleanup" in paths
+    assert "/api/manager/private-access/{connection_id}/retry-cleanup" in paths
+    assert "/api/connections/managed-access" in paths
+    assert "get" in paths["/api/connections/managed-access"]
+    assert not any(path.endswith("/self-service") for path in paths)
+    assert "delete" in paths["/api/admin/access-audit/managed-access/{user_id}/{provisioning_id}"]
 
 
 def test_missing_cleanup_error_maps_to_not_found():

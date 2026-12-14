@@ -21,7 +21,6 @@ function makeGroup(overrides: Partial<UiGroup> = {}): UiGroup {
     can_access_ceph_admin: true,
     can_access_storage_ops: true,
     can_create_manual_private_connections: true,
-    can_provision_managed_private_connections: true,
     allow_multisite_endpoint_switching: true,
     manager_tool_access: {
       bucket_compare: true,

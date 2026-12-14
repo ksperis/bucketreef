@@ -89,7 +89,6 @@ def test_ci_app_settings_payload_matches_current_schema_and_enables_suite_featur
         "bucket_compare",
         "bucket_integrity_check",
         "ceph_s3_user_keys",
-        "managed_private_connection_provisioning",
     ):
         assert getattr(settings.manager.feature_policies, feature) == FeaturePolicy.DEFAULT_ON
     assert settings.general.project_feature_policies.bucket_usage_stats == FeaturePolicy.DEFAULT_ON

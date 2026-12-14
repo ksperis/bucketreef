@@ -2,7 +2,6 @@
 import { useMemo, type Dispatch, type SetStateAction } from "react";
 
 import type { UiGroupPayload } from "../../api/groups";
-import { isFeaturePolicyAvailable } from "../../api/featurePolicies";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import {
   AdminAccessToggleSection,
@@ -54,25 +53,6 @@ export default function AdminGroupAccessTab({ form, setForm }: AdminGroupAccessT
       <ManagerToolAccessSection
         title={text("manager")}
         effectiveAccessPresentation="exceptions-only"
-        additionalItems={[
-          {
-            title: text("provisionManagedPrivateConnections"),
-            description: text("managedProvisioningDescription"),
-            checked: Boolean(form.can_provision_managed_private_connections),
-            platformDefault:
-              generalSettings.manager_feature_policies?.managed_private_connection_provisioning ===
-              "default_on",
-            blocked: !isFeaturePolicyAvailable(
-              generalSettings.manager_feature_policies.managed_private_connection_provisioning,
-            ),
-            onChange: (value) =>
-              setForm((current) => ({
-                ...current,
-                can_provision_managed_private_connections: value,
-              })),
-            ariaLabel: text("allowManagedProvisioning"),
-          },
-        ]}
         description={text("managerAccessDescription")}
         tools={managerToolDefinitions}
         access={form.manager_tool_access}

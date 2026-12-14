@@ -371,7 +371,6 @@ def _provision_account(
             "can_access_ceph_admin": False,
             "can_access_storage_ops": False,
             "can_create_manual_private_connections": True,
-            "can_provision_managed_private_connections": False,
             "allow_multisite_endpoint_switching": True,
             "browser_advanced_features_enabled": True,
             "manager_tool_access": {

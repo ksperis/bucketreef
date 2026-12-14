@@ -14,7 +14,6 @@ export function emptyAdminGroupForm(): UiGroupPayload {
     can_access_ceph_admin: false,
     can_access_storage_ops: false,
     can_create_manual_private_connections: false,
-    can_provision_managed_private_connections: false,
     allow_multisite_endpoint_switching: false,
     browser_advanced_features_enabled: false,
     manager_tool_access: { ...DEFAULT_MANAGER_TOOL_ACCESS },
@@ -35,8 +34,6 @@ export function adminGroupForm(group: UiGroup): UiGroupPayload {
     can_access_ceph_admin: group.can_access_ceph_admin,
     can_access_storage_ops: group.can_access_storage_ops,
     can_create_manual_private_connections: group.can_create_manual_private_connections,
-    can_provision_managed_private_connections:
-      group.can_provision_managed_private_connections,
     allow_multisite_endpoint_switching: group.allow_multisite_endpoint_switching,
     browser_advanced_features_enabled: group.browser_advanced_features_enabled,
     manager_tool_access: group.manager_tool_access,
@@ -81,9 +78,6 @@ export function adminGroupPayload(
     can_access_storage_ops: Boolean(form.can_access_storage_ops),
     can_create_manual_private_connections: Boolean(
       form.can_create_manual_private_connections,
-    ),
-    can_provision_managed_private_connections: Boolean(
-      form.can_provision_managed_private_connections,
     ),
     allow_multisite_endpoint_switching: Boolean(
       form.allow_multisite_endpoint_switching,

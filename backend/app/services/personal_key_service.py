@@ -12,13 +12,11 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.db_transactions import run_replayable_db_unit
 from app.db import KeyRotationIntent, ManagedPrivateAccess, S3Account, S3Connection, S3User, User
 from app.models.iam import AccessKey
-from app.models.managed_private_access import ManagedIAMPrivateAccessRequest, ManagedRGWUserPrivateAccessRequest
 from app.models.s3_user import S3UserGeneratedKey
 from app.services.effective_access_loader import EffectiveAccessLoader
 from app.services.managed_private_access_audit_service import ManagedPrivateAccessAuditService
 from app.services.managed_private_access_errors import ManagedPrivateAccessConflict, ManagedPrivateAccessError
 from app.services.managed_private_access_iam_service import ManagedPrivateAccessIAMService
-from app.services.managed_resource_naming import managed_private_iam_username
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -40,7 +38,7 @@ def _linked(db: Session, records: list[ManagedPrivateAccess]) -> set[int]:
     linked = set()
     for row in records:
         resource = row.source_context_type, row.source_context_id
-        if (row.connection and row.connection.access_manager) or any(
+        if any(
             grant.mode == NATIVE_MODE[row.source_context_type]
             for grant in grants[row.owner_user_id].get(resource, ())
         ):
@@ -67,7 +65,6 @@ def capture_personal_keys(
         )
     rows = db.scalars(
         stmt.order_by(ManagedPrivateAccess.id).with_for_update()
-        .options(selectinload(ManagedPrivateAccess.connection).load_only(S3Connection.access_manager))
         .execution_options(populate_existing=True)
     )
     return _linked(db, [row for row in rows if row.created_access_key and row.key_state is None])
@@ -127,9 +124,9 @@ class PersonalKeyService:
                 or source.storage_endpoint_id != connection.storage_endpoint_id):
             raise ManagedPrivateAccessConflict("The managed key source has changed")
         if kind == "account":
-            name = managed_private_iam_username(row.owner_user_id, kind, source_id)
+            name = row.iam_username
             if (not row.created_remote_principal or row.remote_principal_type != "iam_user"
-                    or row.iam_username != name or row.remote_principal_identifier != name
+                    or not name or row.remote_principal_identifier != name
                     or source.rgw_account_id != connection.rgw_account_id):
                 raise ManagedPrivateAccessConflict("Cannot verify the managed IAM principal")
             iam = self.iam.for_cleanup_source(row)
@@ -209,8 +206,7 @@ class PersonalKeyService:
             )
 
     def reissue(
-        self, existing: ManagedPrivateAccess, *,
-        self_service: ManagedIAMPrivateAccessRequest | ManagedRGWUserPrivateAccessRequest | None = None,
+        self, existing: ManagedPrivateAccess,
     ) -> None:
         """Issue only a new key, without replaying principal or policy creation."""
         record_id = existing.id
@@ -225,7 +221,7 @@ class PersonalKeyService:
                 return False
             if row.key_state != "revoked" or row.created_access_key or row.access_key_id:
                 raise ManagedPrivateAccessConflict("Personal key operation is still pending")
-            if self_service is None and not _linked(db, [row]):
+            if not _linked(db, [row]):
                 raise ManagedPrivateAccessConflict("Personal access was withdrawn")
             row.key_state = "issuing"
             return True
@@ -243,12 +239,9 @@ class PersonalKeyService:
                 current = db.get(ManagedPrivateAccess, record_id, with_for_update=True, populate_existing=True)
                 if current.state != "active" or current.key_state != "issuing":
                     raise ManagedPrivateAccessConflict("Managed access changed during key issuance")
-                if self_service is None and not _linked(db, [current]):
+                if not _linked(db, [current]):
                     raise ManagedPrivateAccessConflict("Personal access was withdrawn during key issuance")
                 connection = current.connection
-                if self_service is not None:
-                    current.browser_self_service = connection.access_browser = self_service.access_browser
-                    connection.access_manager = self_service.access_manager
                 current.access_key_id = connection.access_key_id = key.access_key_id
                 connection.secret_access_key = key.secret_access_key
                 current.created_access_key = connection.is_active = True
@@ -276,5 +269,3 @@ class PersonalKeyService:
             raise ManagedPrivateAccessConflict("Unable to issue a fresh personal key") from exc
         self.db.refresh(row)
         self.audit.record(row.owner, row, "managed_private_access.key.reissue")
-        if self_service is not None:
-            self.audit.record(row.owner, row, "managed_private_access.self_service.grant")

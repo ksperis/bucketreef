@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import ManagerManagedAccessSource from "./ManagerManagedAccessSource";
 import UiInput from "../../components/ui/UiInput";
 import { ListActions, ListBadge, ListActionButton } from "../../components/list/ListControls";
 import { useCallback, useEffect, useState } from "react";
@@ -31,11 +32,9 @@ import { formatLocalDateTime } from "../../utils/dateTime";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import { useExecutionContext } from "./ExecutionContextProvider";
 import { managerPageBreadcrumbs } from "./managerBreadcrumbs";
-import CreateManagedPrivateAccessModal from "./CreateManagedPrivateAccessModal";
 import AccessKeyMetadataDialog from "./AccessKeyMetadataDialog";
 import AccessKeyExpirationStatus, { accessKeyExpirationIsPast } from "./AccessKeyExpirationStatus";
 import { useManagerI18n } from "./managerI18n";
-import { personalAccessDisabledReason } from "./managedPrivateAccessUi";
 
 function parseError(err: unknown): string {
   return extractApiError(err, "Unexpected error");
@@ -51,8 +50,6 @@ export default function ManagerCephKeysPage() {
     managerCephKeysEnabled,
     managerAccessKeyMetadataEnabled,
     managerAccessKeyExpirationEnabled,
-    managerPrivateAccessEnabled,
-    managerPrivateAccessState,
     accessMode,
   } = useExecutionContext();
 
@@ -63,18 +60,12 @@ export default function ManagerCephKeysPage() {
   const [createdKey, setCreatedKey] = useState<ManagerCephGeneratedAccessKey | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [keyFilter, setKeyFilter] = useState("");
-  const [showPrivateAccessModal, setShowPrivateAccessModal] = useState(false);
   const [metadataDialog, setMetadataDialog] = useState<{ mode: "create" | "edit"; key?: ManagerCephAccessKey } | null>(null);
   const [metadataError, setMetadataError] = useState<string | null>(null);
   const keyConfirmation = useConfirmActionDialog();
 
   const isS3UserContext = selectedContextKind === "s3_user";
   const canManageCephKeys = Boolean(hasExecutionContext && isS3UserContext && managerCephKeysEnabled);
-  const canProvisionManagedPrivateAccess = Boolean(
-    hasExecutionContext && isS3UserContext && managerPrivateAccessEnabled
-  );
-  const personalAccessUnavailableReason = personalAccessDisabledReason(managerPrivateAccessState);
-
   const loadKeys = useCallback(async () => {
     if (!canManageCephKeys) {
       setKeys([]);
@@ -240,11 +231,12 @@ export default function ManagerCephKeysPage() {
       cellClassName: "font-mono",
       render: (key) => {
         const managedPrivate = key.is_private_access_managed;
-        const locked = Boolean(key.is_ui_managed || managedPrivate);
+        const labeled = Boolean(key.is_ui_managed || managedPrivate);
         return (
+          <div className="min-w-0">
           <div className="ui-wrap-row">
             <span>{key.access_key_id}</span>
-            {locked && (
+            {labeled && (
               <ListBadge
                 tone="neutral" className="shrink-0"
                 title={managedPrivate ? text("Managed personal access key") : text("BucketReef interface key (locked)")}
@@ -252,6 +244,8 @@ export default function ManagerCephKeysPage() {
                 {text(managedPrivate ? "Personal access" : "Interface key")}
               </ListBadge>
             )}
+          </div>
+          <ManagerManagedAccessSource source={key.management_source} owner={key.management_owner} />
           </div>
         );
       },
@@ -291,8 +285,7 @@ export default function ManagerCephKeysPage() {
       mobileRole: "actions",
       render: (key) => {
         const active = key.is_active;
-        const managedPrivate = key.is_private_access_managed;
-        const locked = Boolean(key.is_ui_managed || managedPrivate);
+        const locked = Boolean(key.is_ui_managed);
         const expirationPast = accessKeyExpirationIsPast(key.expires_at);
         const canEditDetails = Boolean(managerAccessKeyMetadataEnabled || (managerAccessKeyExpirationEnabled && !locked));
         return (
@@ -314,7 +307,7 @@ export default function ManagerCephKeysPage() {
               onClick={() => handleToggleKey(key)}
               disabled={Boolean(busy) || locked || (!active && expirationPast)}
               title={locked
-                ? (managedPrivate ? text("Update the linked private connection instead") : text("Interface key is locked"))
+                ? text("Interface key is locked")
                 : (!active && expirationPast)
                   ? text("Remove or move the expired access-key expiration before enabling this key")
                   : undefined}
@@ -326,7 +319,7 @@ export default function ManagerCephKeysPage() {
               onClick={() => handleDeleteKey(key)}
                variant="danger"
               disabled={Boolean(busy) || locked}
-              title={locked ? (managedPrivate ? text("Delete the linked private connection instead") : text("Interface key is locked")) : undefined}
+              title={locked ? text("Interface key is locked") : undefined}
             >
               {text(busy === `delete:${key.access_key_id}` ? "Deleting..." : "Delete")}
             </ListActionButton>
@@ -339,7 +332,7 @@ export default function ManagerCephKeysPage() {
   return (
     <PageShell actionPresentation="listing"
       title={text("Ceph access keys")}
-      description={text("Manage Ceph RGW access keys and provision personal access for this S3 User context.")}
+      description={text("Manage Ceph RGW access keys for this S3 User context.")}
       breadcrumbs={managerPageBreadcrumbs(text, "ceph-keys")}
       actions={[
         ...(canManageCephKeys
@@ -348,17 +341,6 @@ export default function ManagerCephKeysPage() {
                 label: text(busy === "create" ? "Creating..." : "New key"),
                 onClick: handleCreateKey,
                 variant: "primary" as const,
-              },
-            ]
-          : []),
-        ...(canProvisionManagedPrivateAccess
-          ? [
-              {
-                label: text("Create my personal access"),
-                onClick: () => setShowPrivateAccessModal(true),
-                variant: canManageCephKeys ? ("secondary" as const) : ("primary" as const),
-                disabled: personalAccessUnavailableReason !== null,
-                title: personalAccessUnavailableReason ? text(personalAccessUnavailableReason) : undefined,
               },
             ]
           : []),
@@ -398,11 +380,7 @@ export default function ManagerCephKeysPage() {
       ) : !managerCephKeysEnabled ? (
         <PageEmptyState
           title={text("Ceph key inventory is unavailable for this context")}
-          description={
-            canProvisionManagedPrivateAccess
-              ? text("Manual RGW key management is unavailable. Personal access remains available from the page action.")
-              : text("The selected context does not expose RGW access-key management. Check the user tool access, feature toggle, endpoint provider, admin feature, and Ceph admin credentials.")
-          }
+          description={text("The selected context does not expose RGW access-key management. Check the user tool access, feature toggle, endpoint provider, admin feature, and Ceph admin credentials.")}
           primaryAction={{ label: text("Open buckets"), to: "/manager/buckets" }}
           tone="warning"
         />
@@ -411,7 +389,7 @@ export default function ManagerCephKeysPage() {
           title={text("Keys")}
           secondaryContent={
             <UiInlineMessage tone="info">
-              {text("BucketReef interface keys and managed private-access keys are locked; delete a managed key through its private connection.")}
+              {text("BucketReef interface keys are locked.")}
             </UiInlineMessage>
           }
           countLabel={text(filteredKeys.length === 1 ? "{count} result" : "{count} results", { count: filteredKeys.length })}
@@ -452,9 +430,8 @@ export default function ManagerCephKeysPage() {
           expirationEnabled={Boolean(
             managerAccessKeyExpirationEnabled
             && !metadataDialog.key?.is_ui_managed
-            && !metadataDialog.key?.is_private_access_managed
           )}
-          expirationLockedReason={metadataDialog.key?.expires_at && (metadataDialog.key.is_ui_managed || metadataDialog.key.is_private_access_managed)
+          expirationLockedReason={metadataDialog.key?.expires_at && metadataDialog.key.is_ui_managed
             ? "This key is managed by BucketReef. Its expiration cannot be changed from the generic key inventory."
             : undefined}
           busy={busy === "create" || busy?.startsWith("metadata:") === true}
@@ -465,19 +442,6 @@ export default function ManagerCephKeysPage() {
             setMetadataError(null);
           }}
           onSubmit={metadataDialog.mode === "create" ? createKey : saveMetadata}
-        />
-      )}
-      {canProvisionManagedPrivateAccess && showPrivateAccessModal && (
-        <CreateManagedPrivateAccessModal
-          variant="rgw_user"
-          contextId={contextIdForApi}
-          contextName={selectedContextName}
-          onClose={() => setShowPrivateAccessModal(false)}
-          onCreated={(name) => {
-            setActionMessage(`Private connection ${name} created without exposing its secret.`);
-            setError(null);
-            void loadKeys();
-          }}
         />
       )}
     </PageShell>

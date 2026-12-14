@@ -1,7 +1,6 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 """Configuration resolution shared by resource editors and execution services."""
-from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,7 +25,6 @@ MANAGER_RESOURCE_FIELDS = {
     "allow_access_key_expiration": "access_key_expiration",
     "allow_cost_estimation": "cost_estimation",
     "allow_manager_browser_data_access_for_all_admins": "manager_browser_data_access",
-    "allow_managed_private_connection_provisioning": "managed_private_connection_provisioning",
 }
 
 MANAGER_ACTIVITY_RESOURCE_FIELDS = {
@@ -337,16 +335,10 @@ def manager_activity_state(
 
 def manager_resource_states(policies: ManagerFeaturePolicies, resource: S3Account | S3User | None,
                             availability: dict[str, bool],
-                            provisioning_source: Literal["platform", "direct", "group"] | None = None,
                             activity_resource: ManagerActivityResource | None = None) -> dict[str, FeatureState]:
     states = {}
     for field, feature in MANAGER_RESOURCE_FIELDS.items():
         state = resolve_feature_policy(getattr(policies, feature), getattr(resource, field, None))
-        if (feature == "managed_private_connection_provisioning" and isinstance(resource, S3Account)
-                and getattr(policies, feature) != FeaturePolicy.DISABLED):
-            # Account provisioning is authorized by the existing UI grant, not a resource opt-in.
-            state = FeatureState(enabled=availability[feature], source=provisioning_source or "platform",
-                                 blocked_reason=None if availability[feature] else "prerequisite_or_permission_required")
         if resource is None and state.blocked_reason != "platform_disabled":
             state.enabled = False
             state.blocked_reason = "unsupported_context"

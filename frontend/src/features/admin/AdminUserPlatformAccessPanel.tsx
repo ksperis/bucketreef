@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe. Licensed under the Apache License, Version 2.0. */
 import type { ManagerFeaturePolicies } from "../../api/appSettings";
-import { isFeaturePolicyAvailable } from "../../api/featurePolicies";
 import type { EffectiveUserAccess, PlatformAccessFields } from "../../api/users";
 import PageBanner from "../../components/PageBanner";
 import {
@@ -43,8 +42,6 @@ export default function AdminUserPlatformAccessPanel({
   const managerTools = buildManagerToolDefinitions({
     manager_feature_policies: managerFeaturePolicies,
   });
-  const managedProvisioningPolicy =
-    managerFeaturePolicies.managed_private_connection_provisioning;
   const effectiveAccessPresentation = effectiveAccess ? "detailed" as const : "none" as const;
 
   return (
@@ -83,24 +80,6 @@ export default function AdminUserPlatformAccessPanel({
         inheritedAccess={effectiveAccess?.group_manager_tool_access}
         effectiveAccessPresentation={effectiveAccessPresentation}
         title={text("manager")}
-        additionalItems={[
-          {
-            title: text("provisionConnections"),
-            description: text("provisionConnectionsDescription"),
-            checked:
-              supportsManagerTools &&
-              Boolean(value.can_provision_managed_private_connections),
-            platformDefault: managedProvisioningPolicy === "default_on",
-            inherited: Boolean(
-              effectiveAccess?.group_can_provision_managed_private_connections,
-            ),
-            blocked: !isFeaturePolicyAvailable(managedProvisioningPolicy),
-            disabled: !supportsManagerTools,
-            onChange: (enabled) =>
-              onChange({ can_provision_managed_private_connections: enabled }),
-            ariaLabel: text("allowProvisionConnections"),
-          },
-        ]}
         description={text("managerPermissions")}
         tools={managerTools}
         access={value.manager_tool_access}

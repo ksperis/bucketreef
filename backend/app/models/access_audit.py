@@ -26,7 +26,6 @@ AccessAuditRightCode = Literal[
     "manager_feature_rules",
     "manager_bucket_purge",
     "private_connection_create",
-    "managed_private_connection_provision",
     "browser_advanced_features",
     "account_administrator",
     "portal_manager",

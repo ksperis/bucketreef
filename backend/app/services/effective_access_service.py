@@ -49,7 +49,6 @@ class _ResolvedFeatureAccess:
     can_access_ceph_admin: bool
     can_access_storage_ops: bool
     can_create_manual_private_connections: bool
-    can_provision_managed_private_connections: bool
     allow_multisite_endpoint_switching: bool
     manager_tool_access: ManagerToolAccess
     browser_advanced_features_enabled: bool
@@ -125,10 +124,6 @@ class EffectiveAccessService:
                 features.can_create_manual_private_connections,
                 "can_create_manual_private_connections",
             ),
-            "managed_private_connection_provision": (
-                features.can_provision_managed_private_connections,
-                "can_provision_managed_private_connections",
-            ),
             "multisite_endpoint_switching": (
                 features.allow_multisite_endpoint_switching,
                 "allow_multisite_endpoint_switching",
@@ -141,15 +136,6 @@ class EffectiveAccessService:
         for right_code, (enabled, field_name) in feature_fields.items():
             if enabled:
                 sources[right_code] = self._flag_sources(user, groups, field_name)
-                if (
-                    right_code == "managed_private_connection_provision"
-                    and policies.managed_private_connection_provisioning
-                    == FeaturePolicy.DEFAULT_ON
-                ):
-                    sources[right_code] = (
-                        EffectiveAccessSource(kind="platform"),
-                        *sources[right_code],
-                    )
         for tool, field_name in MANAGER_TOOL_COLUMNS.items():
             if bool(getattr(features.manager_tool_access, tool)):
                 right_code = f"manager_{tool}"
@@ -268,7 +254,6 @@ class EffectiveAccessService:
                 can_access_ceph_admin=features.can_access_ceph_admin,
                 can_access_storage_ops=features.can_access_storage_ops,
                 can_create_manual_private_connections=features.can_create_manual_private_connections,
-                can_provision_managed_private_connections=features.can_provision_managed_private_connections,
                 allow_multisite_endpoint_switching=features.allow_multisite_endpoint_switching,
                 has_owned_private_connections=user_id in owned_private_user_ids,
                 manager_tool_access=features.manager_tool_access,
@@ -309,8 +294,6 @@ class EffectiveAccessService:
             mode = grant.mode
             if not user.is_active or not standalone_browser_enabled(general):
                 reason = "browser_disabled"
-            elif grant.source.kind == "self_service" and not general.private_s3_connections_enabled:
-                reason = "private_connections_disabled"
             elif mode in {"account_root", "shared_key"} and not general.allow_shared_identity_access:
                 reason = "shared_identity_disabled"
             elif mode == "portal" and not (general.portal_enabled and general.browser_portal_enabled):
@@ -369,12 +352,6 @@ class EffectiveAccessService:
                 "can_create_manual_private_connections",
             )
         )
-        can_provision_managed_private_connections = role_supports_tools and (
-            resolve_feature_policy(
-                policies.managed_private_connection_provisioning,
-                True if self._user_or_group_flag(user, groups, "can_provision_managed_private_connections") else None,
-            ).enabled
-        )
         allow_multisite_endpoint_switching = role_supports_tools and self._user_or_group_flag(
             user,
             groups,
@@ -385,9 +362,6 @@ class EffectiveAccessService:
             can_access_storage_ops=can_access_storage_ops,
             can_create_manual_private_connections=(
                 can_create_manual_private_connections
-            ),
-            can_provision_managed_private_connections=(
-                can_provision_managed_private_connections
             ),
             allow_multisite_endpoint_switching=allow_multisite_endpoint_switching,
             manager_tool_access=manager_tool_access,

@@ -143,7 +143,6 @@ def _create_user_payload(**overrides):
         "can_access_ceph_admin": False,
         "can_access_storage_ops": False,
         "can_create_manual_private_connections": False,
-        "can_provision_managed_private_connections": False,
         "allow_multisite_endpoint_switching": False,
         "manager_tool_access": ManagerToolAccess(),
         "browser_advanced_features_enabled": False,
@@ -181,7 +180,6 @@ def test_create_user_and_authenticate(db_session):
             can_access_ceph_admin=True,
             can_access_storage_ops=True,
             can_create_manual_private_connections=True,
-            can_provision_managed_private_connections=True,
             allow_multisite_endpoint_switching=True,
             manager_tool_access={
                 "bucket_compare": True,
@@ -202,7 +200,6 @@ def test_create_user_and_authenticate(db_session):
     assert created.can_access_manager_feature_rules is True
     assert created.can_access_manager_bucket_purge is True
     assert created.can_create_manual_private_connections is True
-    assert created.can_provision_managed_private_connections is True
     assert created.allow_multisite_endpoint_switching is True
 
     login = UserLoginService(db_session)
@@ -321,7 +318,6 @@ def test_password_rehash_login_rolls_back_user_and_session_changes_on_commit_fai
         "can_access_ceph_admin",
         "can_access_storage_ops",
         "can_create_manual_private_connections",
-        "can_provision_managed_private_connections",
         "allow_multisite_endpoint_switching",
         "manager_tool_access",
         "browser_advanced_features_enabled",
@@ -345,7 +341,6 @@ def test_user_create_requires_explicit_access_and_defaults_associations():
         "can_access_ceph_admin",
         "can_access_storage_ops",
         "can_create_manual_private_connections",
-        "can_provision_managed_private_connections",
         "allow_multisite_endpoint_switching",
         "manager_tool_access",
         "browser_advanced_features_enabled",
@@ -411,7 +406,6 @@ def test_update_user_and_link_validations(db_session):
             can_access_ceph_admin=True,
             can_access_storage_ops=True,
             can_create_manual_private_connections=True,
-            can_provision_managed_private_connections=True,
             allow_multisite_endpoint_switching=True,
             manager_tool_access={
                 "bucket_compare": True,
@@ -439,7 +433,6 @@ def test_update_user_and_link_validations(db_session):
     assert updated.can_access_manager_bucket_migration is True
     assert updated.can_access_manager_feature_rules is True
     assert updated.can_create_manual_private_connections is True
-    assert updated.can_provision_managed_private_connections is True
     assert updated.allow_multisite_endpoint_switching is True
     assert updated.quota_alerts_global_watch is False
     assert updated.is_active is False
@@ -786,7 +779,6 @@ def test_update_user_clears_manager_tools_for_no_access_role(db_session):
             role=UserRole.UI_NONE.value,
             can_access_storage_ops=True,
             can_create_manual_private_connections=True,
-            can_provision_managed_private_connections=True,
             manager_tool_access={
                 "bucket_compare": True,
                 "bucket_integrity_check": True,
@@ -805,14 +797,12 @@ def test_update_user_clears_manager_tools_for_no_access_role(db_session):
     assert updated.can_access_manager_bucket_purge is False
     assert updated.can_access_storage_ops is False
     assert updated.can_create_manual_private_connections is False
-    assert updated.can_provision_managed_private_connections is False
 
 
 def test_update_user_preserves_manager_access_when_not_requested(db_session):
     user = _seed_user(db_session, "manager-tools-preserve@example.com", role=UserRole.UI_USER.value)
     user.can_access_storage_ops = True
     user.can_create_manual_private_connections = True
-    user.can_provision_managed_private_connections = True
     user.can_access_manager_bucket_compare = True
     user.can_access_manager_bucket_integrity_check = True
     user.can_access_manager_bucket_migration = True
@@ -825,7 +815,6 @@ def test_update_user_preserves_manager_access_when_not_requested(db_session):
 
     assert updated.can_access_storage_ops is True
     assert updated.can_create_manual_private_connections is True
-    assert updated.can_provision_managed_private_connections is True
     assert updated.can_access_manager_bucket_compare is True
     assert updated.can_access_manager_bucket_integrity_check is True
     assert updated.can_access_manager_bucket_migration is True

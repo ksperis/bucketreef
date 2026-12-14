@@ -149,7 +149,6 @@ def _group_create_payload(**overrides):
         "can_access_ceph_admin": False,
         "can_access_storage_ops": False,
         "can_create_manual_private_connections": False,
-        "can_provision_managed_private_connections": False,
         "allow_multisite_endpoint_switching": False,
         "manager_tool_access": {},
         "browser_advanced_features_enabled": False,
@@ -173,7 +172,6 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
             "can_access_ceph_admin": False,
             "can_access_storage_ops": False,
             "can_create_manual_private_connections": False,
-            "can_provision_managed_private_connections": False,
             "allow_multisite_endpoint_switching": False,
             "manager_tool_access": {},
             "browser_advanced_features_enabled": False,
@@ -203,7 +201,6 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
     assert payload["can_access_storage_ops"] is False
     assert payload["browser_advanced_features_enabled"] is False
     assert payload["can_create_manual_private_connections"] is False
-    assert payload["can_provision_managed_private_connections"] is False
     assert payload["manager_tool_access"] == {
         "bucket_compare": False,
         "bucket_integrity_check": False,
@@ -280,7 +277,6 @@ def test_ui_group_create_rolls_back_when_commit_fails(db_session, monkeypatch):
                 can_access_ceph_admin=False,
                 can_access_storage_ops=False,
                 can_create_manual_private_connections=False,
-                can_provision_managed_private_connections=False,
                 allow_multisite_endpoint_switching=False,
                 manager_tool_access={},
                 browser_advanced_features_enabled=False,
@@ -298,7 +294,6 @@ def test_ui_group_create_retries_sqlite_write_intent_before_mutation(db_session)
         can_access_ceph_admin=False,
         can_access_storage_ops=False,
         can_create_manual_private_connections=False,
-        can_provision_managed_private_connections=False,
         allow_multisite_endpoint_switching=False,
         manager_tool_access={},
         browser_advanced_features_enabled=False,
@@ -806,7 +801,6 @@ def test_ui_group_effective_access_is_inherited_without_overwriting_direct_user_
             "can_access_storage_ops": True,
             "browser_advanced_features_enabled": True,
             "can_create_manual_private_connections": True,
-            "can_provision_managed_private_connections": True,
             "allow_multisite_endpoint_switching": True,
             "manager_tool_access": {
                 "bucket_compare": True,
@@ -840,18 +834,15 @@ def test_ui_group_effective_access_is_inherited_without_overwriting_direct_user_
     assert out.can_access_storage_ops is False
     assert out.browser_advanced_features_enabled is False
     assert out.can_create_manual_private_connections is False
-    assert out.can_provision_managed_private_connections is False
     assert out.allow_multisite_endpoint_switching is False
     assert out.manager_tool_access.bucket_compare is False
     assert out.effective_access is not None
     assert out.effective_access.can_access_storage_ops is True
     assert out.effective_access.browser_advanced_features_enabled is True
     assert out.effective_access.can_create_manual_private_connections is True
-    assert out.effective_access.can_provision_managed_private_connections is True
     assert out.effective_access.allow_multisite_endpoint_switching is True
     assert out.effective_access.group_can_access_storage_ops is True
     assert out.effective_access.group_can_create_manual_private_connections is True
-    assert out.effective_access.group_can_provision_managed_private_connections is True
     assert out.effective_access.group_allow_multisite_endpoint_switching is True
     assert out.effective_access.group_browser_advanced_features_enabled is True
     assert out.effective_access.manager_tool_access.bucket_compare is True

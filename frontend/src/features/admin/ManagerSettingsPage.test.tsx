@@ -86,7 +86,7 @@ describe("ManagerSettingsPage", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("account root identity");
     expect(screen.getByRole("tooltip")).toHaveTextContent("same access key stored for Manager administration");
     expect(screen.getByRole("tooltip")).toHaveTextContent("does not record these data-plane operations in its application audit logs");
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Provision managed private connections");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Browser personal access");
     expect(screen.getByRole("tooltip")).toHaveTextContent("Explicit association grants");
     expect(screen.getByRole("tooltip")).toHaveTextContent("Allow Manager Browser data access");
     expect(screen.getByRole("tooltip")).toHaveTextContent("configure data-plane auditing in RGW");
@@ -97,7 +97,7 @@ describe("ManagerSettingsPage", () => {
     await user.click(auditWarning);
     const auditTooltip = screen.getByRole("tooltip", { name: "Audit limitation" });
     expect(auditTooltip).toHaveTextContent("does not record these data-plane operations in its application audit logs");
-    expect(auditTooltip).toHaveTextContent("Provision managed private connections");
+    expect(auditTooltip).toHaveTextContent("Browser personal access");
     expect(auditTooltip.parentElement).toHaveClass("settings-info-tooltip");
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
@@ -129,21 +129,10 @@ describe("ManagerSettingsPage", () => {
     expect(payload.manager.feature_policies.rgw_multisite_endpoint_switching).toBe("default_on");
   });
 
-  it("saves managed private connection provisioning from an experimental default-off toggle", async () => {
-    const user = userEvent.setup();
+  it("does not offer Manager private provisioning", async () => {
     render(<ManagerSettingsPage />);
-
-    const toggle = await policyGroup("Provision managed private connections");
-    expectPolicy(toggle, "Disabled");
-    await user.click(within(toggle).getByRole("radio", { name: "Targeted activation" }));
-    await user.click(screen.getByRole("button", { name: /save changes/i }));
-
-    await waitFor(() => {
-      expect(updateAppSettingsMock).toHaveBeenCalledTimes(1);
-    });
-    const payload = updateAppSettingsMock.mock.calls[0][0] as AppSettings;
-    expect(payload.manager.feature_policies.managed_private_connection_provisioning).toBe("targeted");
-    expect(screen.getAllByText("Experimental")).toHaveLength(2);
+    await policyGroup("RGW traffic and usage metrics");
+    expect(screen.queryByText("Provision managed private connections")).not.toBeInTheDocument();
   });
 
   it("saves RGW metrics policy", async () => {
@@ -256,24 +245,6 @@ describe("ManagerSettingsPage", () => {
     });
   });
 
-  it("resets managed private connection provisioning from defaults", async () => {
-    const user = userEvent.setup();
-    const current = buildSettings();
-    current.manager.feature_policies.managed_private_connection_provisioning = "targeted";
-    fetchAppSettingsMock.mockResolvedValue(current);
-
-    render(<ManagerSettingsPage />);
-
-    const toggle = await policyGroup("Provision managed private connections");
-    expectPolicy(toggle, "Targeted activation");
-
-    await user.click(screen.getByRole("button", { name: /reset to defaults/i }));
-    await user.click(screen.getByRole("button", { name: "Load defaults" }));
-
-    await waitFor(() => {
-      expectPolicy(toggle, "Disabled");
-    });
-  });
 
   it("resets RGW metrics from defaults", async () => {
     const user = userEvent.setup();
@@ -341,7 +312,7 @@ describe("ManagerSettingsPage", () => {
 
     await policyGroup("Bucket migration tool");
     const badges = screen.getAllByText("Experimental");
-    expect(badges).toHaveLength(2);
+    expect(badges).toHaveLength(1);
     badges.forEach((badge) => expect(badge).toHaveClass("ui-badge-base"));
   });
 
@@ -357,6 +328,6 @@ describe("ManagerSettingsPage", () => {
     expect(screen.getAllByRole("radiogroup").map(group => group.getAttribute("aria-label"))).toEqual(
       expect.arrayContaining(["RGW traffic and usage metrics"]),
     );
-    expect(screen.getAllByRole("radiogroup")).toHaveLength(15);
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(14);
   });
 });

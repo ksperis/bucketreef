@@ -33,7 +33,6 @@ from app.models.iam import AccessKey, IAMGroup, IAMUser
 from app.models.app_settings import AppSettings
 from app.models.managed_private_access import (
     ManagedIAMPrivateAccessRequest,
-    ManagedRGWUserPrivateAccessRequest,
 )
 from app.models.policy import Policy
 from app.models.key_rotation import KeyRotationType
@@ -53,7 +52,6 @@ from app.services.managed_private_access_cleanup_service import (
     ManagedPrivateAccessCleanupService,
 )
 from app.services.managed_private_access_iam_service import ManagedPrivateAccessIAMService
-from app.services.managed_private_access_policy_service import ManagedPrivateAccessPolicyService
 from app.services.managed_private_access_service import ManagedPrivateAccessService
 from app.services.managed_private_access_remote_cleanup_service import (
     ManagedPrivateAccessRemoteCleanupService,
@@ -140,20 +138,18 @@ class FakeIAM:
 
 
 @pytest.fixture(autouse=True)
-def _enable_managed_private_connection_provisioning(monkeypatch, db_session):
+def _enable_manager_features(monkeypatch, db_session):
     from tests.feature_policy_fixtures import enable_manager_features
     settings = enable_manager_features(db_session)
-    settings.manager.feature_policies.managed_private_connection_provisioning = "targeted"
     monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
 
 
-def _user(db_session, *, email="owner@example.test", managed=True):
+def _user(db_session, *, email="owner@example.test"):
     row = User(
         email=email,
         hashed_password="x",
         role=UserRole.UI_SUPERADMIN.value,
         is_active=True,
-        can_provision_managed_private_connections=managed,
     )
     db_session.add(row)
     db_session.commit()
@@ -210,41 +206,10 @@ def _account(db_session, user, endpoint, *, tenant="", user_uid="tenant-a-admin"
 def _payload(name="Private account access"):
     return ManagedIAMPrivateAccessRequest(
         connection_name=name,
-        access_browser=True,
-        access_manager=False,
         groups=["operators"],
         managed_policies=["arn:test:readonly"],
         inline_policies=[{"name": "inline-read", "document": {"Statement": []}}],
     )
-
-
-def test_managed_private_access_policy_only_wraps_expected_iam_errors(db_session):
-    service = ManagedPrivateAccessPolicyService(db_session)
-
-    class FailingIAM(FakeIAM):
-        def list_groups(self):
-            raise RGWIAMError("provider unavailable")
-
-    with pytest.raises(ManagedPrivateAccessError, match="Unable to validate IAM groups and policies"):
-        service.validate_iam_provisioning_request(FailingIAM(), _payload())
-
-    class BrokenIAM(FakeIAM):
-        def list_groups(self):
-            raise RuntimeError("unexpected IAM validation bug")
-
-    with pytest.raises(RuntimeError, match="unexpected IAM validation bug"):
-        service.validate_iam_provisioning_request(BrokenIAM(), _payload())
-
-
-def test_managed_private_access_respects_global_private_connection_switch(db_session):
-    user = _user(db_session, managed=True)
-    settings = app_settings_service.load_app_settings_for_db(db_session)
-    settings.general.private_s3_connections_enabled = False
-    service = ManagedPrivateAccessPolicyService(db_session)
-
-    assert service.managed_provisioning_allowed(user) is False
-    with pytest.raises(ManagedPrivateAccessForbidden):
-        service.ensure_managed_private_connection_provisioning_allowed(user)
 
 
 def _disable_capability_probe(monkeypatch):
@@ -267,6 +232,17 @@ def _account_context(source: S3Account) -> S3ExecutionContext:
     )
 
 
+def _provision_test_iam(service, user, account, payload):
+    grant = service.db.scalar(sa.select(UserS3Account).where(
+        UserS3Account.user_id == user.id, UserS3Account.account_id == account.id,
+    ))
+    grant.browser_mode = "personal_iam"
+    service.db.commit()
+    source = service.iam_sources.account_source(user.id, account)
+    iam = service.iam.for_context(_account_context(account))
+    return service._provision_iam(user, source, iam, payload)
+
+
 def test_iam_provisioning_never_serializes_or_audits_secret_and_is_idempotent(db_session, monkeypatch):
     user = _user(db_session)
     account = _account(db_session, user, _endpoint(db_session))
@@ -275,7 +251,7 @@ def test_iam_provisioning_never_serializes_or_audits_secret_and_is_idempotent(db
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     _disable_capability_probe(monkeypatch)
 
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    result = _provision_test_iam(service, user, account, _payload())
 
     assert result.status == "active"
     assert result.connection.server_managed is True
@@ -303,10 +279,10 @@ def test_iam_provisioning_never_serializes_or_audits_secret_and_is_idempotent(db
     assert all(audit.context_id == str(account.id) for audit in audits)
     assert all(audit.context_name == account.name for audit in audits)
 
-    repeated = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
-    assert repeated.connection.id == result.connection.id
-    assert fake.created_users == [f"bkr-private-u{user.id}-acc{account.id}"]
-    assert fake.created_keys == [f"bkr-private-u{user.id}-acc{account.id}"]
+    assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
+    assert db_session.scalar(sa.select(ManagedPrivateAccess)).s3_connection_id == result.connection.id
+    assert fake.created_users == [f"bkr-private-browser-u{user.id}-a{account.id}"]
+    assert fake.created_keys == [f"bkr-private-browser-u{user.id}-a{account.id}"]
 
 
 def test_iam_provisioning_preserves_tenant_account_identity(db_session, monkeypatch):
@@ -323,11 +299,7 @@ def test_iam_provisioning_preserves_tenant_account_identity(db_session, monkeypa
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     _disable_capability_probe(monkeypatch)
 
-    result = service.provision_iam(
-        user=user,
-        context=_account_context(account),
-        payload=_payload("Tenant private access"),
-    )
+    result = _provision_test_iam(service, user, account, _payload("Tenant private access"))
 
     connection = db_session.scalars(
         sa.select(S3Connection).where(S3Connection.id == result.connection.id)
@@ -339,38 +311,6 @@ def test_iam_provisioning_preserves_tenant_account_identity(db_session, monkeypa
     assert context.rgw_account_id == account.rgw_account_id
     assert context.rgw_user_uid == "account-root"
     assert context.rgw_tenant == "customer01"
-
-
-@pytest.mark.parametrize("admin_first", [False, True])
-def test_native_browser_and_manager_share_one_identity_and_preserve_its_policy(db_session, monkeypatch, admin_first):
-    user = _user(db_session)
-    account = _account(db_session, user, _endpoint(db_session), tenant="customer01")
-    grant = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.account_id == account.id))
-    grant.browser_mode = "personal_iam"
-    db_session.commit()
-    fake = FakeIAM()
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
-    _disable_capability_probe(monkeypatch)
-
-    if admin_first:
-        assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
-        managed = db_session.scalar(sa.select(ManagedPrivateAccess))
-        assert managed.browser_self_service is False
-        assert managed.connection.access_manager is False
-
-    payload = _payload().model_copy(update={"access_manager": True})
-    result = service.provision_iam(user=user, context=_account_context(account), payload=payload)
-    assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
-    managed = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
-    assert managed.browser_self_service is True
-    assert managed.connection.access_manager is True
-    assert managed.s3_connection_id == result.connection.id
-    name = f"bkr-private-u{user.id}-acc{account.id}"
-    assert fake.created_users == fake.created_keys == [name]
-    original_policy = "BucketReefPersonalBrowserAccess" if admin_first else "inline-read"
-    assert fake.inline == [(name, original_policy)]
-    assert managed.iam_inline_policy_names == [original_policy]
 
 
 @pytest.mark.parametrize(
@@ -452,7 +392,7 @@ def test_concurrent_browser_credentials_share_the_winning_attempt(db_session, mo
     if succeeds:
         assert managed.state == "active"
         assert managed.connection is not None
-        assert fake.created_keys == [f"bkr-private-u{user_id}-acc{account_id}"]
+        assert fake.created_keys == [f"bkr-private-browser-u{user_id}-a{account_id}"]
     else:
         assert managed.state == "failed"
         assert managed.connection is None
@@ -484,7 +424,7 @@ def test_profile_lists_owned_managed_access_with_private_connections_disabled(db
     fake = FakeIAM()
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     _disable_capability_probe(monkeypatch)
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    result = _provision_test_iam(service, user, account, _payload())
     settings = app_settings_service.load_app_settings_for_db(db_session)
     settings.general.private_s3_connections_enabled = False
     route = "/api/connections/managed-access"
@@ -501,11 +441,10 @@ def test_profile_lists_owned_managed_access_with_private_connections_disabled(db
         "resource_name": account.name,
         "mode": "personal_iam",
         "state": "active",
-        "self_service": True,
-        "browser_available": False,
+        "browser_available": True,
     }]
     assert client.get("/api/connections").status_code == 403
-    assert client.delete(f"{route}/{result.provisioning_id}/self-service").status_code == 403
+    assert client.delete(f"{route}/{result.provisioning_id}/self-service").status_code in {404, 405}
 
     monkeypatch.setitem(overrides, get_current_account_user, lambda: other)
     assert client.get(route).json() == []
@@ -539,6 +478,135 @@ def _browser_account(db):
     db.commit()
     ManagedPrivateAccessService(db).browser_credentials(user, account)
     return user, account, db.scalars(sa.select(ManagedPrivateAccess)).one()
+
+
+def test_manager_delete_personal_iam_key_preserves_association_and_profile_protection(
+    db_session, personal_iam, monkeypatch,
+):
+    from app.routers.manager import iam_users
+
+    user, account, access = _browser_account(db_session)
+    username = access.iam_username
+    connection_id = access.s3_connection_id
+    context = S3ExecutionContext.from_account(account)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: personal_iam)
+    audit = SimpleNamespace(record_action=lambda **_kwargs: None)
+
+    iam_users.delete_access_key(username, "AK-MANAGED", context, user, audit, db_session)
+
+    db_session.refresh(access)
+    assert personal_iam.deleted_keys == [(username, "AK-MANAGED")]
+    assert not personal_iam.deleted_users
+    assert access.iam_username == username
+    assert access.state == "active" and access.key_state == "revoked"
+    assert access.access_key_id is None and not access.created_access_key
+    assert access.connection.server_managed and access.connection.remediation_required
+    assert not access.connection.access_key_id and not access.connection.secret_access_key
+    assert not access.connection.is_active
+    assert db_session.scalar(sa.select(UserS3Account)).browser_mode == "personal_iam"
+    with pytest.raises(ManagedPrivateAccessConflict):
+        ManagedPrivateAccessService(db_session).browser_credentials(user, account)
+    assert personal_iam.created_keys == [username]
+    with pytest.raises(ValueError, match="Manage native S3 access"):
+        S3ConnectionsService(db_session).update(user.id, connection_id, S3ConnectionUpdate(name="new"))
+    with pytest.raises(ValueError, match="deleted by the provisioning service"):
+        S3ConnectionsService(db_session).delete(user.id, connection_id)
+
+
+def test_manager_failed_personal_key_deletion_keeps_credentials(
+    db_session, personal_iam, monkeypatch,
+):
+    from fastapi import HTTPException
+    from app.routers.manager import iam_users
+
+    user, account, access = _browser_account(db_session)
+    username = access.iam_username
+    context = S3ExecutionContext.from_account(account)
+
+    def rejected(*_args):
+        assert not db_session.in_transaction()
+        raise RGWIAMError("Provider refused deletion")
+
+    monkeypatch.setattr(personal_iam, "delete_access_key", rejected)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: personal_iam)
+    with pytest.raises(HTTPException):
+        iam_users.delete_access_key(username, "AK-MANAGED", context, user,
+                                    SimpleNamespace(record_action=lambda **_kwargs: None), db_session)
+    db_session.refresh(access)
+    assert access.access_key_id == "AK-MANAGED"
+    assert access.connection.is_active and not access.connection.remediation_required
+    assert access.connection.secret_access_key == "NEVER-IN-RESPONSE"
+
+
+def test_manager_personal_key_reconciliation_ignores_changed_key(db_session, personal_iam):
+    from app.services.manager_personal_access_service import ManagerPersonalAccessService
+
+    _user_row, account, access = _browser_account(db_session)
+    service = ManagerPersonalAccessService(db_session)
+    record_id = service.prepare(("account", account.id), access_key="AK-MANAGED")
+    access.access_key_id = access.connection.access_key_id = "ROTATED"
+    db_session.commit()
+    service.reconcile(record_id, active=False, access_key="AK-MANAGED")
+    db_session.refresh(access)
+    assert not access.connection.remediation_required
+    assert access.connection.is_active and access.connection.access_key_id == "ROTATED"
+
+
+def test_manager_personal_user_rename_status_and_deletion(db_session, personal_iam, monkeypatch):
+    from app.models.access_key_metadata import AccessKeyStatusChange
+    from app.models.iam import IAMUserUpdate
+    from app.routers.manager import iam_users
+
+    user, account, access = _browser_account(db_session)
+    old_name = access.iam_username
+    context = S3ExecutionContext.from_account(account)
+    current_name = old_name
+    status_value = "Active"
+
+    def update_user(name, *, new_name, new_path):
+        nonlocal current_name
+        assert name == current_name and new_path is None
+        assert not db_session.in_transaction()
+        current_name = new_name
+
+    def update_status(name, key, status):
+        nonlocal status_value
+        assert (name, key) == (current_name, "AK-MANAGED")
+        assert not db_session.in_transaction()
+        status_value = status
+
+    monkeypatch.setattr(personal_iam, "update_user", update_user, raising=False)
+    monkeypatch.setattr(personal_iam, "get_user", lambda name: IAMUser(name=name) if name == current_name else None)
+    monkeypatch.setattr(personal_iam, "list_groups_for_user", lambda _name: [], raising=False)
+    monkeypatch.setattr(personal_iam, "list_user_policies", lambda _name: [], raising=False)
+    monkeypatch.setattr(personal_iam, "list_user_inline_policies", lambda _name: [], raising=False)
+    monkeypatch.setattr(personal_iam, "list_access_keys", lambda _name: [AccessKey(access_key_id="AK-MANAGED", status=status_value)], raising=False)
+    monkeypatch.setattr(personal_iam, "update_access_key_status", update_status, raising=False)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: personal_iam)
+    audit = SimpleNamespace(record_action=lambda **_kwargs: None)
+
+    result = iam_users.update_user(old_name, IAMUserUpdate(name="renamed-personal-user"), context, user, audit, db_session)
+    db_session.refresh(access)
+    assert result.management_source == "private_access" and result.management_owner == user.email
+    assert access.iam_username == access.remote_principal_identifier == current_name
+    assert access.connection.access_key_id == "AK-MANAGED"
+
+    iam_users.update_access_key_status(current_name, "AK-MANAGED", AccessKeyStatusChange(active=False), context, user, audit, db_session)
+    db_session.refresh(access)
+    assert access.connection.remediation_required and access.connection.access_key_id == "AK-MANAGED"
+    iam_users.update_access_key_status(current_name, "AK-MANAGED", AccessKeyStatusChange(active=True), context, user, audit, db_session)
+    db_session.refresh(access)
+    assert not access.connection.remediation_required
+
+    iam_users.delete_access_key(current_name, "AK-MANAGED", context, user, audit, db_session)
+    iam_users.delete_user(current_name, context, user, audit, db_session)
+    db_session.refresh(access)
+    assert personal_iam.deleted_users == [current_name]
+    assert access.iam_username is None and not access.created_remote_principal
+    assert access.connection.server_managed and access.connection.remediation_required
+    assert not access.connection.is_active and access.key_state == "revoked"
+    assert db_session.scalar(sa.select(UserS3Account)).browser_mode == "personal_iam"
+    assert personal_iam.created_keys == [old_name]
 
 
 def test_last_direct_grant_retires_key_and_reissues_only_on_use(db_session, personal_iam):
@@ -614,21 +682,6 @@ def test_removing_all_users_grant_retires_key_even_when_owner_is_suspended(db_se
     UserUpdateService(db_session).update_user(user.id, UserUpdate(account_links=[], is_active=False))
     assert not personal_iam.deleted_keys
     UiGroupsService(db_session).update_group(group.id, UiGroupUpdate(account_links=[]))
-    assert personal_iam.deleted_keys == [(access.iam_username, "AK-MANAGED")]
-
-
-def test_direct_and_self_service_links_can_be_withdrawn_in_either_order(db_session, personal_iam):
-    user, account, access = _browser_account(db_session)
-    service = ManagedPrivateAccessService(db_session)
-    service.provision_iam(user=user, context=_account_context(account), payload=_payload())
-    links = NativeS3AccessService(db_session)
-    assert links.remove_self_service(user, user.id, provisioning_id=access.id)
-    assert service.browser_credentials(user, account)[0] == "AK-MANAGED"
-    service.provision_iam(user=user, context=_account_context(account), payload=_payload())
-    UserUpdateService(db_session).update_user(user.id, UserUpdate(account_links=[]))
-    assert service.browser_credentials(user, account)[0] == "AK-MANAGED"
-    assert not personal_iam.deleted_keys
-    assert links.remove_self_service(user, user.id, provisioning_id=access.id)
     assert personal_iam.deleted_keys == [(access.iam_username, "AK-MANAGED")]
 
 
@@ -757,24 +810,61 @@ def test_personal_rgw_user_key_preserves_technical_and_foreign_keys(db_session, 
     assert keys == ["TECHNICAL", "FOREIGN", "SECOND"]
 
 
-def test_self_service_manager_access_and_custom_policy_survive_browser_withdrawal(db_session, personal_iam):
+def test_manager_rgw_personal_key_deletion_preserves_grant_and_technical_key(db_session, monkeypatch):
+    from fastapi import HTTPException
+    from app.routers.manager import ceph_keys
+
     user = _user(db_session)
-    account = _account(db_session, user, _endpoint(db_session))
+    resource = S3User(
+        name="Native RGW", rgw_user_uid="storage", rgw_tenant="customer01",
+        rgw_access_key="TECHNICAL", rgw_secret_key="TECHNICAL-SECRET",
+        storage_endpoint_id=_endpoint(db_session, iam=False, admin=True).id,
+    )
+    db_session.add(resource)
+    db_session.flush()
+    db_session.add(UserS3User(user_id=user.id, s3_user_id=resource.id, manager_access=True, browser_mode="personal_key"))
+    db_session.commit()
+    _disable_capability_probe(monkeypatch)
+    keys = ["TECHNICAL", "FOREIGN"]
+
+    class Admin:
+        def get_user(self, uid, *, tenant, allow_not_found):
+            assert (uid, tenant) == ("storage", "customer01")
+            return {"user_id": uid, "tenant": tenant, "keys": [
+                {"access_key": key, "secret_key": key + "-SECRET"} for key in keys
+            ]}
+
+        def extract_keys(self, payload):
+            return payload["keys"]
+
+        def create_access_key(self, uid, *, tenant):
+            keys.append("PERSONAL")
+            return self.get_user(uid, tenant=tenant, allow_not_found=False)
+
+        def delete_access_key(self, uid, key, *, tenant):
+            assert (uid, tenant, key) == ("storage", "customer01", "PERSONAL")
+            keys.remove(key)
+
+    monkeypatch.setattr(S3UserRgwContextService, "admin_for_context", lambda *_: Admin())
     service = ManagedPrivateAccessService(db_session)
-    payload = _payload().model_copy(update={"access_manager": True})
-    result = service.provision_iam(user=user, context=_account_context(account), payload=payload)
-    links = NativeS3AccessService(db_session)
-    assert links.remove_self_service(user, user.id, resource=("account", account.id))
-    assert not personal_iam.deleted_keys
-    assert links.remove_self_service(user, user.id, provisioning_id=result.provisioning_id)
-    assert len(personal_iam.deleted_keys) == 1
-    assert not links.remove_self_service(user, user.id, provisioning_id=result.provisioning_id)
-    again = service.provision_iam(user=user, context=_account_context(account), payload=payload)
-    assert again.provisioning_id == result.provisioning_id
-    assert "NEW-SECRET" not in again.model_dump_json()
-    assert service.browser_credentials(user, account) == ("REPLACEMENT", "NEW-SECRET")
-    assert len(personal_iam.created_users) == len(personal_iam.inline) == len(personal_iam.groups) == 1
-    assert len(personal_iam.attached) == 1 and not personal_iam.deleted_users
+    assert service.browser_credentials(user, resource) == ("PERSONAL", "PERSONAL-SECRET")
+    context = S3ExecutionContext.from_s3_user(resource)
+    audit = SimpleNamespace(record_action=lambda **_kwargs: None)
+    listed = {key.access_key_id: key for key in ceph_keys.list_ceph_access_keys(context, user, db_session)}
+    assert listed["PERSONAL"].management_source == "private_access"
+    assert listed["PERSONAL"].management_owner == user.email
+    assert listed["TECHNICAL"].is_ui_managed
+    with pytest.raises(HTTPException):
+        ceph_keys.delete_ceph_access_key("TECHNICAL", context, user, audit, db_session)
+    ceph_keys.delete_ceph_access_key("PERSONAL", context, user, audit, db_session)
+    access = db_session.scalar(sa.select(ManagedPrivateAccess))
+    assert keys == ["TECHNICAL", "FOREIGN"]
+    assert access.key_state == "revoked" and access.connection.remediation_required
+    assert access.connection.server_managed and not access.connection.is_active
+    assert not access.connection.secret_access_key
+    assert db_session.scalar(sa.select(UserS3User)).browser_mode == "personal_key"
+    with pytest.raises(ManagedPrivateAccessConflict):
+        service.browser_credentials(user, resource)
 
 
 def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_session, monkeypatch, personal_iam):
@@ -783,10 +873,10 @@ def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_sess
     account = _account(db_session, user, _endpoint(db_session))
     fake = personal_iam
     service = ManagedPrivateAccessService(db_session)
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
-    assert NativeS3AccessService(db_session).remove_self_service(user, user.id, provisioning_id=result.provisioning_id)
-    account_link = db_session.scalar(sa.select(UserS3Account).where(UserS3Account.account_id == account.id))
-    account_link.browser_mode = "personal_iam"
+    result = _provision_test_iam(service, user, account, _payload())
+    UserUpdateService(db_session).update_user(user.id, UserUpdate(account_links=[]))
+    account_link = UserS3Account(user_id=user.id, account_id=account.id, browser_mode="personal_iam")
+    db_session.add(account_link)
     db_session.commit()
     settings = AppSettings()
     settings.general.browser_root_enabled = False
@@ -797,11 +887,11 @@ def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_sess
     assert len(fake.deleted_keys) == 1 and not fake.deleted_users
     assert db_session.get(ManagedPrivateAccess, result.provisioning_id).state == "active"
 
-    account_link.browser_mode = None
+    db_session.delete(account_link)
     db_session.commit()
     service.cleanup.delete_unused_native_access(user=user, provisioning_id=result.provisioning_id, actor=actor)
     assert len(fake.deleted_keys) == 1
-    assert fake.deleted_users == [f"bkr-private-u{user.id}-acc{account.id}"]
+    assert fake.deleted_users == [f"bkr-private-browser-u{user.id}-a{account.id}"]
     assert db_session.get(ManagedPrivateAccess, result.provisioning_id) is None
 
 
@@ -889,277 +979,6 @@ def test_remote_cleanup_skips_iam_resolution_after_all_checkpoints_are_cleared(
     )
 
 
-def test_iam_provisioning_accepts_builtin_full_access_when_catalog_omits_it(db_session, monkeypatch):
-    user = _user(db_session, email="full-access-default@example.test")
-    account = _account(db_session, user, _endpoint(db_session))
-    fake = FakeIAM()
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
-    _disable_capability_probe(monkeypatch)
-    policy_arn = "arn:aws:iam::aws:policy/AmazonS3FullAccess"
-
-    result = service.provision_iam(
-        user=user,
-        context=_account_context(account),
-        payload=ManagedIAMPrivateAccessRequest(
-            connection_name="Browser full access",
-            access_browser=True,
-            access_manager=False,
-            groups=[],
-            managed_policies=[policy_arn],
-            inline_policies=[],
-        ),
-    )
-
-    assert result.status == "active"
-    assert fake.attached == [(f"bkr-private-u{user.id}-acc{account.id}", policy_arn)]
-
-
-@pytest.mark.parametrize("technical_group", sorted(PORTAL_MANAGED_IAM_GROUP_NAMES))
-def test_iam_provisioning_rejects_portal_technical_groups_without_remote_mutation(
-    db_session, monkeypatch, technical_group,
-):
-    user = _user(db_session, email=f"deny-{technical_group}@example.test")
-    account = _account(db_session, user, _endpoint(db_session))
-    fake = FakeIAM()
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
-    payload = _payload()
-    payload.groups = ["operators", technical_group]
-
-    with pytest.raises(ManagedPrivateAccessForbidden, match="Portal-managed IAM groups"):
-        service.provision_iam(user=user, context=_account_context(account), payload=payload)
-
-    assert not fake.created_users
-    assert not fake.groups
-    assert not fake.created_keys
-    assert db_session.scalar(sa.select(sa.func.count()).select_from(ManagedPrivateAccess)) == 0
-
-
-@pytest.mark.parametrize("shared", [False, True])
-def test_iam_provisioning_accepts_authorized_private_or_shared_connection_source(db_session, monkeypatch, shared):
-    user = _user(db_session, email=f"source-{shared}@example.test")
-    creator = user if not shared else _user(db_session, email="shared-owner@example.test")
-    source = S3Connection(
-        created_by_user_id=creator.id,
-        name=f"source-{shared}",
-        is_shared=shared,
-        is_active=True,
-        access_manager=True,
-        access_browser=not shared,
-        **custom_endpoint_fields(
-            "https://custom.example.test",
-            region="eu-west-3",
-            provider="other",
-            force_path_style=True,
-        ),
-        access_key_id="SOURCE-AK",
-        secret_access_key="SOURCE-SECRET",
-        rgw_account_id="RGW00000000000000002",
-        rgw_user_uid="source-root",
-        rgw_tenant="source_tenant",
-        capabilities={"can_manage_iam": True},
-    )
-    db_session.add(source)
-    db_session.flush()
-    if shared:
-        db_session.add(UserS3Connection(user_id=user.id, s3_connection_id=source.id))
-    db_session.commit()
-    context = _connection_context(source)
-    fake = FakeIAM()
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
-    monkeypatch.setattr(
-            "app.services.managed_private_access_destination_service.validate_user_supplied_s3_endpoint",
-        lambda value, field_name="Endpoint URL": value,
-    )
-    _disable_capability_probe(monkeypatch)
-
-    result = service.provision_iam(user=user, context=context, payload=_payload(f"private-{shared}"))
-
-    created = db_session.scalars(
-        sa.select(S3Connection).where(S3Connection.id == result.connection.id)
-    ).one()
-    assert created.is_shared is False
-    assert created.access_key_id == "AK-MANAGED"
-    assert created.access_key_id != source.access_key_id
-    assert created.rgw_account_id == source.rgw_account_id
-    assert created.rgw_user_uid == source.rgw_user_uid
-    assert created.rgw_tenant == source.rgw_tenant
-    assert (
-        created.custom_endpoint_url,
-        created.custom_region,
-        created.custom_force_path_style,
-        created.custom_verify_tls,
-        created.custom_provider,
-    ) == (
-        source.custom_endpoint_url,
-        source.custom_region,
-        source.custom_force_path_style,
-        source.custom_verify_tls,
-        source.custom_provider,
-    )
-    audits = db_session.scalars(
-        sa.select(AuditLog).where(AuditLog.action.like("managed_private_access.%"))
-    ).all()
-    assert audits
-    assert all(audit.context_kind == "connection" for audit in audits)
-    assert all(audit.context_id == f"conn-{source.id}" for audit in audits)
-    assert all(audit.context_name == source.name for audit in audits)
-
-
-@pytest.mark.parametrize(
-    ("assigned", "access_manager", "iam_capable"),
-    [(False, True, True), (True, False, True), (True, True, False)],
-)
-def test_iam_connection_source_requires_assignment_manager_execution_and_iam_capability(
-    db_session,
-    assigned,
-    access_manager,
-    iam_capable,
-):
-    user = _user(db_session, email=f"denied-{assigned}-{access_manager}-{iam_capable}@example.test")
-    creator = _user(db_session, email=f"creator-{assigned}-{access_manager}-{iam_capable}@example.test")
-    source = S3Connection(
-        created_by_user_id=creator.id,
-        name=f"denied-{assigned}-{access_manager}-{iam_capable}",
-        is_shared=True,
-        is_active=True,
-        access_manager=access_manager,
-        access_browser=False,
-        **custom_endpoint_fields("https://custom.example.test"),
-        access_key_id="SOURCE-AK",
-        secret_access_key="SOURCE-SK",
-        capabilities={"can_manage_iam": iam_capable},
-    )
-    db_session.add(source)
-    db_session.flush()
-    if assigned:
-        db_session.add(UserS3Connection(user_id=user.id, s3_connection_id=source.id))
-    db_session.commit()
-
-    with pytest.raises(ManagedPrivateAccessForbidden, match="not allowed"):
-        ManagedPrivateAccessService(db_session).provision_iam(
-            user=user,
-            context=_connection_context(source),
-            payload=_payload(),
-        )
-
-
-def test_managed_connection_permission_is_required_before_remote_calls(db_session, monkeypatch):
-    user = _user(db_session, email="private-disabled@example.test", managed=False)
-    account = _account(db_session, user, _endpoint(db_session))
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(
-        service.iam,
-        "for_context",
-        lambda _context: (_ for _ in ()).throw(AssertionError("IAM must not be contacted")),
-    )
-
-    with pytest.raises(ManagedPrivateAccessForbidden, match="not allowed"):
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload())
-
-
-@pytest.mark.parametrize("grant_source", ["direct", "group"])
-def test_global_flag_is_required_before_remote_calls(
-    db_session,
-    monkeypatch,
-    grant_source,
-):
-    settings = AppSettings()
-    monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
-    user = _user(
-        db_session,
-        email=f"private-global-disabled-{grant_source}@example.test",
-        managed=grant_source == "direct",
-    )
-    if grant_source == "group":
-        group = UiGroup(
-            name="private-global-disabled",
-            can_provision_managed_private_connections=True,
-        )
-        db_session.add(group)
-        db_session.flush()
-        db_session.add(UserUiGroup(user_id=user.id, group_id=group.id))
-        db_session.commit()
-    account = _account(db_session, user, _endpoint(db_session))
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(
-        service.iam,
-        "for_context",
-        lambda _context: (_ for _ in ()).throw(AssertionError("IAM must not be contacted")),
-    )
-
-    assert service.policy.managed_provisioning_allowed(user) is False
-    with pytest.raises(ManagedPrivateAccessForbidden, match="not allowed"):
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload())
-
-
-def test_managed_connection_permission_is_inherited_from_group_and_revoked_before_remote_calls(
-    db_session,
-    monkeypatch,
-):
-    user = _user(db_session, email="private-group@example.test", managed=False)
-    group = UiGroup(
-        name="private-provisioners",
-        can_provision_managed_private_connections=True,
-    )
-    db_session.add(group)
-    db_session.flush()
-    membership = UserUiGroup(user_id=user.id, group_id=group.id)
-    db_session.add(membership)
-    db_session.commit()
-    account = _account(db_session, user, _endpoint(db_session))
-    fake = FakeIAM()
-    service = ManagedPrivateAccessService(db_session)
-    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
-    _disable_capability_probe(monkeypatch)
-
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload("Group private access"))
-    assert result.status == "active"
-    assert fake.created_keys == [f"bkr-private-u{user.id}-acc{account.id}"]
-
-    db_session.delete(membership)
-    db_session.commit()
-    monkeypatch.setattr(
-        service.iam,
-        "for_context",
-        lambda _context: (_ for _ in ()).throw(AssertionError("IAM must not be contacted")),
-    )
-
-    with pytest.raises(ManagedPrivateAccessForbidden, match="not allowed"):
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload("Group private access"))
-
-
-def test_custom_connection_destination_must_pass_private_tls_rules(db_session, monkeypatch):
-    user = _user(db_session, email="tls-disabled@example.test")
-    source = S3Connection(
-        created_by_user_id=user.id,
-        name="insecure-source",
-        is_shared=False,
-        is_active=True,
-        access_manager=True,
-        access_browser=False,
-        **custom_endpoint_fields("https://custom.example.test", verify_tls=False),
-        access_key_id="SOURCE-AK",
-        secret_access_key="SOURCE-SK",
-        capabilities={"can_manage_iam": True},
-    )
-    db_session.add(source)
-    db_session.commit()
-    monkeypatch.setattr(
-        "app.services.managed_private_access_destination_service.validate_user_supplied_s3_endpoint",
-        lambda value, field_name="Endpoint URL": value,
-    )
-
-    with pytest.raises(ManagedPrivateAccessError, match="TLS verification"):
-        ManagedPrivateAccessService(db_session).provision_iam(
-            user=user,
-            context=_connection_context(source),
-            payload=_payload(),
-        )
-
-
 def test_iam_provisioning_never_reuses_portal_identity(db_session, monkeypatch):
     user = _user(db_session, email="portal-distinct@example.test")
     account = _account(db_session, user, _endpoint(db_session))
@@ -1178,15 +997,56 @@ def test_iam_provisioning_never_reuses_portal_identity(db_session, monkeypatch):
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     _disable_capability_probe(monkeypatch)
 
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    result = _provision_test_iam(service, user, account, _payload())
 
     provisioning = db_session.scalars(
         sa.select(ManagedPrivateAccess).where(ManagedPrivateAccess.s3_connection_id == result.connection.id)
     ).one()
-    assert provisioning.iam_username == f"bkr-private-u{user.id}-acc{account.id}"
+    assert provisioning.iam_username == f"bkr-private-browser-u{user.id}-a{account.id}"
     assert not provisioning.iam_username.startswith("portal-")
     assert provisioning.remote_principal_identifier != portal.iam_user_id
     assert portal.active_access_key == "PORTAL-AK"
+
+
+def test_new_browser_grant_keeps_converted_manager_connection_and_iam_user(db_session, monkeypatch):
+    user = _user(db_session, email="converted-manager@example.test")
+    account = _account(db_session, user, _endpoint(db_session))
+    old_username = f"bkr-private-u{user.id}-acc{account.id}"
+    # A converted private connection can even have the new default display name.
+    old_connection = S3Connection(
+        created_by_user_id=user.id,
+        storage_endpoint_id=account.storage_endpoint_id,
+        name=f"Browser · {account.name} (account {account.id})",
+        access_manager=True,
+        access_browser=True,
+        access_key_id="OLD-AK",
+        secret_access_key="OLD-SECRET",
+        server_managed=False,
+        is_shared=False,
+        is_active=True,
+    )
+    db_session.add(old_connection)
+    grant = db_session.scalar(sa.select(UserS3Account))
+    grant.browser_mode = "personal_iam"
+    db_session.commit()
+    fake = FakeIAM()
+    fake.get_user = lambda name: IAMUser(name=name) if name == old_username else None
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    _disable_capability_probe(monkeypatch)
+
+    assert service.browser_credentials(user, account) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
+    db_session.refresh(old_connection)
+    provisioning = db_session.scalar(sa.select(ManagedPrivateAccess))
+    assert provisioning.iam_username == f"bkr-private-browser-u{user.id}-a{account.id}"
+    assert provisioning.connection.name != old_connection.name
+    assert provisioning.connection.server_managed
+    assert old_connection.access_key_id == "OLD-AK"
+    assert old_connection.secret_access_key == "OLD-SECRET"
+    assert old_connection.access_manager and old_connection.access_browser
+    assert not old_connection.server_managed
+    assert fake.created_users == [provisioning.iam_username]
+    assert not fake.deleted_keys and not fake.deleted_users
 
 
 def test_existing_untracked_deterministic_iam_user_is_never_adopted(db_session, monkeypatch):
@@ -1198,7 +1058,7 @@ def test_existing_untracked_deterministic_iam_user_is_never_adopted(db_session, 
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
 
     with pytest.raises(ManagedPrivateAccessConflict, match="already exists"):
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+        _provision_test_iam(service, user, account, _payload())
 
     provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
     assert provisioning.state == "failed"
@@ -1210,7 +1070,7 @@ def test_claim_constraint_rejects_concurrent_active_source(db_session):
     user = _user(db_session, email="concurrent@example.test")
     account = _account(db_session, user, _endpoint(db_session))
     service = ManagedPrivateAccessService(db_session)
-    source = service.iam_sources.resolve(user, _account_context(account))
+    source = service.iam_sources.account_source(user.id, account)
     state = ManagedPrivateAccessStateService(db_session)
 
     state.claim(user, source)
@@ -1221,7 +1081,7 @@ def test_claim_constraint_rejects_concurrent_active_source(db_session):
 def test_managed_private_access_claim_retries_sqlite_busy(db_session):
     user = _user(db_session, email="claim-busy@example.test")
     account = _account(db_session, user, _endpoint(db_session))
-    source = ManagedPrivateAccessService(db_session).iam_sources.resolve(user, _account_context(account))
+    source = ManagedPrivateAccessService(db_session).iam_sources.account_source(user.id, account)
     state = ManagedPrivateAccessStateService(db_session)
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
@@ -1237,7 +1097,7 @@ def test_managed_private_access_claim_retries_sqlite_busy(db_session):
 def test_managed_private_access_claim_rolls_back_when_commit_fails(db_session):
     user = _user(db_session, email="claim-rollback@example.test")
     account = _account(db_session, user, _endpoint(db_session))
-    source = ManagedPrivateAccessService(db_session).iam_sources.resolve(user, _account_context(account))
+    source = ManagedPrivateAccessService(db_session).iam_sources.account_source(user.id, account)
     state = ManagedPrivateAccessStateService(db_session)
     with fail_next_transaction_commit(db_session):
         with pytest.raises(RuntimeError, match="commit failed"):
@@ -1249,7 +1109,7 @@ def test_managed_private_access_claim_rolls_back_when_commit_fails(db_session):
 def test_managed_private_access_checkpoint_rolls_back_when_commit_fails(db_session):
     user = _user(db_session, email="checkpoint-rollback@example.test")
     account = _account(db_session, user, _endpoint(db_session))
-    source = ManagedPrivateAccessService(db_session).iam_sources.resolve(user, _account_context(account))
+    source = ManagedPrivateAccessService(db_session).iam_sources.account_source(user.id, account)
     state = ManagedPrivateAccessStateService(db_session)
     provisioning = state.claim(user, source)
     previous_updated_at = provisioning.updated_at
@@ -1267,7 +1127,7 @@ def test_managed_private_access_cleanup_checkpoint_retries_sqlite_busy_without_r
 ):
     user = _user(db_session, email="cleanup-checkpoint-busy@example.test")
     account = _account(db_session, user, _endpoint(db_session))
-    source = ManagedPrivateAccessService(db_session).iam_sources.resolve(user, _account_context(account))
+    source = ManagedPrivateAccessService(db_session).iam_sources.account_source(user.id, account)
     state = ManagedPrivateAccessStateService(db_session)
     provisioning = state.claim(user, source)
     state.checkpoint(provisioning, iam_managed_policies=["arn:test:readonly"])
@@ -1309,7 +1169,7 @@ def test_managed_private_access_state_transition_rolls_back_when_commit_fails(
 ):
     user = _user(db_session, email=f"{method_name}-rollback@example.test")
     account = _account(db_session, user, _endpoint(db_session))
-    source = ManagedPrivateAccessService(db_session).iam_sources.resolve(user, _account_context(account))
+    source = ManagedPrivateAccessService(db_session).iam_sources.account_source(user.id, account)
     state = ManagedPrivateAccessStateService(db_session)
     provisioning = state.claim(user, source)
     with fail_next_transaction_commit(db_session):
@@ -1328,7 +1188,7 @@ def test_managed_private_access_activation_rolls_back_when_commit_fails(
     user = _user(db_session, email="activation-rollback@example.test")
     account = _account(db_session, user, _endpoint(db_session))
     service = ManagedPrivateAccessService(db_session)
-    source = service.iam_sources.resolve(user, _account_context(account))
+    source = service.iam_sources.account_source(user.id, account)
     destination = service.destinations.resolve(source)
     provisioning = ManagedPrivateAccessStateService(db_session).claim(user, source)
     _disable_capability_probe(monkeypatch)
@@ -1359,7 +1219,7 @@ def test_managed_private_access_activation_attaches_managed_endpoint_for_capabil
     endpoint = _endpoint(db_session)
     account = _account(db_session, user, endpoint)
     service = ManagedPrivateAccessService(db_session)
-    source = service.iam_sources.resolve(user, _account_context(account))
+    source = service.iam_sources.account_source(user.id, account)
     destination = service.destinations.resolve(source)
     provisioning = ManagedPrivateAccessStateService(db_session).claim(user, source)
     probed: dict[str, object] = {}
@@ -1412,7 +1272,7 @@ def test_failed_local_creation_compensates_remote_resources(db_session, monkeypa
     )
 
     with pytest.raises(ManagedPrivateAccessError, match="Unable to create") as raised:
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+        _provision_test_iam(service, user, account, _payload())
     assert "LEAK-ME" not in str(raised.value)
 
     provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
@@ -1472,11 +1332,7 @@ def test_iam_provisioning_rolls_back_remote_mutation_when_checkpoint_fails(
     )
 
     with pytest.raises(ManagedPrivateAccessError, match="Unable to create"):
-        service.provision_iam(
-            user=user,
-            context=_account_context(account),
-            payload=_payload(),
-        )
+        _provision_test_iam(service, user, account, _payload())
 
     provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
     username = provisioning.iam_username
@@ -1528,11 +1384,7 @@ def test_iam_checkpoint_failure_records_cleanup_when_immediate_rollback_fails(
     )
 
     with pytest.raises(ManagedPrivateAccessError, match="remote cleanup requires remediation"):
-        service.provision_iam(
-            user=user,
-            context=_account_context(account),
-            payload=_payload(),
-        )
+        _provision_test_iam(service, user, account, _payload())
 
     provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
     provisioning_id = int(provisioning.id)
@@ -1567,7 +1419,7 @@ def test_failed_capability_probe_rolls_back_flushed_local_connection(db_session,
     )
 
     with pytest.raises(ManagedPrivateAccessError, match="Unable to create"):
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+        _provision_test_iam(service, user, account, _payload())
 
     assert db_session.scalar(sa.select(sa.func.count()).select_from(S3Connection)) == 0
     provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
@@ -1589,7 +1441,7 @@ def test_failed_compensation_is_durable_cleanup_pending(db_session, monkeypatch)
     )
 
     with pytest.raises(ManagedPrivateAccessError):
-        service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+        _provision_test_iam(service, user, account, _payload())
 
     provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
     assert provisioning.state == "cleanup_pending"
@@ -1625,7 +1477,7 @@ def test_retry_cleanup_uses_typed_not_found_errors(db_session):
 
 
 @pytest.mark.parametrize("tenant", ["", "customer01"])
-def test_rgw_user_provisioning_uses_dedicated_resource_opt_in(db_session, monkeypatch, tenant):
+def test_personal_rgw_user_provisioning_preserves_tenant_identity(db_session, monkeypatch, tenant):
     user = _user(db_session, email="rgw@example.test")
     endpoint = _endpoint(db_session, iam=False, admin=True)
     s3_user = S3User(
@@ -1636,13 +1488,11 @@ def test_rgw_user_provisioning_uses_dedicated_resource_opt_in(db_session, monkey
         rgw_secret_key="TECHNICAL-SK",
         storage_endpoint_id=endpoint.id,
         allow_access_key_management=False,
-        allow_managed_private_connection_provisioning=True,
     )
     db_session.add(s3_user)
     db_session.flush()
-    db_session.add(UserS3User(user_id=user.id, s3_user_id=s3_user.id))
+    db_session.add(UserS3User(user_id=user.id, s3_user_id=s3_user.id, browser_mode="personal_key"))
     db_session.commit()
-    context = S3ExecutionContext.from_s3_user(s3_user)
 
     class FakeS3UserKeyManagementService:
         def create_access_key_entry(self, user_id: int) -> S3UserGeneratedKey:
@@ -1658,26 +1508,14 @@ def test_rgw_user_provisioning_uses_dedicated_resource_opt_in(db_session, monkey
     )
     _disable_capability_probe(monkeypatch)
 
-    result = ManagedPrivateAccessService(db_session).provision_rgw_user(
-        user=user,
-        context=context,
-        payload=ManagedRGWUserPrivateAccessRequest(
-            connection_name="RGW private",
-            access_browser=True,
-            access_manager=False,
-        ),
-    )
-
-    created = db_session.scalars(
-        sa.select(S3Connection).where(S3Connection.id == result.connection.id)
-    ).one()
+    assert ManagedPrivateAccessService(db_session).browser_credentials(user, s3_user) == ("PERSONAL-AK", "PERSONAL-SK")
+    created = db_session.scalar(sa.select(S3Connection))
     assert created.storage_endpoint_id == endpoint.id
     assert created.access_key_id == "PERSONAL-AK"
     assert created.access_key_id != s3_user.rgw_access_key
     assert created.rgw_user_uid == s3_user.rgw_user_uid
     assert created.rgw_tenant == (tenant or "")
     assert created.rgw_account_id is None
-    assert "PERSONAL-SK" not in result.model_dump_json()
     audits = db_session.scalars(
         sa.select(AuditLog).where(AuditLog.action.like("managed_private_access.%"))
     ).all()
@@ -1687,69 +1525,6 @@ def test_rgw_user_provisioning_uses_dedicated_resource_opt_in(db_session, monkey
     assert all(audit.context_name == s3_user.name for audit in audits)
 
 
-def test_rgw_user_provisioning_requires_managed_connection_permission(db_session):
-    user = _user(db_session, email="rgw-denied@example.test", managed=False)
-    endpoint = _endpoint(db_session, iam=False, admin=True)
-    s3_user = S3User(
-        name="RGW denied",
-        rgw_user_uid="rgw-denied",
-        rgw_access_key="TECHNICAL-AK",
-        rgw_secret_key="TECHNICAL-SK",
-        storage_endpoint_id=endpoint.id,
-        allow_managed_private_connection_provisioning=True,
-    )
-    db_session.add(s3_user)
-    db_session.flush()
-    db_session.add(UserS3User(user_id=user.id, s3_user_id=s3_user.id))
-    db_session.commit()
-    context = S3ExecutionContext.from_s3_user(s3_user)
-
-    with pytest.raises(ManagedPrivateAccessForbidden, match="not allowed"):
-        ManagedPrivateAccessService(db_session).provision_rgw_user(
-            user=user,
-            context=context,
-            payload=ManagedRGWUserPrivateAccessRequest(
-                connection_name="RGW private",
-                access_browser=True,
-                access_manager=False,
-            ),
-        )
-
-
-def test_rgw_user_provisioning_requires_resource_opt_in_before_remote_calls(db_session, monkeypatch):
-    user = _user(db_session, email="rgw-no-opt-in@example.test", managed=True)
-    endpoint = _endpoint(db_session, iam=False, admin=True)
-    s3_user = S3User(
-        name="RGW no opt-in",
-        rgw_user_uid="rgw-no-opt-in",
-        rgw_access_key="TECHNICAL-AK",
-        rgw_secret_key="TECHNICAL-SK",
-        storage_endpoint_id=endpoint.id,
-        allow_access_key_management=True,
-        allow_managed_private_connection_provisioning=False,
-    )
-    db_session.add(s3_user)
-    db_session.flush()
-    db_session.add(UserS3User(user_id=user.id, s3_user_id=s3_user.id))
-    db_session.commit()
-    context = S3ExecutionContext.from_s3_user(s3_user)
-    monkeypatch.setattr(
-        "app.services.managed_private_access_credential_service.S3UserKeyManagementService",
-        lambda _db: (_ for _ in ()).throw(AssertionError("RGW must not be contacted")),
-    )
-
-    with pytest.raises(ManagedPrivateAccessForbidden, match="not allowed"):
-        ManagedPrivateAccessService(db_session).provision_rgw_user(
-            user=user,
-            context=context,
-            payload=ManagedRGWUserPrivateAccessRequest(
-                connection_name="RGW private",
-                access_browser=True,
-                access_manager=False,
-            ),
-        )
-
-
 def test_managed_iam_connection_delete_cleans_remote_resources_before_local_rows(db_session, monkeypatch):
     user = _user(db_session, email="delete-managed@example.test")
     account = _account(db_session, user, _endpoint(db_session))
@@ -1757,21 +1532,21 @@ def test_managed_iam_connection_delete_cleans_remote_resources_before_local_rows
     service = ManagedPrivateAccessService(db_session)
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     _disable_capability_probe(monkeypatch)
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    result = _provision_test_iam(service, user, account, _payload())
 
-    user.can_provision_managed_private_connections = False
+    db_session.execute(sa.delete(UserS3Account).where(UserS3Account.user_id == user.id))
     db_session.commit()
     settings = AppSettings()
     monkeypatch.setattr(app_settings_service, "load_app_settings_for_db", lambda _db: settings)
 
-    deleted = service.cleanup.delete_owned_connection(
+    service.cleanup.delete_unused_native_access(
         user=user,
-        connection_id=result.connection.id,
+        provisioning_id=result.provisioning_id,
+        actor=user,
     )
 
-    assert deleted is True
-    assert fake.deleted_keys == [(f"bkr-private-u{user.id}-acc{account.id}", "AK-MANAGED")]
-    assert fake.deleted_users == [f"bkr-private-u{user.id}-acc{account.id}"]
+    assert fake.deleted_keys == [(f"bkr-private-browser-u{user.id}-a{account.id}", "AK-MANAGED")]
+    assert fake.deleted_users == [f"bkr-private-browser-u{user.id}-a{account.id}"]
     assert db_session.scalar(sa.select(S3Connection).where(S3Connection.id == result.connection.id)) is None
     assert db_session.scalar(
         sa.select(ManagedPrivateAccess).where(ManagedPrivateAccess.id == result.provisioning_id)
@@ -1788,9 +1563,11 @@ def test_managed_iam_connection_delete_recovers_after_final_commit_failure(
     service = ManagedPrivateAccessService(db_session)
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     _disable_capability_probe(monkeypatch)
-    result = service.provision_iam(user=user, context=_account_context(account), payload=_payload())
+    result = _provision_test_iam(service, user, account, _payload())
     connection_id = result.connection.id
     provisioning_id = result.provisioning_id
+    db_session.execute(sa.delete(UserS3Account).where(UserS3Account.user_id == user.id))
+    db_session.commit()
 
     final_delete_pending = False
 
@@ -1808,9 +1585,10 @@ def test_managed_iam_connection_delete_recovers_after_final_commit_failure(
     sa.event.listen(bind, "commit", fail_final_commit)
     try:
         with pytest.raises(RuntimeError, match="commit failed"):
-            service.cleanup.delete_owned_connection(
+            service.cleanup.delete_unused_native_access(
                 user=user,
-                connection_id=connection_id,
+                provisioning_id=provisioning_id,
+                actor=user,
             )
     finally:
         sa.event.remove(bind, "before_cursor_execute", observe_delete)
@@ -1829,10 +1607,11 @@ def test_managed_iam_connection_delete_recovers_after_final_commit_failure(
     deleted_keys = list(fake.deleted_keys)
     deleted_users = list(fake.deleted_users)
 
-    assert service.cleanup.delete_owned_connection(
+    service.cleanup.delete_unused_native_access(
         user=user,
-        connection_id=connection_id,
-    ) is True
+        provisioning_id=provisioning_id,
+        actor=user,
+    )
     assert fake.deleted_keys == deleted_keys
     assert fake.deleted_users == deleted_users
     assert db_session.get(S3Connection, connection_id) is None

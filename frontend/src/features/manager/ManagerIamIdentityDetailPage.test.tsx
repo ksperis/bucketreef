@@ -134,13 +134,13 @@ it("tracks normalized identity draft changes and rebases after save", async () =
   expect(within(form).getByRole("button", { name: "Done" })).toBeInTheDocument();
 });
 
-it("renders BucketReef-managed identities read-only", async () => {
+it("renders Portal-managed identities read-only", async () => {
   api.getUser.mockResolvedValue({
     name: "bkr-private-u1-acc7",
     path: "/",
     arn: "arn:aws:iam::7:user/bkr-private-u1-acc7",
     is_bucketreef_managed: true,
-    management_source: "private_access",
+    management_source: "portal",
   });
   const router = createMemoryRouter([
     { path: "/manager/users/:userName", element: <ManagerIamIdentityDetailPage kind="user" /> },
@@ -153,6 +153,24 @@ it("renders BucketReef-managed identities read-only", async () => {
   expect(within(form).getByLabelText("IAM path")).toHaveAttribute("readonly");
   expect(within(form).queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   expect(api.updateUser).not.toHaveBeenCalled();
+});
+
+it("allows editing a Browser personal IAM identity", async () => {
+  api.getUser.mockResolvedValue({
+    name: "bkr-private-u1-acc7",
+    path: "/",
+    is_bucketreef_managed: true,
+    is_private_access_managed: true,
+    management_source: "private_access",
+    management_owner: "Alice",
+  });
+  const router = createMemoryRouter([
+    { path: "/manager/users/:userName", element: <ManagerIamIdentityDetailPage kind="user" /> },
+  ], { initialEntries: ["/manager/users/bkr-private-u1-acc7"] });
+  render(<RouterProvider router={router} />);
+  await screen.findByText("Browser · Alice");
+  expect(screen.getByLabelText("User name")).not.toHaveAttribute("readonly");
+  expect(screen.getByLabelText("IAM path")).not.toHaveAttribute("readonly");
 });
 
 it("validates IAM paths before sending an identity update", async () => {

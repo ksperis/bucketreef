@@ -38,7 +38,6 @@ const mocks = vi.hoisted(() => ({
       ceph_s3_user_keys: "targeted" as const,
       access_key_metadata: "targeted" as const,
       access_key_expiration: "targeted" as const,
-      managed_private_connection_provisioning: "disabled" as const,
     },
     rgw_account_id_prefix: "80",
     allow_managed_rgw_tenant_creation: false,

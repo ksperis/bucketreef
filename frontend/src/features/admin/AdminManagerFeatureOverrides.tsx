@@ -20,7 +20,7 @@ type CommonManagerFeatureKey =
 type UserManagerFeatureKey =
   | CommonManagerFeatureKey
   | "allow_access_key_management"
-  | "allow_managed_private_connection_provisioning";
+  ;
 
 type CommonManagerFeatureValues = Record<CommonManagerFeatureKey, ManagerFeatureOverrideValue>;
 type UserManagerFeatureValues = CommonManagerFeatureValues &
@@ -198,17 +198,6 @@ export default function AdminManagerFeatureOverrides(props: AdminManagerFeatureO
                 "Manages RGW User keys in Manager; storage and endpoint permissions remain required.",
               )}
               onChange={(value) => props.onChange("allow_access_key_management", value)}
-            />
-            <FeatureOverrideField
-              title={adminText("Managed private connection provisioning")}
-              value={props.value.allow_managed_private_connection_provisioning}
-              policy={policies.managed_private_connection_provisioning}
-              disabled={props.disabled}
-              triState
-              help={adminText(
-                "Requires an eligible UI user and compatible endpoint. Generated secrets remain managed by BucketReef.",
-              )}
-              onChange={(value) => props.onChange("allow_managed_private_connection_provisioning", value)}
             />
           </>
         )}

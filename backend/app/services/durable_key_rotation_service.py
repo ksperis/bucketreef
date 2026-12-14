@@ -127,7 +127,7 @@ class DurableKeyRotationService:
             source = db.get(source_model, target.source_context_id) if source_model else None
             if (
                 target.state != "active" or target.key_state is not None
-                or connection is None or not connection.server_managed
+                or connection is None or connection.remediation_required or not connection.server_managed
                 or connection.is_shared or connection.created_by_user_id != target.owner_user_id
                 or connection.storage_endpoint_id != endpoint_id or source is None
                 or source.storage_endpoint_id != endpoint_id or target.access_key_id != connection.access_key_id

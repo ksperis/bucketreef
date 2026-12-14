@@ -144,6 +144,8 @@ class S3UserAccessKey(AccessKeyMetadata):
     is_active: bool = True
     is_private_access_managed: bool = False
     managed_connection_id: Optional[int] = None
+    management_source: Optional[str] = None
+    management_owner: Optional[str] = None
 
 
 class S3UserGeneratedKey(AccessKeyMetadata):

@@ -55,6 +55,5 @@ def s3_user_from_db(
         allow_manager_browser_data_access_for_all_admins=(
             s3_user.allow_manager_browser_data_access_for_all_admins
         ),
-        allow_managed_private_connection_provisioning=s3_user.allow_managed_private_connection_provisioning,
         tags=tags,
     )

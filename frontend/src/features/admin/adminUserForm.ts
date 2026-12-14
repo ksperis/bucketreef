@@ -29,7 +29,6 @@ type AdminUserRoleAccessPatch = Pick<
   | "can_access_ceph_admin"
   | "can_access_storage_ops"
   | "can_create_manual_private_connections"
-  | "can_provision_managed_private_connections"
 >;
 
 export function emptyAdminUserCreateForm(): CreateUserPayload {
@@ -41,7 +40,6 @@ export function emptyAdminUserCreateForm(): CreateUserPayload {
     can_access_ceph_admin: false,
     can_access_storage_ops: false,
     can_create_manual_private_connections: false,
-    can_provision_managed_private_connections: false,
     allow_multisite_endpoint_switching: false,
     manager_tool_access: { ...DEFAULT_MANAGER_TOOL_ACCESS },
     browser_advanced_features_enabled: false,
@@ -65,9 +63,6 @@ export function adminUserEditForm(user: User): UpdateUserPayload {
       : false,
     can_create_manual_private_connections: supportsOperationalAccess
       ? Boolean(user.can_create_manual_private_connections)
-      : false,
-    can_provision_managed_private_connections: supportsOperationalAccess
-      ? Boolean(user.can_provision_managed_private_connections)
       : false,
     allow_multisite_endpoint_switching: supportsOperationalAccess
       ? Boolean(user.allow_multisite_endpoint_switching)
@@ -97,9 +92,6 @@ export function adminUserRoleAccessPatch(
     can_create_manual_private_connections: supportsOperationalAccess
       ? Boolean(current.can_create_manual_private_connections)
       : false,
-    can_provision_managed_private_connections: supportsOperationalAccess
-      ? Boolean(current.can_provision_managed_private_connections)
-      : false,
   };
 }
 
@@ -126,9 +118,6 @@ export function adminUserCreatePayload(
         : false,
     can_create_manual_private_connections: supportsOperationalAccess
       ? Boolean(form.can_create_manual_private_connections)
-      : false,
-    can_provision_managed_private_connections: supportsOperationalAccess
-      ? Boolean(form.can_provision_managed_private_connections)
       : false,
     allow_multisite_endpoint_switching: supportsOperationalAccess
       ? Boolean(form.allow_multisite_endpoint_switching)
@@ -175,12 +164,6 @@ export function adminUserUpdatePayload(
       ? Boolean(
           form.can_create_manual_private_connections ??
             user.can_create_manual_private_connections,
-        )
-      : false,
-    can_provision_managed_private_connections: supportsOperationalAccess
-      ? Boolean(
-          form.can_provision_managed_private_connections ??
-            user.can_provision_managed_private_connections,
         )
       : false,
     allow_multisite_endpoint_switching: supportsOperationalAccess

@@ -20,7 +20,6 @@ class ManagedS3ResourceFeatures(ApiModel):
 
 class ManagedS3UserFeatures(ManagedS3ResourceFeatures):
     allow_access_key_management: Optional[bool]
-    allow_managed_private_connection_provisioning: Optional[bool]
 
 
 class ManagedS3ResourceFeatureOverrides(ApiModel):
@@ -38,4 +37,3 @@ class ManagedS3ResourceFeatureOverrides(ApiModel):
 
 class ManagedS3UserFeatureOverrides(ManagedS3ResourceFeatureOverrides):
     allow_access_key_management: Optional[bool] = None
-    allow_managed_private_connection_provisioning: Optional[bool] = None

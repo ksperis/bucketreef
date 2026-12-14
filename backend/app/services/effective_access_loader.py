@@ -10,7 +10,6 @@ from sqlalchemy import literal, select, union_all
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import (
-    ManagedPrivateAccess,
     S3Account,
     S3Connection,
     S3User,
@@ -258,19 +257,6 @@ class EffectiveAccessLoader:
                 source = EffectiveAccessSource(kind="group", group_id=group_id, group_name=groups.group_names[group_id])
                 for user_id in groups.user_ids_by_group[group_id]:
                     grants[user_id].setdefault((kind, resource_id), []).append(BrowserGrant(mode, source))
-        for user_id, kind, resource_id in self.db.execute(select(
-            ManagedPrivateAccess.owner_user_id, ManagedPrivateAccess.source_context_type,
-            ManagedPrivateAccess.source_context_id,
-        ).where(
-            ManagedPrivateAccess.owner_user_id.in_(user_ids),
-            ManagedPrivateAccess.source_context_type.in_(("account", "s3_user")),
-            ManagedPrivateAccess.browser_self_service.is_(True),
-        )):
-            grant = BrowserGrant(
-                "personal_iam" if kind == "account" else "personal_key",
-                EffectiveAccessSource(kind="self_service"),
-            )
-            grants[user_id].setdefault((kind, resource_id), []).append(grant)
         return grants
 
     def _load_group_memberships(self, users: list[User], *, include_inactive: bool = False) -> _GroupMembershipIndex:

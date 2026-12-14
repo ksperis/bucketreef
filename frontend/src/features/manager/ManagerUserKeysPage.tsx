@@ -2,6 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
+import ManagerManagedAccessSource from "./ManagerManagedAccessSource";
 import { ListActions, ListBadge, ListActionButton } from "../../components/list/ListControls";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -226,6 +227,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
       mobileRole: "primary",
       cellClassName: "font-mono",
       render: (key) => (
+        <div className="min-w-0">
         <div className="ui-wrap-row">
           <span>{key.access_key_id}</span>
           {key.is_private_access_managed && (
@@ -233,6 +235,8 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
               {text("Personal access")}
             </ListBadge>
           )}
+        </div>
+        <ManagerManagedAccessSource source={key.management_source} owner={key.management_owner} />
         </div>
       ),
     },
@@ -271,9 +275,9 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
       mobileRole: "actions",
       render: (key) => {
         const active = isKeyActive(key);
-        const managed = key.is_private_access_managed;
+        const managed = key.management_source === "portal" || key.management_source === "private_connection";
         const expirationPast = accessKeyExpirationIsPast(key.expires_at);
-        const canEditDetails = Boolean(managerAccessKeyMetadataEnabled || (managerAccessKeyExpirationEnabled && !managed));
+        const canEditDetails = !managed && Boolean(managerAccessKeyMetadataEnabled || managerAccessKeyExpirationEnabled);
         return (
           <ListActions>
             {canEditDetails && (
@@ -292,9 +296,7 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
               type="button"
               onClick={() => handleToggleKey(key.access_key_id, !active)}
               disabled={Boolean(busy) || managed || (!active && expirationPast)}
-              title={managed
-                ? text("Update the linked private connection instead")
-                : (!active && expirationPast)
+              title={(!active && expirationPast)
                   ? text("Remove or move the expired access-key expiration before enabling this key")
                   : undefined}
             >
@@ -305,7 +307,6 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
               onClick={() => handleDeleteKey(key.access_key_id)}
                variant="danger"
               disabled={Boolean(busy) || managed}
-              title={managed ? text("Delete the linked private connection instead") : undefined}
             >
               {text(busy === `delete:${key.access_key_id}` ? "Deleting..." : "Delete")}
             </ListActionButton>
@@ -390,11 +391,8 @@ export default function ManagerUserKeysPage({ embedded = false }: { embedded?: b
           } : undefined}
           metadataEnabled={Boolean(managerAccessKeyMetadataEnabled)}
           expirationEnabled={Boolean(
-            managerAccessKeyExpirationEnabled && !metadataDialog.key?.is_private_access_managed
+            managerAccessKeyExpirationEnabled && metadataDialog.key?.management_source !== "portal"
           )}
-          expirationLockedReason={metadataDialog.key?.is_private_access_managed && metadataDialog.key.expires_at
-            ? "This key belongs to personal access. Its expiration cannot be changed from the generic key inventory."
-            : undefined}
           busy={busy === "create" || busy?.startsWith("metadata:") === true}
           error={metadataError}
           onClose={() => {

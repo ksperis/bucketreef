@@ -469,13 +469,13 @@ removed together only after all remote checkpoints are durable.
 
 ## Server-managed private access
 
-Manager exposes two specialized provisioning branches that never return the
-new secret to the frontend:
+Native personal Browser access exposes two provisioning branches that never
+return the new secret to the frontend:
 
-- an authorized, IAM-capable RGW Account or S3 Connection creates a dedicated
+- a personal IAM grant on an authorized, IAM-capable RGW Account creates a dedicated
   deterministic IAM user, applies validated groups and policies, creates the
   access key last, then stores it in an owned private S3 Connection;
-- an assigned RGW User with Ceph key-management permission creates a distinct
+- a personal key grant on an assigned RGW User creates a distinct
   RGW key and immediately stores it in an owned private S3 Connection.
 
 S3 Connection identity is stored only in the structured
@@ -490,10 +490,15 @@ conversion from historical `credential_owner_type` /
 `credential_owner_identifier` shapes and drops those columns. Runtime code
 does not parse the historical syntaxes.
 
-The identity is independent of `AccountIAMUser` and every Portal identity. A
-shared connection is only an administration context; its credentials,
-associations, capabilities, and tags are never copied. Endpoint data is derived
-server-side from the selected Manager context.
+The identity is independent of `AccountIAMUser` and every Portal identity.
+Endpoint data is derived server-side from the assigned Account or RGW User.
+Migration `0286` converts eligible former self-service connections from all
+three provisioning source kinds in place into ordinary private S3 connections,
+including historical Browser-only connections sourced from another S3 connection.
+It resolves dependent managed records from leaves to sources and retains
+managed protection where a native personal grant, unfinished lifecycle operation,
+inconsistent connection state or remaining managed dependent prevents conversion.
+Credentials, associations, and RGW resources are unchanged.
 
 `managed_private_accesses` records the UI owner, immutable source context,
 remote principal, access key ID, private connection, applied IAM resources, and
@@ -504,8 +509,8 @@ reverse order on failure, and retained as `cleanup_pending` when compensation
 cannot finish.
 
 For native Accounts and RGW Users, key retirement is independent of principal
-cleanup. Compare the owner's persisted personal grants and private Manager
-link before and after the complete edit. A suspended or lower-priority grant
+cleanup. Compare the owner's persisted personal grants before and after the
+complete edit. A suspended or lower-priority grant
 still counts. On loss of the last link, the same local transaction records
 `key_state = revoking` and clears the connection secret. After commit,
 retire only the recorded key and mark it `revoked`. The principal stays
@@ -513,11 +518,15 @@ active with its groups and policies. The first subsequent authorized use
 claims `issuing` and installs a fresh encrypted key on the same connection.
 Ordinary key rotation skips these three states.
 
-Connections created through this flow have `server_managed = true`. Generic
-connection APIs may change only their name, tags, active state, and workspace
-flags. Endpoint, credentials, principal, provenance, rotation, and deletion are
-owned by the orchestrator. IAM/RGW key inventories expose the managed link and
-reject direct status or delete operations.
+Connections created through this flow have `server_managed = true`. The Profile
+and generic connection APIs retain their managed-connection protections. In
+Manager, authorized IAM and RGW key operations expose the actual storage-side
+state and identify personal Browser or Portal ownership. Explicit Manager
+changes to native personal Browser IAM users and keys are allowed under the
+existing RGW permissions. Deleting a tracked key or principal marks its local
+connection unavailable without automatically provisioning a replacement.
+Portal-owned identities, technical interface keys, and retained historical
+connection-sourced managed identities retain their protections.
 
 ## Quick troubleshooting matrix
 

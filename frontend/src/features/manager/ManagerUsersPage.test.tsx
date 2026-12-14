@@ -336,71 +336,9 @@ describe("ManagerUsersPage", () => {
     expect(screen.getByRole("link", { name: "Manage keys" })).toHaveAttribute("href", "/manager/users/bob/keys");
   });
 
-  it("shows the managed private access action only when the backend enables it", async () => {
-    listIamGroupsPageMock.mockResolvedValue({ items: [{ name: "readers" }], next_marker: null });
-    listIamPoliciesPageMock.mockResolvedValue({
-      items: [{ name: "ReadOnly", arn: "arn:policy:readonly" }],
-      next_marker: null,
-    });
-    useExecutionContextMock.mockReturnValue({
-      contexts: [{ id: "acc-1", kind: "account", display_name: "Tenant account", endpoint_name: "Default" }],
-      selectedContextId: "acc-1",
-      selectedContextName: "Tenant account",
-      selectedContextKind: "account",
-      contextIdForApi: "acc-1",
-      requiresContextSelection: true,
-      accessMode: "default",
-      iamIdentity: null,
-      sessionAccountName: null,
-      managerPrivateAccessEnabled: true,
-      managerPrivateAccessState: null,
-    });
 
-    render(
-      <MemoryRouter>
-        <ManagerUsersPage />
-      </MemoryRouter>
-    );
 
-    await waitFor(() => expect(listIamUsersPageMock).toHaveBeenCalledWith("acc-1", { marker: null, page_size: 25, include_details: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Create my personal access" }));
-
-    const dialog = screen.getByRole("dialog", { name: "Create my personal access" });
-    expect(dialog).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Connection name")).toHaveValue("Tenant account personal access");
-    expect(within(dialog).queryByLabelText(/IAM user/i)).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/secret/i)).not.toBeInTheDocument();
-    expect(await within(dialog).findByText("readers")).toBeInTheDocument();
-    expect(await within(dialog).findByText("ReadOnly")).toBeInTheDocument();
-  });
-
-  it("disables personal access creation when the current context already has one", async () => {
-    useExecutionContextMock.mockReturnValue({
-      contexts: [{ id: "acc-1", kind: "account", display_name: "Tenant account", endpoint_name: "Default" }],
-      selectedContextId: "acc-1",
-      selectedContextName: "Tenant account",
-      selectedContextKind: "account",
-      contextIdForApi: "acc-1",
-      requiresContextSelection: true,
-      accessMode: "default",
-      iamIdentity: null,
-      sessionAccountName: null,
-      managerPrivateAccessEnabled: true,
-      managerPrivateAccessState: "active",
-    });
-
-    render(
-      <MemoryRouter>
-        <ManagerUsersPage />
-      </MemoryRouter>
-    );
-
-    const action = await screen.findByRole("button", { name: "Create my personal access" });
-    expect(action).toBeDisabled();
-    expect(action).toHaveAttribute("title", "Personal access already created.");
-  });
-
-  it("marks managed IAM identities and routes deletion through their private connection", async () => {
+  it("marks personal IAM identities and permits deletion in Manager", async () => {
     useExecutionContextMock.mockReturnValue({
       contexts: [{ id: "acc-1", kind: "account", display_name: "Tenant account", endpoint_name: "Default" }],
       selectedContextId: "acc-1",
@@ -421,6 +359,8 @@ describe("ManagerUsersPage", () => {
         has_keys: true,
         is_private_access_managed: true,
         managed_connection_id: 77,
+        management_source: "private_access",
+        management_owner: "Alice",
       }],
       next_marker: null,
     });
@@ -432,11 +372,11 @@ describe("ManagerUsersPage", () => {
     );
 
     expect(await screen.findByText("Personal access")).toHaveAttribute("title", "Managed personal access identity");
-    const deleteButton = screen.getByTitle("Delete the linked private connection instead") as HTMLButtonElement;
-    expect(deleteButton.disabled).toBe(true);
+    expect(screen.getByText("Browser · Alice")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
   });
 
-  it("preserves mobile More actions, managed identity protection and focus", async () => {
+  it("preserves mobile More actions, personal identity actions and focus", async () => {
     const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       matches: query === "(max-width: 767px)", media: query, onchange: null,
       addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -475,8 +415,7 @@ describe("ManagerUsersPage", () => {
       fireEvent.click(managedTrigger);
       const managedSheet = screen.getByRole("dialog", { name: "More actions" });
       const deleteAction = within(managedSheet).getByRole("button", { name: /Delete/ });
-      expect(deleteAction).toBeDisabled();
-      expect(deleteAction).toHaveTextContent("Delete the linked private connection instead");
+      expect(deleteAction).toBeEnabled();
       fireEvent.keyDown(managedSheet, { key: "Escape" });
       await waitFor(() => expect(managedTrigger).toHaveFocus());
     } finally {

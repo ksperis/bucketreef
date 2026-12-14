@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import ManagerManagedAccessSource from "./ManagerManagedAccessSource";
 import { FormEvent, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getIamUser, type IAMUser, updateIamUser } from "../../api/managerIamUsers";
@@ -65,7 +66,8 @@ export default function ManagerIamIdentityDetailPage({ kind, embedded = false }:
   const nameError = iamNameFormatError(normalizedDraft.name, kind);
   const pathError = iamPathFormatError(normalizedDraft.path);
   const dirty = !equalSettings(baseline, normalizedDraft);
-  const managed = Boolean(entity?.is_bucketreef_managed);
+  const user = kind === "user" ? entity as IAMUser | null : null;
+  const managed = Boolean(entity?.is_bucketreef_managed && user?.management_source !== "private_access");
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     if (saving || loading || managed || nameError || pathError || !normalizedDraft.name) {
       focusFirstInvalidField(event.currentTarget);
@@ -101,6 +103,7 @@ export default function ManagerIamIdentityDetailPage({ kind, embedded = false }:
     {saved && <UiInlineMessage tone="success" role="status">{text("Changes saved")}</UiInlineMessage>}
     {managed && <UiInlineMessage tone="info">{text("This identity is managed by BucketReef and cannot be renamed or moved here.")}</UiInlineMessage>}
     <SettingsSection title={text("Identity")} presentation="compact">
+      <ManagerManagedAccessSource source={user?.management_source} owner={user?.management_owner} />
       <div className="settings-fields md:grid-cols-2">
         <UiInput label={text(kind === "user" ? "User name" : "Group name")} value={draft.name} required
           readOnly={managed} onChange={(event) => { setDraft(value => ({ ...value, name: event.target.value })); setSaved(false); }} error={nameError ? text(nameError) : undefined} />

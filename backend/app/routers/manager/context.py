@@ -16,7 +16,6 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.domain_enums import ManagedPrivateAccessActiveState
 from app.core.domain_errors import S3ConnectionNotFoundError
 from app.db import User
 from app.services.access_context_contracts import ManagerActor, ManagerSessionPrincipal
@@ -38,13 +37,8 @@ from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.effective_access_contracts import ResolvedUserAccess
 from app.services.effective_access_service import EffectiveAccessService
-from app.services.managed_private_access_policy_service import (
-    ManagedPrivateAccessPolicyService,
-)
-from app.services.managed_private_access_query_service import ManagedPrivateAccessQueryService
 from app.services.rgw_supervision import has_supervision_credentials
 from app.services.s3_execution_context import S3ExecutionContext
-from app.utils.storage_endpoint_features import resolve_feature_flags
 
 router = APIRouter(prefix="/manager", tags=["manager-context"])
 
@@ -71,8 +65,6 @@ class _ManagerFeatureAvailability:
     ceph_s3_user_keys: bool
     access_key_metadata: bool
     access_key_expiration: bool
-    managed_private_connection_provisioning: bool
-    private_access_state: Optional[ManagedPrivateAccessActiveState]
 
 
 def _manager_stats_state(
@@ -235,66 +227,6 @@ def _manager_iam_identity(
     return None
 
 
-def _manager_private_access_enabled(
-    context: S3ExecutionContext,
-    actor: ManagerActor,
-    db: Session,
-    resolved_access: Optional[ResolvedUserAccess],
-) -> bool:
-    if context.context_kind == "openstack_project" or not isinstance(actor, User):
-        return False
-    if resolved_access is None:
-        raise RuntimeError("UI user effective access was not resolved")
-    managed_private_access = ManagedPrivateAccessPolicyService(db)
-    if context.context_kind == "s3_user":
-        return managed_private_access.rgw_user_provisioning_available(
-            actor,
-            context,
-            resolved=resolved_access,
-        )
-
-    endpoint = context.storage_endpoint
-    return bool(
-        managed_private_access.managed_provisioning_allowed(
-            actor,
-            resolved=resolved_access,
-        )
-        and context.manager_capabilities.can_manage_iam
-        and (endpoint is None or resolve_feature_flags(endpoint).iam_enabled)
-    )
-
-
-def _manager_private_access_state(
-    context: S3ExecutionContext,
-    actor: ManagerActor,
-    db: Session,
-) -> Optional[ManagedPrivateAccessActiveState]:
-    if not isinstance(actor, User):
-        return None
-
-    source_kind: Optional[str] = None
-    source_id: Optional[int] = None
-    if context.context_kind == "account":
-        source_kind = "account"
-        source_id = context.id
-    elif context.context_kind == "connection":
-        source_kind = "connection"
-        source_id = context.s3_connection_id
-    elif context.context_kind == "s3_user":
-        source_kind = "s3_user"
-        source_id = context.s3_user_id
-
-    if source_kind is None or not isinstance(source_id, int) or source_id <= 0:
-        return None
-
-    provisioning = ManagedPrivateAccessQueryService(db).active_for_source(
-        actor.id,
-        source_kind,
-        source_id,
-    )
-    return provisioning.state if provisioning is not None else None
-
-
 def _manager_limits(
     context: S3ExecutionContext,
     *,
@@ -344,11 +276,6 @@ def _manager_feature_states(
     elif context.context_kind == "s3_user":
         resource = project_resource
 
-    provisioning_sources = (
-        resolved_access.feature_sources.get("managed_private_connection_provision", ())
-        if resolved_access
-        else ()
-    )
     states = manager_resource_states(
         app_settings.manager.feature_policies,
         resource,
@@ -358,9 +285,7 @@ def _manager_feature_states(
             "access_key_metadata": availability.access_key_metadata,
             "access_key_expiration": availability.access_key_expiration,
             "cost_estimation": app_settings.general.cost_enabled,
-            "managed_private_connection_provisioning": availability.managed_private_connection_provisioning,
         },
-        provisioning_source=provisioning_sources[0].kind if provisioning_sources else None,
         activity_resource=manager_activity_resource(db, context),
     )
     states["rgw_usage_metrics"] = manager_rgw_usage_metrics_state(
@@ -395,13 +320,6 @@ def _manager_feature_availability(
         ),
         access_key_metadata=access_key_metadata.metadata_enabled_for_context(context),
         access_key_expiration=access_key_metadata.expiration_enabled_for_context(context),
-        managed_private_connection_provisioning=_manager_private_access_enabled(
-            context,
-            actor,
-            db,
-            resolved_access,
-        ),
-        private_access_state=_manager_private_access_state(context, actor, db),
     )
 
 
@@ -461,8 +379,6 @@ def get_manager_context(
         manager_ceph_keys_enabled=availability.ceph_s3_user_keys,
         manager_access_key_metadata_enabled=availability.access_key_metadata,
         manager_access_key_expiration_enabled=availability.access_key_expiration,
-        manager_private_access_enabled=availability.managed_private_connection_provisioning,
-        manager_private_access_state=availability.private_access_state,
         quota_max_size_bytes=limits.quota_max_size_bytes,
         quota_max_objects=limits.quota_max_objects,
         max_buckets=limits.max_buckets,

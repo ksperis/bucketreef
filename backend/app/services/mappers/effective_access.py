@@ -77,7 +77,6 @@ def effective_user_access_from_resolved(
         can_access_ceph_admin=resolved.can_access_ceph_admin,
         can_access_storage_ops=resolved.can_access_storage_ops,
         can_create_manual_private_connections=resolved.can_create_manual_private_connections,
-        can_provision_managed_private_connections=resolved.can_provision_managed_private_connections,
         allow_multisite_endpoint_switching=resolved.allow_multisite_endpoint_switching,
         group_can_access_ceph_admin=_has_group_feature_source(
             resolved,
@@ -90,10 +89,6 @@ def effective_user_access_from_resolved(
         group_can_create_manual_private_connections=_has_group_feature_source(
             resolved,
             "private_connection_create",
-        ),
-        group_can_provision_managed_private_connections=_has_group_feature_source(
-            resolved,
-            "managed_private_connection_provision",
         ),
         group_allow_multisite_endpoint_switching=_has_group_feature_source(
             resolved,

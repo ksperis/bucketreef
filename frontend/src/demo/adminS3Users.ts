@@ -26,7 +26,6 @@ const editableFields = [
   "allow_bucket_usage_stats_collection",
   "allow_multisite_endpoint_switching",
   "allow_manager_browser_data_access_for_all_admins",
-  "allow_managed_private_connection_provisioning",
 ] as const satisfies ReadonlyArray<keyof DemoS3User>;
 
 function updateAssociations(c: DemoRequest, user: DemoS3User): void {
