@@ -2,8 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Optional
 
+from app.services.bucket_migration.item_counts import MigrationItemCounts, migration_item_counts
 from app.services.bucket_migration.workflow import available_actions, preparation_state
 
 from app.db import BucketMigration, BucketMigrationEvent, BucketMigrationItem
@@ -91,7 +93,7 @@ def bucket_migration_event_to_view(entry: BucketMigrationEvent) -> BucketMigrati
     )
 
 
-def bucket_migration_to_view(migration: BucketMigration) -> BucketMigrationView:
+def _bucket_migration_to_view(migration: BucketMigration, counts: MigrationItemCounts) -> BucketMigrationView:
     return BucketMigrationView(
         id=migration.id,
         source_context_id=migration.source_context_id,
@@ -112,17 +114,13 @@ def bucket_migration_to_view(migration: BucketMigration) -> BucketMigrationView:
         maintenance_status=migration.maintenance_status,
         maintenance_error=migration.maintenance_error,
         available_actions=available_actions(migration),
-        total_items=int(migration.total_items),
-        completed_items=int(migration.completed_items),
-        failed_items=int(migration.failed_items),
-        canceled_items=int(migration.canceled_items),
-        awaiting_items=int(migration.awaiting_items),
+        **counts,
         error_message=migration.error_message,
         updated_at=migration.updated_at,
     )
 
 
-def bucket_migration_to_list_item(migration: BucketMigration) -> BucketMigrationListItem:
+def bucket_migration_to_list_item(migration: BucketMigration, counts: MigrationItemCounts) -> BucketMigrationListItem:
     return BucketMigrationListItem(
         id=migration.id,
         source_context_id=migration.source_context_id,
@@ -132,11 +130,7 @@ def bucket_migration_to_list_item(migration: BucketMigration) -> BucketMigration
         preparation_status=preparation_state(migration),
         preparation_completed_items=migration.preparation_completed_items,
         maintenance_status=migration.maintenance_status,
-        total_items=int(migration.total_items),
-        completed_items=int(migration.completed_items),
-        failed_items=int(migration.failed_items),
-        canceled_items=int(migration.canceled_items),
-        awaiting_items=int(migration.awaiting_items),
+        **counts,
         updated_at=migration.updated_at,
     )
 
@@ -147,7 +141,7 @@ def bucket_migration_to_detail(
     items: list[BucketMigrationItem],
     recent_events: list[BucketMigrationEvent],
 ) -> BucketMigrationDetail:
-    base = bucket_migration_to_view(migration)
+    base = _bucket_migration_to_view(migration, migration_item_counts(Counter(item.status for item in items)))
     return BucketMigrationDetail(
         **base.model_dump(),
         items=[bucket_migration_item_to_view(item) for item in items],

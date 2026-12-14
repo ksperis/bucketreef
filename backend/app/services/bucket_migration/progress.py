@@ -27,6 +27,7 @@ from .persistence_safety import (
     truncate_optional_db_text,
 )
 from .execution_runtime import ResolvedContext
+from .item_counts import load_migration_item_counts
 from .workflow import ACTIVE_STATUSES, FINAL_STATUSES
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -138,7 +139,6 @@ class BucketMigrationProgressMixin:
                     message="Migration failed due to fatal worker error.",
                     metadata={"error": error_text},
                 )
-                self._recompute_counters(migration)
 
         try:
             run_replayable_db_unit(self.db, persist_failure)
@@ -198,7 +198,6 @@ class BucketMigrationProgressMixin:
                     current_item.status = "paused"
                     current_item.updated_at = paused_at
             self._add_event(current, level="info", message="Migration paused.")
-            self._recompute_counters(current)
 
         return self._persist_migration_checkpoint(migration_id, persist_paused)
 
@@ -413,7 +412,6 @@ class BucketMigrationProgressMixin:
             else:
                 current.error_message = None
             self._add_event(current, level="info", message="Migration canceled.")
-            self._recompute_counters(current)
 
         return self._persist_migration_checkpoint(migration_id, persist_canceled)
 
@@ -431,7 +429,6 @@ class BucketMigrationProgressMixin:
         awaiting_at = utcnow()
 
         def persist_status(current: BucketMigration) -> None:
-            self._recompute_counters(current)
             current.status = "awaiting_cutover"
             current.worker_lease_owner = None
             current.worker_lease_until = None
@@ -467,10 +464,8 @@ class BucketMigrationProgressMixin:
         finished_at = utcnow()
 
         def persist_status(current: BucketMigration) -> None:
-            self._recompute_counters(current)
-            current.status = (
-                "completed_with_errors" if current.failed_items > 0 else "completed"
-            )
+            has_failed_items = any(item.status == "failed" for item in current.items)
+            current.status = "completed_with_errors" if has_failed_items else "completed"
             current.worker_lease_owner = None
             current.worker_lease_until = None
             current.updated_at = finished_at
@@ -513,7 +508,6 @@ class BucketMigrationProgressMixin:
             running_at = utcnow()
 
             def persist_running(current: BucketMigration) -> None:
-                self._recompute_counters(current)
                 current.status = "running"
                 current.updated_at = running_at
 
@@ -523,26 +517,6 @@ class BucketMigrationProgressMixin:
             )
 
         return self._mark_migration_finished(migration, target_ctx=target_ctx)
-
-    def _recompute_counters(self, migration: BucketMigration) -> None:
-        completed = 0
-        failed = 0
-        canceled = 0
-        awaiting = 0
-        for item in migration.items:
-            if item.status == "completed":
-                completed += 1
-            elif item.status == "failed":
-                failed += 1
-            elif item.status == "canceled":
-                canceled += 1
-            elif item.status == "awaiting_cutover":
-                awaiting += 1
-        migration.total_items = len(migration.items)
-        migration.completed_items = completed
-        migration.failed_items = failed
-        migration.canceled_items = canceled
-        migration.awaiting_items = awaiting
 
     def _add_event(
         self,
@@ -571,6 +545,8 @@ class BucketMigrationProgressMixin:
             created_at=created_at,
         )
         self.db.add(entry)
+        # Include the item's transition in the same transaction as the event.
+        self.db.flush()
         payload = self._build_migration_webhook_data(
             migration,
             item=item,
@@ -622,11 +598,7 @@ class BucketMigrationProgressMixin:
                 "use_same_endpoint_copy": migration.use_same_endpoint_copy,
                 "auto_grant_source_read_for_copy": migration.auto_grant_source_read_for_copy,
                 "parallelism_max": int(migration.parallelism_max),
-                "total_items": int(migration.total_items),
-                "completed_items": int(migration.completed_items),
-                "failed_items": int(migration.failed_items),
-                "canceled_items": int(migration.canceled_items),
-                "awaiting_items": int(migration.awaiting_items),
+                **load_migration_item_counts(self.db, [migration.id])[migration.id],
             },
             "event": {
                 "level": level,

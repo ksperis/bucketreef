@@ -519,7 +519,7 @@ def test_create_migration_creates_items_and_defaults(db_session):
     migration = service.create_migration(payload, user)
 
     assert migration.status == "draft"
-    assert migration.total_items == 2
+    assert len(migration.items) == 2
     assert migration.mode == "pre_sync"
     assert migration.lock_target_writes is True
     assert migration.strong_integrity_check is False
@@ -642,7 +642,9 @@ def test_list_migrations_normalizes_context_filter(db_session):
         user,
     )
 
-    assert service.list_migrations(context_id=f"  {source.id}  ") == [migration]
+    assert service.list_migrations(context_id=f"  {source.id}  ") == [
+        (migration, {"total_items": 1, "completed_items": 0, "failed_items": 0, "canceled_items": 0, "awaiting_items": 0}),
+    ]
 
 
 def test_migration_endpoint_capacity_key_normalizes_context_id(db_session):
@@ -920,11 +922,9 @@ def test_update_draft_migration_replaces_configuration_and_resets_precheck(db_se
     assert updated.preparation_status == "stale"
     assert updated.precheck_report is None
     assert updated.precheck_checked_at is None
-    assert updated.total_items == 2
-    assert updated.completed_items == 0
-    assert updated.failed_items == 0
-    assert updated.canceled_items == 0
-    assert updated.awaiting_items == 0
+    assert service.list_migrations() == [
+        (updated, {"total_items": 2, "completed_items": 0, "failed_items": 0, "canceled_items": 0, "awaiting_items": 0}),
+    ]
 
     by_source = {item.source_bucket: item for item in updated.items}
     assert set(by_source.keys()) == {"bucket-a", "bucket-c"}
@@ -5754,7 +5754,6 @@ def test_fail_migration_fatal_marks_failed_and_releases_lease(db_session, monkey
         auto_grant_source_read_for_copy=False,
         status="running",
         parallelism_max=4,
-        total_items=1,
         worker_lease_owner="worker-1",
     )
     db_session.add(migration)
@@ -5791,6 +5790,8 @@ def test_fail_migration_fatal_marks_failed_and_releases_lease(db_session, monkey
     assert delivery.event_type == MIGRATION_EVENT_TYPE
     webhook_migration = delivery.payload["data"]["migration"]
     assert webhook_migration["id"] == migration.id
+    assert webhook_migration["total_items"] == 1
+    assert webhook_migration["failed_items"] == 1
     assert "delete_source" not in webhook_migration
 
 
@@ -5806,7 +5807,6 @@ def test_fail_migration_fatal_retries_sqlite_busy_snapshot(db_session):
         auto_grant_source_read_for_copy=False,
         status="running",
         parallelism_max=4,
-        total_items=1,
         worker_lease_owner="worker-1",
     )
     db_session.add(migration)
@@ -5857,7 +5857,6 @@ def test_fail_migration_fatal_is_idempotent_for_final_status(db_session):
         auto_grant_source_read_for_copy=False,
         status="completed",
         parallelism_max=4,
-        total_items=0,
         worker_lease_owner="worker-1",
     )
     db_session.add(migration)
@@ -5894,7 +5893,6 @@ def test_worker_marks_migration_failed_on_fatal_exception(tmp_path, monkeypatch)
                 auto_grant_source_read_for_copy=False,
                 status="queued",
                 parallelism_max=4,
-                total_items=1,
             )
             db.add(migration)
             db.flush()

@@ -60,7 +60,6 @@ class BucketMigrationRetryMixin:
         migration.worker_lease_until = None
         migration.error_message = None
         migration.updated_at = updated_at
-        self._recompute_counters(migration)
         self._add_event(
             migration,
             level="info",

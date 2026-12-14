@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0287_derive_migration_item_counts",
     "0286_remove_manager_private_provisioning",
     "0285_usage_scan_mode",
     "0284_derive_usage_versions",
@@ -396,7 +397,7 @@ def test_alembic_head_matches_sqlalchemy_metadata(tmp_path, monkeypatch):
         command.upgrade(config, "head")
         engine = sa.create_engine(f"sqlite:///{database_path}")
         with engine.connect() as connection:
-            assert connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == "0286_remove_manager_private_provisioning"
+            assert connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == _EXPECTED_ALEMBIC_HEAD
             context = MigrationContext.configure(
                 connection,
                 opts={"compare_type": True},

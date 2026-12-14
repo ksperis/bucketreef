@@ -128,7 +128,7 @@ def list_migrations(
     service = build_bucket_migration_service(db, scope)
     migrations = service.list_migrations(limit=limit, context_id=context_id)
     return BucketMigrationListResponse(
-        items=[_migration_to_list_item(migration) for migration in migrations]
+        items=[_migration_to_list_item(migration, counts) for migration, counts in migrations]
     )
 
 

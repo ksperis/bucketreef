@@ -764,7 +764,6 @@ def test_available_actions_combine_item_cleanup_and_access_state():
         preparation_status="ready",
         maintenance_status="idle",
         workflow_version=2,
-        failed_items=1,
         configuration_revision=1,
         precheck_checked_at=utcnow(),
     )
@@ -776,6 +775,11 @@ def test_available_actions_combine_item_cleanup_and_access_state():
     assert actions["cleanup_target"]["enabled"] is True
     assert actions["cleanup_source"]["enabled"] is False
     assert actions["delete"]["enabled"] is False
+
+    migration.status = "awaiting_cutover"
+    assert not available_actions(migration)["cutover"]["enabled"]
+    item.status = "awaiting_cutover"
+    assert available_actions(migration)["cutover"]["enabled"]
 
 
 def test_stale_worker_cannot_publish_ready(prepared):

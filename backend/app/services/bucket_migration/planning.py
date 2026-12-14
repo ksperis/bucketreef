@@ -349,11 +349,6 @@ class BucketMigrationPlanningMixin:
                     precheck_report=None,
                     precheck_checked_at=None,
                     parallelism_max=configuration.parallelism,
-                    total_items=len(configuration.mappings),
-                    completed_items=0,
-                    failed_items=0,
-                    canceled_items=0,
-                    awaiting_items=0,
                     created_at=timestamp,
                     updated_at=timestamp,
                 )
@@ -425,10 +420,6 @@ class BucketMigrationPlanningMixin:
                 configuration.mappings,
                 timestamp=timestamp,
             )
-            self.db.flush()
-            self.db.refresh(current)
-            self._recompute_counters(current)
-            current.updated_at = timestamp
             self._add_event(
                 current,
                 level="info",

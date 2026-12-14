@@ -92,7 +92,6 @@ def _seed_migration(db_session, *, source_context_id: str, target_context_id: st
         auto_grant_source_read_for_copy=False,
         status=status,
         parallelism_max=4,
-        total_items=1,
     )
     db_session.add(migration)
     db_session.flush()
@@ -137,12 +136,27 @@ def test_manager_migration_list_is_scoped_to_authorized_contexts(client, db_sess
     migration_in_scope = _seed_migration(db_session, source_context_id="10", target_context_id="20")
     _seed_migration(db_session, source_context_id="10", target_context_id="30")
     _seed_migration(db_session, source_context_id="40", target_context_id="20")
+    migration = db_session.get(BucketMigration, migration_in_scope)
+    migration.items[0].status = "failed"
+    db_session.commit()
     _override_migration_scope(allowed_context_ids={"10", "20"})
     try:
         response = client.get("/api/manager/migrations")
         assert response.status_code == 200
         payload = response.json()
         assert [entry["id"] for entry in payload["items"]] == [migration_in_scope]
+        counts = {
+            "total_items": 1,
+            "completed_items": 0,
+            "failed_items": 1,
+            "canceled_items": 0,
+            "awaiting_items": 0,
+        }
+        assert {field: payload["items"][0][field] for field in counts} == counts
+        detail = client.get(f"/api/manager/migrations/{migration_in_scope}")
+        assert detail.status_code == 200
+        detail_payload = detail.json()
+        assert {field: detail_payload[field] for field in counts} == counts
         assert set(payload["items"][0]) == {
             "id",
             "source_context_id",

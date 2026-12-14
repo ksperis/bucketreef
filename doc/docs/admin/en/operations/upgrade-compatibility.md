@@ -1,5 +1,13 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Bucket migration progress counts
+
+Apply revision `0287_derive_migration_item_counts` before starting the updated
+backend. The five progress counts in the Manager API and migration webhooks
+now reflect the stored bucket statuses. The migration removes the duplicate
+counters and retains the individual buckets and migration history. On
+downgrade, the counters are rebuilt from those same statuses.
+
 ## Protection of Portal-managed resources in Manager
 
 Deploy the bundled frontend and backend together. No schema migration is

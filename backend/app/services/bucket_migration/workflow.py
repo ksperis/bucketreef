@@ -125,7 +125,7 @@ def _transfer_action_rules(
             facts.modern
             and migration.status == "awaiting_cutover"
             and idle
-            and not migration.failed_items,
+            and not facts.has_failed_items,
             "Finish or retry all failed buckets before cutover.",
         ),
         "stop": (

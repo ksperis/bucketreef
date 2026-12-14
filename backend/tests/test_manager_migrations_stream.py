@@ -26,7 +26,6 @@ def _seed_migration(session_factory: sessionmaker, *, status: str) -> int:
             auto_grant_source_read_for_copy=False,
             status=status,
             parallelism_max=4,
-            total_items=1,
         )
         db.add(migration)
         db.flush()

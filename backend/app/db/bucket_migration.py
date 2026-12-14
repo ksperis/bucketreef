@@ -70,12 +70,6 @@ class BucketMigration(Base):
 
     parallelism_max = Column(Integer, nullable=False, default=16, server_default="16")
 
-    total_items = Column(Integer, nullable=False, default=0, server_default="0")
-    completed_items = Column(Integer, nullable=False, default=0, server_default="0")
-    failed_items = Column(Integer, nullable=False, default=0, server_default="0")
-    canceled_items = Column(Integer, nullable=False, default=0, server_default="0")
-    awaiting_items = Column(Integer, nullable=False, default=0, server_default="0")
-
     error_message = Column(String, nullable=True)
 
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False, index=True)

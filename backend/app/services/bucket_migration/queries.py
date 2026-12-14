@@ -9,12 +9,13 @@ from sqlalchemy import or_, select
 from app.core.domain_errors import BucketMigrationNotFoundError
 from app.db import BucketMigration, BucketMigrationEvent, BucketMigrationItem
 from app.utils.normalize import normalize_optional_string
+from .item_counts import MigrationItemCounts, load_migration_item_counts
 
 
 class BucketMigrationQueryMixin:
     def list_migrations(
         self, limit: int = 100, *, context_id: Optional[str] = None
-    ) -> list[BucketMigration]:
+    ) -> list[tuple[BucketMigration, MigrationItemCounts]]:
         if (
             self._authorized_context_ids is not None
             and not self._authorized_context_ids
@@ -39,11 +40,13 @@ class BucketMigrationQueryMixin:
                     BucketMigration.target_context_id == normalized_context_id,
                 )
             )
-        return self.db.scalars(
+        migrations = self.db.scalars(
             statement.order_by(BucketMigration.created_at.desc()).limit(
                 max(1, min(int(limit), 500))
             )
         ).all()
+        counts = load_migration_item_counts(self.db, [migration.id for migration in migrations])
+        return [(migration, counts[migration.id]) for migration in migrations]
 
     def get_migration(self, migration_id: int) -> BucketMigration:
         statement = select(BucketMigration).where(BucketMigration.id == migration_id)

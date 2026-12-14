@@ -348,7 +348,6 @@ def test_delete_user_nulls_nullable_foreign_keys(db_session):
         auto_grant_source_read_for_copy=False,
         status="draft",
         parallelism_max=1,
-        total_items=0,
     )
     tag_definition = TagDefinition(
         domain_kind="private_connection_user",
