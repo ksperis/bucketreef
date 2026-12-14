@@ -10,7 +10,7 @@ import type {
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
 import type { ListTableStatus } from "../../components/list/listTableStatus";
 import UiBadge from "../../components/ui/UiBadge";
-import { ListActionButton } from "../../components/list/ListControls";
+import { ListActionButton, ListActions } from "../../components/list/ListControls";
 import type { UiTone } from "../../components/ui/styles";
 import { AssociationRoleTooltip } from "./AssociationSummary";
 import { useAccessAuditI18n, type AccessAuditText } from "./accessAuditMessage";
@@ -186,10 +186,14 @@ export default function AccessAuditTable({
     ...(onRevokeSelfService && rows.some(hasSelfService) ? [{
       id: "self-service-actions",
       label: "Actions",
+      align: "right" as const,
+      mobileRole: "actions" as const,
       render: (row: AccessAuditRow) => hasSelfService(row) && (
-        <ListActionButton disabled={revoking} onClick={() => onRevokeSelfService(row)}>
-          {text("revokeSelfService")}
-        </ListActionButton>
+        <ListActions>
+          <ListActionButton disabled={revoking} onClick={() => onRevokeSelfService(row)}>
+            {text("revokeSelfService")}
+          </ListActionButton>
+        </ListActions>
       ),
     }] : []),
   ];

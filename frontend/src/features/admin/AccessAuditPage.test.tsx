@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AccessAuditPage from "./AccessAuditPage";
+import AccessAuditTable from "./AccessAuditTable";
+import type { AccessAuditRow } from "../../api/accessAudit";
 
 const listAccessAuditMock = vi.fn();
 const downloadAccessAuditCsvMock = vi.fn();
@@ -20,7 +22,7 @@ vi.mock("../../utils/download", () => ({
   triggerBlobDownload: (...args: unknown[]) => triggerBlobDownloadMock(...args),
 }));
 
-const row = {
+const row: AccessAuditRow = {
   key: "12:platform",
   principal: {
     id: 12,
@@ -59,6 +61,33 @@ describe("AccessAuditPage", () => {
     vi.clearAllMocks();
     listAccessAuditMock.mockResolvedValue({ items: [row], total: 1, page: 1, page_size: 25, has_next: false });
     downloadAccessAuditCsvMock.mockResolvedValue(new Blob(["csv"]));
+  });
+
+  it("uses the standard actions column for self-service grants only", () => {
+    const selfServiceRow: AccessAuditRow = {
+      ...row,
+      key: "12:rgw_account:42",
+      scope: "rgw_account",
+      target: { id: 42, name: "Project01", identifier: "RGW80394397075943568" },
+      rights: [{ code: "browser_personal_iam", sources: [{ kind: "self_service", group_id: null, group_name: null }] }],
+    };
+    const onRevokeSelfService = vi.fn();
+    const { rerender } = render(<AccessAuditTable rows={[row, selfServiceRow]} status="ready" emptyMessage="Empty" onRevokeSelfService={onRevokeSelfService} />);
+
+    const header = screen.getByRole("columnheader", { name: "Actions" });
+    expect(header).toHaveClass("ui-table-actions-cell", "w-px", "text-right");
+    expect(header).toHaveAttribute("data-table-actions", "true");
+    const button = screen.getByRole("button", { name: "Revoke Browser self-service" });
+    const cell = button.closest("td");
+    expect(cell).toHaveClass("ui-table-actions-cell", "text-right");
+    expect(cell).toHaveAttribute("data-mobile-actions", "true");
+    expect(button.parentElement).toHaveClass("ui-list-actions");
+    expect(within(screen.getByText("Platform", { selector: ".ui-badge-base" }).closest("tr")!).queryByRole("button")).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(onRevokeSelfService).toHaveBeenCalledWith(selfServiceRow);
+
+    rerender(<AccessAuditTable rows={[row]} status="ready" emptyMessage="Empty" onRevokeSelfService={onRevokeSelfService} />);
+    expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
   });
 
   it("loads URL filters, renders provenance in the rights tooltip, and exports the same filtered view", async () => {

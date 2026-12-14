@@ -4,6 +4,56 @@ import { E2E_ADMIN_STORAGE_STATE_PATH } from "../helpers/config";
 
 import { collectApplicationErrors } from "../helpers/application-errors";
 
+test("keeps access audit self-service actions compact on desktop and usable on mobile", async ({ page }) => {
+  const errors = collectApplicationErrors(page);
+  const principal = { id: 12, email: "user@example.com", full_name: "Example User", role: "ui_user", is_active: true };
+  const direct = { kind: "direct", group_id: null, group_name: null };
+  const selfService = { kind: "self_service", group_id: null, group_name: null };
+  const items = [
+    { key: "12:platform", principal, scope: "platform", target: { id: null, name: "Platform", identifier: null }, rights: [
+      { code: "ceph_admin", sources: [direct] }, { code: "storage_ops", sources: [direct] },
+      { code: "manager_bucket_compare", sources: [direct] }, { code: "manager_bucket_migration", sources: [direct] },
+    ] },
+    { key: "12:rgw_account:42", principal, scope: "rgw_account", target: { id: 42, name: "Project01", identifier: "RGW80394397075943568" }, rights: [
+      { code: "account_administrator", sources: [direct] }, { code: "portal_manager", sources: [direct] },
+      { code: "manager_browser_data_access", sources: [direct] }, { code: "browser_personal_iam", sources: [selfService] },
+    ] },
+  ];
+  await page.route("**/api/settings/general", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), browser_enabled: true, browser_root_enabled: true } });
+  });
+  await page.route(/\/api\/admin\/access-audit(?:\?.*)?$/, route => route.fulfill({ json: {
+    items, total: items.length, page: 1, page_size: 25, has_next: false,
+  } }));
+  await page.goto("/admin/access-audit");
+  const button = page.getByRole("button", { name: "Revoke Browser self-service" });
+  await expect(button).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Actions" })).toBeVisible();
+  for (const width of [1856, 1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await button.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const textHeight = range.getBoundingClientRect().height;
+      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+      return { buttonHeight: bounds.height, textHeight, lineHeight, rowHeight: element.closest("tr")!.getBoundingClientRect().height,
+        overflow: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    expect(geometry.overflow, `${width}px page overflow`).toBeLessThanOrEqual(1);
+    if (width >= 768) {
+      expect(geometry.textHeight, `${width}px action label`).toBeLessThanOrEqual(geometry.lineHeight + 1);
+      expect(geometry.rowHeight, `${width}px row height`).toBeLessThanOrEqual(100);
+    } else {
+      // The shared list design uses 36px for spaced secondary text actions on phones.
+      expect(geometry.buttonHeight, `${width}px secondary action height`).toBeGreaterThanOrEqual(36);
+    }
+  }
+  await page.unrouteAll({ behavior: "wait" });
+  expect(errors).toEqual([]);
+});
+
 test("saves Ceph Admin enablement through standard settings without endpoint activation", async ({ page }, testInfo) => {
   const errors = collectApplicationErrors(page);
   let enabled = false;
