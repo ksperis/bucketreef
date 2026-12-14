@@ -188,9 +188,6 @@ class BucketMigrationMaintenanceMixin:
         return errors
 
     def _finish_maintenance_run(self, migration, errors: list[str]) -> None:
-        # Recovery helpers retain their errors for the operator; they must not
-        # let an expired worker publish over a replacement worker's operation.
-        self._assert_workflow_lease()
         migration_id = int(migration.id)
         finished_at = utcnow()
 
@@ -217,8 +214,6 @@ class BucketMigrationMaintenanceMixin:
         self, migration_id: int, *, worker_id=None, lease_seconds=60
     ) -> None:
         migration = self.get_migration(migration_id)
-        if worker_id and migration.worker_lease_owner != worker_id:
-            return
         self._bind_workflow_lease(migration_id, worker_id)
         self._assert_migration_creator_access(migration)
         started_at = utcnow()
@@ -260,7 +255,7 @@ class BucketMigrationMaintenanceMixin:
                 )
         except WorkerLeaseLostError:
             self.db.rollback()
-            return
+            raise
         except Exception as exc:
             self.db.rollback()
             errors.append(sanitized_error_log_detail(exc))

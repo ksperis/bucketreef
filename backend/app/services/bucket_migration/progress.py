@@ -2,9 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import select
 import logging
-from datetime import timedelta
 from typing import Any, Optional
 
 from app.core.config import get_settings
@@ -28,53 +27,13 @@ from .persistence_safety import (
 )
 from .execution_runtime import ResolvedContext
 from .item_counts import load_migration_item_counts
-from .workflow import ACTIVE_STATUSES, FINAL_STATUSES
+from .lease_state import owns_current_lease
+from .workflow import ACTIVE_MAINTENANCE_STATUSES, FINAL_STATUSES
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
 class BucketMigrationProgressMixin:
-    def _renew_migration_lease(self, migration_id: int, *, worker_id: str, lease_seconds: int) -> bool:
-        now = utcnow()
-        lease_duration = max(15, int(lease_seconds))
-        lease_until = now + timedelta(seconds=lease_duration)
-
-        def renew_once(write_db) -> bool:
-            updated = write_db.execute(
-                update(BucketMigration)
-                .where(
-                    BucketMigration.id == migration_id,
-                    BucketMigration.worker_lease_owner == worker_id,
-                    or_(BucketMigration.status.in_(ACTIVE_STATUSES), BucketMigration.preparation_status == "checking", BucketMigration.maintenance_status.in_({"queued", "running"})),
-                )
-                .values(
-                    {
-                        BucketMigration.worker_lease_until: lease_until,
-                        BucketMigration.updated_at: now,
-                    }
-                )
-                .execution_options(synchronize_session=False)
-            ).rowcount
-            return updated == 1
-
-        return run_replayable_db_unit(self.db, renew_once)
-
-    def _release_migration_lease(self, migration_id: int, *, worker_id: Optional[str] = None) -> None:
-        def release_once(write_db) -> None:
-            statement = update(BucketMigration).where(BucketMigration.id == migration_id)
-            if worker_id:
-                statement = statement.where(BucketMigration.worker_lease_owner == worker_id)
-            write_db.execute(
-                statement.values(
-                    {
-                        BucketMigration.worker_lease_owner: None,
-                        BucketMigration.worker_lease_until: None,
-                    }
-                ).execution_options(synchronize_session=False)
-            )
-
-        run_replayable_db_unit(self.db, release_once)
-
     def fail_migration_fatal(
         self,
         migration_id: int,
@@ -94,13 +53,16 @@ class BucketMigrationProgressMixin:
                     BucketMigration,
                     migration_id,
                     populate_existing=True,
+                    with_for_update=True,
                 )
                 if not migration or (
-                    worker_id and migration.worker_lease_owner != worker_id
+                    worker_id and not owns_current_lease(
+                        migration.worker_lease_owner, migration.worker_lease_until, worker_id, utcnow()
+                    )
                 ):
                     return
 
-                if migration.maintenance_status in {"queued", "running"}:
+                if migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES:
                     migration.maintenance_status = "failed"
                     migration.maintenance_error = error_text
                     migration.worker_lease_owner = None
@@ -157,27 +119,27 @@ class BucketMigrationProgressMixin:
         worker_id: Optional[str] = None,
         lease_seconds: Optional[int] = None,
     ) -> str:
-        migration = self.db.execute(
-            select(
-                BucketMigration.worker_lease_owner,
-                BucketMigration.worker_lease_until,
-                BucketMigration.status,
-            ).where(BucketMigration.id == migration_id)
-        ).one()
+        statement = select(
+            BucketMigration.worker_lease_owner,
+            BucketMigration.worker_lease_until,
+            BucketMigration.status,
+        ).where(BucketMigration.id == migration_id)
+        migration = self.db.execute(statement).one()
         if worker_id:
-            if migration.worker_lease_owner != worker_id:
+            now = utcnow()
+            lease_until = migration.worker_lease_until
+            if not owns_current_lease(migration.worker_lease_owner, lease_until, worker_id, now):
                 return "lost_lease"
             effective_lease_seconds = max(15, int(lease_seconds or settings.bucket_migration_worker_lease_seconds))
-            lease_until = migration.worker_lease_until
             refresh_window_seconds = max(5, effective_lease_seconds // 3)
-            should_refresh = (
-                lease_until is None
-                or (lease_until - utcnow()).total_seconds() <= refresh_window_seconds
-            )
-            if should_refresh:
+            if (lease_until - now).total_seconds() <= refresh_window_seconds:
                 if not self._renew_migration_lease(migration_id, worker_id=worker_id, lease_seconds=effective_lease_seconds):
                     return "lost_lease"
-                migration = self.get_migration(migration_id)
+                migration = self.db.execute(statement).one()
+                if not owns_current_lease(
+                    migration.worker_lease_owner, migration.worker_lease_until, worker_id, utcnow()
+                ):
+                    return "lost_lease"
         if migration.status == "cancel_requested":
             return "cancel"
         if migration.status == "pause_requested":

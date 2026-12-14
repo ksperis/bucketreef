@@ -15,6 +15,8 @@ from app.services.effective_access_service import EffectiveAccessService
 from app.utils.normalize import normalize_optional_string
 from app.utils.time import utcnow
 from .execution_signals import WorkerLeaseLostError
+from .lease_state import owns_current_lease
+from .workflow import ACTIVE_MAINTENANCE_STATUSES
 
 
 class BucketMigrationPersistenceMixin:
@@ -37,18 +39,20 @@ class BucketMigrationPersistenceMixin:
         self._workflow_worker_id = worker_id
         self._assert_workflow_lease()
 
-    def _assert_workflow_lease(self) -> None:
+    def _assert_workflow_lease(self, *, write_migration_id: int | None = None) -> None:
         worker_id = self._workflow_worker_id
         if not worker_id:
             return
-        # Read scalar columns: the ORM identity map may still contain a former lease.
-        row = self.db.execute(
-            select(
-                BucketMigration.worker_lease_owner,
-                BucketMigration.worker_lease_until,
-            ).where(BucketMigration.id == self._workflow_migration_id)
-        ).one()
-        if row.worker_lease_owner != worker_id or not row.worker_lease_until or row.worker_lease_until < utcnow():
+        statement = select(
+            BucketMigration.worker_lease_owner, BucketMigration.worker_lease_until
+        ).where(BucketMigration.id == self._workflow_migration_id)
+        if write_migration_id is not None:
+            if write_migration_id != self._workflow_migration_id:
+                raise WorkerLeaseLostError("Migration worker lease lost")
+            # Keep a replacement claim from racing this checkpoint on PostgreSQL.
+            statement = statement.with_for_update()
+        row = self.db.execute(statement).one_or_none()
+        if row is None or not owns_current_lease(row.worker_lease_owner, row.worker_lease_until, worker_id, utcnow()):
             raise WorkerLeaseLostError("Migration worker lease lost")
 
     def _commit(self) -> None:
@@ -68,6 +72,7 @@ class BucketMigrationPersistenceMixin:
                 write_db,
                 replay_timestamp=replay_timestamp,
             ):
+                self._assert_workflow_lease(write_migration_id=migration_id)
                 current = write_db.get(
                     BucketMigration,
                     migration_id,
@@ -101,6 +106,7 @@ class BucketMigrationPersistenceMixin:
                 write_db,
                 replay_timestamp=replay_timestamp,
             ):
+                self._assert_workflow_lease(write_migration_id=migration_id)
                 current_migration = write_db.get(
                     BucketMigration,
                     migration_id,
@@ -166,7 +172,7 @@ class BucketMigrationPersistenceMixin:
 
     def _creator_allowed_context_ids(self, migration: BucketMigration) -> set[str]:
         user_id = migration.created_by_user_id
-        if migration.maintenance_status in {"queued", "running"}:
+        if migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES:
             user_id = migration.maintenance_requested_by_user_id or user_id
         return self._actor_allowed_context_ids(user_id)
 
@@ -195,7 +201,7 @@ class BucketMigrationPersistenceMixin:
             return
         missing = sorted(required - allowed)
         # A preparation or cleanup failure must not erase the transfer outcome.
-        if migration.status == "draft" or migration.maintenance_status in {"queued", "running"}:
+        if migration.status == "draft" or migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES:
             raise PermissionError("Migration creator access has been revoked for context(s): " + ", ".join(missing))
         migration_id = int(migration.id)
         failed_at = utcnow()

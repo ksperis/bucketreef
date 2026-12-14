@@ -225,10 +225,14 @@ See [Audit boundary](audit-boundary.md) before adding any audit producer.
 ### Bucket migration preparation and recovery
 
 The migration workflow separates draft preparation from transfer execution.
-`preparation.py` queues read-only/active checks and persists progress under a worker
-lease. `configuration_revision` and `checked_revision` bind a successful report to
-its exact draft; `workflow.py` exposes the same action decisions enforced by commands.
-Editing, stale reports, old workers and competing commands cannot authorize a start.
+`preparation.py` queues read-only and active checks. The recorded
+`configuration_revision` ties a successful report to its draft. Starting a
+transfer requires a successful report for the current draft. `workflow.py` uses
+the same action rules for the API and command validation.
+Preparation, transfer and recovery share the worker lease rules. A worker can
+renew its lease and save checkpoints while it owns an unexpired lease. A new
+worker can claim the job when that lease expires. Preparation saves its final
+report and releases the lease in one transaction.
 Source and target execution identities remain governed by effective context access.
 
 Temporary policy changes and probe buckets have durable restoration records before

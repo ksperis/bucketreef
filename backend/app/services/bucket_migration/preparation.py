@@ -4,15 +4,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import timedelta
 from contextlib import nullcontext
 from typing import Callable
 
 from botocore.exceptions import BotoCoreError, ClientError
-from sqlalchemy import or_, select, update
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.core.db_transactions import run_replayable_db_unit
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import BucketMigration, BucketMigrationItem
 from app.services.managed_resource_naming import (
@@ -68,51 +65,11 @@ class BucketMigrationPreparationMixin:
             mutate=mutate,
         )
 
-    def claim_next_preparation_id(self, *, worker_id: str, lease_seconds: int):
-        now = utcnow()
-        eligible = (
-            BucketMigration.status == "draft",
-            BucketMigration.preparation_status == "checking",
-            or_(
-                BucketMigration.worker_lease_until.is_(None),
-                BucketMigration.worker_lease_until < now,
-            ),
-        )
-        candidates = self.db.scalars(
-            select(BucketMigration.id)
-            .where(*eligible)
-            .order_by(BucketMigration.preparation_requested_at)
-            .limit(50)
-        ).all()
-        for migration_id in candidates:
-            def claim_once(write_db) -> int:
-                changed = write_db.execute(
-                    update(BucketMigration)
-                    .where(BucketMigration.id == migration_id, *eligible)
-                    .values(
-                        {
-                            BucketMigration.worker_lease_owner: worker_id,
-                            BucketMigration.worker_lease_until: now
-                            + timedelta(seconds=max(15, lease_seconds)),
-                            BucketMigration.updated_at: now,
-                        }
-                    )
-                    .execution_options(synchronize_session=False)
-                ).rowcount
-                return int(changed or 0)
-
-            changed = run_replayable_db_unit(self.db, claim_once)
-            if changed:
-                return migration_id
-        return None
-
     def _build_preparation_checkpoint(
         self,
-        migration: BucketMigration,
         *,
         migration_id: int,
         revision: int,
-        worker_id: str | None,
     ) -> Callable[[dict | None], None]:
         def checkpoint(
             report: dict | None = None,
@@ -124,13 +81,8 @@ class BucketMigrationPreparationMixin:
             checkpoint_at = utcnow()
 
             def validate(current: BucketMigration) -> None:
-                self._assert_workflow_lease()
-                if current.configuration_revision != revision or (
-                    worker_id and current.worker_lease_owner != worker_id
-                ):
-                    raise WorkerLeaseLostError(
-                        "Preparation configuration or lease changed"
-                    )
+                if current.configuration_revision != revision:
+                    raise WorkerLeaseLostError("Preparation configuration changed during checks")
                 self._assert_migration_creator_access(current)
 
             def update_progress(current: BucketMigration) -> None:
@@ -200,13 +152,8 @@ class BucketMigrationPreparationMixin:
         checked_at = utcnow()
 
         def persist_checking(current: BucketMigration) -> None:
-            self._assert_workflow_lease()
-            if current.configuration_revision != revision or (
-                worker_id and current.worker_lease_owner != worker_id
-            ):
-                raise WorkerLeaseLostError(
-                    "Preparation configuration or lease changed"
-                )
+            if current.configuration_revision != revision:
+                raise WorkerLeaseLostError("Preparation configuration changed before checks started")
             self._assert_migration_creator_access(current)
             current.preparation_status = "checking"
             current.preparation_active_checks = active_checks
@@ -220,10 +167,8 @@ class BucketMigrationPreparationMixin:
                 persist_checking,
             )
             checkpoint = self._build_preparation_checkpoint(
-                migration,
                 migration_id=migration_id,
                 revision=revision,
-                worker_id=worker_id,
             )
             self._preparation_checkpoint = checkpoint
             checkpoint()
@@ -250,17 +195,14 @@ class BucketMigrationPreparationMixin:
             migration = self._record_precheck_failure(
                 migration_id,
                 exc,
-                worker_id=worker_id,
                 checked_at=checked_at,
                 revision=revision,
             )
         finally:
             self._preparation_checkpoint = None
             self._preparation_item = None
-        migration = self._release_preparation_lease(
-            migration_id,
-            worker_id=worker_id,
-        )
+            self._workflow_migration_id = None
+            self._workflow_worker_id = None
         return migration
 
     def _complete_precheck_report(
@@ -276,7 +218,6 @@ class BucketMigrationPreparationMixin:
         completed_at = utcnow()
 
         def complete_once(current: BucketMigration) -> None:
-            self._assert_workflow_lease()
             if current.configuration_revision != revision:
                 raise WorkerLeaseLostError(
                     "Preparation configuration changed before completion"
@@ -297,6 +238,9 @@ class BucketMigrationPreparationMixin:
             )
             current.precheck_checked_at = completed_at
             current.error_message = None
+            current.worker_lease_owner = None
+            current.worker_lease_until = None
+            current.updated_at = completed_at
             self._add_event(
                 current,
                 level="info",
@@ -315,17 +259,20 @@ class BucketMigrationPreparationMixin:
         migration_id: int,
         exc: Exception,
         *,
-        worker_id: str | None,
         checked_at,
         revision: int,
     ):
         error_message = sanitized_error_log_detail(exc)
+        failed_at = utcnow()
 
         def record_once(migration: BucketMigration) -> None:
-            if worker_id and migration.worker_lease_owner != worker_id:
-                raise WorkerLeaseLostError("Preparation lease lost") from exc
+            if migration.configuration_revision != revision:
+                raise WorkerLeaseLostError("Preparation configuration changed before failure was recorded") from exc
             migration.preparation_status = "blocked"
             migration.error_message = error_message
+            migration.worker_lease_owner = None
+            migration.worker_lease_until = None
+            migration.updated_at = failed_at
             report = dict(
                 migration.precheck_report
                 or create_precheck_report(checked_at=checked_at)
@@ -353,28 +300,6 @@ class BucketMigrationPreparationMixin:
             migration.precheck_report = report
 
         return self._persist_migration_checkpoint(migration_id, record_once)
-
-    def _release_preparation_lease(
-        self,
-        migration_id: int,
-        *,
-        worker_id: str | None,
-    ):
-        released_at = utcnow()
-
-        def release_once(write_db):
-            migration = write_db.get(BucketMigration, migration_id)
-            if migration is None:
-                raise RuntimeError("Bucket migration disappeared while releasing preparation lease")
-            if worker_id and migration.worker_lease_owner != worker_id:
-                raise WorkerLeaseLostError("Preparation lease lost")
-            migration.worker_lease_owner = None
-            migration.worker_lease_until = None
-            migration.updated_at = released_at
-            return migration_id
-
-        run_replayable_db_unit(self.db, release_once)
-        return self.get_migration(migration_id)
 
     def _journal_preparation_effect(self, item, name: str, payload: dict) -> None:
         self._assert_workflow_lease()

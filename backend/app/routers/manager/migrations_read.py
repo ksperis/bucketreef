@@ -27,6 +27,7 @@ from app.services.bucket_migration.runtime import (
     build_bucket_migration_service,
     load_migration_stream_snapshot,
 )
+from app.services.bucket_migration.workflow import ACTIVE_MAINTENANCE_STATUSES, FINAL_STATUSES
 from app.services.mappers.bucket_migration import (
     bucket_migration_to_list_item as _migration_to_list_item,
 )
@@ -37,10 +38,6 @@ logger = logging.getLogger(__name__)
 
 _MIGRATION_STREAM_POLL_INTERVAL_SECONDS = 1.0
 _MIGRATION_STREAM_KEEPALIVE_INTERVAL_SECONDS = 15.0
-
-
-def _is_final_migration_status(status_value: str) -> bool:
-    return status_value in {"completed", "completed_with_errors", "failed", "canceled"}
 
 
 async def _migration_stream_events(
@@ -78,7 +75,7 @@ async def _migration_stream_events(
                     last_signature = snapshot.signature
                     last_keepalive_at = monotonic()
 
-                    if _is_final_migration_status(detail.status) and detail.maintenance_status not in {"queued", "running"}:
+                    if detail.status in FINAL_STATUSES and detail.maintenance_status not in ACTIVE_MAINTENANCE_STATUSES:
                         stream_event_id += 1
                         yield format_sse_event(
                             "done",

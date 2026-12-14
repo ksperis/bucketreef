@@ -6,7 +6,7 @@ import logging
 from datetime import timedelta
 from typing import Optional
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 
 from app.core.db_transactions import run_replayable_db_unit
 from app.db import BucketMigration
@@ -14,24 +14,31 @@ from app.utils.normalize import normalize_optional_string
 from app.utils.s3_endpoint import normalize_s3_endpoint
 from app.utils.time import utcnow
 
-from .workflow import ACTIVE_STATUSES
+from .workflow import ACTIVE_MAINTENANCE_STATUSES, ACTIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
 
 class BucketMigrationSchedulingMixin:
     @staticmethod
+    def _preparation_work_condition():
+        return and_(
+            BucketMigration.status == "draft",
+            BucketMigration.preparation_status == "checking",
+        )
+
+    @staticmethod
     def _runnable_work_condition():
         return or_(
             BucketMigration.status.in_(ACTIVE_STATUSES),
-            BucketMigration.maintenance_status.in_({"queued", "running"}),
+            BucketMigration.maintenance_status.in_(ACTIVE_MAINTENANCE_STATUSES),
         )
 
     @staticmethod
     def _available_lease_condition(now):
         return or_(
             BucketMigration.worker_lease_until.is_(None),
-            BucketMigration.worker_lease_until < now,
+            BucketMigration.worker_lease_until <= now,
         )
 
     def _runnable_candidate_rows(self, *, now):
@@ -54,21 +61,22 @@ class BucketMigrationSchedulingMixin:
         migration_id: int,
         *,
         worker_id: str,
-        now,
-        lease_until,
+        lease_seconds: int,
+        work_condition,
     ) -> bool:
         def claim_once(write_db) -> bool:
+            now = utcnow()
             updated = write_db.execute(
                 update(BucketMigration)
                 .where(
                     BucketMigration.id == migration_id,
-                    self._runnable_work_condition(),
+                    work_condition,
                     self._available_lease_condition(now),
                 )
                 .values(
                     {
                         BucketMigration.worker_lease_owner: worker_id,
-                        BucketMigration.worker_lease_until: lease_until,
+                        BucketMigration.worker_lease_until: now + timedelta(seconds=max(15, int(lease_seconds))),
                         BucketMigration.updated_at: now,
                     }
                 )
@@ -78,14 +86,77 @@ class BucketMigrationSchedulingMixin:
 
         return run_replayable_db_unit(self.db, claim_once)
 
+    def claim_next_preparation_id(self, *, worker_id: str, lease_seconds: int) -> Optional[int]:
+        if not worker_id:
+            raise ValueError("worker_id is required to claim a migration lease")
+        work_condition = self._preparation_work_condition()
+        candidates = self.db.scalars(
+            select(BucketMigration.id)
+            .where(work_condition, self._available_lease_condition(utcnow()))
+            .order_by(BucketMigration.preparation_requested_at, BucketMigration.id)
+            .limit(50)
+        ).all()
+        for migration_id in candidates:
+            if self._claim_migration_lease(
+                migration_id,
+                worker_id=worker_id,
+                lease_seconds=lease_seconds,
+                work_condition=work_condition,
+            ):
+                return migration_id
+        return None
+
+    def _renew_migration_lease(self, migration_id: int, *, worker_id: str, lease_seconds: int) -> bool:
+        def renew_once(write_db) -> bool:
+            owner_row = write_db.scalar(
+                select(BucketMigration.id)
+                .where(BucketMigration.id == migration_id, BucketMigration.worker_lease_owner == worker_id)
+                .with_for_update()
+            )
+            if owner_row is None:
+                return False
+            # Evaluate the deadline after any wait for a competing write.
+            now = utcnow()
+            updated = write_db.execute(
+                update(BucketMigration)
+                .where(
+                    BucketMigration.id == migration_id,
+                    BucketMigration.worker_lease_owner == worker_id,
+                    BucketMigration.worker_lease_until > now,
+                    or_(self._runnable_work_condition(), self._preparation_work_condition()),
+                )
+                .values(
+                    worker_lease_until=now + timedelta(seconds=max(15, int(lease_seconds))),
+                    updated_at=now,
+                )
+                .execution_options(synchronize_session=False)
+            ).rowcount
+            return updated == 1
+
+        return run_replayable_db_unit(self.db, renew_once)
+
+    def _release_migration_lease(self, migration_id: int, *, worker_id: str) -> None:
+        def release_once(write_db) -> None:
+            now = utcnow()
+            write_db.execute(
+                update(BucketMigration)
+                .where(
+                    BucketMigration.id == migration_id,
+                    BucketMigration.worker_lease_owner == worker_id,
+                    BucketMigration.worker_lease_until > now,
+                )
+                .values(worker_lease_owner=None, worker_lease_until=None)
+                .execution_options(synchronize_session=False)
+            )
+
+        run_replayable_db_unit(self.db, release_once)
+
     def claim_next_runnable_migration_id(
         self, *, worker_id: str, lease_seconds: int
     ) -> Optional[int]:
         if not worker_id:
             raise ValueError("worker_id is required to claim a migration lease")
         now = utcnow()
-        lease_duration = max(15, int(lease_seconds))
-        lease_until = now + timedelta(seconds=lease_duration)
         limits = self._load_runtime_limits()
         max_active_per_endpoint = limits.max_active_per_endpoint
         endpoint_usage = self._active_endpoint_usage(now=now)
@@ -105,8 +176,8 @@ class BucketMigrationSchedulingMixin:
             if self._claim_migration_lease(
                 migration_id,
                 worker_id=worker_id,
-                now=now,
-                lease_until=lease_until,
+                lease_seconds=lease_seconds,
+                work_condition=self._runnable_work_condition(),
             ):
                 if self._claimed_migration_within_endpoint_limit(
                     migration_id,
@@ -136,8 +207,7 @@ class BucketMigrationSchedulingMixin:
                 BucketMigration.target_context_id,
             ).where(
                 self._runnable_work_condition(),
-                BucketMigration.worker_lease_until.isnot(None),
-                BucketMigration.worker_lease_until >= now,
+                BucketMigration.worker_lease_until > now,
             )
         ).all()
         for row in rows:
@@ -168,8 +238,7 @@ class BucketMigrationSchedulingMixin:
             )
             .where(
                 self._runnable_work_condition(),
-                BucketMigration.worker_lease_until.isnot(None),
-                BucketMigration.worker_lease_until >= now,
+                BucketMigration.worker_lease_until > now,
             )
             .order_by(BucketMigration.created_at.asc(), BucketMigration.id.asc())
         ).all()

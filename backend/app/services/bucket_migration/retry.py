@@ -7,7 +7,7 @@ from datetime import datetime
 from app.core.domain_errors import BucketMigrationItemNotFoundError
 from app.db import BucketMigration, BucketMigrationItem
 from app.utils.time import utcnow
-from .workflow import ACTIVE_STATUSES, require_action
+from .workflow import ACTIVE_MAINTENANCE_STATUSES, ACTIVE_STATUSES, require_action
 
 
 class BucketMigrationRetryMixin:
@@ -19,7 +19,7 @@ class BucketMigrationRetryMixin:
 
     def _ensure_manual_item_operation_allowed(self, migration: BucketMigration) -> None:
         self._assert_migration_creator_access(migration)
-        if migration.workflow_version != 2 or migration.maintenance_status in {"queued", "running"}:
+        if migration.workflow_version != 2 or migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES:
             raise ValueError("Historical or busy migrations cannot be replayed")
         if migration.status in ACTIVE_STATUSES:
             raise ValueError("Bucket-level actions are not available while migration is active")

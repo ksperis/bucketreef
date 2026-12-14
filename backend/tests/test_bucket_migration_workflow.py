@@ -170,7 +170,7 @@ def test_check_is_queued_persisted_and_never_starts(prepared, db_session):
     assert not available_actions(detail)["start"]["enabled"]
 
 
-def test_preparation_lease_claim_and_release_retry_sqlite_busy_snapshot(
+def test_preparation_lease_claim_and_completion_retry_sqlite_busy_snapshot(
     prepared, db_session
 ):
     service, migration, _ = prepared
@@ -186,17 +186,19 @@ def test_preparation_lease_claim_and_release_retry_sqlite_busy_snapshot(
         )
 
     assert claimed == migration.id
+    service._bind_workflow_lease(migration.id, "check")
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session, "UPDATE bucket_migrations"
-    ) as release_statements:
-        released = service._release_preparation_lease(
-            migration.id, worker_id="check"
+    ) as completion_statements:
+        completed = service._complete_precheck_report(
+            migration, {"errors": 0}, revision=migration.configuration_revision, active_checks=True
         )
 
-    assert released.worker_lease_owner is None
-    assert released.worker_lease_until is None
+    assert completed.preparation_status == "ready"
+    assert completed.worker_lease_owner is None
+    assert completed.worker_lease_until is None
     assert len(claim_statements) >= 2
-    assert len(release_statements) >= 2
+    assert len(completion_statements) >= 2
 
 
 def test_active_checks_require_explicit_start_and_current_revision(prepared):

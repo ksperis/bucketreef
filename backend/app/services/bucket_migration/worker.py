@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import get_settings
 from app.services.bucket_migration_service import BucketMigrationService
+from .execution_signals import WorkerLeaseLostError
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -110,6 +111,8 @@ class BucketMigrationWorker:
                         BucketMigrationService(db).run_precheck(
                             migration_id, worker_id=worker_id
                         )
+            except WorkerLeaseLostError:
+                logger.info("Bucket migration preparation lease ended before completion")
             except Exception:
                 logger.exception("Bucket migration preparation worker iteration failed")
             self._stop_event.wait(self._poll_interval_seconds)
@@ -137,6 +140,8 @@ class BucketMigrationWorker:
                                 worker_id=self._worker_id,
                                 lease_seconds=self._lease_seconds,
                             )
+                    except WorkerLeaseLostError:
+                        logger.info("Bucket migration lease ended before completion: migration=%s", migration_id)
                     except Exception as exc:  # noqa: BLE001
                         logger.exception(
                             "Bucket migration worker failed while processing migration %s",

@@ -14,6 +14,7 @@ PRECHECK_MAX_AGE = timedelta(minutes=15)
 ACTIVE_STATUSES = frozenset(
     {"queued", "running", "pause_requested", "cancel_requested"}
 )
+ACTIVE_MAINTENANCE_STATUSES = frozenset({"queued", "running"})
 FINAL_STATUSES = frozenset(
     {
         "completed",
@@ -45,7 +46,7 @@ class _WorkflowFacts:
             busy=(
                 migration.status in ACTIVE_STATUSES
                 or migration.preparation_status == "checking"
-                or migration.maintenance_status in {"queued", "running"}
+                or migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES
             ),
             recovery=any(item.preparation_effects for item in items),
             modern=migration.workflow_version == 2,
@@ -131,7 +132,7 @@ def _transfer_action_rules(
         "stop": (
             facts.modern
             and migration.status in {*ACTIVE_STATUSES, "paused", "awaiting_cutover"}
-            and migration.maintenance_status not in {"queued", "running"},
+            and migration.maintenance_status not in ACTIVE_MAINTENANCE_STATUSES,
             "There is no active transfer to stop.",
         ),
     }

@@ -16,7 +16,7 @@ from .persistence_safety import (
 )
 from .execution_runtime import ResolvedContext
 from .execution_signals import WorkerLeaseLostError
-from .workflow import ACTIVE_STATUSES, FINAL_STATUSES
+from .workflow import ACTIVE_MAINTENANCE_STATUSES, ACTIVE_STATUSES, FINAL_STATUSES
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -214,7 +214,7 @@ class BucketMigrationExecutionControlMixin:
         migration = self.get_migration(migration_id)
         self._bind_workflow_lease(migration_id, worker_id)
         self._assert_migration_creator_access(migration)
-        if migration.maintenance_status in {"queued", "running"}:
+        if migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES:
             self.run_maintenance(migration_id, worker_id=worker_id, lease_seconds=effective_lease_seconds)
             return
         if migration.workflow_version != 2:

@@ -56,7 +56,7 @@ from app.services.bucket_migration.diagnostics import (
 from app.services.bucket_migration.precheck_item_inspection import BucketMigrationItemInspector
 from app.services.bucket_migration.precheck_rules import BucketMigrationPrecheckRules
 from app.services.bucket_migration.execution_runtime import ResolvedContext
-from app.services.bucket_migration.execution_signals import MigrationControlRequested
+from app.services.bucket_migration.execution_signals import MigrationControlRequested, WorkerLeaseLostError
 from app.services.bucket_migration.worker import BucketMigrationWorker
 from app.services.bucket_migration_service import BucketMigrationService
 from app.services.app_settings_service import bootstrap_app_settings_for_db
@@ -1295,6 +1295,54 @@ def test_claim_next_runnable_migration_reclaims_expired_lease(db_session):
     db_session.refresh(migration)
     assert second_claim == migration.id
     assert migration.worker_lease_owner == "worker-2"
+
+
+@pytest.mark.parametrize(
+    ("work_state", "claim_method"),
+    [
+        ({"status": "queued"}, "claim_next_runnable_migration_id"),
+        ({"status": "draft", "preparation_status": "checking"}, "claim_next_preparation_id"),
+        ({"status": "completed", "maintenance_status": "queued"}, "claim_next_runnable_migration_id"),
+    ],
+)
+def test_expired_migration_lease_cannot_be_renewed_or_used_to_persist(db_session, work_state, claim_method):
+    migration = BucketMigration(
+        source_context_id="1",
+        target_context_id="2",
+        worker_lease_owner="expired-worker",
+        worker_lease_until=datetime.now(timezone.utc) + timedelta(minutes=5),
+        **work_state,
+    )
+    migration.items = [BucketMigrationItem(source_bucket="source", target_bucket="target")]
+    db_session.add(migration)
+    db_session.commit()
+    migration_id = migration.id
+    item_id = migration.items[0].id
+    service = BucketMigrationService(db_session)
+    service._bind_workflow_lease(migration_id, "expired-worker")
+    migration.worker_lease_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+
+    assert not service._renew_migration_lease(migration_id, worker_id="expired-worker", lease_seconds=60)
+    assert service._control_state(migration_id, worker_id="expired-worker") == "lost_lease"
+    service.fail_migration_fatal(migration_id, error=RuntimeError("late failure"), worker_id="expired-worker")
+    with pytest.raises(WorkerLeaseLostError):
+        service._persist_migration_checkpoint(migration_id, lambda row: setattr(row, "status", "failed"))
+
+    replacement = BucketMigrationService(db_session)
+    assert getattr(replacement, claim_method)(worker_id="replacement", lease_seconds=60) == migration_id
+    assert replacement._renew_migration_lease(migration_id, worker_id="replacement", lease_seconds=60)
+
+    with pytest.raises(WorkerLeaseLostError):
+        service._persist_item_checkpoint(
+            migration_id, item_id, lambda _migration, item: setattr(item, "status", "failed")
+        )
+    with pytest.raises(WorkerLeaseLostError):
+        service._persist_migration_checkpoint(migration_id, lambda row: setattr(row, "status", "failed"))
+    db_session.refresh(migration)
+    assert migration.worker_lease_owner == "replacement"
+    assert all(getattr(migration, field) == value for field, value in work_state.items())
+    assert db_session.get(BucketMigrationItem, item_id).status == "pending"
 
 
 def test_claim_next_runnable_migration_respects_max_active_per_endpoint(db_session):
@@ -5755,6 +5803,7 @@ def test_fail_migration_fatal_marks_failed_and_releases_lease(db_session, monkey
         status="running",
         parallelism_max=4,
         worker_lease_owner="worker-1",
+        worker_lease_until=datetime.now(timezone.utc) + timedelta(minutes=5),
     )
     db_session.add(migration)
     db_session.flush()
@@ -5808,6 +5857,7 @@ def test_fail_migration_fatal_retries_sqlite_busy_snapshot(db_session):
         status="running",
         parallelism_max=4,
         worker_lease_owner="worker-1",
+        worker_lease_until=datetime.now(timezone.utc) + timedelta(minutes=5),
     )
     db_session.add(migration)
     db_session.flush()
@@ -5858,6 +5908,7 @@ def test_fail_migration_fatal_is_idempotent_for_final_status(db_session):
         status="completed",
         parallelism_max=4,
         worker_lease_owner="worker-1",
+        worker_lease_until=datetime.now(timezone.utc) + timedelta(minutes=5),
     )
     db_session.add(migration)
     db_session.commit()
