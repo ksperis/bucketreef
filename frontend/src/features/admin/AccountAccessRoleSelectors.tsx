@@ -12,10 +12,12 @@ import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
 import BrowserAccessModeSelect, { ACCOUNT_BROWSER_MODES } from "./BrowserAccessModeSelect";
 
-const activeManagerRoleClass =
+const privilegedAccessClass =
   "border-amber-300 bg-amber-50 font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100";
-const activePortalRoleClass =
+const standardAccessClass =
   "border-sky-300 bg-sky-50 font-semibold text-sky-900 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-100";
+const rootAccessClass =
+  "border-red-300 bg-red-50 font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100";
 
 type AccountRoleSelectProps = {
   value: AccountAccessGrant;
@@ -59,7 +61,7 @@ export function ManagerAccountRoleSelect({
       {...(describedBy ? { "aria-describedby": describedBy } : {})}
       size="compact"
       fieldClassName={fieldClassName}
-      className={value.manager_role ? activeManagerRoleClass : undefined}
+      className={value.manager_role ? privilegedAccessClass : undefined}
       value={value.manager_role ?? ""}
       onChange={(event) => {
         const managerRole = parseManagerAccountRole(event.target.value);
@@ -105,7 +107,7 @@ export function PortalAccountRoleSelect({
       {...(describedBy ? { "aria-describedby": describedBy } : {})}
       size="compact"
       fieldClassName={fieldClassName}
-      className={value.portal_role ? activePortalRoleClass : undefined}
+      className={value.portal_role === "portal_manager" ? privilegedAccessClass : value.portal_role === "portal_user" ? standardAccessClass : undefined}
       value={value.portal_role ?? ""}
       onChange={(event) =>
         onChange({
@@ -154,6 +156,7 @@ export function BrowserAccountRoleSelect({ value, onChange, label }: Pick<Accoun
       label={label}
       modes={ACCOUNT_BROWSER_MODES}
       value={value.browser_mode}
+      className={value.browser_mode === "account_root" ? rootAccessClass : value.browser_mode ? standardAccessClass : undefined}
       onChange={(browser_mode) => onChange({ ...copyAccountAccessGrant(value), browser_mode })}
     />
   );

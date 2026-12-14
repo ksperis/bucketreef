@@ -632,6 +632,74 @@ test("files UI: folder, upload, preview, download and multiple deletion", async 
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`account access privilege colors in ${theme} mode`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, "/admin/s3-accounts");
+    // Include a legacy root grant in the isolated demo, where shared identity is disabled.
+    const account = await api(page, "/admin/accounts/101");
+    expect(account.status).toBe(200);
+    const links = account.data.user_links.map((link: { user_id: number; browser_mode: string | null }) =>
+      link.user_id === 2 ? { ...link, browser_mode: "account_root" } : link,
+    );
+    expect((await api(page, "/admin/accounts/101", "PATCH", { user_links: links })).status).toBe(200);
+    await page.reload();
+    if (theme === "dark") {
+      await page.getByRole("button", { name: "Switch to dark theme", exact: true }).click();
+      await expect(page.locator("html")).toHaveClass(/dark/);
+    } else {
+      await expect(page.locator("html")).not.toHaveClass(/dark/);
+    }
+    await page.getByRole("row").filter({ hasText: "Helios Retail" }).getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("tab", { name: "User access" }).click();
+    const panel = page.getByRole("tabpanel", { name: "User access" });
+
+    const manager = panel.getByRole("combobox", { name: "Manager role for sam.martin@example.com", exact: true });
+    const neutral = panel.getByRole("combobox", { name: "Portal role for sam.martin@example.com", exact: true });
+    const root = panel.getByRole("combobox", { name: "Browser access · sam.martin@example.com", exact: true });
+    const portalUser = panel.getByRole("combobox", { name: "Portal role for jordan.martin@example.com", exact: true });
+    const portalManager = panel.getByRole("combobox", { name: "Portal role for morgan.martin@example.com", exact: true });
+    const portalBrowser = panel.getByRole("combobox", { name: "Browser access · jordan.martin@example.com", exact: true });
+    const noManager = panel.getByRole("combobox", { name: "Manager role for jordan.martin@example.com", exact: true });
+    const colors = theme === "dark" ? {
+      standard: ["rgb(224, 242, 254)", "rgba(8, 47, 73, 0.6)"],
+      privileged: ["rgb(254, 243, 199)", "rgba(69, 26, 3, 0.6)"],
+      root: ["rgb(254, 226, 226)", "rgba(69, 10, 10, 0.6)"],
+    } : {
+      standard: ["rgb(12, 74, 110)", "rgb(240, 249, 255)"],
+      privileged: ["rgb(120, 53, 15)", "rgb(255, 251, 235)"],
+      root: ["rgb(127, 29, 29)", "rgb(254, 242, 242)"],
+    };
+    const expectColors = async (control: Locator, [foreground, background]: string[]) => {
+      await expect(control).toHaveCSS("color", foreground);
+      await expect(control).toHaveCSS("background-color", background);
+    };
+    await expect(manager).toHaveValue("account_administrator");
+    await expect(portalManager).toHaveValue("portal_manager");
+    await expect(portalUser).toHaveValue("portal_user");
+    await expect(portalBrowser).toHaveValue("portal");
+    await expect(root).toHaveValue("account_root");
+    await expectColors(manager, colors.privileged);
+    await expectColors(portalManager, colors.privileged);
+    await expectColors(portalUser, colors.standard);
+    await expectColors(portalBrowser, colors.standard);
+    await expectColors(root, colors.root);
+    const neutralColors = await neutral.evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.color, style.backgroundColor];
+    });
+    await expectColors(noManager, neutralColors);
+    await panel.screenshot({ path: info.outputPath(`account-access-${theme}.png`), animations: "disabled" });
+    await root.selectOption("");
+    await expectColors(root, neutralColors);
+    await root.selectOption("personal_iam");
+    await expectColors(root, colors.standard);
+    await root.focus();
+    await expect(root).toBeFocused();
+  });
+}
+
 test("portal primary listing links keep button contrast in dark mode", async ({ page }) => {
   await open(page, "/portal/shares?demoPersona=project-manager");
   await page.getByRole("button", { name: "Switch to dark theme", exact: true }).click();

@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AccountAccessGrant } from "../../api/accountAccess";
 import AccountAccessRoleSelectors from "./AccountAccessRoleSelectors";
 
 const { portal } = vi.hoisted(() => ({ portal: { enabled: true } }));
 vi.mock("../../components/GeneralSettingsContext", () => ({
-  useGeneralSettings: () => ({ generalSettings: { portal_enabled: portal.enabled } }),
+  useGeneralSettings: () => ({ generalSettings: { portal_enabled: portal.enabled, browser_enabled: true, browser_root_enabled: true, allow_shared_identity_access: true } }),
 }));
 
 describe("AccountAccessRoleSelectors", () => {
@@ -52,6 +53,36 @@ describe("AccountAccessRoleSelectors", () => {
     expect(
       screen.getByRole("combobox", { name: "Portal role for Research Archive" }),
     ).toHaveClass("bg-sky-50", "font-semibold");
+  });
+
+  it.each<{
+    grant: AccountAccessGrant;
+    tones: [string | null, string | null, string | null];
+  }>([
+    { grant: { manager_role: null, portal_role: null, browser_mode: null, allow_manager_browser_data_access: false }, tones: [null, null, null] },
+    { grant: { manager_role: "account_administrator", portal_role: "portal_user", browser_mode: "portal", allow_manager_browser_data_access: false }, tones: ["amber", "sky", "sky"] },
+    { grant: { manager_role: "account_administrator", portal_role: "portal_manager", browser_mode: "personal_iam", allow_manager_browser_data_access: false }, tones: ["amber", "amber", "sky"] },
+    { grant: { manager_role: null, portal_role: null, browser_mode: "account_root", allow_manager_browser_data_access: false }, tones: [null, null, "red"] },
+  ])("uses the common privilege palette for $grant", ({ grant, tones }) => {
+    render(<AccountAccessRoleSelectors label="Project" value={grant} onChange={vi.fn()} />);
+
+    const selects = [
+      screen.getByRole("combobox", { name: "Manager role for Project" }),
+      screen.getByRole("combobox", { name: "Portal role for Project" }),
+      screen.getByRole("combobox", { name: "Browser access · Project" }),
+    ];
+    selects.forEach((select, index) => {
+      const tone = tones[index];
+      for (const hue of ["amber", "sky", "red"]) {
+        const classes = [`border-${hue}-300`, `bg-${hue}-50`, `text-${hue}-900`, `dark:border-${hue}-800`, `dark:bg-${hue}-950/60`, `dark:text-${hue}-100`];
+        for (const className of classes) {
+          if (tone === hue) expect(select).toHaveClass(className);
+          else expect(select).not.toHaveClass(className);
+        }
+      }
+      if (tone) expect(select).toHaveClass("font-semibold");
+      else expect(select).not.toHaveClass("font-semibold");
+    });
   });
 
   it("keeps Portal roles editable independently of local surface state", () => {
