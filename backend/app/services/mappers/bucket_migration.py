@@ -6,6 +6,7 @@ from collections import Counter
 from typing import Any, Optional
 
 from app.services.bucket_migration.item_counts import MigrationItemCounts, migration_item_counts
+from app.services.bucket_migration.precheck_reporting import count_diagnostics
 from app.services.bucket_migration.workflow import available_actions, preparation_state
 
 from app.db import BucketMigration, BucketMigrationEvent, BucketMigrationItem
@@ -41,28 +42,35 @@ def migration_precheck_report_to_view(
     report = load_migration_object(value)
     if report is None:
         return None
+    migration_counts = count_diagnostics(report["checks"])
+    errors = migration_counts.blocking_errors
+    warnings = migration_counts.warnings
     items: list[BucketMigrationPrecheckItemView] = []
     for raw_item in _precheck_report_items(report):
         if not isinstance(raw_item, dict):
             raise ValueError("Persisted bucket migration precheck item must be an object")
+        checks = raw_item["checks"]
+        counts = count_diagnostics(checks)
+        errors += counts.blocking_errors
+        warnings += counts.warnings
         items.append(
             BucketMigrationPrecheckItemView(
                 item_id=raw_item["item_id"],
                 source_bucket=raw_item["source_bucket"],
                 strategy=raw_item["strategy"],
                 state=raw_item["state"],
-                blocking=bool(raw_item["blocking"]),
-                warnings=int(raw_item["warnings"]),
+                blocking=counts.blocking,
+                warnings=counts.warnings,
                 settings_copied=raw_item["settings_copied"],
                 settings_omitted=raw_item["settings_omitted"],
                 source_object_count=raw_item.get("source_object_count"),
-                checks=raw_item["checks"],
+                checks=checks,
             )
         )
     return BucketMigrationPrecheckReportView(
-        errors=int(report.get("errors", 0)),
-        warnings=int(report.get("warnings", 0)),
-        checks=report.get("checks") or [],
+        errors=errors,
+        warnings=warnings,
+        checks=report["checks"],
         items=items,
     )
 

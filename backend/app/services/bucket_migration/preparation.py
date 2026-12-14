@@ -29,7 +29,7 @@ from .diagnostics import (
     MigrationSettingsCopyError,
 )
 from .execution_signals import WorkerLeaseLostError
-from .precheck_reporting import create_precheck_report
+from .precheck_reporting import count_diagnostics, create_precheck_report, report_diagnostics
 from .workflow import require_action
 
 
@@ -213,6 +213,7 @@ class BucketMigrationPreparationMixin:
     ):
         migration_id = int(migration.id)
         report_snapshot = deepcopy(report)
+        blocking_errors = count_diagnostics(report_diagnostics(report_snapshot)).blocking_errors
         completed_at = utcnow()
 
         def complete_once(current: BucketMigration) -> None:
@@ -225,13 +226,13 @@ class BucketMigrationPreparationMixin:
             report_value["active_checks"] = active_checks
             report_value["status"] = (
                 "failed"
-                if report_value.get("errors")
+                if blocking_errors
                 else "passed" if active_checks else "pending"
             )
             current.precheck_report = report_value
             current.preparation_status = (
                 "blocked"
-                if report_value.get("errors")
+                if blocking_errors
                 else "ready" if active_checks else "unverified"
             )
             current.precheck_checked_at = completed_at
@@ -245,7 +246,7 @@ class BucketMigrationPreparationMixin:
                 message="Preparation checks completed.",
                 metadata={
                     "revision": revision,
-                    "errors": report_value.get("errors", 0),
+                    "errors": blocking_errors,
                     "active_checks": active_checks,
                 },
             )
@@ -277,10 +278,10 @@ class BucketMigrationPreparationMixin:
             )
             report.update(
                 status="failed",
-                errors=max(1, int(report.get("errors", 0))),
                 configuration_revision=revision,
             )
             report["checks"] = [
+                *report["checks"],
                 {
                     "code": "preparation_interrupted",
                     "severity": "error",

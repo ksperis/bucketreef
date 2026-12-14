@@ -1,5 +1,15 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Bucket migration diagnostic counts
+
+Apply revision `0289_derive_precheck_diagnostic_counts` before starting the
+updated backend. It removes duplicated totals from saved preparation reports.
+The Manager API counts errors and warnings from
+the saved diagnostics, including checkpoints from interrupted preparations.
+The migration preserves inspection data and adds a diagnostic for historical
+context failures recorded only as text. Downgrade rebuilds the totals from the
+diagnostics.
+
 ## Bucket migration progress counts
 
 Apply revision `0288_derive_preparation_item_count` before starting the updated

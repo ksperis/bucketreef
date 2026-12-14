@@ -2,7 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from app.core.sensitive_data import sanitized_error_log_detail, sanitize_error_detail
@@ -29,37 +30,25 @@ UNSUPPORTED_BUCKET_SETTINGS = (
 
 
 @dataclass(frozen=True)
-class PlannedPrecheckItem:
-    report: dict[str, Any]
-    infos: int
-    warnings: int
+class PrecheckDiagnosticCounts:
     blocking_errors: int
-    unsupported_features: frozenset[str]
+    warnings: int
+    blocking: bool
 
 
-@dataclass
-class PrecheckAggregation:
-    infos: int = 0
-    warnings: int = 0
-    blocking_errors: int = 0
-    unsupported_features: set[str] = field(default_factory=set)
-
-    def add(self, planned: PlannedPrecheckItem) -> None:
-        self.infos += planned.infos
-        self.warnings += planned.warnings
-        self.blocking_errors += planned.blocking_errors
-        self.unsupported_features.update(planned.unsupported_features)
+def report_diagnostics(report: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    yield from report["checks"]
+    for item in report["items"]:
+        yield from item["checks"]
 
 
 def create_precheck_report(*, checked_at: Any) -> dict[str, Any]:
     return {
-        "status": "passed",
+        "status": "pending",
         "checked_at": checked_at.isoformat(),
         "contexts": {},
         "items": [],
-        "errors": 0,
-        "warnings": 0,
-        "summary": {},
+        "checks": [],
         "capabilities": {},
         "unsupported_features": [],
     }
@@ -102,19 +91,16 @@ def build_diagnostic(
     ).model_dump(mode="json")
 
 
-def count_diagnostics(entries: list[dict[str, Any]]) -> dict[str, int]:
-    summary = {"errors": 0, "warnings": 0, "infos": 0, "blocking_errors": 0}
+def count_diagnostics(entries: Iterable[dict[str, Any]]) -> PrecheckDiagnosticCounts:
+    blocking_errors = warnings = 0
+    blocking = False
     for entry in entries:
-        severity = str(entry.get("severity") or "").strip().lower()
-        if severity == "error":
-            summary["errors"] += 1
-            if bool(entry.get("blocking")):
-                summary["blocking_errors"] += 1
-        elif severity == "warning":
-            summary["warnings"] += 1
-        else:
-            summary["infos"] += 1
-    return summary
+        severity = entry["severity"]
+        blocks = bool(entry["blocking"])
+        blocking_errors += severity == "error" and blocks
+        warnings += severity == "warning"
+        blocking |= blocks
+    return PrecheckDiagnosticCounts(blocking_errors=blocking_errors, warnings=warnings, blocking=blocking)
 
 
 def planned_bucket_settings(
@@ -150,102 +136,45 @@ def build_planned_item_report(
     source_profile: dict[str, Any] | None,
     target_profile: dict[str, Any] | None,
     strategy: str,
-    unsupported_features: frozenset[str],
     checks: list[dict[str, Any]],
     copy_bucket_settings: bool,
-) -> PlannedPrecheckItem:
-    counts = count_diagnostics(checks)
+    active_checks_enabled: bool,
+) -> dict[str, Any]:
     settings_copied, settings_omitted = planned_bucket_settings(
         profile=source_profile,
         strategy=strategy,
         copy_bucket_settings=copy_bucket_settings,
     )
-    return PlannedPrecheckItem(
-        report={
-            "item_id": item.id,
-            "source_bucket": item.source_bucket,
-            "target_bucket": item.target_bucket,
-            "strategy": strategy,
-            "settings_copied": settings_copied,
-            "settings_omitted": settings_omitted,
-            "blocking": any(entry["blocking"] for entry in checks),
-            "source_object_count": source_object_count,
-            "target_object_count": target_object_count,
-            "source_profile": source_profile,
-            "target_profile": target_profile,
-            "checks": checks,
-            "errors": counts["errors"],
-            "warnings": counts["warnings"],
-        },
-        infos=counts["infos"],
-        warnings=counts["warnings"],
-        blocking_errors=counts["blocking_errors"],
-        unsupported_features=unsupported_features,
-    )
-
-
-def finalize_context_failure_report(
-    report: dict[str, Any],
-    *,
-    item_count: int,
-    entries: list[dict[str, Any]],
-) -> dict[str, Any]:
-    counts = count_diagnostics(entries)
-    report["errors"] = counts["errors"]
-    report["warnings"] = counts["warnings"]
-    report["status"] = "failed"
-    report["summary"] = {
-        "items": item_count,
-        "infos": counts["infos"],
-        "warnings": counts["warnings"],
-        "errors": counts["errors"],
-        "blocking_errors": counts["blocking_errors"],
+    return {
+        "item_id": item.id,
+        "source_bucket": item.source_bucket,
+        "target_bucket": item.target_bucket,
+        "strategy": strategy,
+        "state": _planned_item_state(checks, active_checks_enabled=active_checks_enabled),
+        "settings_copied": settings_copied,
+        "settings_omitted": settings_omitted,
+        "source_object_count": source_object_count,
+        "target_object_count": target_object_count,
+        "source_profile": source_profile,
+        "target_profile": target_profile,
+        "checks": checks,
     }
-    report["checks"] = entries
-    return report
 
 
-def finalize_precheck_report(
-    report: dict[str, Any],
-    *,
-    aggregation: PrecheckAggregation,
-) -> dict[str, Any]:
-    report["unsupported_features"] = sorted(aggregation.unsupported_features)
-    report["errors"] = aggregation.blocking_errors
-    report["warnings"] = aggregation.warnings
-    report["status"] = "failed" if aggregation.blocking_errors > 0 else "passed"
-    report["summary"] = {
-        "items": len(report["items"]),
-        "infos": aggregation.infos,
-        "warnings": aggregation.warnings,
-        "errors": aggregation.blocking_errors,
-        "blocking_errors": aggregation.blocking_errors,
-        "strategies": {
-            strategy: sum(
-                item.get("strategy") == strategy for item in report["items"]
-            )
-            for strategy in (
-                "current_only",
-                "version_aware",
-            )
-        },
-    }
-    return report
-
-
-def planned_item_state(
-    planned: PlannedPrecheckItem,
+def _planned_item_state(
+    checks: list[dict[str, Any]],
     *,
     active_checks_enabled: bool,
 ) -> str:
     only_active_pending = all(
         not entry["blocking"] or entry["code"] == "active_checks_required"
-        for entry in planned.report["checks"]
+        for entry in checks
     )
     if only_active_pending and not active_checks_enabled:
         return "unverified"
-    if planned.blocking_errors:
+    counts = count_diagnostics(checks)
+    if counts.blocking_errors:
         return "blocked"
-    if planned.warnings:
+    if counts.warnings:
         return "warning"
     return "ready"

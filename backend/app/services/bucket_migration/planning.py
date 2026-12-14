@@ -427,8 +427,9 @@ class BucketMigrationPlanningMixin:
         try:
             self._revalidate_transfer_preconditions(migration)
         except ValueError as exc:
-            report = dict(saved_report or {"items": []})
+            report = dict(saved_report or {"items": [], "checks": []})
             report["checks"] = [
+                *report["checks"],
                 build_diagnostic(
                     code="start_precondition_changed",
                     severity="error",
@@ -437,7 +438,6 @@ class BucketMigrationPlanningMixin:
                     message=sanitized_error_log_detail(exc),
                 )
             ]
-            report["errors"] = max(1, report.get("errors", 0))
             report["status"] = "failed"
 
             def record_failure(write_db: Session) -> None:

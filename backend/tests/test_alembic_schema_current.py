@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0289_derive_precheck_diagnostic_counts",
     "0288_derive_preparation_item_count",
     "0287_derive_migration_item_counts",
     "0286_remove_manager_private_provisioning",

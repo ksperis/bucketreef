@@ -2,7 +2,6 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any, Callable
 
 from app.core.sensitive_data import sanitized_error_log_detail
@@ -17,22 +16,11 @@ from .precheck_item_inspection import (
 from .precheck_reporting import (
     SUPPORTED_BUCKET_SETTINGS,
     UNSUPPORTED_BUCKET_SETTINGS,
-    PlannedPrecheckItem,
-    PrecheckAggregation,
     build_diagnostic,
     build_planned_item_report,
     create_precheck_report,
-    finalize_context_failure_report,
-    finalize_precheck_report,
-    planned_item_state,
 )
 from .precheck_rules import BucketMigrationPrecheckRules
-
-
-@dataclass(frozen=True)
-class _SourcePlan:
-    strategy: str
-    unsupported_features: frozenset[str]
 
 
 class BucketMigrationPrecheckPlanner:
@@ -63,18 +51,12 @@ class BucketMigrationPrecheckPlanner:
         profile: dict[str, Any] | None,
         object_count: int | None,
         add_check: Callable[..., None],
-    ) -> _SourcePlan:
+    ) -> str:
         if profile is None:
-            return _SourcePlan(
-                strategy="current_only",
-                unsupported_features=frozenset(),
-            )
+            return "current_only"
 
         profile["current_object_count"] = object_count
         unsupported_settings = list(profile.get("unsupported_settings") or [])
-        unsupported_features = frozenset(
-            str(setting) for setting in unsupported_settings
-        )
         strategy = self._rules.evaluate_source_strategy(
             profile=profile,
             add_check=add_check,
@@ -101,10 +83,7 @@ class BucketMigrationPrecheckPlanner:
                 add_check=add_check,
             )
 
-        return _SourcePlan(
-            strategy=strategy.strategy,
-            unsupported_features=unsupported_features,
-        )
+        return strategy.strategy
 
     def _resolve_contexts(
         self,
@@ -197,7 +176,7 @@ class BucketMigrationPrecheckPlanner:
         checked_at: Any,
         probe_policy: Any,
         same_endpoint_copy_enabled: bool,
-    ) -> tuple[PlannedPrecheckItem, dict[str, Any]]:
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         checks, add_check = self._create_item_check_collector(
             source_ctx,
             target_ctx,
@@ -224,8 +203,9 @@ class BucketMigrationPrecheckPlanner:
             return build_planned_item_report(
                 item=item, source_object_count=None, target_object_count=None,
                 source_profile=None, target_profile=None, strategy="current_only",
-                unsupported_features=frozenset(), checks=checks,
+                checks=checks,
                 copy_bucket_settings=migration.copy_bucket_settings,
+                active_checks_enabled=self._service._preparation_active_checks,
             ), item_plan
         source, target = self._inspect_item_buckets(
             source_ctx,
@@ -234,7 +214,7 @@ class BucketMigrationPrecheckPlanner:
             probe_policy=probe_policy,
             add_check=add_check,
         )
-        source_plan = self._plan_source_bucket(
+        strategy = self._plan_source_bucket(
             source_ctx,
             item,
             migration,
@@ -250,7 +230,7 @@ class BucketMigrationPrecheckPlanner:
             source_access_ok=source.access_ok,
             source_profile=source.profile,
             target_exists=target.exists,
-            strategy=source_plan.strategy,
+            strategy=strategy,
             same_endpoint_copy_enabled=same_endpoint_copy_enabled,
             add_check=add_check,
         )
@@ -260,7 +240,7 @@ class BucketMigrationPrecheckPlanner:
             source_object_count=source.object_count,
             target_object_count=target.object_count,
             source_profile=source.profile,
-            strategy=source_plan.strategy,
+            strategy=strategy,
         )
         return (
             build_planned_item_report(
@@ -269,10 +249,10 @@ class BucketMigrationPrecheckPlanner:
                 target_object_count=target.object_count,
                 source_profile=source.profile,
                 target_profile=target.profile,
-                strategy=source_plan.strategy,
-                unsupported_features=source_plan.unsupported_features,
+                strategy=strategy,
                 checks=checks,
                 copy_bucket_settings=migration.copy_bucket_settings,
+                active_checks_enabled=self._service._preparation_active_checks,
             ),
             item_plan,
         )
@@ -370,17 +350,13 @@ class BucketMigrationPrecheckPlanner:
             report,
         )
         if source_ctx is None or target_ctx is None or context_entries:
-            return finalize_context_failure_report(
-                report,
-                item_count=len(migration.items),
-                entries=context_entries,
-            )
+            report["checks"] = context_entries
+            return report
 
         same_endpoint = bool(report.get("same_endpoint"))
         same_endpoint_copy_enabled = bool(
             same_endpoint and migration.use_same_endpoint_copy
         )
-        aggregation = PrecheckAggregation()
         probe_policy = self._inspector.build_probe_policy(
             copy_bucket_settings=migration.copy_bucket_settings
         )
@@ -389,7 +365,7 @@ class BucketMigrationPrecheckPlanner:
             if on_progress:
                 on_progress(report)
             self._service._preparation_item = item
-            planned, item_plan = self._plan_item(
+            item_report, item_plan = self._plan_item(
                 source_ctx,
                 target_ctx,
                 item,
@@ -398,16 +374,13 @@ class BucketMigrationPrecheckPlanner:
                 probe_policy=probe_policy,
                 same_endpoint_copy_enabled=same_endpoint_copy_enabled,
             )
-            planned.report["state"] = planned_item_state(
-                planned,
-                active_checks_enabled=bool(self._service._preparation_active_checks),
-            )
-            report["items"].append(planned.report)
+            report["items"].append(item_report)
             if on_progress:
                 on_progress(report, item_plan=item_plan)
-            aggregation.add(planned)
 
-        return finalize_precheck_report(
-            report,
-            aggregation=aggregation,
-        )
+        report["unsupported_features"] = sorted({
+            str(setting)
+            for item_report in report["items"]
+            for setting in ((item_report["source_profile"] or {}).get("unsupported_settings") or [])
+        })
+        return report

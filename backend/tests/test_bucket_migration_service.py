@@ -60,6 +60,7 @@ from app.services.bucket_migration.execution_signals import MigrationControlRequ
 from app.services.bucket_migration.worker import BucketMigrationWorker
 from app.services.bucket_migration_service import BucketMigrationService
 from app.services.app_settings_service import bootstrap_app_settings_for_db
+from app.services.mappers.bucket_migration import migration_precheck_report_to_view
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.webhook_catalog import MIGRATION_EVENT_TYPE
@@ -2795,9 +2796,10 @@ def test_run_precheck_interruption_persists_canonical_report(db_session):
     report = checked.precheck_report or {}
     assert report["status"] == "failed"
     assert report["items"] == []
-    assert report["errors"] == 1
-    assert report["warnings"] == 0
-    assert report["summary"] == {}
+    assert {"errors", "warnings", "summary"}.isdisjoint(report)
+    view = migration_precheck_report_to_view(report)
+    assert view.errors == 1
+    assert view.warnings == 0
     assert report["capabilities"] == {}
     assert report["unsupported_features"] == []
     assert isinstance(report["checked_at"], str) and report["checked_at"]
@@ -3006,7 +3008,7 @@ def test_run_precheck_passed_then_start_allowed(db_session):
     assert migration.preparation_status == "ready"
     assert migration.items[0].source_count == 12
     report = migration.precheck_report or {}
-    assert report.get("errors") == 0
+    assert migration_precheck_report_to_view(report).errors == 0
     assert "report_version" not in report
     assert report.get("status") == "passed"
     assert isinstance(report["items"][0]["checks"], list)
@@ -3057,7 +3059,7 @@ def test_run_precheck_failed_blocks_start(db_session):
     migration = service.run_precheck(migration.id, active_checks=True)
     assert migration.preparation_status == "blocked"
     report = migration.precheck_report or {}
-    assert int(report.get("errors") or 0) > 0
+    assert migration_precheck_report_to_view(report).errors > 0
 
     try:
         service.start_migration(migration.id, configuration_revision=1, confirm_write_interruption=True)
@@ -3409,7 +3411,8 @@ def test_run_precheck_passes_when_source_bucket_requires_version_aware_strategy(
     report = checked.precheck_report or {}
     item_report = report.get("items", [])[0]
     assert item_report.get("strategy") == "version_aware"
-    assert item_report.get("blocking") is False
+    assert {"errors", "warnings", "blocking"}.isdisjoint(item_report)
+    assert migration_precheck_report_to_view(report).items[0].blocking is False
     capabilities = report.get("capabilities") or {}
     assert capabilities.get("version_aware_available") is True
     assert capabilities.get("supported_strategies") == ["current_only", "version_aware"]
@@ -5552,7 +5555,7 @@ def test_run_precheck_fails_when_target_lock_probe_fails_in_fail_closed_mode(db_
     checked = service.run_precheck(migration.id, active_checks=True)
     assert checked.preparation_status == "blocked"
     report = checked.precheck_report or {}
-    assert int(report.get("errors") or 0) >= 1
+    assert migration_precheck_report_to_view(report).errors >= 1
     checks = report.get("items", [])[0].get("checks", [])
     assert any(
         str(message.get("code", "")) == "target_write_failed"
@@ -5595,7 +5598,7 @@ def test_run_precheck_fails_when_target_lock_probe_cleanup_fails_in_fail_closed_
     checked = service.run_precheck(migration.id, active_checks=True)
     assert checked.preparation_status == "blocked"
     report = checked.precheck_report or {}
-    assert int(report.get("errors") or 0) >= 1
+    assert migration_precheck_report_to_view(report).errors >= 1
     checks = report.get("items", [])[0].get("checks", [])
     assert any(
         "cleanup failed" in str(message.get("message", "")).lower()

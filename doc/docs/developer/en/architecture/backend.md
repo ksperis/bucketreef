@@ -230,6 +230,8 @@ The migration workflow separates draft preparation from transfer execution.
 transfer requires a successful report for the current draft. `workflow.py` uses
 the same action rules for the API and command validation. The Manager API counts
 checked buckets from the saved report entries.
+Preparation and the Manager API count blocking errors and warnings from the
+saved diagnostics at both migration and bucket level.
 Command writes compare the migration state captured before validation with the
 stored state in the same SQL update that changes it. Starting also checks the
 approved report's expiry and the saved item plans within that transaction.

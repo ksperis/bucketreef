@@ -33,6 +33,7 @@ from app.services.bucket_migration.diagnostics import (
     MigrationRecoveryError,
 )
 from app.services.bucket_migration.execution_object_models import BucketVersionEntry
+from app.services.bucket_migration.precheck_reporting import build_diagnostic
 from app.services.bucket_migration_service import BucketMigrationService
 from app.services.s3_client import S3OperationError
 from app.services.bucket_migration.workflow import PRECHECK_MAX_AGE, available_actions, preparation_state
@@ -192,7 +193,7 @@ def test_preparation_lease_claim_and_completion_retry_sqlite_busy_snapshot(
         db_session, "UPDATE bucket_migrations"
     ) as completion_statements:
         completed = service._complete_precheck_report(
-            migration, {"errors": 0}, revision=migration.configuration_revision, active_checks=True
+            migration, {"items": [], "checks": []}, revision=migration.configuration_revision, active_checks=True
         )
 
     assert completed.preparation_status == "ready"
@@ -901,7 +902,7 @@ def test_precheck_progress_tracks_the_saved_report(prepared, resuming):
     progress_counts: list[int] = []
     service.request_precheck(migration.id, active_checks=True)
     if resuming:
-        migration.precheck_report = {"items": [{"bucket": "source-bucket"}]}
+        migration.precheck_report = {"checks": [], "items": [{"bucket": "source-bucket", "checks": []}]}
         migration.worker_lease_owner = "expired-worker"
         migration.worker_lease_until = utcnow() - timedelta(seconds=1)
         service._commit()
@@ -915,8 +916,8 @@ def test_precheck_progress_tracks_the_saved_report(prepared, resuming):
         progress_counts.append(list_count())
         report = {
             "checked_at": checked_at.isoformat(),
-            "items": [{"bucket": "source-bucket"}],
-            "errors": 0,
+            "checks": [],
+            "items": [{"bucket": "source-bucket", "checks": []}],
         }
         on_progress(report)
         progress_counts.append(list_count())
@@ -931,6 +932,43 @@ def test_precheck_progress_tracks_the_saved_report(prepared, resuming):
     assert checked.preparation_status == "ready"
 
 
+def test_interrupted_preparation_counts_diagnostics_from_the_saved_checkpoint(prepared):
+    service, migration, _ = prepared
+
+    def interrupt_planning(current, *, checked_at, on_progress):
+        item = current.items[0]
+        on_progress({
+            "checked_at": checked_at.isoformat(),
+            "checks": [],
+            "items": [{
+                "item_id": item.id,
+                "source_bucket": item.source_bucket,
+                "strategy": "current_only",
+                "state": "blocked",
+                "settings_copied": [],
+                "settings_omitted": [],
+                "checks": [
+                    build_diagnostic(code="test_warning", severity="warning", blocking=False,
+                                     scope="source_bucket", message="Count unavailable"),
+                    build_diagnostic(code="test_error", severity="error", blocking=True,
+                                     scope="target_bucket", message="Destination unavailable"),
+                ],
+            }],
+        })
+        raise RuntimeError("Planning interrupted")
+
+    service._precheck_planner.run = interrupt_planning
+    stored = service.run_precheck(migration.id, active_checks=True)
+    detail = bucket_migration_to_detail(stored, items=stored.items, recent_events=[])
+
+    assert detail.preparation_status == "blocked"
+    assert detail.precheck_report.errors == 2
+    assert detail.precheck_report.warnings == 1
+    assert detail.precheck_report.items[0].blocking is True
+    assert detail.precheck_report.items[0].warnings == 1
+    assert [entry.code for entry in detail.precheck_report.checks] == ["preparation_interrupted"]
+
+
 def test_precheck_item_plan_checkpoint_retries_without_replaying_planner(
     prepared,
     db_session,
@@ -943,8 +981,8 @@ def test_precheck_item_plan_checkpoint_retries_without_replaying_planner(
         planner_calls += 1
         report = {
             "checked_at": checked_at.isoformat(),
-            "items": [{"bucket": "source-bucket"}],
-            "errors": 0,
+            "checks": [],
+            "items": [{"bucket": "source-bucket", "checks": []}],
         }
         on_progress(
             report,
@@ -2092,6 +2130,8 @@ def test_precheck_api_returns_202_and_result_survives_reopen(
             "checks",
         }
         assert "source_profile" not in reopened["precheck_report"]["items"][0]
+        assert reopened["precheck_report"]["errors"] == 0
+        assert reopened["precheck_report"]["items"][0]["blocking"] is True
         assert not reopened["available_actions"]["start"]["enabled"]
         queued_again = client.post(f"/api/manager/migrations/{migration.id}/precheck", json={})
         assert queued_again.status_code == 202
