@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const routes = [
   "/manager/buckets", "/manager/buckets/helios-documents", "/manager/users", "/manager/groups", "/manager/roles", "/manager/iam/policies", "/manager/metrics",
-  "/manager/browser?bucket=helios-documents&ctx=101",
+  "/browser?demoPersona=browser-user&ctx=conn-303&bucket=helios-documents",
   "/manager/users/backup-service", "/manager/users/backup-service/keys", "/manager/users/backup-service/groups", "/manager/users/backup-service/policies",
   "/manager/groups/applications", "/manager/groups/applications/members", "/manager/groups/applications/policies", "/manager/groups/applications/users",
   "/manager/roles/ApplicationReadOnly", "/manager/roles/ApplicationReadOnly/trust", "/manager/roles/ApplicationReadOnly/policies",

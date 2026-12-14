@@ -606,7 +606,7 @@ test("Browser only uses configured CORS and direct local transfers", async ({ pa
 });
 
 test("files UI: folder, upload, preview, download and multiple deletion", async ({ page }) => {
-  await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
+  await open(page, "/browser?demoPersona=browser-user&ctx=conn-303&bucket=helios-documents");
   await page.getByRole("button", { name: "New folder", exact: true }).click();
   await page.getByLabel("Folder name", { exact: true }).fill("ui-review");
   await page.getByRole("dialog", { name: "Create folder" }).getByRole("button", { name: "Create", exact: true }).click();
@@ -628,7 +628,7 @@ test("files UI: folder, upload, preview, download and multiple deletion", async 
   await page.getByRole("checkbox", { name: "Select ui-second.txt", exact: true }).check();
   await page.getByRole("button", { name: "Delete", exact: true }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: /Delete/, exact: false }).click();
-  await expect.poll(async () => (await api(page, "/browser/buckets/helios-documents/objects?context_id=101&query=ui-demo.txt")).data.objects.length).toBe(0);
+  await expect.poll(async () => (await api(page, "/browser/buckets/helios-documents/objects?context_id=conn-303&query=ui-demo.txt")).data.objects.length).toBe(0);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 

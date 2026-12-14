@@ -172,13 +172,12 @@ test("portal: shared space, Viewer restrictions, settings, archive and removal",
 });
 
 test("files: import boundaries include retained versions and rejected writes are atomic", async ({ page }) => {
-  await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
+  await open(page, "/browser?demoPersona=browser-user&ctx=conn-303&bucket=helios-documents");
   const statuses = await page.evaluate(async () => {
     const upload = async (bytes: number) => {
       const data = new FormData(); data.append("key", "limits.bin"); data.append("file", new Blob([new Uint8Array(bytes)]), "limits.bin");
-      return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=101", {
+      return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=conn-303", {
         method: "POST",
-        headers: { "X-S3-Workspace": "manager-browser" },
         body: data,
       })).status;
     };
@@ -187,7 +186,7 @@ test("files: import boundaries include retained versions and rejected writes are
     results.push(await upload(1)); return results;
   });
   expect(statuses).toEqual([413, 204, 204, 204, 204, 204, 413]);
-  expect((await api(page, "/browser/buckets/helios-documents/versions?context_id=101&prefix=limits.bin")).data.versions).toHaveLength(5);
+  expect((await api(page, "/browser/buckets/helios-documents/versions?context_id=conn-303&prefix=limits.bin")).data.versions).toHaveLength(5);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 

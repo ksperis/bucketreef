@@ -102,26 +102,29 @@ test("portal-approval: fractional storage limit keeps the same byte target", asy
 });
 
 test("files: bytes, tags, versions, restore, deletion and reload", async ({ page }) => {
-  await open(page, "/manager/browser?bucket=helios-documents&ctx=101");
-  const upload = (text: string) => page.evaluate(async text => {
+  const browserPage = "/browser?demoPersona=browser-user&ctx=conn-303&bucket=helios-documents";
+  const browserBucketApi = "/browser/buckets/helios-documents";
+  const browserContext = "context_id=conn-303";
+  await open(page, browserPage);
+  const upload = (text: string) => page.evaluate(async ({ text, path }) => {
     const form = new FormData(); form.append("key", "demo-note.txt"); form.append("file", new Blob([text], { type: "text/plain" }), "demo-note.txt");
-    return (await fetch("/api/browser/buckets/helios-documents/proxy-upload?context_id=101", {
+    return (await fetch(path, {
       method: "POST",
-      headers: { "X-S3-Workspace": "manager-browser" },
       body: form,
     })).status;
-  }, text);
+  }, { text, path: `/api${browserBucketApi}/proxy-upload?${browserContext}` });
   expect(await upload("first version")).toBe(204); expect(await upload("second version")).toBe(204);
-  expect((await api(page, "/browser/buckets/helios-documents/object-tags?context_id=101", "PUT", { key: "demo-note.txt", tags: [{ key: "project", value: "demo" }] })).status).toBe(200);
-  const versions = (await api(page, "/browser/buckets/helios-documents/versions?context_id=101&prefix=demo-note.txt")).data.versions;
+  expect((await api(page, `${browserBucketApi}/object-tags?${browserContext}`, "PUT", { key: "demo-note.txt", tags: [{ key: "project", value: "demo" }] })).status).toBe(200);
+  const versions = (await api(page, `${browserBucketApi}/versions?${browserContext}&prefix=demo-note.txt`)).data.versions;
   expect(versions).toHaveLength(2);
   await open(page, "/portal/storage-spaces/space-1");
   expect((await api(page, "/portal/storage-spaces/space-1/objects/restore?account_id=101", "POST", { key: "demo-note.txt", version_id: versions[1].version_id })).status).toBe(200);
   await page.reload(); await expect(page.locator("main")).toBeVisible();
   expect(await page.evaluate(async () => (await fetch("/api/portal/storage-spaces/space-1/objects/download?account_id=101&key=demo-note.txt")).text())).toBe("first version");
-  expect((await api(page, "/browser/buckets/helios-documents/object-tags?context_id=101&key=demo-note.txt")).data.tags[0].value).toBe("demo");
-  expect((await api(page, "/browser/buckets/helios-documents/delete?context_id=101", "POST", { objects: [{ key: "demo-note.txt" }] })).data.deleted).toBe(1);
-  expect((await api(page, "/browser/buckets/helios-documents/objects?context_id=101&query=demo-note.txt")).data.objects).toHaveLength(0);
+  await open(page, browserPage);
+  expect((await api(page, `${browserBucketApi}/object-tags?${browserContext}&key=demo-note.txt`)).data.tags[0].value).toBe("demo");
+  expect((await api(page, `${browserBucketApi}/delete?${browserContext}`, "POST", { objects: [{ key: "demo-note.txt" }] })).data.deleted).toBe(1);
+  expect((await api(page, `${browserBucketApi}/objects?${browserContext}&query=demo-note.txt`)).data.objects).toHaveLength(0);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });
 
