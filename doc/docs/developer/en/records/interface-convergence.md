@@ -15,7 +15,7 @@ dialog behavior and the existing draft guards. The close target is at least
 
 Reproducible validation in the isolated authenticated Admin harness:
 
-1. Open `/admin/api-tokens`, reload, and open **Create token**.
+1. Open `/admin/profile?tab=api-tokens`, reload, and open **Create token**.
 2. Check 1440 × 900 and 390 × 844 in both themes, then 667 × 280.
 3. Verify the entire dialog fits the viewport, including its close button.
 4. Tab to the final form action: the body scrolls to reveal it. Tab once more

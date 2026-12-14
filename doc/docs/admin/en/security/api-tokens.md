@@ -5,8 +5,7 @@ Admin API tokens provide long-lived bearer authentication for automation.
 ## Key behavior
 
 - Managed via `/api/auth/api-tokens`.
-- The management API is mounted only when the Admin runtime surface is enabled;
-  it is absent from the `user` and dedicated dedicated Ceph Admin runtimes.
+- The management API is mounted only in runtimes with the Admin surface enabled.
 - The UI is available to Superadmins from the **API tokens** tab in their profile (`/admin/profile?tab=api-tokens` in the Admin workspace).
 - Token value is shown once at creation.
 - Revocation is immediate.
