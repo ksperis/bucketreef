@@ -14,6 +14,7 @@ from app.routers.dependencies_internal.ceph_admin_endpoint import (
 from app.services.audit_service import AuditService
 from app.services.ceph_admin_context import CephAdminContext
 from app.services.rgw_admin import get_rgw_admin_client
+from app.services.rgw_bucket_target import RgwBucketTarget
 from app.utils.storage_endpoint_features import resolve_rgw_admin_api_endpoint
 
 
@@ -64,3 +65,17 @@ def get_ceph_admin_workspace_endpoint(
     _: User = Depends(get_current_ceph_admin),
 ) -> StorageEndpoint:
     return resolve_ceph_admin_workspace_endpoint(db, endpoint_id)
+
+
+def ceph_admin_bucket_target(
+    ctx: CephAdminContext,
+    bucket_name: str,
+    tenant: str | None,
+) -> RgwBucketTarget:
+    try:
+        return RgwBucketTarget.create(ctx.endpoint.id, tenant, bucket_name)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid RGW bucket reference.",
+        ) from exc

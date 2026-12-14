@@ -38,9 +38,9 @@ span more than one execution context, such as bucket migrations, keep their
 source and target identities as workflow metadata rather than pretending that
 one context represents the whole operation.
 
-Ceph Admin bucket configuration records use the resolved RGW bucket identity.
-Their entity ID is `tenant/bucket` for a tenanted bucket and `bucket` for a
-bucket in the default tenant.
+Ceph Admin bucket configuration and Admin Ops records use the resolved RGW
+bucket identity. Their entity ID is `tenant/bucket` for a tenanted bucket and
+`bucket` for a bucket in the default tenant.
 
 ## Provider logging contract
 

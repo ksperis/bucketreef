@@ -5,9 +5,10 @@
 
 from typing import Any
 
-from fastapi import HTTPException, Response, status
+from fastapi import Response
 
 from app.routers.bucket_config_errors import run_bucket_config_action, run_bucket_config_no_content
+from app.routers.ceph_admin.dependencies import ceph_admin_bucket_target
 from app.services.ceph_admin_context import CephAdminContext
 from app.services import bucket_config_actions
 from app.services.bucket_config_mutation_registry import (
@@ -21,20 +22,6 @@ from app.services.bucket_configuration_service import BucketConfigurationService
 from app.services.ceph_admin_bucket_listing_cache import invalidate_bucket_listing_cache
 from app.services.rgw_bucket_target import RgwBucketTarget
 from app.services.s3_execution_context import S3ExecutionContext, build_ceph_admin_s3_context
-
-
-def ceph_admin_bucket_target(
-    ctx: CephAdminContext,
-    bucket_name: str,
-    tenant: str | None,
-) -> RgwBucketTarget:
-    try:
-        return RgwBucketTarget.create(ctx.endpoint.id, tenant, bucket_name)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid RGW bucket reference.",
-        ) from exc
 
 
 def _record_bucket_config_mutation(

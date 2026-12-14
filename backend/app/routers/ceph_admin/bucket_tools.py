@@ -23,6 +23,7 @@ from app.models.browser import BrowserObjectListingRequest, ListBrowserObjectsRe
 from app.services.ceph_admin_bucket_listing_cache import invalidate_bucket_listing_cache
 from app.services.ceph_admin_service_identity import validate_ceph_admin_service_configuration
 from app.routers.ceph_admin.dependencies import (
+    ceph_admin_bucket_target,
     _resolve_storage_endpoint,
     get_ceph_admin_context,
 )
@@ -42,9 +43,6 @@ from app.services.rgw_admin import RGWAdminError
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext, build_ceph_admin_s3_context
 from app.utils.http_errors import raise_bad_gateway_from_runtime
-from app.routers.ceph_admin.bucket_config_common import (
-    ceph_admin_bucket_target,
-)
 
 router = APIRouter()
 

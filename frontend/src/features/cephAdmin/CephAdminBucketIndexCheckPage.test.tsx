@@ -14,7 +14,7 @@ vi.mock("../../api/bucketIndexCheck", async () => {
 import CephAdminBucketIndexCheckPage from "./CephAdminBucketIndexCheckPage";
 
 describe("CephAdminBucketIndexCheckPage", () => {
-  it("runs read-only tenant-aware index checks and renders partial failures", async () => {
+  it("runs read-only tenant_aware index checks and renders partial failures", async () => {
     mocks.streamCephAdminBucketIndexChecks.mockResolvedValue({
       status: "completed_with_errors",
       total_buckets: 2,
@@ -23,7 +23,7 @@ describe("CephAdminBucketIndexCheckPage", () => {
       started_at: "2026-01-01T00:00:00Z",
       finished_at: "2026-01-01T00:00:01Z",
       buckets: [
-        { name: "bucket-a", tenant: "tenant-a", status: "completed", duration_seconds: 0.1, operation: "check_bucket_index", message: "index clean" },
+        { name: "bucket-a", tenant: "tenant_a", status: "completed", duration_seconds: 0.1, operation: "check_bucket_index", message: "index clean" },
         { name: "bucket-b", status: "failed", duration_seconds: 0.2, operation: "check_bucket_index", message: "index mismatch" },
       ],
     });
@@ -33,7 +33,7 @@ describe("CephAdminBucketIndexCheckPage", () => {
         <CephAdminBucketIndexCheckPage
           endpointId={7}
           endpointName="Lab"
-          targets={[{ name: "bucket-a", tenant: "tenant-a" }, { name: "bucket-b" }]}
+          targets={[{ name: "bucket-a", tenant: "tenant_a" }, { name: "bucket-b" }]}
           onClose={vi.fn()}
         />
       </MemoryRouter>
@@ -45,7 +45,7 @@ describe("CephAdminBucketIndexCheckPage", () => {
     await waitFor(() => expect(mocks.streamCephAdminBucketIndexChecks).toHaveBeenCalledTimes(1));
     expect(mocks.streamCephAdminBucketIndexChecks).toHaveBeenCalledWith(
       7,
-      { targets: [{ name: "bucket-a", tenant: "tenant-a" }, { name: "bucket-b" }], parallelism: 4 },
+      { targets: [{ name: "bucket-a", tenant: "tenant_a" }, { name: "bucket-b" }], parallelism: 4 },
       expect.objectContaining({ signal: expect.any(AbortSignal), onProgress: expect.any(Function) })
     );
     expect(await screen.findByText("index mismatch")).toBeInTheDocument();

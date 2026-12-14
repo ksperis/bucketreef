@@ -53,7 +53,7 @@ describe("CephAdminAdminOpsModal", () => {
     linkBucketMock.mockResolvedValue(successResult);
     checkIndexMock.mockResolvedValue({ ...successResult, rgw_status_code: 200, result: { existing_header: {} } });
     listUsersMock.mockResolvedValue({
-      items: [buildCephAdminUser("alice", { tenant: "tenant-a", full_name: "Alice" })],
+      items: [buildCephAdminUser("alice", { tenant: "tenant_a", full_name: "Alice" })],
       total: 1,
       page: 1,
       page_size: 25,
@@ -96,16 +96,16 @@ describe("CephAdminAdminOpsModal", () => {
     render(
       <CephAdminAdminOpsModal
         endpointId={7}
-        action={{ kind: "delete-user", user: buildCephAdminUser("alice", { tenant: "tenant-a" }) }}
+        action={{ kind: "delete-user", user: buildCephAdminUser("alice", { tenant: "tenant_a" }) }}
         onClose={vi.fn()}
         onSuccess={vi.fn()}
       />
     );
 
     fireEvent.click(screen.getByRole("checkbox", { name: /Purge owned data/ }));
-    expect(screen.getByText("PURGE USER tenant-a$alice")).toBeInTheDocument();
+    expect(screen.getByText("PURGE USER tenant_a$alice")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Confirmation phrase"), {
-      target: { value: "PURGE USER tenant-a$alice" },
+      target: { value: "PURGE USER tenant_a$alice" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Run operation" }));
 
@@ -113,8 +113,8 @@ describe("CephAdminAdminOpsModal", () => {
       expect(deleteUserMock).toHaveBeenCalledWith(
         7,
         "alice",
-        { confirmation: "PURGE USER tenant-a$alice", purge_data: true },
-        "tenant-a",
+        { confirmation: "PURGE USER tenant_a$alice", purge_data: true },
+        "tenant_a",
         null
       )
     );
@@ -124,7 +124,7 @@ describe("CephAdminAdminOpsModal", () => {
     render(
       <CephAdminAdminOpsModal
         endpointId={7}
-        action={{ kind: "delete-bucket", bucket: buildCephAdminBucket("bucket-a", { tenant: "tenant-a" }) }}
+        action={{ kind: "delete-bucket", bucket: buildCephAdminBucket("bucket-a", { tenant: "tenant_a" }) }}
         onClose={vi.fn()}
         onSuccess={vi.fn()}
       />
@@ -136,26 +136,26 @@ describe("CephAdminAdminOpsModal", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Purge objects and versions/ }));
     expect(bypass).toBeEnabled();
     fireEvent.click(bypass);
-    expect(screen.getByText("PURGE AND DELETE BUCKET tenant-a/bucket-a")).toBeInTheDocument();
+    expect(screen.getByText("PURGE AND DELETE BUCKET tenant_a/bucket-a")).toBeInTheDocument();
   });
 
   it("confirms unlink with the qualified bucket name", async () => {
     render(
       <CephAdminAdminOpsModal
         endpointId={7}
-        action={{ kind: "unlink-bucket", bucket: buildCephAdminBucket("bucket-a", { tenant: "tenant-a" }) }}
+        action={{ kind: "unlink-bucket", bucket: buildCephAdminBucket("bucket-a", { tenant: "tenant_a" }) }}
         onClose={vi.fn()}
         onSuccess={vi.fn()}
       />
     );
 
     fireEvent.change(screen.getByLabelText("Confirmation phrase"), {
-      target: { value: "UNLINK BUCKET tenant-a/bucket-a" },
+      target: { value: "UNLINK BUCKET tenant_a/bucket-a" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Run operation" }));
 
     await waitFor(() =>
-      expect(unlinkBucketMock).toHaveBeenCalledWith(7, "bucket-a", "UNLINK BUCKET tenant-a/bucket-a", "tenant-a")
+      expect(unlinkBucketMock).toHaveBeenCalledWith(7, "bucket-a", "UNLINK BUCKET tenant_a/bucket-a", "tenant_a")
     );
   });
 
@@ -204,11 +204,11 @@ describe("CephAdminAdminOpsModal", () => {
     );
 
     expect(screen.getByText(/not a chown and object ACLs are not rewritten/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Alice · tenant-a$alice" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Alice · tenant-a$alice" }));
-    expect(screen.getByText("LINK BUCKET bucket-a TO tenant-a$alice")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Alice · tenant_a$alice" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Alice · tenant_a$alice" }));
+    expect(screen.getByText("LINK BUCKET bucket-a TO tenant_a$alice")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Confirmation phrase"), {
-      target: { value: "LINK BUCKET bucket-a TO tenant-a$alice" },
+      target: { value: "LINK BUCKET bucket-a TO tenant_a$alice" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Run operation" }));
 
@@ -217,9 +217,9 @@ describe("CephAdminAdminOpsModal", () => {
         7,
         "bucket-a",
         {
-          confirmation: "LINK BUCKET bucket-a TO tenant-a$alice",
+          confirmation: "LINK BUCKET bucket-a TO tenant_a$alice",
           target_type: "user",
-          target_id: "tenant-a$alice",
+          target_id: "tenant_a$alice",
         },
         null
       )
@@ -330,14 +330,14 @@ describe("CephAdminAdminOpsModal", () => {
     deleteBucketMock.mockReturnValue(new Promise((resolve) => { resolveRequest = resolve; }));
     const onClose = vi.fn();
     render(<CephAdminAdminOpsModal endpointId={7}
-      action={{ kind: "delete-bucket", bucket: buildCephAdminBucket("bucket-a", { tenant: "tenant-a" }) }}
+      action={{ kind: "delete-bucket", bucket: buildCephAdminBucket("bucket-a", { tenant: "tenant_a" }) }}
       onClose={onClose} onSuccess={vi.fn()} />);
     fireEvent.click(screen.getByText("Advanced options"));
     const purge = screen.getByRole("checkbox", { name: /Purge objects and versions/ });
     const bypass = screen.getByRole("checkbox", { name: /Bypass garbage collection/ });
     fireEvent.click(purge);
     fireEvent.click(bypass);
-    fireEvent.change(screen.getByLabelText("Confirmation phrase"), { target: { value: "PURGE AND DELETE BUCKET tenant-a/bucket-a" } });
+    fireEvent.change(screen.getByLabelText("Confirmation phrase"), { target: { value: "PURGE AND DELETE BUCKET tenant_a/bucket-a" } });
     fireEvent.click(screen.getByRole("button", { name: "Run operation" }));
     expect(purge).toBeDisabled();
     expect(bypass).toBeDisabled();
@@ -354,8 +354,8 @@ describe("CephAdminAdminOpsModal", () => {
     expect(bypass).toBeEnabled();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
     expect(deleteBucketMock).toHaveBeenCalledWith(7, "bucket-a", {
-      confirmation: "PURGE AND DELETE BUCKET tenant-a/bucket-a", purge_objects: true, bypass_gc: true,
-    }, "tenant-a");
+      confirmation: "PURGE AND DELETE BUCKET tenant_a/bucket-a", purge_objects: true, bypass_gc: true,
+    }, "tenant_a");
   });
 
   it("hides stale link candidates during a type change and freezes the selected target during execution", async () => {
@@ -366,10 +366,10 @@ describe("CephAdminAdminOpsModal", () => {
     render(<CephAdminAdminOpsModal endpointId={7}
       action={{ kind: "link-bucket", bucket: buildCephAdminBucket("bucket-a") }}
       onClose={vi.fn()} onSuccess={vi.fn()} />);
-    await screen.findByRole("button", { name: "Alice · tenant-a$alice" });
+    await screen.findByRole("button", { name: "Alice · tenant_a$alice" });
     const targetType = screen.getByRole("combobox", { name: "Target type" });
     fireEvent.change(targetType, { target: { value: "account" } });
-    expect(screen.queryByRole("button", { name: "Alice · tenant-a$alice" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Alice · tenant_a$alice" })).not.toBeInTheDocument();
     await waitFor(() => expect(listAccountsMock).toHaveBeenCalled());
     await act(async () =>
       resolveTargets({
@@ -397,7 +397,7 @@ describe("CephAdminAdminOpsModal", () => {
       onClose={vi.fn()} onSuccess={vi.fn()} />);
     expect(screen.getByRole("option", { name: "RGW Accounts" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Target type" })).toHaveAccessibleDescription("RGW Accounts require Ceph Squid or later.");
-    await screen.findByRole("button", { name: "Alice · tenant-a$alice" });
+    await screen.findByRole("button", { name: "Alice · tenant_a$alice" });
     expect(listAccountsMock).not.toHaveBeenCalled();
   });
 });

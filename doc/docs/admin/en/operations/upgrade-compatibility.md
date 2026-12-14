@@ -1,5 +1,13 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Ceph Admin bucket references
+
+Bucket deletion, linking, unlinking, and index checks take an unqualified
+bucket name and a separate tenant. Single-bucket operations reject invalid
+references with HTTP 400. Batch index checks reject them with HTTP 422.
+Confirmation phrases use `tenant/bucket` for named tenants and `bucket` for
+the default tenant after trimming surrounding whitespace.
+
 ## Bucket usage version distribution
 
 Apply revision `0284_derive_usage_versions` before starting the updated backend.

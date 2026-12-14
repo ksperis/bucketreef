@@ -5,8 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
+from fastapi import HTTPException
+
 from app.models.bucket import BucketVersioningUpdate
 from app.routers.ceph_admin import bucket_config_common
+from app.routers.ceph_admin.dependencies import ceph_admin_bucket_target
 from app.services.s3_execution_client import s3_execution_bucket_request_kwargs
 from app.services.s3_execution_context import S3ExecutionContext
 
@@ -105,10 +108,10 @@ def test_bucket_config_mutations_audit_the_resolved_target(monkeypatch, tenant, 
 
 def test_invalid_ceph_admin_bucket_tenant_is_rejected():
     ctx = SimpleNamespace(endpoint=SimpleNamespace(id=7))
-    with pytest.raises(Exception) as exc_info:
-        bucket_config_common.ceph_admin_bucket_target(ctx, "bucket-a", "invalid-tenant")
+    with pytest.raises(HTTPException) as exc_info:
+        ceph_admin_bucket_target(ctx, "bucket-a", "invalid-tenant")
 
-    assert getattr(exc_info.value, "status_code", None) == 400
+    assert exc_info.value.status_code == 400
 
 
 def test_only_explicit_ceph_admin_qualified_bucket_relaxes_botocore_validation():

@@ -19,10 +19,9 @@ from app.routers.ceph_admin.admin_ops_common import (
     admin_ops_network_failure as _network_failure,
     execute_admin_operation as _execute,
     invalidate_all_admin_ops_caches,
-    qualified_bucket,
     require_confirmation,
 )
-from app.routers.ceph_admin.dependencies import get_ceph_admin_context
+from app.routers.ceph_admin.dependencies import ceph_admin_bucket_target, get_ceph_admin_context
 from app.services.ceph_admin_context import CephAdminContext
 from app.services.ceph_admin_audit import record_ceph_admin_action
 from app.services.rgw_admin import RGWAdminError
@@ -74,16 +73,14 @@ def _verified_user_target(payload: Any, expected_uid: str, expected_tenant: Opti
 def _load_bucket_info(
     ctx: CephAdminContext,
     *,
-    bucket: str,
-    tenant: Optional[str],
+    target: RgwBucketTarget,
     operation: str,
     action: str,
 ) -> dict[str, Any] | JSONResponse:
-    target = qualified_bucket(bucket, tenant)
     try:
         bucket_info = ctx.rgw_admin.get_bucket_info(
-            bucket,
-            tenant=tenant,
+            target.name,
+            tenant=target.tenant or None,
             stats=False,
             allow_not_found=True,
         )
@@ -93,7 +90,7 @@ def _load_bucket_info(
             operation=operation,
             action=action,
             entity_type="rgw_bucket",
-            entity_id=target,
+            entity_id=target.admin_ops_name,
             exc=exc,
         )
     if not isinstance(bucket_info, dict) or not bucket_info:
@@ -101,7 +98,7 @@ def _load_bucket_info(
             ctx,
             action=action,
             entity_type="rgw_bucket",
-            entity_id=target,
+            entity_id=target.admin_ops_name,
             status="failure",
             message="RGW bucket was not found.",
             metadata={"validation": "bucket_not_found"},
@@ -120,11 +117,11 @@ def delete_bucket(
 ) -> JSONResponse:
     operation = "delete_bucket"
     action = "ceph_admin.bucket.delete"
-    target = qualified_bucket(bucket, tenant)
+    target = ceph_admin_bucket_target(ctx, bucket, tenant)
     expected = (
-        f"PURGE AND DELETE BUCKET {target}"
+        f"PURGE AND DELETE BUCKET {target.admin_ops_name}"
         if payload.purge_objects
-        else f"DELETE BUCKET {target}"
+        else f"DELETE BUCKET {target.admin_ops_name}"
     )
     require_confirmation(
         ctx,
@@ -132,7 +129,7 @@ def delete_bucket(
         expected=expected,
         action=action,
         entity_type="rgw_bucket",
-        entity_id=target,
+        entity_id=target.admin_ops_name,
     )
     options = {
         "purge_objects": payload.purge_objects,
@@ -143,10 +140,10 @@ def delete_bucket(
         operation=operation,
         action=action,
         entity_type="rgw_bucket",
-        entity_id=target,
+        entity_id=target.admin_ops_name,
         call=lambda: ctx.rgw_admin.delete_bucket_operation(
-            bucket,
-            tenant=tenant,
+            target.name,
+            tenant=target.tenant or None,
             purge_objects=payload.purge_objects,
             bypass_gc=payload.bypass_gc,
         ),
@@ -154,9 +151,7 @@ def delete_bucket(
         invalidate=invalidate_all_admin_ops_caches,
     )
     if response.status_code == status.HTTP_200_OK:
-        BucketUiTagsService(db).cleanup_deleted_bucket(
-            RgwBucketTarget.create(ctx.endpoint.id, tenant, bucket)
-        )
+        BucketUiTagsService(db).cleanup_deleted_bucket(target)
     return response
 
 
@@ -169,19 +164,18 @@ def unlink_bucket(
 ) -> JSONResponse:
     operation = "unlink_bucket"
     action = "ceph_admin.bucket.unlink"
-    target = qualified_bucket(bucket, tenant)
+    target = ceph_admin_bucket_target(ctx, bucket, tenant)
     require_confirmation(
         ctx,
         actual=payload.confirmation,
-        expected=f"UNLINK BUCKET {target}",
+        expected=f"UNLINK BUCKET {target.admin_ops_name}",
         action=action,
         entity_type="rgw_bucket",
-        entity_id=target,
+        entity_id=target.admin_ops_name,
     )
     bucket_info = _load_bucket_info(
         ctx,
-        bucket=bucket,
-        tenant=tenant,
+        target=target,
         operation=operation,
         action=action,
     )
@@ -193,7 +187,7 @@ def unlink_bucket(
             ctx,
             action=action,
             entity_type="rgw_bucket",
-            entity_id=target,
+            entity_id=target.admin_ops_name,
             status="failure",
             message="RGW did not return a current bucket owner.",
             metadata={"validation": "owner_missing"},
@@ -212,10 +206,10 @@ def unlink_bucket(
         operation=operation,
         action=action,
         entity_type="rgw_bucket",
-        entity_id=target,
+        entity_id=target.admin_ops_name,
         call=lambda: ctx.rgw_admin.unlink_bucket_operation(
-            bucket,
-            tenant=tenant,
+            target.name,
+            tenant=target.tenant or None,
             **unlink_identity,
         ),
         metadata={"old_owner": current_owner, "new_owner": None, "options": {}},
@@ -293,20 +287,19 @@ def link_bucket(
 ) -> JSONResponse:
     operation = "link_bucket"
     action = "ceph_admin.bucket.link"
-    target = qualified_bucket(bucket, tenant)
+    target = ceph_admin_bucket_target(ctx, bucket, tenant)
     selected_target = payload.target_id.strip()
     require_confirmation(
         ctx,
         actual=payload.confirmation,
-        expected=f"LINK BUCKET {target} TO {selected_target}",
+        expected=f"LINK BUCKET {target.admin_ops_name} TO {selected_target}",
         action=action,
         entity_type="rgw_bucket",
-        entity_id=target,
+        entity_id=target.admin_ops_name,
     )
     bucket_info = _load_bucket_info(
         ctx,
-        bucket=bucket,
-        tenant=tenant,
+        target=target,
         operation=operation,
         action=action,
     )
@@ -317,7 +310,7 @@ def link_bucket(
         payload=payload,
         operation=operation,
         action=action,
-        bucket_target=target,
+        bucket_target=target.admin_ops_name,
     )
     if isinstance(validated_target, JSONResponse):
         return validated_target
@@ -340,10 +333,10 @@ def link_bucket(
         operation=operation,
         action=action,
         entity_type="rgw_bucket",
-        entity_id=target,
+        entity_id=target.admin_ops_name,
         call=lambda: ctx.rgw_admin.link_bucket_operation(
-            bucket,
-            tenant=tenant,
+            target.name,
+            tenant=target.tenant or None,
             **link_identity,
             bucket_id=bucket_id,
         ),

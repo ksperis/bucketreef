@@ -49,21 +49,34 @@ class FakeAdmin:
 def test_batch_request_deduplicates_tenant_bucket_targets_and_caps_size():
     payload = CephAdminBucketIndexCheckBatchRequest(
         targets=[
-            {"name": "bucket-a", "tenant": "tenant-a"},
-            {"name": " bucket-a ", "tenant": " tenant-a "},
-            {"name": "bucket-a", "tenant": "tenant-b"},
+            {"name": "bucket-a", "tenant": "tenant_a"},
+            {"name": " bucket-a ", "tenant": " tenant_a "},
+            {"name": "bucket-a", "tenant": "tenant_b"},
             {"name": "bucket-c", "tenant": "   "},
         ]
     )
 
     assert [(target.tenant, target.name) for target in payload.targets] == [
-        ("tenant-a", "bucket-a"),
-        ("tenant-b", "bucket-a"),
+        ("tenant_a", "bucket-a"),
+        ("tenant_b", "bucket-a"),
         (None, "bucket-c"),
     ]
 
     with pytest.raises(ValidationError):
         CephAdminBucketIndexCheckBatchRequest(targets=[{"name": f"bucket-{index}"} for index in range(201)])
+
+
+@pytest.mark.parametrize(
+    ("name", "tenant"),
+    [
+        ("tenant_a:bucket-a", None),
+        ("tenant_a/bucket-a", None),
+        ("bucket-a", "invalid-tenant"),
+    ],
+)
+def test_batch_request_rejects_invalid_rgw_bucket_targets(name, tenant):
+    with pytest.raises(ValidationError):
+        CephAdminBucketIndexCheckBatchRequest(targets=[{"name": name, "tenant": tenant}])
 
 
 @pytest.mark.parametrize(
@@ -195,8 +208,8 @@ def test_batch_route_builds_stream_runner_and_invalidates_once(client: TestClien
             "/api/ceph-admin/endpoints/7/bucket-index-check/stream",
             json={
                 "targets": [
-                    {"name": "bucket-a", "tenant": "tenant-a"},
-                    {"name": "bucket-a", "tenant": "tenant-a"},
+                    {"name": "bucket-a", "tenant": "tenant_a"},
+                    {"name": "bucket-a", "tenant": "tenant_a"},
                 ],
                 "parallelism": 6,
             },
@@ -207,7 +220,7 @@ def test_batch_route_builds_stream_runner_and_invalidates_once(client: TestClien
 
     assert response.status_code == 200, response.text
     assert response.json() == {"status": "completed"}
-    assert [(target.tenant, target.name) for target in captured["targets"]] == [("tenant-a", "bucket-a")]
+    assert [(target.tenant, target.name) for target in captured["targets"]] == [("tenant_a", "bucket-a")]
     assert set(captured["kwargs"]) == {"parallelism", "progress_callback", "cancel_check"}
     assert captured["kwargs"]["parallelism"] == 6
     assert invalidated == [7]

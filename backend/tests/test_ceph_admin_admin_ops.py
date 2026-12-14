@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
@@ -17,8 +18,11 @@ from app.models.ceph_admin import (
     CephAdminUserDeleteRequest,
 )
 from app.models.ceph_admin_bucket_index import CephAdminBucketIndexCheckRequest
+from app.routers.dependencies import require_ceph_admin_enabled
 from app.routers.ceph_admin import admin_ops, bucket_admin_ops, bucket_index_ops, identity_admin_ops
+from app.routers.ceph_admin.dependencies import get_ceph_admin_context
 from app.services.rgw_admin import RGWAdminError, RGWAdminOperationResponse
+from app.services.rgw_bucket_target import RgwBucketTarget
 from router_test_utils import effective_routes
 
 
@@ -52,8 +56,8 @@ class FakeAdmin:
         self.calls: list[tuple[str, dict]] = []
         self.response = _upstream()
         self.active_identity = {"uid": "ceph-admin"}
-        self.bucket_info = {"bucket": "bucket-a", "id": "bucket-instance-1", "owner": "tenant-a$owner"}
-        self.users = {"tenant-a$alice", "alice", "tenant-a$owner"}
+        self.bucket_info = {"bucket": "bucket-a", "id": "bucket-instance-1", "owner": "tenant_a$owner"}
+        self.users = {"tenant_a$alice", "alice", "tenant_a$owner"}
         self.accounts = {"RGW12345678901234567"}
 
     def get_user_by_access_key(self, access_key: str, allow_not_found: bool = True):
@@ -131,14 +135,14 @@ def test_account_delete_requires_exact_confirmation_and_does_not_audit_phrase():
 
 def test_user_delete_protects_active_ceph_admin_identity():
     admin = FakeAdmin()
-    admin.active_identity = {"uid": "tenant-a$ceph-admin", "tenant": "tenant-a"}
+    admin.active_identity = {"uid": "tenant_a$ceph-admin", "tenant": "tenant_a"}
     ctx, audit = _context(admin)
 
     with pytest.raises(HTTPException) as raised:
         identity_admin_ops.delete_user(
             "ceph-admin",
-            CephAdminUserDeleteRequest(confirmation="DELETE USER tenant-a$ceph-admin"),
-            tenant="tenant-a",
+            CephAdminUserDeleteRequest(confirmation="DELETE USER tenant_a$ceph-admin"),
+            tenant="tenant_a",
             ctx=ctx,
         )
 
@@ -155,8 +159,8 @@ def test_user_purge_preserves_rgw_204_audits_and_invalidates(monkeypatch):
 
     response = identity_admin_ops.delete_user(
         "alice",
-        CephAdminUserDeleteRequest(confirmation="PURGE USER tenant-a$alice", purge_data=True),
-        tenant="tenant-a",
+        CephAdminUserDeleteRequest(confirmation="PURGE USER tenant_a$alice", purge_data=True),
+        tenant="tenant_a",
         ctx=ctx,
     )
     body = _body(response)
@@ -164,7 +168,7 @@ def test_user_purge_preserves_rgw_204_audits_and_invalidates(monkeypatch):
     assert response.status_code == 200
     assert body["success"] is True
     assert body["rgw_status_code"] == 204
-    assert ("delete_user", {"uid": "alice", "tenant": "tenant-a", "purge_data": True}) in admin.calls
+    assert ("delete_user", {"uid": "alice", "tenant": "tenant_a", "purge_data": True}) in admin.calls
     assert invalidated == [91]
     assert audit.calls[-1]["metadata"]["options"] == {"purge_data": True}
     assert audit.calls[-1]["metadata"]["rgw_status_code"] == 204
@@ -202,8 +206,8 @@ def test_bucket_delete_returns_rgw_error_status_and_keeps_cache(monkeypatch):
 
     response = bucket_admin_ops.delete_bucket(
         "bucket-a",
-        CephAdminBucketDeleteRequest(confirmation="DELETE BUCKET tenant-a/bucket-a"),
-        tenant="tenant-a",
+        CephAdminBucketDeleteRequest(confirmation="DELETE BUCKET tenant_a/bucket-a"),
+        tenant="tenant_a",
         ctx=ctx,
     )
     body = _body(response)
@@ -219,23 +223,63 @@ def test_successful_bucket_delete_cleans_ui_tags(monkeypatch, db_session):
     admin = FakeAdmin()
     ctx, audit = _context(admin)
     invalidated: list[int] = []
+    cleanup = Mock()
     monkeypatch.setattr(bucket_admin_ops, "invalidate_all_admin_ops_caches", invalidated.append)
+    monkeypatch.setattr(bucket_admin_ops.BucketUiTagsService, "cleanup_deleted_bucket", cleanup)
 
     response = bucket_admin_ops.delete_bucket(
-        "bucket-a",
+        " bucket-a ",
         CephAdminBucketDeleteRequest(
             confirmation="PURGE AND DELETE BUCKET tenant_a/bucket-a",
             purge_objects=True,
         ),
-        tenant="tenant_a",
+        tenant=" tenant_a ",
         ctx=ctx,
         db=db_session,
     )
 
     assert response.status_code == 200
     assert _body(response)["success"] is True
+    assert admin.calls == [
+        ("delete_bucket", {"bucket": "bucket-a", "tenant": "tenant_a", "purge_objects": True, "bypass_gc": False}),
+    ]
     assert invalidated == [91]
     assert audit.calls[-1]["status"] == "success"
+    assert audit.calls[-1]["entity_id"] == "tenant_a/bucket-a"
+    cleanup.assert_called_once_with(RgwBucketTarget(91, "tenant_a", "bucket-a"))
+
+
+@pytest.mark.parametrize(
+    ("method", "suffix", "payload"),
+    [
+        ("DELETE", "", {"confirmation": "DELETE BUCKET tenant_a:bucket-a"}),
+        ("POST", "/unlink", {"confirmation": "UNLINK BUCKET tenant_a:bucket-a"}),
+        (
+            "PUT",
+            "/link",
+            {
+                "confirmation": "LINK BUCKET tenant_a:bucket-a TO alice",
+                "target_type": "user",
+                "target_id": "alice",
+            },
+        ),
+        ("POST", "/index-check", {}),
+    ],
+)
+def test_bucket_admin_ops_rejects_qualified_name_before_calling_rgw(client, monkeypatch, method, suffix, payload):
+    ctx, _ = _context()
+    monkeypatch.setitem(app.dependency_overrides, require_ceph_admin_enabled, lambda: None)
+    monkeypatch.setitem(app.dependency_overrides, get_ceph_admin_context, lambda: ctx)
+
+    response = client.request(
+        method,
+        f"/api/ceph-admin/endpoints/91/buckets/tenant_a:bucket-a{suffix}",
+        json=payload,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid RGW bucket reference."
+    assert ctx.rgw_admin.calls == []
 
 
 def test_bucket_delete_requires_purge_before_bypass_gc():
@@ -249,7 +293,7 @@ def test_bucket_delete_requires_purge_before_bypass_gc():
 
 @pytest.mark.parametrize(
     ("target_type", "target_id"),
-    (("user", "tenant-a$alice"), ("account", "RGW12345678901234567")),
+    (("user", "tenant_a$alice"), ("account", "RGW12345678901234567")),
 )
 def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     monkeypatch,
@@ -261,26 +305,31 @@ def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     monkeypatch.setattr(bucket_admin_ops, "invalidate_all_admin_ops_caches", lambda endpoint_id: None)
 
     response = bucket_admin_ops.link_bucket(
-        "bucket-a",
+        " bucket-a ",
         CephAdminBucketLinkRequest(
-            confirmation=f"LINK BUCKET tenant-a/bucket-a TO {target_id}",
+            confirmation=f"LINK BUCKET tenant_a/bucket-a TO {target_id}",
             target_type=target_type,
             target_id=target_id,
         ),
-        tenant="tenant-a",
+        tenant=" tenant_a ",
         ctx=ctx,
     )
 
     assert _body(response)["success"] is True
+    assert admin.calls[0] == (
+        "get_bucket_info",
+        {"bucket": "bucket-a", "tenant": "tenant_a", "stats": False, "allow_not_found": True},
+    )
     call = next(details for name, details in admin.calls if name == "link_bucket")
     expected = {
         "bucket": "bucket-a",
-        "tenant": "tenant-a",
+        "tenant": "tenant_a",
         "bucket_id": "bucket-instance-1",
     }
     expected["account_id" if target_type == "account" else "uid"] = target_id
     assert call == expected
-    assert audit.calls[-1]["metadata"]["old_owner"] == "tenant-a$owner"
+    assert audit.calls[-1]["entity_id"] == "tenant_a/bucket-a"
+    assert audit.calls[-1]["metadata"]["old_owner"] == "tenant_a$owner"
     assert audit.calls[-1]["metadata"]["new_owner"] == target_id
 
 
@@ -288,11 +337,11 @@ def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     ("account", "RGW12345678901234567", {"id": "RGW99999999999999999"}),
     ("account", "RGW12345678901234567", {"id": "RGW12345678901234567",
                                           "account": {"account_id": "RGW99999999999999999"}}),
-    ("user", "tenant-a$alice", {"user_id": "tenant-b$alice"}),
-    ("user", "tenant-a$alice", {"uid": "alice", "tenant": "tenant-b"}),
-    ("user", "tenant-a$alice", {"uid": "alice"}),
-    ("user", "alice", {"uid": "alice", "tenant": "tenant-a"}),
-    ("user", "tenant-a$alice", {"account_id": "RGW1"}),
+    ("user", "tenant_a$alice", {"user_id": "tenant_b$alice"}),
+    ("user", "tenant_a$alice", {"uid": "alice", "tenant": "tenant_b"}),
+    ("user", "tenant_a$alice", {"uid": "alice"}),
+    ("user", "alice", {"uid": "alice", "tenant": "tenant_a"}),
+    ("user", "tenant_a$alice", {"account_id": "RGW1"}),
 ])
 def test_bucket_link_rejects_unverified_identity_before_mutation(target_type, target_id, result):
     admin = FakeAdmin()
@@ -305,10 +354,10 @@ def test_bucket_link_rejects_unverified_identity_before_mutation(target_type, ta
         bucket_admin_ops.link_bucket(
             "bucket-a",
             CephAdminBucketLinkRequest(
-                confirmation=f"LINK BUCKET tenant-a/bucket-a TO {target_id}",
+                confirmation=f"LINK BUCKET tenant_a/bucket-a TO {target_id}",
                 target_type=target_type, target_id=target_id,
             ),
-            tenant="tenant-a", ctx=ctx,
+            tenant="tenant_a", ctx=ctx,
         )
     assert raised.value.status_code == 409
     assert not any(name == "link_bucket" for name, _ in admin.calls)
@@ -316,23 +365,23 @@ def test_bucket_link_rejects_unverified_identity_before_mutation(target_type, ta
 
 
 @pytest.mark.parametrize("user_info", [
-    {"user_id": "tenant-a$alice", "uid": "alice"},
-    {"uid": "alice", "tenant": "tenant-a"},
-    {"user": {"user_id": "tenant-a$alice"}},
+    {"user_id": "tenant_a$alice", "uid": "alice"},
+    {"uid": "alice", "tenant": "tenant_a"},
+    {"user": {"user_id": "tenant_a$alice"}},
 ])
 def test_bucket_link_accepts_verified_tenant_user_representations(user_info):
-    assert bucket_admin_ops._verified_user_target(user_info, "alice", "tenant-a")
+    assert bucket_admin_ops._verified_user_target(user_info, "alice", "tenant_a")
 
 
 @pytest.mark.parametrize(
     "user_info",
     [
         {"uid": "alice", "user": {"uid": "bob"}},
-        {"uid": "tenant-a$alice", "tenant": "tenant-b"},
+        {"uid": "tenant_a$alice", "tenant": "tenant_b"},
     ],
 )
 def test_bucket_link_rejects_conflicting_user_identity_fields(user_info):
-    assert not bucket_admin_ops._verified_user_target(user_info, "alice", "tenant-a")
+    assert not bucket_admin_ops._verified_user_target(user_info, "alice", "tenant_a")
 
 
 def test_bucket_link_missing_target_retains_not_found_response():
@@ -341,10 +390,10 @@ def test_bucket_link_missing_target_retains_not_found_response():
         bucket_admin_ops.link_bucket(
             "bucket-a",
             CephAdminBucketLinkRequest(
-                confirmation="LINK BUCKET tenant-a/bucket-a TO missing-user",
+                confirmation="LINK BUCKET tenant_a/bucket-a TO missing-user",
                 target_type="user", target_id="missing-user",
             ),
-            tenant="tenant-a", ctx=ctx,
+            tenant="tenant_a", ctx=ctx,
         )
     assert raised.value.status_code == 404
     assert not any(name == "link_bucket" for name, _ in ctx.rgw_admin.calls)
@@ -352,19 +401,22 @@ def test_bucket_link_missing_target_retains_not_found_response():
 
 def test_bucket_unlink_derives_current_owner(monkeypatch):
     admin = FakeAdmin()
-    ctx, _ = _context(admin)
+    ctx, audit = _context(admin)
     monkeypatch.setattr(bucket_admin_ops, "invalidate_all_admin_ops_caches", lambda endpoint_id: None)
 
     response = bucket_admin_ops.unlink_bucket(
-        "bucket-a",
-        CephAdminAdminOpsConfirmation(confirmation="UNLINK BUCKET tenant-a/bucket-a"),
-        tenant="tenant-a",
+        " bucket-a ",
+        CephAdminAdminOpsConfirmation(confirmation="UNLINK BUCKET tenant_a/bucket-a"),
+        tenant=" tenant_a ",
         ctx=ctx,
     )
 
     assert _body(response)["success"] is True
-    call = next(details for name, details in admin.calls if name == "unlink_bucket")
-    assert call["uid"] == "tenant-a$owner"
+    assert admin.calls == [
+        ("get_bucket_info", {"bucket": "bucket-a", "tenant": "tenant_a", "stats": False, "allow_not_found": True}),
+        ("unlink_bucket", {"bucket": "bucket-a", "tenant": "tenant_a", "uid": "tenant_a$owner"}),
+    ]
+    assert audit.calls[-1]["entity_id"] == "tenant_a/bucket-a"
 
 
 def test_bucket_unlink_uses_account_id_for_account_owner(monkeypatch):
@@ -379,8 +431,8 @@ def test_bucket_unlink_uses_account_id_for_account_owner(monkeypatch):
 
     response = bucket_admin_ops.unlink_bucket(
         "bucket-a",
-        CephAdminAdminOpsConfirmation(confirmation="UNLINK BUCKET tenant-a/bucket-a"),
-        tenant="tenant-a",
+        CephAdminAdminOpsConfirmation(confirmation="UNLINK BUCKET tenant_a/bucket-a"),
+        tenant="tenant_a",
         ctx=ctx,
     )
 
@@ -392,24 +444,24 @@ def test_bucket_unlink_uses_account_id_for_account_owner(monkeypatch):
 
 def test_index_check_is_simple_without_fix_and_requires_phrase_with_fix(monkeypatch):
     admin = FakeAdmin()
-    ctx, _ = _context(admin)
+    ctx, audit = _context(admin)
     invalidated: list[int] = []
     monkeypatch.setattr(bucket_index_ops, "invalidate_bucket_admin_ops_caches", invalidated.append)
 
     simple = bucket_index_ops.check_bucket_index(
-        "bucket-a",
+        " bucket-a ",
         CephAdminBucketIndexCheckRequest(),
-        tenant="tenant-a",
+        tenant=" ",
         ctx=ctx,
     )
     fixed = bucket_index_ops.check_bucket_index(
-        "bucket-a",
+        " bucket-a ",
         CephAdminBucketIndexCheckRequest(
             fix=True,
             check_objects=True,
-            confirmation="FIX BUCKET INDEX tenant-a/bucket-a",
+            confirmation="FIX BUCKET INDEX tenant_a/bucket-a",
         ),
-        tenant="tenant-a",
+        tenant=" tenant_a ",
         ctx=ctx,
     )
 
@@ -417,10 +469,11 @@ def test_index_check_is_simple_without_fix_and_requires_phrase_with_fix(monkeypa
     assert _body(fixed)["success"] is True
     calls = [details for name, details in admin.calls if name == "check_bucket_index"]
     assert calls == [
-        {"bucket": "bucket-a", "tenant": "tenant-a", "fix": False, "check_objects": False},
-        {"bucket": "bucket-a", "tenant": "tenant-a", "fix": True, "check_objects": True},
+        {"bucket": "bucket-a", "tenant": None, "fix": False, "check_objects": False},
+        {"bucket": "bucket-a", "tenant": "tenant_a", "fix": True, "check_objects": True},
     ]
     assert invalidated == [91, 91]
+    assert [action["entity_id"] for action in audit.calls] == ["bucket-a", "tenant_a/bucket-a"]
 
 
 def test_index_check_rejects_check_objects_without_fix():

@@ -6,7 +6,7 @@ from typing import Any, Literal, Optional
 from pydantic import Field, model_validator
 
 from app.models.base import ApiModel
-from app.utils.normalize import normalize_optional_string
+from app.utils.rgw_identifiers import normalize_rgw_bucket_reference_name, validate_rgw_tenant
 
 
 class CephAdminBucketIndexCheckRequest(ApiModel):
@@ -29,10 +29,11 @@ class CephAdminBucketIndexCheckTarget(ApiModel):
 
     @model_validator(mode="after")
     def normalize_target(self):
-        self.name = self.name.strip()
-        self.tenant = normalize_optional_string(self.tenant)
-        if not self.name:
-            raise ValueError("name is required.")
+        name = normalize_rgw_bucket_reference_name(self.name)
+        tenant = (self.tenant or "").strip()
+        validate_rgw_tenant(tenant)
+        self.name = name
+        self.tenant = tenant or None
         return self
 
 

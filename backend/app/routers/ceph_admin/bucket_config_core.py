@@ -19,10 +19,10 @@ from app.routers.ceph_admin.bucket_config_common import (
     _run_bucket_config_read,
     _run_bucket_config_delete,
     _run_bucket_config_update,
-    ceph_admin_bucket_target,
 )
 from app.routers.storage_endpoint_feature_guards import require_sse_feature
 from app.routers.ceph_admin.dependencies import (
+    ceph_admin_bucket_target,
     get_ceph_admin_context,
 )
 from app.services.ceph_admin_context import CephAdminContext
