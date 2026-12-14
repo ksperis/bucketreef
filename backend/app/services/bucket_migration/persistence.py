@@ -187,17 +187,18 @@ class BucketMigrationPersistenceMixin:
             return set()
         return EffectiveAccessService(self.db).build_bucket_migration_scope(user, auth_session_id=self._execution_auth_session_id).allowed_context_ids
 
+    def _select_migration_auth_session(self, migration: BucketMigration) -> None:
+        self._execution_auth_session_id = (
+            (self._request_auth_session_id or migration.execution_auth_session_id)
+            if migration.uses_openstack
+            else None
+        )
+
     def _assert_migration_creator_access(self, migration: BucketMigration) -> None:
-        request_auth_session_id: str | None = None
-        if str(migration.source_context_id).startswith("os-") or str(migration.target_context_id).startswith("os-"):
-            self._execution_auth_session_id = self._request_auth_session_id or migration.execution_auth_session_id
-            if self._request_auth_session_id:
-                request_auth_session_id = self._request_auth_session_id
+        self._select_migration_auth_session(migration)
         allowed = self._creator_allowed_context_ids(migration)
         required = {str(migration.source_context_id), str(migration.target_context_id)}
         if required <= allowed:
-            if request_auth_session_id:
-                migration.execution_auth_session_id = request_auth_session_id
             return
         missing = sorted(required - allowed)
         # A preparation or cleanup failure must not erase the transfer outcome.
@@ -208,8 +209,6 @@ class BucketMigrationPersistenceMixin:
         error_message = "Migration access revoked for context(s): " + ", ".join(missing)
 
         def persist_revocation(current: BucketMigration) -> None:
-            if request_auth_session_id:
-                current.execution_auth_session_id = request_auth_session_id
             current.status = "failed"
             current.error_message = error_message
             current.updated_at = failed_at

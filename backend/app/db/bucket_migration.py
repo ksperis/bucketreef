@@ -87,6 +87,10 @@ class BucketMigration(Base):
         passive_deletes=True,
     )
 
+    @property
+    def uses_openstack(self) -> bool:
+        return self.source_context_id.startswith("os-") or self.target_context_id.startswith("os-")
+
 
 class BucketMigrationItem(Base):
     __tablename__ = "bucket_migration_items"

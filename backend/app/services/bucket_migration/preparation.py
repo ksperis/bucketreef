@@ -64,6 +64,7 @@ class BucketMigrationPreparationMixin:
             expected,
             values={"preparation_status": "checking"},
             mutate=mutate,
+            bind_request_session=True,
         )
 
     def _build_preparation_checkpoint(

@@ -234,6 +234,10 @@ Command writes compare the migration state captured before validation with the
 stored state in the same SQL update that changes it. Starting also checks the
 approved report's expiry and the saved item plans within that transaction.
 Pause and stop accept progress updates while the transfer is running.
+For OpenStack contexts, a queued command records the validated UI session in the
+same transaction as the command. Workers resolve project access from this
+recorded session. Migration authorization reads current grants and active
+credentials without entering an OpenStack cleanup transaction.
 Preparation, transfer and recovery share the worker lease rules. A worker can
 renew its lease and save checkpoints while it owns an unexpired lease. A new
 worker can claim the job when that lease expires. Preparation saves its final

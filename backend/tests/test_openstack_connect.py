@@ -1370,6 +1370,91 @@ def test_long_running_guard_stops_after_logout_and_migration_resolves_same_sessi
     assert ctx not in EffectiveAccessService(db_session).build_bucket_migration_scope(user, auth_session_id=auth.id).allowed_context_ids
 
 
+@pytest.mark.parametrize(
+    ("command", "status", "item_status", "workflow_field", "queued_state"),
+    [
+        ("request_precheck", "draft", "pending", "preparation_status", "checking"),
+        ("start_migration", "draft", "pending", "status", "queued"),
+        ("resume_migration", "paused", "paused", "status", "queued"),
+        ("continue_after_presync", "awaiting_cutover", "awaiting_cutover", "status", "queued"),
+        ("retry_item", "failed", "failed", "status", "queued"),
+        ("retry_failed_items", "failed", "failed", "status", "queued"),
+        ("request_maintenance", "completed", "completed", "maintenance_status", "queued"),
+    ],
+)
+def test_migration_commands_bind_reconnected_openstack_session(
+    db_session, setup_cloud, command, status, item_status, workflow_field, queued_state,
+):
+    from app.db import BucketMigration, BucketMigrationItem
+    from app.services.bucket_migration_service import BucketMigrationService
+    from app.services.bucket_migration.runtime import build_bucket_migration_service
+    from app.services.effective_access_service import EffectiveAccessService
+
+    _, user, original, _, ctx = connect(db_session, setup_cloud)
+    migration = BucketMigration(
+        source_context_id=ctx,
+        target_context_id=ctx,
+        created_by_user_id=user.id,
+        execution_auth_session_id=original.id,
+        status=status,
+        preparation_status="ready" if command == "start_migration" else "unverified",
+        precheck_checked_at=utcnow() if command == "start_migration" else None,
+    )
+    item = BucketMigrationItem(
+        source_bucket="source",
+        target_bucket="target",
+        status=item_status,
+        execution_strategy="current_only",
+        read_only_applied=command == "request_maintenance",
+    )
+    migration.items.append(item)
+    db_session.add(migration)
+    db_session.commit()
+    migration_id, item_id = migration.id, item.id
+    AuthSessionService(db_session).revoke_session(original.id, "test")
+    _, _, replacement, _, reconnected_ctx = connect(db_session, setup_cloud)
+    assert reconnected_ctx == ctx
+    replacement_id = replacement.id
+
+    scope = EffectiveAccessService(db_session).build_bucket_migration_scope(user, auth_session_id=replacement_id)
+    service = build_bucket_migration_service(db_session, scope)
+    service._precheck_can_list_bucket = Mock()
+    service._inspector.inspect_bucket_state = Mock(return_value={})
+    service._precheck_bucket_exists = Mock(return_value=False)
+    args = {
+        "start_migration": {"configuration_revision": 1},
+        "continue_after_presync": {"confirmed": True},
+        "retry_item": {"item_id": item_id},
+        "request_maintenance": {"operation": "restore_access", "confirmed": True},
+    }
+    with fail_next_sqlite_statement_with_busy_snapshot(db_session, "UPDATE bucket_migrations"):
+        getattr(service, command)(migration_id, **args.get(command, {}))
+
+    queued = service.get_migration(migration_id)
+    assert getattr(queued, workflow_field) == queued_state
+    assert queued.execution_auth_session_id == replacement_id
+    worker = BucketMigrationService(db_session)
+    worker._assert_migration_creator_access(worker.get_migration(migration_id))
+    assert worker._context_to_execution_context(ctx).execution_auth_session_id == replacement_id
+
+
+def test_migration_scope_filters_expired_openstack_credentials_without_session_cleanup(db_session, setup_cloud):
+    from app.services.effective_access_service import EffectiveAccessService
+
+    service, user, auth, _, ctx = connect(db_session, setup_cloud)
+    credential = db_session.scalar(select(OpenStackProjectCredential))
+    credential.expires_at = utcnow() - timedelta(seconds=1)
+    db_session.commit()
+    credential_id = credential.id
+
+    scope = EffectiveAccessService(db_session).build_bucket_migration_scope(user, auth_session_id=auth.id)
+    assert ctx not in scope.allowed_context_ids
+    assert db_session.get(OpenStackProjectCredential, credential_id) is not None
+
+    assert service.catalogue(user, auth.id) == []
+    assert db_session.get(OpenStackProjectCredential, credential_id) is None
+
+
 def test_kill_switch_blocks_routes_catalogues_and_running_executors_without_deleting_configuration(
     client,
     db_session,

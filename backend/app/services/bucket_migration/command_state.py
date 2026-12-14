@@ -20,6 +20,7 @@ class MigrationCommandState:
     maintenance_status: str
     precheck_checked_at: datetime | None
     updated_at: datetime
+    uses_openstack: bool
 
     @classmethod
     def capture(cls, migration: BucketMigration) -> MigrationCommandState:
@@ -31,6 +32,7 @@ class MigrationCommandState:
             maintenance_status=migration.maintenance_status,
             precheck_checked_at=migration.precheck_checked_at,
             updated_at=migration.updated_at,
+            uses_openstack=migration.uses_openstack,
         )
 
     def update(self, *, live_statuses: Collection[str] = ()) -> Update:

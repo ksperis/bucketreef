@@ -1075,10 +1075,12 @@ class OpenStackService:
             self._attach_execution_guard(result, user, auth_id, context_ref)
         return result
 
-    def catalogue(self, user: User, auth_id: str | None) -> list[ExecutionContext]:
+    def catalogue(
+        self, user: User, auth_id: str | None, *, cleanup_expired: bool = True,
+    ) -> list[ExecutionContext]:
         if not auth_id or not self.enabled():
             return []
-        sessions = self._active_sessions(user, auth_id, cleanup_expired=True)
+        sessions = self._active_sessions(user, auth_id, cleanup_expired=cleanup_expired)
         result = []
         for project in self._active_project_contexts(sessions):
             context = project.context

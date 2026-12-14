@@ -479,7 +479,8 @@ class EffectiveAccessService:
         )
         if auth_session_id:
             from app.services.openstack_service import OpenStackService
-            allowed_context_ids.update(item.id for item in OpenStackService(self.db).catalogue(user, auth_session_id))
+            contexts = OpenStackService(self.db).catalogue(user, auth_session_id, cleanup_expired=False)
+            allowed_context_ids.update(item.id for item in contexts)
         return BucketMigrationAccessScope(
             user=user,
             allowed_context_ids=allowed_context_ids,

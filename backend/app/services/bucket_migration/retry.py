@@ -135,4 +135,5 @@ class BucketMigrationRetryMixin:
             expected,
             values={"status": "queued"},
             mutate=mutate,
+            bind_request_session=True,
         )

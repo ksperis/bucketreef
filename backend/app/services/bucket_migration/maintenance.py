@@ -39,6 +39,7 @@ class BucketMigrationMaintenanceMixin:
             raise ValueError("Unknown recovery operation")
         migration = self.get_migration(migration_id)
         expected = MigrationCommandState.capture(migration)
+        self._select_migration_auth_session(migration)
         operator_id = requested_by_user_id or migration.created_by_user_id
         if not {
             migration.source_context_id,
@@ -69,6 +70,7 @@ class BucketMigrationMaintenanceMixin:
                 "maintenance_operation": operation,
             },
             mutate=mutate,
+            bind_request_session=True,
         )
 
     def _restore_migration_access(self, migration, source, target) -> list[str]:

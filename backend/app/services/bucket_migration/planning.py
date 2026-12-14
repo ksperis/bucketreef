@@ -41,11 +41,14 @@ class BucketMigrationPlanningMixin:
         values: dict[str, object],
         mutate: Callable[[BucketMigration], None],
         live_statuses: tuple[str, ...] = (),
+        bind_request_session: bool = False,
     ) -> BucketMigration:
         """Apply a command and its item changes to the state the caller checked."""
 
         migration_id = expected.migration_id
         replay_timestamp = utcnow()
+        if bind_request_session and expected.uses_openstack and self._request_auth_session_id:
+            values = {**values, "execution_auth_session_id": self._request_auth_session_id}
 
         def persist_once(write_db: Session) -> None:
             statement = expected.update(live_statuses=live_statuses).values(values)
@@ -496,6 +499,7 @@ class BucketMigrationPlanningMixin:
             expected,
             values={"status": "queued"},
             mutate=mutate,
+            bind_request_session=True,
         )
 
     def request_pause(self, migration_id: int) -> BucketMigration:
@@ -539,6 +543,7 @@ class BucketMigrationPlanningMixin:
             expected,
             values={"status": "queued"},
             mutate=mutate,
+            bind_request_session=True,
         )
 
     def stop_migration(self, migration_id: int) -> BucketMigration:
@@ -588,4 +593,5 @@ class BucketMigrationPlanningMixin:
             expected,
             values={"status": "queued"},
             mutate=mutate,
+            bind_request_session=True,
         )
