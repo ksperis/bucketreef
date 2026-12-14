@@ -221,3 +221,13 @@ class ManagedPrivateAccess(Base):
 
     owner = relationship("User")
     connection = relationship("S3Connection", back_populates="managed_private_access")
+
+
+def private_connection_inventory_predicates():
+    """Owner-visible private inventory, including retained connection-sourced legacy access."""
+    return (
+        S3Connection.is_shared.is_(False),
+        ~S3Connection.managed_private_access.has(
+            ManagedPrivateAccess.source_context_type.in_(("account", "s3_user"))
+        ),
+    )

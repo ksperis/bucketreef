@@ -233,6 +233,34 @@ def test_historical_managed_connections_follow_standard_workspace_access_after_u
     assert all(row.secret_access_key == "SECRET-CONN-001" for row in records.values())
 
 
+def test_private_inventory_flag_matches_owned_private_listing(db_session):
+    native = _user(db_session, "native-only@example.test")
+    legacy = _user(db_session, "legacy-only@example.test")
+    inactive = _user(db_session, "inactive-only@example.test")
+    shared = _user(db_session, "shared-only@example.test")
+    empty = _user(db_session, "empty@example.test")
+    _create_row(db_session, created_by_user_id=inactive.id, name="inactive", is_active=False)
+    _create_row(db_session, created_by_user_id=shared.id, name="shared", is_shared=True)
+    for user, kind in ((native, "account"), (native, "s3_user"), (legacy, "connection")):
+        row = _create_row(db_session, created_by_user_id=user.id, name=kind)
+        row.server_managed = True
+        db_session.add(ManagedPrivateAccess(
+            owner_user_id=user.id, source_context_type=kind,
+            source_context_id=1, s3_connection_id=row.id,
+            remote_principal_type="rgw_user" if kind == "s3_user" else "iam_user",
+            remote_principal_identifier=f"principal-{kind}", access_key_id=row.access_key_id,
+            state="active", created_access_key=True,
+        ))
+    db_session.commit()
+
+    users = [native, legacy, inactive, shared, empty]
+    access = EffectiveAccessService(db_session).to_users_effective_access(users)
+    queries = S3ConnectionQueryService(db_session)
+    for user, expected in zip(users, (False, True, True, False, False)):
+        assert access[user.id].has_owned_private_connections is expected
+        assert bool(queries.list_owned_private(user.id)) is expected
+
+
 def test_list_owned_private_is_sorted_case_insensitive(db_session):
     owner = _user(db_session, "owner-sort@example.test")
     other = _user(db_session, "other-sort@example.test")

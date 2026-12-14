@@ -1,4 +1,6 @@
 {
+  "Legacy managed access": "旧版托管访问",
+  "Cleanup of legacy managed access may delete remote access keys and identities.": "清理旧版托管访问可能会删除远程访问密钥和身份。",
   "1:1 by bucket name": "按 Bucket 名称 1:1",
   "AES256": "AES256",
   "AND": "且",

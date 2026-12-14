@@ -450,6 +450,36 @@ test("Bucket Compare is disabled globally in the demo", async ({ page }) => {
   expect((await api(page, "/ceph-admin/endpoints/11/buckets/compare", "POST", {})).status).toBe(403);
 });
 
+test("profile inventory excludes native Browser access and retains owned private connections", async ({ page }) => {
+  await open(page, "/admin?demoPersona=admin");
+  expect((await api(page, "/admin/users/2", "PATCH", {
+    can_create_manual_private_connections: false,
+    account_links: [{
+      account_id: 101, manager_role: "account_administrator", portal_role: null,
+      allow_manager_browser_data_access: false, browser_mode: "personal_iam",
+    }],
+  })).status).toBe(200);
+  expect((await api(page, "/admin/users/6", "PATCH", {
+    can_create_manual_private_connections: false,
+  })).status).toBe(200);
+
+  await open(page, "/manager/profile?tab=connections&demoPersona=manager");
+  const managed = await api(page, "/connections/managed-access");
+  expect(managed.status).toBe(200);
+  expect(managed.data).toEqual(expect.arrayContaining([
+    expect.objectContaining({ resource_kind: "account", resource_id: 101, mode: "personal_iam" }),
+  ]));
+  await expect(page.getByRole("tab", { name: "Profile and preferences" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Private S3 connections" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "S3 access", exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/tab=profile/);
+
+  await open(page, "/browser/profile?tab=connections&demoPersona=browser-user");
+  await expect(page.getByRole("tab", { name: "Private S3 connections" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Helios S3 access", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "S3 access", exact: true })).toHaveCount(0);
+});
+
 test("profile settings align short controls and wrap a long workspace select", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await open(page, "/manager/profile");

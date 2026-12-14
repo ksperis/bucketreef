@@ -39,11 +39,14 @@ items as read or clear read entries from the menu.
 ## Private S3 connections
 
 When **Settings > General > Connections > Private S3 Connections** is enabled,
-users who are allowed to own private S3 connections can manage that inventory
-from Profile. Those connections remain personal and their credentials are never
+users with private connection creation permission or existing eligible private
+connections can manage that inventory from Profile. Those connections remain personal and their credentials are never
 displayed after creation. This inventory is relevant when you also use Manager
 or standalone Browser; it does not replace shared endpoint configuration in
-Admin.
+Admin. Native RGW Account and RGW User managed accesses are excluded from this
+inventory and can be reviewed and cleaned up via the administrative managed
+access audit API. Retained legacy connection-sourced managed accesses remain
+visible to their owner for cleanup.
 
 ## Related pages
 

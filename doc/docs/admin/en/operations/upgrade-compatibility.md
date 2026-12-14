@@ -38,6 +38,10 @@ explicit resource associations. Unused native managed identities can be removed
 through the explicit administrative cleanup action after reviewing their grants
 and pending rotations. This action can delete remote credentials and identities;
 review their use before invoking it.
+Profile lists independent private connections and retained connection-sourced
+managed accesses. Native Account and RGW User managed accesses do not make the
+Private S3 connections tab available by themselves. Retained connection-sourced
+managed accesses remain marked as legacy and can be cleaned up by their owner.
 
 Downgrade restores the removed schema with provisioning disabled. It cannot
 reconstruct former permission values, workspace flags or converted provisioning

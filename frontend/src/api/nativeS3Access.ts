@@ -1,6 +1,4 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import client from "./client";
-
 export type NativeS3Access = {
   id: number | null;
   resource_kind: "account" | "s3_user";
@@ -10,7 +8,3 @@ export type NativeS3Access = {
   state: string;
   browser_available: boolean;
 };
-
-export async function listNativeS3Access(signal?: AbortSignal): Promise<NativeS3Access[]> {
-  return (await client.get<NativeS3Access[]>("/connections/managed-access", { signal })).data;
-}

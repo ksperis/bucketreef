@@ -1,4 +1,6 @@
 {
+  "Legacy managed access": "Ancien accès géré",
+  "Cleanup of legacy managed access may delete remote access keys and identities.": "Le nettoyage des anciens accès gérés peut supprimer des clés d’accès et des identités distantes.",
   " ({count} not visible)": " ({count} non visible)",
   " copied recently": " copié récemment",
   " copied {date}": " copié {date}",

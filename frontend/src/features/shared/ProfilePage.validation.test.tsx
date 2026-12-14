@@ -8,6 +8,7 @@ const listConnectionsMock = vi.fn();
 const createConnectionMock = vi.fn();
 const updateConnectionMock = vi.fn();
 const deleteConnectionMock = vi.fn();
+const retryManagedCleanupMock = vi.fn();
 const validateConnectionCredentialsMock = vi.fn();
 const listStorageEndpointsMock = vi.fn();
 const fetchCurrentUserMock = vi.fn();
@@ -80,6 +81,10 @@ vi.mock("../../api/connections", () => ({
   updateConnection: (id: number, payload: unknown) => updateConnectionMock(id, payload),
   deleteConnection: (id: number) => deleteConnectionMock(id),
   validateConnectionCredentials: (payload: unknown) => validateConnectionCredentialsMock(payload),
+}));
+
+vi.mock("../../api/managedPrivateAccess", () => ({
+  retryManagedPrivateAccessCleanup: (id: number) => retryManagedCleanupMock(id),
 }));
 
 vi.mock("../../api/tags", () => ({
@@ -188,6 +193,7 @@ describe("ProfilePage live validation", () => {
     ]);
     updateConnectionMock.mockResolvedValue(makeConnection());
     deleteConnectionMock.mockResolvedValue(undefined);
+    retryManagedCleanupMock.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -667,6 +673,37 @@ describe("ProfilePage live validation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("heading", { name: "Delete private S3 connection?" })).not.toBeInTheDocument();
+  });
+
+  it("retains legacy managed connections and warns about remote cleanup before deletion", async () => {
+    listConnectionsMock.mockResolvedValue([
+      makeConnection({ name: "legacy-connection", server_managed: true, managed_access_state: "active" }),
+    ]);
+
+    render(<ProfilePage showSettingsCards={false} showConnectionsSection />);
+    const row = (await screen.findByText("legacy-connection")).closest("tr")!;
+    expect(within(row).getByText("Legacy managed access")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+
+    expect(screen.getByText("Cleanup of legacy managed access may delete remote access keys and identities.")).toBeInTheDocument();
+    expect(screen.getByText("Remote buckets and their objects will not be deleted.")).toBeInTheDocument();
+    expect(deleteConnectionMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("keeps cleanup retry available for a retained legacy managed connection", async () => {
+    connectionPermissionsMock.canCreateManual = false;
+    listConnectionsMock.mockResolvedValue([
+      makeConnection({ name: "legacy-pending", server_managed: true, managed_access_state: "cleanup_pending" }),
+    ]);
+
+    render(<ProfilePage showSettingsCards={false} showConnectionsSection />);
+    const row = (await screen.findByText("legacy-pending")).closest("tr")!;
+    expect(within(row).getByText("Legacy managed access - cleanup required")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Retry cleanup" }));
+
+    await waitFor(() => expect(retryManagedCleanupMock).toHaveBeenCalledWith(42));
+    expect(await screen.findByText("Personal access cleanup completed.")).toBeInTheDocument();
   });
 
   it("saves the selector-tags preference to localStorage", async () => {

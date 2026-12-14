@@ -1,4 +1,6 @@
 {
+  "Legacy managed access": "Verwalteter Altzugriff",
+  "Cleanup of legacy managed access may delete remote access keys and identities.": "Bei der Bereinigung verwalteter Altzugriffe können entfernte Zugriffsschlüssel und Identitäten gelöscht werden.",
   "1:1 by bucket name": "1:1 nach Bucket-Name",
   "AES256": "AES256",
   "AND": "UND",

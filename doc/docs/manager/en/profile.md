@@ -16,15 +16,21 @@ the Manager context selector on this browser.
 
 ## Private S3 connections
 
-When private connections are enabled for your user, the profile inventory lets
-you create, edit, tag, enable, disable, and remove your own connections. A
-connection can be enabled independently for Manager and Browser.
+When private connections are enabled globally, the **Private S3 connections**
+tab appears if you can create private connections or already own one. It lets
+you create (when permitted), edit, tag, enable, disable, and remove independent
+connections. A connection can be enabled separately for Manager and Browser.
 
-A connection marked **Personal access** was created by the Manager **Create my
-personal access** workflow. Its remote identity and credentials are managed by
-BucketReef. You can change its presentation and availability, but you cannot
-edit or reveal its managed secret. Removing it first runs the corresponding
-remote cleanup; if cleanup fails, use the retry action shown by BucketReef.
+The former Manager personal-access provisioning workflow has been removed.
+Eligible historical connections are converted into independent connections
+during upgrade. Retained connection-sourced managed accesses carry the
+**Legacy managed access** label. You can change their presentation and
+availability, but cannot edit or reveal their managed secret. Deleting them
+runs remote cleanup, which may remove remote access keys and identities. If
+cleanup fails, use **Retry cleanup**.
+
+Native RGW Account and RGW User managed accesses are handled through their
+Browser grants and do not appear in Profile.
 
 ## Security
 

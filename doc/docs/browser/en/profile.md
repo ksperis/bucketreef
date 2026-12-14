@@ -1,7 +1,7 @@
 # Browser Profile and Connections
 
 Open **Profile** from standalone Browser to manage personal preferences and
-sign-in security, view managed S3 access, and manage private connections.
+sign-in security, and manage private connections.
 
 ## Browser preferences
 
@@ -15,23 +15,22 @@ compact selector tags appear in the Browser context selector on this browser.
 
 ## Private S3 connections
 
-When enabled for your account, the **Private S3 connections** tab lets you
-create, edit, tag, activate, and remove your own connections. Enable **Browser**
-on a connection when you want it to appear as a standalone Browser context.
+When private connections are enabled globally, the **Private S3 connections**
+tab appears if you have permission to create them or already own a connection.
+Use it to create (when permitted), edit, tag, activate, and remove your own
+independent connections. Enable **Browser** on a connection when you want it to
+appear as a standalone Browser context.
 
-## Managed S3 access
+Native RGW Account and RGW User access is available through the Browser context
+selector according to your effective grants. BucketReef manages personal IAM
+identities and keys through that lifecycle. The profile inventory does not
+include these native accesses; administrators can review and clean up retained
+native managed identities through the managed access audit API.
 
-The **S3 access** tab shows personal managed access to RGW Accounts and RGW Users
-even when private S3 connections are disabled. It lists one row per resource.
-BucketReef stores and maintains the credentials. Use
-**Open Browser** to access the resource or retry provisioning after an error.
-The Browser context selector shows the effective access mode for that context.
-
-When private S3 connections are enabled, **Remove my access link** withdraws
-the link you created in Manager. A direct or group grant can still provide
-Browser access. When the last link using your personal key is removed,
-BucketReef revokes that key and keeps the identity and its policies. If you
-regain access, BucketReef issues a fresh key on the next use.
+Historical connection-sourced managed accesses that could not be converted to
+independent connections during an upgrade remain in the private inventory with
+the **Legacy managed access** label. Their cleanup may remove remote credentials
+or identities, so review their use before deleting them.
 
 ## Security
 

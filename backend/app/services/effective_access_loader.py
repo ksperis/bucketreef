@@ -24,6 +24,7 @@ from app.db import (
     UserUiGroup,
 )
 from app.core.domain_enums import ManagerAccountRole
+from app.db.s3_connection import private_connection_inventory_predicates
 from app.db.ui_group import ALL_USERS_SYSTEM_KEY
 from app.services.access_context_contracts import EffectiveAccountGroupRole, EffectiveAccountLink
 from app.services.effective_access_contracts import BrowserGrant, BrowserResource, EffectiveAccessSource
@@ -481,7 +482,7 @@ class EffectiveAccessLoader:
                 select(S3Connection.created_by_user_id)
                 .where(
                     S3Connection.created_by_user_id.in_(user_ids),
-                    S3Connection.is_shared.is_(False),
+                    *private_connection_inventory_predicates(),
                 )
                 .distinct()
             ).all()

@@ -104,7 +104,7 @@ export default function PrivateS3ConnectionsTable({
               <p className="truncate">{connection.name || "-"}</p>
               {connection.server_managed && (
                 <ListBadge tone="primary" className="mt-1">
-                  {surfaceText("Personal access")}
+                  {surfaceText("Legacy managed access")}
                   {connection.managed_access_state === "cleanup_pending"
                     ? ` - ${surfaceText("cleanup required")}`
                     : ""}

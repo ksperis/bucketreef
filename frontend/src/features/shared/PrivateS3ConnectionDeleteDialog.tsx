@@ -58,6 +58,9 @@ export default function PrivateS3ConnectionDeleteDialog({
       }
       impacts={[
         surfaceText("Access through the selected connection will be removed from Manager and Browser."),
+        ...(pendingDelete.connections.some(connection => connection.server_managed)
+          ? [surfaceText("Cleanup of legacy managed access may delete remote access keys and identities.")]
+          : []),
         surfaceText("Remote buckets and their objects will not be deleted."),
       ]}
       loading={isSingle ? deletingConnectionBusyId === singleConnection?.id : bulkDeleting}
