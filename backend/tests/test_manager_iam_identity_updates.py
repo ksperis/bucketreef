@@ -8,17 +8,22 @@ import pytest
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import event
 
 from app.core.domain_errors import CompensationFailureError, ManagerIAMManagedUserConflictError
-from app.db import PortalExternalAccessCredential, PortalIAMRevocation, PortalStorageSpaceMetadata
+from app.db import (
+    AccountIAMUser, ManagedPrivateAccess, PortalExternalAccessCredential,
+    PortalIAMRevocation, PortalStorageSpaceMetadata, User,
+)
 from app.models.iam import (
-    AccessKey, IAMGroup, IAMGroupCreate, IAMGroupUpdate, IAMRole,
+    AccessKey, IAMDetailedPageRequest, IAMGroup, IAMGroupCreate, IAMGroupUpdate, IAMRole,
     IAMRoleCreate, IAMRoleUpdate, IAMTag, IAMUser, IAMUserCreate, IAMUserUpdate,
 )
 from app.models.access_key_metadata import AccessKeyMetadataInput, AccessKeyStatusChange
 from app.models.policy import InlinePolicy, Policy
 from app.routers.manager import iam_common, iam_groups, iam_roles, iam_users
 from app.services import manager_iam_support
+from app.services.manager_iam_support import ManagedIAMPrincipal
 from app.services.rgw_iam import RGWIAMError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.time import utcnow
@@ -565,7 +570,7 @@ def test_group_create_orchestration_does_not_absorb_unexpected_runtime_errors():
 def test_user_detail_rehydrates_provider_relationships(monkeypatch):
     service = _UserService()
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: service)
-    monkeypatch.setattr(iam_users, "_annotate_managed_user", lambda _db, _account, user: user)
+    monkeypatch.setattr(iam_users, "managed_iam_principal", lambda *_args: None)
 
     result = iam_users.get_user("alice", context=_context(), db=object(), _=object())
 
@@ -581,8 +586,8 @@ def test_update_user_renames_moves_metadata_and_audits_changed_fields(monkeypatc
     audit = _Audit()
     metadata = _Metadata(object())
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: service)
-    monkeypatch.setattr(manager_iam_support, "managed_iam_user_source", lambda *_args: None)
-    monkeypatch.setattr(iam_users, "managed_iam_user_source", lambda *_args: None)
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda *_args: None)
+    monkeypatch.setattr(iam_users, "managed_iam_principal", lambda *_args: None)
     monkeypatch.setattr(manager_iam_support, "AccessKeyMetadataService", lambda _db: metadata)
     context = _context()
 
@@ -610,8 +615,8 @@ def test_update_user_blocks_bucketreef_managed_identity(monkeypatch):
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: service)
     monkeypatch.setattr(
         manager_iam_support,
-        "managed_iam_user_source",
-        lambda _db, _account, _name: ("portal", None),
+        "managed_iam_principal",
+        lambda _db, _account, _name: ManagedIAMPrincipal("portal"),
     )
 
     with pytest.raises(HTTPException) as exc_info:
@@ -625,8 +630,8 @@ def test_update_user_blocks_bucketreef_managed_identity(monkeypatch):
 
 def test_manager_cannot_claim_a_tracked_personal_iam_name(monkeypatch):
     service = _UserService()
-    monkeypatch.setattr(manager_iam_support, "managed_iam_user_source", lambda _db, _context, name:
-                        ("private_access", 12) if name == "tracked" else None)
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda _db, _context, name:
+                        ManagedIAMPrincipal("private_access", 12) if name == "tracked" else None)
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
     with pytest.raises(HTTPException) as exc_info:
         iam_users.update_user("alice", IAMUserUpdate(name="tracked"), context=_context(),
@@ -691,12 +696,13 @@ def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_s
     )
     db_session.flush()
 
-    for username in (active_username, pending_username):
-        assert manager_iam_support.managed_iam_user_source(
-            db_session,
-            _context(),
-            username,
-        ) == ("portal", None)
+    for username, key_id, owner in (
+        (active_username, "AKIA-ACTIVE", "active@example.test"),
+        (pending_username, "AKIA-PENDING", "pending@example.test"),
+    ):
+        assert manager_iam_support.managed_iam_principal(
+            db_session, _context(), username,
+        ) == ManagedIAMPrincipal("portal", owner=owner, key_owners={key_id: owner})
         with pytest.raises(ManagerIAMManagedUserConflictError):
             manager_iam_support.ensure_unmanaged_iam_user(
                 db_session,
@@ -704,7 +710,7 @@ def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_s
                 username,
             )
 
-    assert manager_iam_support.managed_iam_user_source(
+    assert manager_iam_support.managed_iam_principal(
         db_session,
         _context(),
         revoked_username,
@@ -740,7 +746,7 @@ def test_pending_portal_iam_revocation_reserves_identity_until_cleanup(db_sessio
     username = pending.iam_username
     context = _context()
 
-    assert manager_iam_support.managed_iam_user_source(db_session, context, username) == ("portal", None)
+    assert manager_iam_support.managed_iam_principal(db_session, context, username) == ManagedIAMPrincipal("portal")
     with pytest.raises(ManagerIAMManagedUserConflictError):
         manager_iam_support.ensure_unmanaged_iam_user(db_session, context, username)
 
@@ -767,10 +773,91 @@ def test_pending_portal_iam_revocation_reserves_identity_until_cleanup(db_sessio
 
     other_context = _context()
     other_context.id = 8
-    assert manager_iam_support.managed_iam_user_source(db_session, other_context, username) is None
+    assert manager_iam_support.managed_iam_principal(db_session, other_context, username) is None
     db_session.delete(pending)
     db_session.flush()
-    assert manager_iam_support.managed_iam_user_source(db_session, context, username) is None
+    assert manager_iam_support.managed_iam_principal(db_session, context, username) is None
+
+
+def test_iam_page_batches_managed_principals_with_source_and_owner_precedence(db_session, monkeypatch):
+    account = make_s3_account(db_session, id=7, name="iam-page")
+    other_account = make_s3_account(db_session, id=8, name="other-iam-page")
+    owner = User(email="owner@example.test", full_name="Local owner", hashed_password="x", role="ui_user", is_active=True)
+    other_owner = User(email="other@example.test", hashed_password="x", role="ui_user", is_active=True)
+    db_session.add_all([account, other_account, owner, other_owner])
+    db_session.flush()
+    space = PortalStorageSpaceMetadata(account_id=7, bucket_name="space", visibility="shared")
+    db_session.add(space)
+    db_session.flush()
+
+    def private(source_kind, source_id, username, access_key):
+        return ManagedPrivateAccess(
+            owner_user_id=owner.id, source_context_type=source_kind, source_context_id=source_id,
+            remote_principal_type="iam_user", remote_principal_identifier=username,
+            iam_username=username, access_key_id=access_key, state="active",
+        )
+
+    db_session.add_all([
+        private("account", 7, "private", "AK-PRIVATE"),
+        private("account", 8, "foreign", "AK-FOREIGN"),
+        private("connection", 7, "connection", "AK-CONNECTION"),
+        AccountIAMUser(account_id=7, user_id=owner.id, iam_user_id="local-id", iam_username="local", active_access_key="AK-LOCAL"),
+        AccountIAMUser(account_id=8, user_id=other_owner.id, iam_user_id="foreign-id", iam_username="foreign"),
+        PortalExternalAccessCredential(
+            account_id=7, storage_space_metadata_id=space.id, bucket_name="space",
+            external_email="external@example.test", permission="read_only",
+            iam_username="local", access_key_id="AK-EXTERNAL", status="Active",
+        ),
+        PortalExternalAccessCredential(
+            account_id=7, storage_space_metadata_id=space.id, bucket_name="space",
+            external_email="pending@example.test", permission="read_only",
+            iam_username="pending", access_key_id="AK-PENDING", status="RevocationPending",
+        ),
+        PortalExternalAccessCredential(
+            account_id=7, storage_space_metadata_id=space.id, bucket_name="space",
+            external_email="revoked@example.test", permission="read_only",
+            iam_username="revoked", access_key_id="AK-REVOKED", status="Inactive", revoked_at=utcnow(),
+        ),
+        PortalIAMRevocation(account_id=7, user_id=other_owner.id, iam_user_id="pending-id", iam_username="revoking"),
+        PortalIAMRevocation(account_id=7, user_id=999999, iam_user_id="deleted-id", iam_username="deleted-owner"),
+    ])
+    db_session.commit()
+    names = ["private", "local", "pending", "revoking", "deleted-owner", "revoked", "foreign", "connection", "unmanaged"]
+    service = SimpleNamespace(list_users_page=lambda **_: ([IAMUser(name=name) for name in names], "next"))
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _: service)
+    statements = []
+
+    def capture_sql(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        page = iam_users.list_users_page(IAMDetailedPageRequest(), _context(), db_session, object())
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert len(statements) == 4
+    assert page.next_marker == "next"
+    assert [item.name for item in page.items] == names
+    assert [(item.management_source, item.management_owner) for item in page.items] == [
+        ("private_access", "Local owner"), ("portal", "Local owner"), ("portal", "pending@example.test"),
+        ("portal", "other@example.test"), ("portal", None),
+        (None, None), (None, None), (None, None), (None, None),
+    ]
+    assert [item.is_bucketreef_managed for item in page.items] == [True] * 5 + [False] * 4
+    assert [item.is_private_access_managed for item in page.items] == [True] + [False] * 8
+
+    service.list_access_keys = lambda _: [AccessKey(access_key_id=key) for key in ("AK-LOCAL", "AK-EXTERNAL", "AK-ADDITIONAL")]
+    keys = iam_users.list_access_keys("local", _context(), object(), db_session)
+    assert [key.management_source for key in keys] == ["portal"] * 3
+    assert [key.management_owner for key in keys] == ["Local owner", "external@example.test", "Local owner"]
+
+    connection_context = _context()
+    connection_context.s3_connection_id = 7
+    assert manager_iam_support.managed_iam_principals(db_session, connection_context, set(names)) == {
+        "connection": ManagedIAMPrincipal("private_connection", owner="Local owner"),
+    }
 
 
 def test_update_user_maps_provider_name_conflict_to_http_409(monkeypatch):
@@ -785,7 +872,7 @@ def test_update_user_maps_provider_name_conflict_to_http_409(monkeypatch):
 
     service.update_user = conflict
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _account: service)
-    monkeypatch.setattr(manager_iam_support, "managed_iam_user_source", lambda *_args: None)
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda *_args: None)
 
     with pytest.raises(HTTPException) as exc_info:
         iam_users.update_user(
@@ -884,8 +971,8 @@ def test_portal_group_mutations_are_rejected_before_iam_calls(monkeypatch, group
 ])
 def test_managed_user_mutations_follow_workflow_permissions(monkeypatch, management_source, operation, extra):
     monkeypatch.setattr(
-        manager_iam_support, "managed_iam_user_source",
-        lambda _db, _account, _name: (management_source, None),
+        manager_iam_support, "managed_iam_principal",
+        lambda _db, _account, _name: ManagedIAMPrincipal(management_source),
     )
     if management_source == "private_access" and operation in {
         "put_user_inline_policy", "delete_user_inline_policy", "attach_user_policy", "detach_user_policy",
@@ -918,8 +1005,8 @@ def test_managed_user_mutations_follow_workflow_permissions(monkeypatch, managem
 ])
 def test_managed_user_group_membership_follows_workflow_permissions(monkeypatch, management_source, operation, extra):
     monkeypatch.setattr(
-        manager_iam_support, "managed_iam_user_source",
-        lambda _db, _account, _name: (management_source, None),
+        manager_iam_support, "managed_iam_principal",
+        lambda _db, _account, _name: ManagedIAMPrincipal(management_source),
     )
     if management_source == "private_access":
         service = _CreateIdentityService()

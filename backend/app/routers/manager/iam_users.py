@@ -48,15 +48,15 @@ from app.services.manager_iam_support import (
     create_iam_user,
     load_iam_user_details,
     load_inline_policies,
-    managed_iam_user_source,
-    portal_iam_owner,
+    managed_iam_principal,
+    managed_iam_principals,
+    ManagedIAMPrincipal,
     save_inline_policy,
     update_iam_user,
     validate_iam_user_create,
 )
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
-    owner_label,
 )
 from app.services.managed_private_access_sources import iam_source_reference
 from app.services.rgw_iam import RGWIAMError, RGWIAMService
@@ -64,19 +64,14 @@ from app.services.rgw_iam import RGWIAMError, RGWIAMService
 router = APIRouter(prefix="/manager/iam/users", tags=["manager-iam-users"])
 
 
-def _annotate_managed_user(db: Session, context: S3ExecutionContext, item: IAMUser) -> IAMUser:
-    managed = managed_iam_user_source(db, context, item.name)
+def _annotate_managed_user(item: IAMUser, managed: ManagedIAMPrincipal | None) -> IAMUser:
     if managed is not None:
         item.is_bucketreef_managed = True
-        item.management_source = managed[0]
-        if managed[0] in {"private_access", "private_connection"}:
+        item.management_source = managed.source
+        item.management_owner = managed.owner
+        if managed.source in {"private_access", "private_connection"}:
             item.is_private_access_managed = True
-            item.managed_connection_id = managed[1]
-            source = iam_source_reference(context)
-            row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, item.name) if source else None
-            item.management_owner = owner_label(row) if row is not None else None
-        else:
-            item.management_owner = portal_iam_owner(db, context, item.name)
+            item.managed_connection_id = managed.connection_id
     return item
 
 
@@ -100,8 +95,9 @@ def list_users_page(
         )
         if query.include_details:
             users = [load_iam_user_details(service, user) for user in users]
+        managed = managed_iam_principals(db, context, {user.name for user in users})
         return IAMUserPage(
-            items=[_annotate_managed_user(db, context, user) for user in users],
+            items=[_annotate_managed_user(user, managed.get(user.name)) for user in users],
             next_marker=next_marker,
         )
     except RGWIAMError as exc:
@@ -120,7 +116,9 @@ def get_user(
         user = service.get_user(user_name)
         if user is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-        return _annotate_managed_user(db, context, load_iam_user_details(service, user))
+        return _annotate_managed_user(
+            load_iam_user_details(service, user), managed_iam_principal(db, context, user.name),
+        )
     except RGWIAMError as exc:
         raise_bad_gateway_from_runtime(exc)
 
@@ -151,7 +149,7 @@ def update_user(
                     "path_updated": result.path_updated,
                 },
             )
-        return _annotate_managed_user(db, context, result.user)
+        return _annotate_managed_user(result.user, managed_iam_principal(db, context, result.user.name))
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:
@@ -247,20 +245,11 @@ def list_access_keys(
         other_keys = [key for key in keys if not key.is_private_access_managed]
         if not other_keys:
             return keys
-        principal_source = managed_iam_user_source(db, context, user_name)
-        if principal_source is not None and principal_source[0] == "portal":
-            owner = portal_iam_owner(db, context, user_name)
+        principal = managed_iam_principal(db, context, user_name)
+        if principal is not None:
             for key in other_keys:
-                key.management_source = "portal"
-                key.management_owner = portal_iam_owner(
-                    db, context, user_name, access_key_id=key.access_key_id,
-                ) or owner
-        elif principal_source is not None and principal_source[0] in {"private_connection", "private_access"} and source is not None:
-            row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, user_name)
-            owner = owner_label(row) if row is not None else None
-            for key in other_keys:
-                key.management_source = principal_source[0]
-                key.management_owner = owner
+                key.management_source = principal.source
+                key.management_owner = principal.key_owners.get(key.access_key_id) or principal.owner
         return keys
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)

@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, TypeVar
 
 from sqlalchemy import select
@@ -29,6 +29,7 @@ from app.models.policy import InlinePolicy, Policy
 from app.services.access_key_metadata_service import AccessKeyMetadataService
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
+    owner_label,
 )
 from app.services.managed_private_access_sources import iam_source_reference
 from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
@@ -48,99 +49,85 @@ class ManagerIAMUserUpdateResult:
 _IAMEntity = TypeVar("_IAMEntity")
 
 
-def managed_iam_user_source(
-    db: Session,
-    context: S3ExecutionContext,
-    user_name: str,
-) -> tuple[str, int | None] | None:
-    source = iam_source_reference(context)
-    if source is not None:
-        provisioning = ManagedPrivateAccessQueryService(db).managed_iam_user(
-            *source,
-            user_name,
-        )
-        if provisioning is not None:
-            return ("private_access" if source[0] == "account" else "private_connection"), provisioning.s3_connection_id
-    if source is not None and source[0] == "account" and (
-        db.scalar(
-            select(AccountIAMUser.id)
-            .where(
-                AccountIAMUser.account_id == context.id,
-                AccountIAMUser.iam_username == user_name,
-            )
-            .limit(1)
-        )
-        is not None
-    ):
-        return "portal", None
-    if source is not None and source[0] == "account" and (
-        db.scalar(
-            select(PortalExternalAccessCredential.id)
-            .where(
-                PortalExternalAccessCredential.account_id == context.id,
-                PortalExternalAccessCredential.iam_username == user_name,
-                PortalExternalAccessCredential.revoked_at.is_(None),
-            )
-            .limit(1)
-        )
-        is not None
-    ):
-        return "portal", None
-    if source is not None and source[0] == "account" and (
-        db.scalar(
-            select(PortalIAMRevocation.id)
-            .where(
-                PortalIAMRevocation.account_id == context.id,
-                PortalIAMRevocation.iam_username == user_name,
-            )
-            .limit(1)
-        )
-        is not None
-    ):
-        return "portal", None
-    return None
+@dataclass(frozen=True)
+class ManagedIAMPrincipal:
+    source: str
+    connection_id: int | None = None
+    owner: str | None = None
+    key_owners: dict[str, str | None] = field(default_factory=dict)
 
 
-def portal_iam_owner(db: Session, context: S3ExecutionContext, username: str,
-                     *, access_key_id: str | None = None) -> str | None:
+def managed_iam_principals(
+    db: Session, context: S3ExecutionContext, usernames: set[str],
+) -> dict[str, ManagedIAMPrincipal]:
+    """Resolve protection and display ownership for a set of IAM principals."""
     source = iam_source_reference(context)
-    if source is None or source[0] != "account":
-        return None
-    account_id = source[1]
-    local = select(AccountIAMUser).where(
-        AccountIAMUser.account_id == account_id, AccountIAMUser.iam_username == username,
+    if source is None or not usernames:
+        return {}
+    source_kind, source_id = source
+    private_source = "private_access" if source_kind == "account" else "private_connection"
+    managed = {
+        username: ManagedIAMPrincipal(private_source, row.s3_connection_id, owner_label(row))
+        for username, row in ManagedPrivateAccessQueryService(db).managed_iam_users(
+            source_kind, source_id, usernames,
+        ).items()
+    }
+    portal_names = usernames - managed.keys()
+    if source_kind != "account" or not portal_names:
+        return managed
+
+    # Project only ownership fields. A Portal principal remains protected even
+    # when its UI owner has been deleted or remote revocation is still pending.
+    local = db.execute(
+        select(AccountIAMUser.iam_username, AccountIAMUser.active_access_key, User.full_name, User.email)
+        .outerjoin(User, User.id == AccountIAMUser.user_id)
+        .where(AccountIAMUser.account_id == source_id, AccountIAMUser.iam_username.in_(portal_names))
+        .order_by(AccountIAMUser.id)
     )
-    external = select(PortalExternalAccessCredential).where(
-        PortalExternalAccessCredential.account_id == account_id,
-        PortalExternalAccessCredential.iam_username == username,
-        PortalExternalAccessCredential.revoked_at.is_(None),
+    for username, key_id, full_name, email in local:
+        owner = full_name or email
+        principal = managed.setdefault(username, ManagedIAMPrincipal("portal", owner=owner))
+        if key_id is not None:
+            principal.key_owners.setdefault(key_id, owner)
+
+    external = db.execute(
+        select(PortalExternalAccessCredential.iam_username, PortalExternalAccessCredential.access_key_id,
+               PortalExternalAccessCredential.external_email)
+        .where(
+            PortalExternalAccessCredential.account_id == source_id,
+            PortalExternalAccessCredential.iam_username.in_(portal_names),
+            PortalExternalAccessCredential.revoked_at.is_(None),
+        )
+        .order_by(PortalExternalAccessCredential.id)
     )
-    if access_key_id is not None:
-        local = local.where(AccountIAMUser.active_access_key == access_key_id)
-        external = external.where(PortalExternalAccessCredential.access_key_id == access_key_id)
-    mapping = db.scalar(local.limit(1))
-    if mapping is not None:
-        owner = db.get(User, mapping.user_id)
-        return (owner.full_name or owner.email) if owner else None
-    credential = db.scalar(external.limit(1))
-    if credential is not None:
-        return credential.external_email
-    if access_key_id is None:
-        revocation = db.scalar(select(PortalIAMRevocation).where(
-            PortalIAMRevocation.account_id == account_id,
-            PortalIAMRevocation.iam_username == username,
-        ).limit(1))
-        if revocation is not None:
-            owner = db.get(User, revocation.user_id)
-            return (owner.full_name or owner.email) if owner else None
-    return None
+    for username, key_id, email in external:
+        principal = managed.setdefault(username, ManagedIAMPrincipal("portal", owner=email))
+        principal.key_owners.setdefault(key_id, email)
+
+    remaining = portal_names - managed.keys()
+    if remaining:
+        revocations = db.execute(
+            select(PortalIAMRevocation.iam_username, User.full_name, User.email)
+            .outerjoin(User, User.id == PortalIAMRevocation.user_id)
+            .where(PortalIAMRevocation.account_id == source_id, PortalIAMRevocation.iam_username.in_(remaining))
+            .order_by(PortalIAMRevocation.id)
+        )
+        for username, full_name, email in revocations:
+            managed.setdefault(username, ManagedIAMPrincipal("portal", owner=full_name or email))
+    return managed
+
+
+def managed_iam_principal(
+    db: Session, context: S3ExecutionContext, username: str,
+) -> ManagedIAMPrincipal | None:
+    return managed_iam_principals(db, context, {username}).get(username)
 
 
 def ensure_unmanaged_iam_user(
     db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = False,
 ) -> None:
-    managed = managed_iam_user_source(db, context, user_name)
-    if managed is None or (allow_personal_access and managed[0] == "private_access"):
+    managed = managed_iam_principal(db, context, user_name)
+    if managed is None or (allow_personal_access and managed.source == "private_access"):
         return
     raise ManagerIAMManagedUserConflictError(
         "This IAM user is protected by its BucketReef management workflow"

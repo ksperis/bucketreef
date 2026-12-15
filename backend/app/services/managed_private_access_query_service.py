@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.domain_enums import MANAGED_PRIVATE_ACCESS_ACTIVE_STATES
 from app.db import ManagedPrivateAccess
@@ -44,6 +44,22 @@ class ManagedPrivateAccessQueryService:
             .where(ManagedPrivateAccess.iam_username == username)
             .limit(1)
         )
+
+    def managed_iam_users(
+        self, source_kind: str, source_id: int, usernames: set[str],
+    ) -> dict[str, ManagedPrivateAccess]:
+        if not usernames:
+            return {}
+        rows = self.db.scalars(
+            self._active_source_statement(source_kind, source_id)
+            .where(ManagedPrivateAccess.iam_username.in_(usernames))
+            .options(joinedload(ManagedPrivateAccess.owner))
+            .order_by(ManagedPrivateAccess.id)
+        )
+        result = {}
+        for row in rows:
+            result.setdefault(row.iam_username, row)
+        return result
 
     def managed_key(
         self,
