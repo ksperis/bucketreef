@@ -44,7 +44,6 @@ def report_diagnostics(report: dict[str, Any]) -> Iterator[dict[str, Any]]:
 
 def create_precheck_report(*, checked_at: Any) -> dict[str, Any]:
     return {
-        "status": "pending",
         "checked_at": checked_at.isoformat(),
         "contexts": {},
         "items": [],

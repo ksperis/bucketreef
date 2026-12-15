@@ -2272,7 +2272,8 @@ def test_precheck_api_returns_202_and_result_survives_reopen(
         assert reopened["preparation_completed_items"] == len(reopened["precheck_report"]["items"]) == 1
         listed = client.get("/api/manager/migrations").json()["items"]
         assert [row["preparation_completed_items"] for row in listed if row["id"] == migration.id] == [1]
-        assert persisted_report["configuration_revision"] == 1
+        assert reopened["configuration_revision"] == 1
+        assert {"status", "configuration_revision", "active_checks"}.isdisjoint(persisted_report)
         assert "source_profile" in persisted_report["items"][0]
         assert set(reopened["precheck_report"]) == {
             "errors",

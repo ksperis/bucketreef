@@ -1,5 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Bucket migration preparation report state
+
+Apply `0291_remove_precheck_report_state` before starting the updated backend.
+It removes the duplicate preparation status, configuration revision and
+active-check selection from current-workflow reports. The migration row remains
+authoritative for these fields. The report retains the inspection timestamp,
+diagnostics and inspection data, and legacy workflow reports are left unchanged.
+Downgrade reconstructs the redundant fields from the migration row.
+
 ## Migration probe bucket recovery
 
 Stop the old migration workers before applying

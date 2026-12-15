@@ -191,14 +191,9 @@ class BucketMigrationPreparationMixin:
         blocking_errors = count_diagnostics(report_diagnostics(report_value)).blocking_errors
         completed_at = utcnow()
         if blocking_errors:
-            report_status = "failed"
             preparation_status = "blocked"
         else:
-            report_status = "passed" if active_checks else "pending"
             preparation_status = "ready" if active_checks else "unverified"
-        report_value.update(
-            configuration_revision=revision, active_checks=active_checks, status=report_status,
-        )
 
         def complete_once(current: BucketMigration) -> None:
             self._assert_current_preparation(current, revision)
@@ -248,10 +243,6 @@ class BucketMigrationPreparationMixin:
             report = dict(
                 migration.precheck_report
                 or create_precheck_report(checked_at=checked_at)
-            )
-            report.update(
-                status="failed",
-                configuration_revision=revision,
             )
             report["checks"] = [
                 *report["checks"],

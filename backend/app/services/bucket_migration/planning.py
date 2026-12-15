@@ -438,7 +438,6 @@ class BucketMigrationPlanningMixin:
                     message=sanitized_error_log_detail(exc),
                 )
             ]
-            report["status"] = "failed"
 
             def record_failure(write_db: Session) -> None:
                 write_db.execute(

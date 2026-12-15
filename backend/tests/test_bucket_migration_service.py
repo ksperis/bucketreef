@@ -2795,9 +2795,8 @@ def test_run_precheck_interruption_persists_canonical_report(db_session):
 
     assert checked.preparation_status == "blocked"
     report = checked.precheck_report or {}
-    assert report["status"] == "failed"
     assert report["items"] == []
-    assert {"errors", "warnings", "summary"}.isdisjoint(report)
+    assert {"errors", "warnings", "summary", "status", "configuration_revision", "active_checks"}.isdisjoint(report)
     view = migration_precheck_report_to_view(report)
     assert view.errors == 1
     assert view.warnings == 0
@@ -3038,7 +3037,7 @@ def test_run_precheck_passed_then_start_allowed(db_session):
     report = migration.precheck_report or {}
     assert migration_precheck_report_to_view(report).errors == 0
     assert "report_version" not in report
-    assert report.get("status") == "passed"
+    assert {"status", "configuration_revision", "active_checks"}.isdisjoint(report)
     assert isinstance(report["items"][0]["checks"], list)
     assert "messages" not in report["items"][0]
     assert "source_identity" not in report["items"][0]

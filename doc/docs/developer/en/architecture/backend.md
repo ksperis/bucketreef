@@ -226,8 +226,11 @@ See [Audit boundary](audit-boundary.md) before adding any audit producer.
 
 The migration workflow separates draft preparation from transfer execution.
 `preparation.py` queues read-only and active checks. The recorded
-`configuration_revision` ties a successful report to its draft. Starting a
-transfer requires a successful report for the current draft. `workflow.py` uses
+`configuration_revision` identifies the draft revision, and editing a draft
+invalidates its saved report. The migration row owns the preparation status,
+revision and active-check selection. The report retains inspection data and
+diagnostics. Starting a transfer requires a successful report for the current
+draft. `workflow.py` uses
 the same action rules for the API and command validation. The Manager API counts
 checked buckets from the saved report entries.
 Preparation and the Manager API count blocking errors and warnings from the
