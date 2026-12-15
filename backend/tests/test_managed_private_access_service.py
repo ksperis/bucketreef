@@ -911,6 +911,69 @@ def test_internal_cleanup_uses_persisted_account_after_owner_access_is_revoked(
     assert cleanup_context.effective_rgw_credentials() == ("ROOT-AK", "ROOT-SK")
 
 
+@pytest.mark.parametrize("source_type,expected_options", [
+    ("custom_aws", ("https://iam.amazonaws.com", "us-east-1", False)),
+    ("custom_ceph", ("https://custom.example.test", "eu-west-1", False)),
+    ("attached_ceph", ("https://iam.example.test", "us-east-1", True)),
+    ("attached_disabled", (None, "us-east-1", True)),
+])
+def test_connection_iam_source_and_cleanup_use_same_client_options(
+    db_session, monkeypatch, source_type, expected_options,
+):
+    user = _user(db_session)
+    if source_type.startswith("attached"):
+        endpoint = _endpoint(db_session, iam=source_type == "attached_ceph")
+        if source_type == "attached_ceph":
+            endpoint.features = persisted_endpoint_features(
+                "features:\n  iam:\n    enabled: true\n    endpoint: https://iam.example.test\n"
+            )
+        endpoint_fields = {"storage_endpoint_id": endpoint.id}
+    else:
+        endpoint_fields = custom_endpoint_fields(
+            "https://custom.example.test", region="eu-west-1", verify_tls=False,
+            provider="aws" if source_type == "custom_aws" else "ceph",
+        )
+    connection = S3Connection(
+        created_by_user_id=user.id,
+        name="source connection",
+        access_manager=True,
+        access_key_id="SOURCE-AK",
+        secret_access_key="SOURCE-SK",
+        **endpoint_fields,
+    )
+    db_session.add(connection)
+    db_session.flush()
+    provisioning = ManagedPrivateAccess(
+        owner_user_id=user.id,
+        source_context_type="connection",
+        source_context_id=connection.id,
+        remote_principal_type="iam_user",
+        remote_principal_identifier="managed-user",
+        state="cleanup_pending",
+    )
+    db_session.add(provisioning)
+    db_session.commit()
+
+    fake = FakeIAM()
+    calls = []
+
+    def create_client(access_key, secret_key, *, endpoint, region, verify_tls):
+        calls.append((access_key, secret_key, endpoint, region, verify_tls))
+        return fake
+
+    monkeypatch.setattr("app.services.rgw_iam.RGWIAMService", create_client)
+    iam = ManagedPrivateAccessIAMService(db_session)
+    assert iam.for_source(provisioning, user) is fake
+    assert iam.for_cleanup_source(provisioning) is fake
+
+    connection.access_manager = False
+    db_session.commit()
+    with pytest.raises(ManagedPrivateAccessForbidden, match="Source connection access was revoked"):
+        iam.for_source(provisioning, user)
+    assert iam.for_cleanup_source(provisioning) is fake
+    assert calls == [("SOURCE-AK", "SOURCE-SK", *expected_options)] * 3
+
+
 def test_remote_cleanup_skips_iam_resolution_after_all_checkpoints_are_cleared(
     db_session,
 ):

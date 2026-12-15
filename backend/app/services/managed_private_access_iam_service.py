@@ -17,7 +17,6 @@ from app.services.rgw_iam import (
     get_iam_service_for_execution_context,
 )
 from app.services.s3_execution_context import S3ExecutionContext
-from app.utils.s3_connection_endpoint import resolve_connection_iam_options
 
 
 class ManagedPrivateAccessIAMService:
@@ -67,14 +66,7 @@ class ManagedPrivateAccessIAMService:
         ):
             raise ManagedPrivateAccessForbidden("Source connection access was revoked")
 
-        iam_endpoint, iam_region, verify_tls = resolve_connection_iam_options(connection)
-        return RGWIAMService(
-            connection.access_key_id,
-            connection.secret_access_key,
-            endpoint=iam_endpoint,
-            region=iam_region,
-            verify_tls=verify_tls,
-        )
+        return self.for_context(S3ExecutionContext.from_connection(connection))
 
     def for_cleanup_source(
         self,
@@ -93,14 +85,7 @@ class ManagedPrivateAccessIAMService:
         if connection is None:
             raise ManagedPrivateAccessError("Source connection not found")
 
-        iam_endpoint, iam_region, verify_tls = resolve_connection_iam_options(connection)
-        return RGWIAMService(
-            connection.access_key_id,
-            connection.secret_access_key,
-            endpoint=iam_endpoint,
-            region=iam_region,
-            verify_tls=verify_tls,
-        )
+        return self.for_context(S3ExecutionContext.from_connection(connection))
 
     @staticmethod
     def _account_context(account: S3Account) -> S3ExecutionContext:
