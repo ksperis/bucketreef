@@ -1,6 +1,4 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { ListActionButton, ListActions } from "../../components/list/ListControls";
-import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings";
 import {
   AdminAssociationCheckboxPicker,
   resetAdminAssociationPicker,
@@ -10,9 +8,9 @@ import type {
 } from "./AdminRgwUserAccessAssociationsPanel";
 import type { AdminRgwUserAccessLink } from "./adminRgwUserAccessAssociationModel";
 import AdminPrincipalIdentity from "./AdminPrincipalIdentity";
-import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
+import AdminUnifiedAssociations from "./AdminUnifiedAssociations";
 import { useAdminI18n } from "./adminI18n";
-import { RgwUserBrowserAccess, RgwUserManagerAccess } from "./RgwUserWorkspaceAccess";
+import { buildRgwUserAssociationRows } from "./AdminRgwUserAssociationRows";
 
 type Props<TUserLink extends AdminRgwUserAccessLink, TGroupLink extends AdminRgwUserAccessLink> = {
   users: AdminRgwUserAccessAssociationsState<TUserLink>;
@@ -41,84 +39,27 @@ export default function AdminRgwUserUiAccess<
     ensureGroups();
   };
 
-  const userRows: AdminUnifiedAssociationRow[] = users.selected.map((entry) => {
-    const id = users.adapter.getId(entry);
-    const label = users.labelById.get(id) ?? text("User #{id}", { id });
-    const update = (grant: Partial<AdminRgwUserAccessLink>) => users.setSelected((current) =>
-      current.map((item) => users.adapter.getId(item) === id ? { ...item, ...grant } : item));
-    return {
-      key: `user-${id}`,
-      resource: (
-        <AdminPrincipalIdentity
-          principal={users.principalById?.get(id) ?? { kind: "user", email: label, fallback: label }}
-        />
-      ),
-      type: text("UI User"),
-      manager: <RgwUserManagerAccess label={label} grant={entry} update={update} />,
-      browser: <RgwUserBrowserAccess label={label} grant={entry} update={update} />,
-      actions: (
-        <ListActions>
-          <AdminAssociationAdvancedSettings
-            targetLabel={label}
-            associationKind="rgw_user"
-            disabled={!entry.manager_access}
-            allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
-            onApply={(allowed) =>
-              users.setSelected((current) => current.map((item) =>
-                users.adapter.getId(item) === id ? users.adapter.withAccess(item, allowed) : item,
-              ))
-            }
-          />
-          <ListActionButton
-            type="button"
-            variant="danger"
-            onClick={() => users.setSelected((current) => current.filter((item) => users.adapter.getId(item) !== id))}
-          >
-            {text("Remove")}
-          </ListActionButton>
-        </ListActions>
-      ),
-    };
+  const userRows = buildRgwUserAssociationRows(users, {
+    keyPrefix: "user",
+    typeLabel: text("UI User"),
+    removeLabel: text("Remove"),
+    fallbackLabel: (id) => text("User #{id}", { id }),
+    renderResource: (id, label) => (
+      <AdminPrincipalIdentity
+        principal={users.principalById?.get(id) ?? { kind: "user", email: label, fallback: label }}
+      />
+    ),
   });
-
-  const groupRows: AdminUnifiedAssociationRow[] = groups.selected.map((entry) => {
-    const id = groups.adapter.getId(entry);
-    const label = groups.labelById.get(id) ?? text("Group #{id}", { id });
-    const update = (grant: Partial<AdminRgwUserAccessLink>) => groups.setSelected((current) =>
-      current.map((item) => groups.adapter.getId(item) === id ? { ...item, ...grant } : item));
-    return {
-      key: `group-${id}`,
-      resource: (
-        <AdminPrincipalIdentity
-          principal={groups.principalById?.get(id) ?? { kind: "group", name: label, fallback: label }}
-        />
-      ),
-      type: text("UI Group"),
-      manager: <RgwUserManagerAccess label={label} grant={entry} update={update} />,
-      browser: <RgwUserBrowserAccess label={label} grant={entry} update={update} />,
-      actions: (
-        <ListActions>
-          <AdminAssociationAdvancedSettings
-            targetLabel={label}
-            associationKind="rgw_user"
-            disabled={!entry.manager_access}
-            allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
-            onApply={(allowed) =>
-              groups.setSelected((current) => current.map((item) =>
-                groups.adapter.getId(item) === id ? groups.adapter.withAccess(item, allowed) : item,
-              ))
-            }
-          />
-          <ListActionButton
-            type="button"
-            variant="danger"
-            onClick={() => groups.setSelected((current) => current.filter((item) => groups.adapter.getId(item) !== id))}
-          >
-            {text("Remove")}
-          </ListActionButton>
-        </ListActions>
-      ),
-    };
+  const groupRows = buildRgwUserAssociationRows(groups, {
+    keyPrefix: "group",
+    typeLabel: text("UI Group"),
+    removeLabel: text("Remove"),
+    fallbackLabel: (id) => text("Group #{id}", { id }),
+    renderResource: (id, label) => (
+      <AdminPrincipalIdentity
+        principal={groups.principalById?.get(id) ?? { kind: "group", name: label, fallback: label }}
+      />
+    ),
   });
 
   const renderPicker = <TLink extends AdminRgwUserAccessLink>(

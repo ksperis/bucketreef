@@ -14,10 +14,10 @@ describe("adminRgwUserAccessAssociationModel", () => {
     expect(s3UserMembershipAdapter.getId(membership)).toBe(11);
     expect(s3UserUserLinkAdapter.getId(userLink)).toBe(12);
     expect(s3UserGroupLinkAdapter.getId(groupLink)).toBe(13);
-    expect(s3UserMembershipAdapter.withAccess(membership, true)).toEqual({
+    expect(membership).toEqual({
       s3_user_id: 11,
       manager_access: true,
-      allow_manager_browser_data_access: true,
+      allow_manager_browser_data_access: false,
     });
   });
 

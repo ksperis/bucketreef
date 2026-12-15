@@ -27,7 +27,7 @@ import AdminUnifiedAssociations, {
 } from "./AdminUnifiedAssociations";
 import { useUserI18n } from "./userMessage";
 import type { StorageAssociationKind } from "./useAdminStorageAssociationEditorState";
-import { RgwUserBrowserAccess, RgwUserManagerAccess } from "./RgwUserWorkspaceAccess";
+import { buildRgwUserAssociationRows } from "./AdminRgwUserAssociationRows";
 import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
 
@@ -147,47 +147,12 @@ export default function UserAssociationsTabs({
       })
     : [];
 
-  const s3UserRows: AdminUnifiedAssociationRow[] = s3UsersEnabled
-    ? s3Users.selected.map((entry) => {
-        const id = s3Users.adapter.getId(entry);
-        const label = s3Users.labelById.get(id) ?? text("userById", { id });
-        const update = (grant: Partial<S3UserMembership>) => s3Users.setSelected((current) =>
-          current.map((item) => s3Users.adapter.getId(item) === id ? { ...item, ...grant } : item));
-        return {
-          key: `rgw-user-${id}`,
-          resource: label,
-          type: text("rgwUser"),
-          manager: <RgwUserManagerAccess label={label} grant={entry} update={update} />,
-          browser: <RgwUserBrowserAccess label={label} grant={entry} update={update} />,
-          actions: (
-            <ListActions>
-              <AdminAssociationAdvancedSettings
-                targetLabel={label}
-                associationKind="rgw_user"
-                disabled={!entry.manager_access}
-                allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
-                onApply={(allowed) =>
-                  s3Users.setSelected((current) =>
-                    current.map((item) => s3Users.adapter.getId(item) === id
-                      ? s3Users.adapter.withAccess(item, allowed)
-                      : item),
-                  )
-                }
-              />
-              <ListActionButton
-                type="button"
-                variant="danger"
-                onClick={() =>
-                  s3Users.setSelected((current) =>
-                    current.filter((item) => s3Users.adapter.getId(item) !== id),
-                  )
-                }
-              >
-                {text("remove")}
-              </ListActionButton>
-            </ListActions>
-          ),
-        };
+  const s3UserRows = s3UsersEnabled
+    ? buildRgwUserAssociationRows(s3Users, {
+        keyPrefix: "rgw-user",
+        typeLabel: text("rgwUser"),
+        removeLabel: text("remove"),
+        fallbackLabel: (id) => text("userById", { id }),
       })
     : [];
 

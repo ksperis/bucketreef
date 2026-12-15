@@ -19,15 +19,7 @@ export type AdminRgwUserAccessLinkAdapter<
 > = {
   getId: (link: TLink) => number;
   createLink: (id: number) => TLink;
-  withAccess: (link: TLink, allowed: boolean) => TLink;
 };
-
-function withAccess<TLink extends AdminRgwUserAccessLink>(
-  link: TLink,
-  allowed: boolean,
-): TLink {
-  return { ...link, allow_manager_browser_data_access: allowed };
-}
 
 export const s3UserMembershipAdapter: AdminRgwUserAccessLinkAdapter<S3UserMembership> = {
   getId: (link) => link.s3_user_id,
@@ -36,7 +28,6 @@ export const s3UserMembershipAdapter: AdminRgwUserAccessLinkAdapter<S3UserMember
     manager_access: true,
     allow_manager_browser_data_access: false,
   }),
-  withAccess,
 };
 
 export const s3UserUserLinkAdapter: AdminRgwUserAccessLinkAdapter<S3UserUserLinkInput> = {
@@ -46,7 +37,6 @@ export const s3UserUserLinkAdapter: AdminRgwUserAccessLinkAdapter<S3UserUserLink
     manager_access: true,
     allow_manager_browser_data_access: false,
   }),
-  withAccess,
 };
 
 export const s3UserGroupLinkAdapter: AdminRgwUserAccessLinkAdapter<S3UserGroupLinkInput> = {
@@ -56,5 +46,4 @@ export const s3UserGroupLinkAdapter: AdminRgwUserAccessLinkAdapter<S3UserGroupLi
     manager_access: true,
     allow_manager_browser_data_access: false,
   }),
-  withAccess,
 };
