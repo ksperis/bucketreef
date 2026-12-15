@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.db import ManagedPrivateAccess, S3Account, S3User, User
 from app.models.managed_private_access import NativeS3Access
+from app.services.effective_access_contracts import NATIVE_PERSONAL_BROWSER_MODES, has_native_personal_browser_grant
 from app.services.effective_access_service import EffectiveAccessService
-from app.services.personal_key_service import NATIVE_MODE
 
 
 class NativeS3AccessService:
@@ -18,7 +18,7 @@ class NativeS3AccessService:
     def _owned(self, owner_id: int):
         return select(ManagedPrivateAccess).where(
             ManagedPrivateAccess.owner_user_id == owner_id,
-            ManagedPrivateAccess.source_context_type.in_(tuple(NATIVE_MODE)),
+            ManagedPrivateAccess.source_context_type.in_(tuple(NATIVE_PERSONAL_BROWSER_MODES)),
         )
 
     def list(self, user: User) -> list[NativeS3Access]:
@@ -31,7 +31,7 @@ class NativeS3AccessService:
                 records[pair] = row
         assigned = {
             resource for resource, decision in effective.browser_access.items()
-            if resource[0] in NATIVE_MODE and any(g.mode == NATIVE_MODE[resource[0]] for g in decision.grants)
+            if has_native_personal_browser_grant(resource[0], decision.grants)
         }
         results = []
         for kind, resource_id in sorted(set(records) | assigned):
@@ -53,7 +53,7 @@ class NativeS3AccessService:
                 state = "unavailable"
             results.append(NativeS3Access(
                 id=row.id if row else None, resource_kind=kind, resource_id=resource_id, resource_name=resource.name,
-                mode=NATIVE_MODE[kind], state=state,
-                browser_available=effective.browser_mode(kind, resource_id) == NATIVE_MODE[kind],
+                mode=NATIVE_PERSONAL_BROWSER_MODES[kind], state=state,
+                browser_available=effective.browser_mode(kind, resource_id) == NATIVE_PERSONAL_BROWSER_MODES[kind],
             ))
         return results

@@ -820,7 +820,10 @@ def test_manager_rgw_personal_key_deletion_preserves_grant_and_technical_key(db_
 
 
 
-def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_session, monkeypatch, personal_iam):
+@pytest.mark.parametrize("grant_origin", ["direct", "all_users_suspended"])
+def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(
+    db_session, monkeypatch, personal_iam, grant_origin,
+):
     user = _user(db_session)
     actor = _user(db_session, email="cleanup-admin@example.test")
     account = _account(db_session, user, _endpoint(db_session))
@@ -828,7 +831,14 @@ def test_explicit_cleanup_refuses_retained_access_with_a_suspended_grant(db_sess
     service = ManagedPrivateAccessService(db_session)
     result = _provision_test_iam(service, user, account, _payload())
     UserUpdateService(db_session).update_user(user.id, UserUpdate(account_links=[]))
-    account_link = UserS3Account(user_id=user.id, account_id=account.id, browser_mode="personal_iam")
+    if grant_origin == "direct":
+        account_link = UserS3Account(user_id=user.id, account_id=account.id, browser_mode="personal_iam")
+    else:
+        group = UiGroup(name="All users", system_key="all_users")
+        db_session.add(group)
+        db_session.flush()
+        account_link = UiGroupS3Account(group_id=group.id, account_id=account.id, browser_mode="personal_iam")
+        user.is_active = False
     db_session.add(account_link)
     db_session.commit()
     settings = AppSettings()

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -30,6 +31,17 @@ BrowserResource = tuple[BrowserResourceKind, int]
 class BrowserGrant:
     mode: BrowserAccessMode
     source: EffectiveAccessSource
+
+
+NATIVE_PERSONAL_BROWSER_MODES: dict[str, Literal["personal_iam", "personal_key"]] = {
+    "account": "personal_iam",
+    "s3_user": "personal_key",
+}
+
+
+def has_native_personal_browser_grant(kind: str, grants: Iterable[BrowserGrant]) -> bool:
+    mode = NATIVE_PERSONAL_BROWSER_MODES.get(kind)
+    return mode is not None and any(grant.mode == mode for grant in grants)
 
 
 @dataclass(frozen=True)

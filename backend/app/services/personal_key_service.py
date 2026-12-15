@@ -13,6 +13,7 @@ from app.core.db_transactions import run_replayable_db_unit
 from app.db import KeyRotationIntent, ManagedPrivateAccess, S3Account, S3Connection, S3User, User
 from app.models.iam import AccessKey
 from app.models.s3_user import S3UserGeneratedKey
+from app.services.effective_access_contracts import NATIVE_PERSONAL_BROWSER_MODES, has_native_personal_browser_grant
 from app.services.effective_access_loader import EffectiveAccessLoader
 from app.services.managed_private_access_audit_service import ManagedPrivateAccessAuditService
 from app.services.managed_private_access_errors import ManagedPrivateAccessConflict, ManagedPrivateAccessError
@@ -25,7 +26,6 @@ from app.utils.rgw_payloads import rgw_qualified_uid
 from app.utils.time import utcnow
 
 
-NATIVE_MODE = {"account": "personal_iam", "s3_user": "personal_key"}
 logger = logging.getLogger(__name__)
 
 
@@ -38,10 +38,7 @@ def _linked(db: Session, records: list[ManagedPrivateAccess]) -> set[int]:
     linked = set()
     for row in records:
         resource = row.source_context_type, row.source_context_id
-        if any(
-            grant.mode == NATIVE_MODE[row.source_context_type]
-            for grant in grants[row.owner_user_id].get(resource, ())
-        ):
+        if has_native_personal_browser_grant(row.source_context_type, grants[row.owner_user_id].get(resource, ())):
             linked.add(row.id)
     return linked
 
@@ -54,7 +51,7 @@ def capture_personal_keys(
     # see a concurrent withdrawal even when it did not yet have a key ID.
     stmt = select(ManagedPrivateAccess).where(
         ManagedPrivateAccess.state.in_(("active", "provisioning")),
-        ManagedPrivateAccess.source_context_type.in_(tuple(NATIVE_MODE)),
+        ManagedPrivateAccess.source_context_type.in_(tuple(NATIVE_PERSONAL_BROWSER_MODES)),
     )
     if owner_ids is not None:
         stmt = stmt.where(ManagedPrivateAccess.owner_user_id.in_(owner_ids))

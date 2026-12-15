@@ -11,6 +11,7 @@ from app.core.db_transactions import run_replayable_db_unit
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import ManagedPrivateAccess, S3Connection, User
 from app.db.key_rotation_intent import KeyRotationIntent
+from app.services.effective_access_contracts import NATIVE_PERSONAL_BROWSER_MODES, has_native_personal_browser_grant
 from app.services.effective_access_loader import EffectiveAccessLoader
 from app.services.managed_private_access_audit_service import (
     ManagedPrivateAccessAuditService,
@@ -29,7 +30,6 @@ from app.services.managed_private_access_remote_cleanup_service import (
 from app.services.managed_private_access_state_service import (
     ManagedPrivateAccessStateService,
 )
-from app.services.personal_key_service import NATIVE_MODE
 from app.services.resource_deletion_purge_service import ResourceDeletionPurgeService
 from app.services.tags_service import TagsService
 from app.utils.time import utcnow
@@ -100,7 +100,7 @@ class ManagedPrivateAccessCleanupService:
             current_connection = write_db.get(S3Connection, persisted_connection_id, populate_existing=True)
             if current_provisioning is None or current_connection is None:
                 raise RuntimeError("Managed private access disappeared while starting cleanup")
-            if current_provisioning.source_context_type in NATIVE_MODE:
+            if current_provisioning.source_context_type in NATIVE_PERSONAL_BROWSER_MODES:
                 if current_provisioning.key_state == "issuing":
                     raise ManagedPrivateAccessConflict("Personal key issuance is in progress")
                 pending_rotation = write_db.scalar(select(KeyRotationIntent.id).where(
@@ -162,15 +162,15 @@ class ManagedPrivateAccessCleanupService:
         owner = db.get(User, owner_id)
         if owner is None:
             raise ManagedPrivateAccessNotFound("Managed access owner not found")
-        grants = EffectiveAccessLoader(db).load([owner]).browser_grants[owner_id].get((kind, record.source_context_id), [])
-        if any(grant.mode == NATIVE_MODE[kind] for grant in grants):
+        grants = EffectiveAccessLoader(db).persisted_browser_grants([owner])[owner_id]
+        if has_native_personal_browser_grant(kind, grants.get((kind, record.source_context_id), ())):
             raise ManagedPrivateAccessConflict("Remove the direct and inherited personal Browser grants first")
 
     def delete_unused_native_access(self, *, user: User, provisioning_id: int, actor: User) -> None:
         record = self.db.get(ManagedPrivateAccess, provisioning_id)
         if (
             record is None or record.owner_user_id != user.id
-            or record.source_context_type not in NATIVE_MODE or record.s3_connection_id is None
+            or record.source_context_type not in NATIVE_PERSONAL_BROWSER_MODES or record.s3_connection_id is None
         ):
             raise ManagedPrivateAccessNotFound("Managed native access not found")
         if record.state not in {"active", "deleting", "cleanup_pending"}:

@@ -404,8 +404,9 @@ Admins can review a user's managed identities with
 `GET /api/admin/access-audit/managed-access/{user_id}`. To delete a retained
 identity deliberately, use
 `DELETE /api/admin/access-audit/managed-access/{user_id}/{provisioning_id}`
-with recent WebAuthn verification. Any personal Browser grant, self-service
-link, or pending key rotation must be resolved first.
+with recent WebAuthn verification. Any personal Browser grant (including an
+inherited grant suspended by the owner's inactive status), self-service link,
+or pending key rotation must be resolved first.
 
 The Settings tab of an existing Storage Space is separate from project
 defaults. Owners and Portal Managers can read the bucket's Versioning,
