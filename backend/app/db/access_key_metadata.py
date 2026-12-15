@@ -16,6 +16,12 @@ class ManagerAccessKeyMetadata(Base):
             "(account_id IS NULL AND s3_user_id IS NOT NULL AND principal_name IS NULL)",
             name="ck_manager_access_key_metadata_scope",
         ),
+        CheckConstraint(
+            "(expires_at IS NULL AND expiration_state IS NULL) OR "
+            "(expires_at IS NOT NULL AND expiration_state IS NOT NULL AND "
+            "expiration_state IN ('scheduled', 'retrying', 'enforced', 'blocked'))",
+            name="ck_manager_access_key_metadata_expiration_state",
+        ),
         UniqueConstraint(
             "account_id",
             "principal_name",

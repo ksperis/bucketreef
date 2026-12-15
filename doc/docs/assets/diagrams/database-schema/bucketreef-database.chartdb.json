@@ -1690,6 +1690,11 @@
       ],
       "checkConstraints": [
         {
+          "id": "check:manager_access_key_metadata:ck_manager_access_key_metadata_expiration_state",
+          "expression": "(expires_at IS NULL AND expiration_state IS NULL) OR (expires_at IS NOT NULL AND expiration_state IS NOT NULL AND expiration_state IN ('scheduled', 'retrying', 'enforced', 'blocked'))",
+          "createdAt": 0
+        },
+        {
           "id": "check:manager_access_key_metadata:ck_manager_access_key_metadata_scope",
           "expression": "(account_id IS NOT NULL AND s3_user_id IS NULL AND principal_name IS NOT NULL) OR (account_id IS NULL AND s3_user_id IS NOT NULL AND principal_name IS NULL)",
           "createdAt": 0

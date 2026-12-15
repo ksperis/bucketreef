@@ -198,10 +198,8 @@ class AccessKeyMetadataService:
                 row = ManagerAccessKeyMetadata(**identity)
                 write_db.add(row)
             self._apply_metadata_patch(row, payload)
-            delete_row = self._metadata_row_is_empty(row)
-            if delete_row:
+            if self._metadata_row_is_empty(row):
                 write_db.delete(row)
-            if delete_row:
                 return None
             write_db.flush()
             return row

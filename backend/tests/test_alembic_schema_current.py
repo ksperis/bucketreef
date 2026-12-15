@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0292_access_key_expiration_state",
     "0291_remove_precheck_report_state",
     "0290_confirm_migration_probe_creation",
     "0289_derive_precheck_diagnostic_counts",

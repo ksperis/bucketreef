@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -83,10 +83,7 @@ class AccessKeyExpirationService:
     def _due_predicates(now: datetime) -> tuple:
         return (
             ManagerAccessKeyMetadata.expires_at <= now,
-            or_(
-                ManagerAccessKeyMetadata.expiration_state.is_(None),
-                ManagerAccessKeyMetadata.expiration_state.in_(["scheduled", "retrying"]),
-            ),
+            ManagerAccessKeyMetadata.expiration_state.in_(["scheduled", "retrying"]),
         )
 
     def _process(

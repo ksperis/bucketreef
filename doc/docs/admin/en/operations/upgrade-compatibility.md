@@ -1,5 +1,18 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager access-key expiration state
+
+Apply `0292_access_key_expiration_state` before starting the updated backend.
+Existing expiration dates without a state become scheduled, as they were
+already eligible for enforcement. Metadata without an expiration date has its
+obsolete expiration state and attempt details cleared. Valid scheduled,
+retrying, enforced and blocked expirations retain their existing data. The
+database now requires a valid state whenever a date exists and no state when
+the date is absent. An unknown state with an expiration date stops the migration
+so that an unrecognized expiration cannot be silently activated. Downgrade
+removes the constraint and retains the normalized
+metadata. No remote key status changes are made by this migration.
+
 ## Admin UI principal storage association responses
 
 Deploy the matching frontend and backend together. Admin UI user and group
