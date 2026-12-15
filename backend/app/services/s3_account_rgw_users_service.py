@@ -7,7 +7,6 @@ from typing import Any, Optional
 
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_account_root_service import RgwAccountRootService
-from app.services.rgw_account_topics_resolver import normalize_account_key
 from app.utils.rgw_payloads import (
     extract_rgw_account_tenant,
     extract_rgw_account_user_list,
@@ -28,17 +27,12 @@ class S3AccountRgwUsersService:
     def resolve(
         self,
         account_identifier: Optional[str],
-        precomputed_users: Optional[dict[str, list[str]]],
         admin: Optional[RGWAdminClient],
         endpoint_capabilities: Optional[dict[str, bool]] = None,
         root_uid: Optional[str] = None,
     ) -> tuple[Optional[int], Optional[list[str]]]:
-        normalized_key = normalize_account_key(account_identifier)
-        if not normalized_key:
+        if not account_identifier:
             return None, None
-        if precomputed_users is not None:
-            users = list(precomputed_users.get(normalized_key, []))
-            return len(users), users
         if not admin:
             return None, None
         if endpoint_capabilities is not None and not endpoint_capabilities.get("account", False):
@@ -54,6 +48,16 @@ class S3AccountRgwUsersService:
             return None, None
         if admin.account_api_supported is False:
             return None, None
+        return self.from_account_info(account_identifier, account_info, root_uid=root_uid)
+
+    def from_account_info(
+        self,
+        account_identifier: str,
+        account_info: dict[str, Any] | None,
+        *,
+        root_uid: str | None = None,
+    ) -> tuple[Optional[int], Optional[list[str]]]:
+        """Interpret a successful account lookup without another RGW request."""
         if not account_info:
             return 0, []
         try:

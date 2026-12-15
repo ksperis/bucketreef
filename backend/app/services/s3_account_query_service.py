@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -21,7 +22,7 @@ from app.models.s3_account import (
 from app.models.admin_listing import AdminSortDir
 from app.services.mappers.s3_account import s3_account_from_db
 from app.services.rgw_account_root_service import RgwAccountRootService
-from app.services.rgw_admin import RGWAdminClient
+from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_account_topics_resolver import RgwAccountTopicsResolver
 from app.services.s3_account_associations_service import S3AccountAssociationsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
@@ -33,9 +34,11 @@ from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
+from app.utils.quota_stats import extract_rgw_account_quota_limits
 from app.utils.sql_search import text_search_predicate
 
 
+logger = logging.getLogger(__name__)
 _QuotaMode = Literal["none", "quota", "limits"]
 
 
@@ -176,15 +179,30 @@ class S3AccountQueryService:
         rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
         if include_usage_stats and runtime is not None:
             used_bytes, used_objects, bucket_count = self.metrics.get_usage_with_admin(context, runtime)
-        if quota_mode == "limits" and admin is not None:
-            (
-                quota_max_size_bytes,
-                quota_max_objects,
-                max_buckets,
-                max_users,
-                max_roles,
-                max_groups,
-            ) = self.metrics.get_limits(context, admin)
+        read_users = (
+            include_rgw_details
+            and bool(response.rgw_account_id)
+            and response.storage_endpoint_capabilities.get("account", False)
+        )
+        if admin is not None and (quota_mode == "limits" or read_users):
+            try:
+                account_info = admin.get_account(
+                    response.rgw_account_id, allow_not_found=True, allow_not_implemented=True,
+                )
+            except RGWAdminError as exc:
+                logger.warning("Unable to fetch account info for %s: %s", response.rgw_account_id, exc)
+            else:
+                if quota_mode == "limits":
+                    (
+                        quota_max_size_bytes, quota_max_objects,
+                        max_buckets, max_users, max_roles, max_groups,
+                    ) = self.metrics.limits_from_account_info(account_info)
+                elif quota_mode == "quota":
+                    quota_max_size_bytes, quota_max_objects = extract_rgw_account_quota_limits(account_info)
+                if read_users and admin.account_api_supported is not False:
+                    rgw_user_count, rgw_user_uids = self.rgw_users.from_account_info(
+                        response.rgw_account_id, account_info, root_uid=context.rgw_user_uid,
+                    )
         elif quota_mode == "limits" and runtime is not None:
             quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
                 context.rgw_account_id, runtime,
@@ -194,13 +212,6 @@ class S3AccountQueryService:
                 context.rgw_account_id, admin,
             )
         if include_rgw_details and admin is not None:
-            rgw_user_count, rgw_user_uids = self.rgw_users.resolve(
-                response.rgw_account_id,
-                None,
-                admin,
-                endpoint_capabilities=response.storage_endpoint_capabilities,
-                root_uid=context.rgw_user_uid,
-            )
             rgw_topic_count, rgw_topics = self.account_topics.resolve(
                 response.rgw_account_id,
                 admin,

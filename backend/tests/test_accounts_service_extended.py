@@ -273,16 +273,15 @@ def test_account_topics_resolver_ignores_null_topic_entries(db_session):
 
 def test_account_rgw_users_paths(db_session):
     service, admin = _service(db_session)
-    assert service.rgw_users.resolve("RGW1", {"rgw1": ["u1", "u2"]}, admin) == (2, ["u1", "u2"])
-    assert service.rgw_users.resolve(None, None, admin) == (None, None)
-    assert service.rgw_users.resolve("RGW1", None, None) == (None, None)
+    assert service.rgw_users.resolve(None, admin) == (None, None)
+    assert service.rgw_users.resolve("RGW1", None) == (None, None)
 
     admin.raise_get_account = RGWAdminError("boom")
-    assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
+    assert service.rgw_users.resolve("RGW1", admin) == (None, None)
 
     admin.raise_get_account = None
     admin.account_payload = {"user_list": ["rgw1-admin", "alice", "bob", "alice"]}
-    assert service.rgw_users.resolve("RGW1", None, admin) == (2, ["alice", "bob"])
+    assert service.rgw_users.resolve("RGW1", admin) == (2, ["alice", "bob"])
 
 
 def test_account_rgw_users_normalizes_nested_account_user_identities(db_session):
@@ -299,7 +298,7 @@ def test_account_rgw_users_normalizes_nested_account_user_identities(db_session)
         }
     }
 
-    assert service.rgw_users.resolve("RGW1", None, admin, root_uid="rgw1-admin") == (
+    assert service.rgw_users.resolve("RGW1", admin, root_uid="rgw1-admin") == (
         2,
         ["tenant-a$alice", "tenant-a$bob"],
     )
@@ -309,14 +308,14 @@ def test_account_rgw_users_returns_unknown_for_conflicting_user_identity(db_sess
     service, admin = _service(db_session)
     admin.account_payload = {"user_list": [{"uid": "alice", "user_id": "bob"}]}
 
-    assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
+    assert service.rgw_users.resolve("RGW1", admin) == (None, None)
 
 
 def test_account_rgw_users_returns_unknown_for_malformed_embedded_user_list(db_session):
     service, admin = _service(db_session)
     admin.account_payload = {"user_list": {"uid": "root"}}
 
-    assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
+    assert service.rgw_users.resolve("RGW1", admin) == (None, None)
 
 
 def test_account_rgw_users_does_not_scan_endpoint_inventory(db_session):
@@ -325,7 +324,7 @@ def test_account_rgw_users_does_not_scan_endpoint_inventory(db_session):
     inventory_calls: list[bool] = []
     admin.list_user_ids = lambda: inventory_calls.append(True) or []  # type: ignore[attr-defined]
 
-    assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
+    assert service.rgw_users.resolve("RGW1", admin) == (None, None)
     assert inventory_calls == []
 
 
@@ -333,14 +332,14 @@ def test_account_rgw_users_skips_optional_lookup_when_accounts_api_is_unavailabl
     service, admin = _service(db_session)
     admin.unsupported_account_api = True
 
-    assert service.rgw_users.resolve("RGW1", None, admin) == (None, None)
+    assert service.rgw_users.resolve("RGW1", admin) == (None, None)
     assert admin.get_account_calls == 1
 
 
 def test_account_rgw_users_skips_lookup_when_endpoint_capabilities_disable_accounts(db_session):
     service, admin = _service(db_session)
 
-    assert service.rgw_users.resolve("RGW1", None, admin, endpoint_capabilities={"account": False}) == (None, None)
+    assert service.rgw_users.resolve("RGW1", admin, endpoint_capabilities={"account": False}) == (None, None)
     assert admin.get_account_calls == 0
 
 
@@ -880,7 +879,6 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     }
     service = S3AccountQueryService(db_session)
     monkeypatch.setattr(service.rgw_context, "admin_for_account", lambda *args, **kwargs: admin)
-    monkeypatch.setattr(service.rgw_users, "resolve", lambda *args, **kwargs: (None, None))
     monkeypatch.setattr(service.account_topics, "resolve", lambda *args, **kwargs: (None, None))
     monkeypatch.setattr(admin, "get_account_quota", lambda *args, **kwargs: pytest.fail("quota must use the account payload"))
 
@@ -892,6 +890,7 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     assert result.max_groups == 44
     assert result.quota_max_size_bytes == 12 * 1024**3 + 1024
     assert result.quota_max_objects == 200
+    assert (result.rgw_user_count, result.rgw_user_uids) == (0, [])
     assert admin.get_account_calls == 1
 
 
@@ -979,11 +978,9 @@ def test_account_list_reads_rgw_outside_transaction_across_endpoints(db_session,
 
     assert account_read_clients == [
         (("https://first.example.test", "RUNTIME-first"), "usage", "rgw-alpha-admin", "tenant-a", True),
-        (("https://first.example.test", "AKIA-ADMIN"), "quota", "RGW-alpha"),
         (("https://first.example.test", "AKIA-ADMIN"), "account", "RGW-alpha"),
         (("https://first.example.test", "AKIA-ADMIN"), "topics", "RGW-alpha"),
         (("https://first.example.test", "RUNTIME-first"), "usage", "rgw-beta-admin", None, True),
-        (("https://first.example.test", "AKIA-ADMIN"), "quota", "RGW-beta"),
         (("https://first.example.test", "AKIA-ADMIN"), "account", "RGW-beta"),
         (("https://first.example.test", "AKIA-ADMIN"), "topics", "RGW-beta"),
         (("https://second.example.test", "RUNTIME-second"), "usage", "rgw-gamma-admin", "tenant-c", True),
@@ -1020,7 +1017,7 @@ def test_account_detail_and_update_read_rgw_outside_transaction(
         assert (result.max_buckets, result.max_users, result.max_roles, result.max_groups) == (5, 6, 7, 8)
         assert result.rgw_user_uids == ["member"]
         assert result.rgw_topics == ["notification"]
-        expected += [(admin, "account", "RGW-detail"), (admin, "account", "RGW-detail"), (admin, "topics", "RGW-detail")]
+        expected += [(admin, "account", "RGW-detail"), (admin, "topics", "RGW-detail")]
     else:
         assert result.max_buckets is None
         assert result.rgw_user_uids is None
@@ -1042,6 +1039,67 @@ def test_account_detail_and_update_read_rgw_outside_transaction(
     assert account_read_clients == [
         (admin, "account", "RGW-detail") if admin_enabled else (runtime, "quota", "RGW-detail"),
     ]
+
+
+@pytest.mark.parametrize("mode,expected_users", [
+    ("missing", (0, [])),
+    ("unsupported", (None, None)),
+    ("error", (None, None)),
+    ("no_user_list", (None, None)),
+    ("malformed_user_list", (None, None)),
+])
+def test_shared_account_lookup_preserves_unavailable_and_empty_semantics(
+    db_session, monkeypatch, mode, expected_users,
+):
+    endpoint = _seed_endpoint(db_session, name="shared-account-info")
+    account_id = _seed_account(db_session, endpoint.id).id
+    admin = _FakeRGWAdmin()
+    calls = []
+
+    def get_account(account_id, *, allow_not_found, allow_not_implemented):
+        assert not db_session.in_transaction()
+        assert allow_not_found and allow_not_implemented
+        calls.append(account_id)
+        if mode == "error":
+            raise RGWAdminError("unavailable")
+        admin.account_api_supported = mode != "unsupported"
+        if mode in ("missing", "unsupported"):
+            return None
+        payload = {"quota": {"enabled": True, "max_size": 1024, "max_objects": 20}, "max_buckets": 5}
+        if mode == "malformed_user_list":
+            payload["user_list"] = {"uid": "member"}
+        return payload
+
+    monkeypatch.setattr(admin, "get_account", get_account)
+    monkeypatch.setattr(admin, "get_account_quota", lambda *_: pytest.fail("duplicate quota lookup"))
+    service = S3AccountQueryService(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_account", lambda *args, **kwargs: admin)
+    monkeypatch.setattr(service.account_topics, "resolve", lambda *args, **kwargs: (1, ["topic"]))
+    for read in (lambda: service.get_account_detail(account_id), lambda: service.list_accounts()[0]):
+        calls.clear()
+        result = read()
+        assert not db_session.in_transaction()
+        assert calls == [result.rgw_account_id]
+        assert (result.rgw_user_count, result.rgw_user_uids) == expected_users
+        assert result.rgw_topics == ["topic"]
+        assert result.quota_max_objects == (20 if mode.endswith("user_list") else None)
+
+
+def test_account_capability_disabled_preserves_quota_and_skips_user_details(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session, name="account-disabled", account_enabled=False)
+    account_id = _seed_account(db_session, endpoint.id).id
+    admin = _FakeRGWAdmin()
+    admin.account_payload = {"user_list": ["member"], "max_buckets": 5}
+    monkeypatch.setattr(admin, "get_account_quota", lambda *_: (1024, 20))
+    service = S3AccountQueryService(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_account", lambda *args, **kwargs: admin)
+    monkeypatch.setattr(service.account_topics, "resolve", lambda *args, **kwargs: (0, []))
+    listed = service.list_accounts()[0]
+    assert admin.get_account_calls == 0
+    assert listed.quota_max_objects == 20 and listed.rgw_user_uids is None
+    detail = service.get_account_detail(account_id)
+    assert admin.get_account_calls == 1
+    assert detail.max_buckets == 5 and detail.rgw_user_uids is None
 
 
 @pytest.mark.parametrize("flushed", [True, False])

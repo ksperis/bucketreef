@@ -268,6 +268,10 @@ requested RGW usage, quotas, limits and details outside that transaction.
 Listings only request administrator-backed quotas, while detail and post-update
 responses fall back to the Runtime identity for quotas when Admin Ops is
 unavailable. The post-update response omits usage and RGW user/topic details.
+When a response requests both quotas or limits and RGW users, one Admin Ops
+account response supplies those fields. A failed or unsupported lookup leaves
+the user count unknown; a successful missing-account lookup reports no users.
+Deletion performs its own remote verification.
 
 Managed RGW User listing, detail, post-update and post-rotation responses
 also share local preparation and remote enrichment. The read transaction ends

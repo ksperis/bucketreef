@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_endpoint_clients import get_endpoint_runtime_rgw_client
@@ -101,10 +101,16 @@ class S3AccountMetricsService:
                 context.rgw_account_id,
                 allow_not_found=True,
                 allow_not_implemented=True,
-            ) or {}
+            )
         except RGWAdminError as exc:
             logger.warning("Unable to fetch account limits for %s: %s", context.rgw_account_id, exc)
             return None, None, None, None, None, None
+        return self.limits_from_account_info(payload)
+
+    @staticmethod
+    def limits_from_account_info(
+        payload: dict[str, Any] | None,
+    ) -> tuple[Optional[int], Optional[int], Optional[int], Optional[int], Optional[int], Optional[int]]:
         max_size_bytes, max_objects = extract_rgw_account_quota_limits(payload)
         return (
             max_size_bytes,

@@ -383,7 +383,6 @@ class S3AccountDeletionService:
         bucket_count = self._verified_bucket_count(account)
         rgw_user_count, _ = self.rgw_users.resolve(
             account_identifier,
-            None,
             admin,
             endpoint_capabilities=endpoint_capabilities,
             root_uid=account.rgw_user_uid,

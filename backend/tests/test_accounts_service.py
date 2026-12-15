@@ -2588,7 +2588,7 @@ def test_delete_account_calls_rgw_when_flag_true(db_session, monkeypatch):
     fake_admin = FakeRGWDeleteAdmin()
     svc = _build_service(db_session, monkeypatch, fake_admin)
     svc.deletion.metrics.get_usage = lambda acc: (0, 0, 0)  # type: ignore[method-assign]
-    svc.rgw_users.resolve = lambda account_id, tenant, admin, **kwargs: (0, [])  # type: ignore[method-assign]
+    svc.rgw_users.resolve = lambda account_id, admin, **kwargs: (0, [])  # type: ignore[method-assign]
     svc.account_topics.resolve = lambda account_id, admin, endpoint_id: (0, [])  # type: ignore[method-assign]
 
     with fail_next_sqlite_statement_with_busy_snapshot(
