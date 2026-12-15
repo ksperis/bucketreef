@@ -2,7 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable, TypeVar
 
 from sqlalchemy import select
@@ -216,117 +219,67 @@ def create_iam_user(
         payload.name,
         create_key=payload.create_key,
     )
-    added_groups: list[str] = []
-    attached_policies: list[str] = []
-    inline_policy_names: list[str] = []
-    try:
+    with _iam_creation_rollback("IAM user", payload.name, service.delete_user) as undo:
+        if created_key is not None:
+            undo.append(partial(service.delete_access_key, payload.name, created_key.access_key_id))
         for group_name in payload.groups:
             service.add_user_to_group(group_name, payload.name)
-            added_groups.append(group_name)
-        for policy_arn in payload.policies:
-            service.attach_user_policy(payload.name, policy_arn)
-            attached_policies.append(policy_arn)
-        for inline in payload.inline_policies:
-            service.put_user_inline_policy(payload.name, inline.name, inline.document)
-            inline_policy_names.append(inline.name)
-    except RGWIAMError as exc:
-        try:
-            _rollback_created_iam_user(
-                service,
-                user_name=payload.name,
-                groups=added_groups,
-                policies=attached_policies,
-                inline_policy_names=inline_policy_names,
-                access_key_id=created_key.access_key_id if created_key is not None else None,
-            )
-        except RGWIAMError as rollback_exc:
-            raise RGWIAMError(f"{exc}; {rollback_exc}") from exc
-        raise
+            undo.append(partial(service.remove_user_from_group, group_name, payload.name))
+        _configure_iam_policies(
+            undo,
+            entity_name=payload.name,
+            policies=payload.policies,
+            inline_policies=payload.inline_policies,
+            attach_policy_fn=service.attach_user_policy,
+            put_inline_policy_fn=service.put_user_inline_policy,
+            detach_policy_fn=service.detach_user_policy,
+            delete_inline_policy_fn=service.delete_user_inline_policy,
+        )
     return IAMUserWithKey(**created_user.model_dump(), access_key=created_key)
 
 
-def _run_iam_rollback_step(
-    failures: list[str],
-    rollback_fn: Callable[..., None],
-    *args: Any,
-) -> None:
-    try:
-        rollback_fn(*args)
-    except RGWIAMError as exc:
-        failures.append(str(exc))
-
-
-def _rollback_created_iam_user(
-    service: RGWIAMService,
-    *,
-    user_name: str,
-    groups: list[str],
-    policies: list[str],
-    inline_policy_names: list[str],
-    access_key_id: str | None,
-) -> None:
-    failures: list[str] = []
-    for policy_name in reversed(inline_policy_names):
-        _run_iam_rollback_step(
-            failures,
-            service.delete_user_inline_policy,
-            user_name,
-            policy_name,
-        )
-    for policy_arn in reversed(policies):
-        _run_iam_rollback_step(
-            failures,
-            service.detach_user_policy,
-            user_name,
-            policy_arn,
-        )
-    for group_name in reversed(groups):
-        _run_iam_rollback_step(
-            failures,
-            service.remove_user_from_group,
-            group_name,
-            user_name,
-        )
-    if access_key_id is not None:
-        _run_iam_rollback_step(
-            failures,
-            service.delete_access_key,
-            user_name,
-            access_key_id,
-        )
-    _run_iam_rollback_step(failures, service.delete_user, user_name)
-    if failures:
-        raise RGWIAMError(
-            f"Unable to fully roll back created IAM user {user_name}: " + "; ".join(failures)
-        )
-
-
-def _rollback_created_iam_identity(
-    *,
+@contextmanager
+def _iam_creation_rollback(
     entity_label: str,
     entity_name: str,
+    delete_entity_fn: Callable[[str], None],
+) -> Iterator[list[Callable[[], None]]]:
+    """Compensate confirmed IAM creation steps in reverse order on provider failure."""
+    undo: list[Callable[[], None]] = [partial(delete_entity_fn, entity_name)]
+    try:
+        yield undo
+    except RGWIAMError as exc:
+        failures: list[str] = []
+        for rollback_fn in reversed(undo):
+            try:
+                rollback_fn()
+            except RGWIAMError as rollback_exc:
+                failures.append(str(rollback_exc))
+        if failures:
+            raise RGWIAMError(
+                f"{exc}; Unable to fully roll back created {entity_label} {entity_name}: "
+                + "; ".join(failures)
+            ) from exc
+        raise
+
+
+def _configure_iam_policies(
+    undo: list[Callable[[], None]],
+    *,
+    entity_name: str,
     policies: list[str],
-    inline_policy_names: list[str],
+    inline_policies: list[InlinePolicy],
+    attach_policy_fn: Callable[[str, str], None],
+    put_inline_policy_fn: Callable[[str, str, dict[str, Any]], None],
     detach_policy_fn: Callable[[str, str], None],
     delete_inline_policy_fn: Callable[[str, str], None],
-    delete_entity_fn: Callable[[str], None],
 ) -> None:
-    failures: list[str] = []
-    for policy_name in reversed(inline_policy_names):
-        _run_iam_rollback_step(
-            failures,
-            delete_inline_policy_fn,
-            entity_name,
-            policy_name,
-        )
-    for policy_arn in reversed(policies):
-        _run_iam_rollback_step(failures, detach_policy_fn, entity_name, policy_arn)
-    _run_iam_rollback_step(failures, delete_entity_fn, entity_name)
-    if failures:
-        raise RGWIAMError(
-            f"Unable to fully roll back created {entity_label} {entity_name}: "
-            + "; ".join(failures)
-        )
+    for policy_arn in policies:
+        attach_policy_fn(entity_name, policy_arn)
+        undo.append(partial(detach_policy_fn, entity_name, policy_arn))
+    for inline in inline_policies:
+        put_inline_policy_fn(entity_name, inline.name, inline.document)
+        undo.append(partial(delete_inline_policy_fn, entity_name, inline.name))
 
 
 def _configure_created_iam_identity(
@@ -342,29 +295,17 @@ def _configure_created_iam_identity(
     delete_inline_policy_fn: Callable[[str, str], None],
     delete_entity_fn: Callable[[str], None],
 ) -> _IAMEntity:
-    attached_policies: list[str] = []
-    inline_policy_names: list[str] = []
-    try:
-        for policy_arn in policies:
-            attach_policy_fn(entity_name, policy_arn)
-            attached_policies.append(policy_arn)
-        for inline in inline_policies:
-            put_inline_policy_fn(entity_name, inline.name, inline.document)
-            inline_policy_names.append(inline.name)
-    except RGWIAMError as exc:
-        try:
-            _rollback_created_iam_identity(
-                entity_label=entity_label,
-                entity_name=entity_name,
-                policies=attached_policies,
-                inline_policy_names=inline_policy_names,
-                detach_policy_fn=detach_policy_fn,
-                delete_inline_policy_fn=delete_inline_policy_fn,
-                delete_entity_fn=delete_entity_fn,
-            )
-        except RGWIAMError as rollback_exc:
-            raise RGWIAMError(f"{exc}; {rollback_exc}") from exc
-        raise
+    with _iam_creation_rollback(entity_label, entity_name, delete_entity_fn) as undo:
+        _configure_iam_policies(
+            undo,
+            entity_name=entity_name,
+            policies=policies,
+            inline_policies=inline_policies,
+            attach_policy_fn=attach_policy_fn,
+            put_inline_policy_fn=put_inline_policy_fn,
+            detach_policy_fn=detach_policy_fn,
+            delete_inline_policy_fn=delete_inline_policy_fn,
+        )
     return result
 
 

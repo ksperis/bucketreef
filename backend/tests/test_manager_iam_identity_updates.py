@@ -448,6 +448,90 @@ def test_user_create_orchestration_continues_rollback_after_cleanup_failure():
     ]
 
 
+@pytest.mark.parametrize("entity_type", ["user", "group", "role"])
+def test_iam_creation_compensates_only_successful_steps_in_reverse_order(entity_type):
+    failure = RGWIAMError("third inline policy failed")
+
+    class _PartialFailureService(_CreateIdentityService):
+        def _record(self, operation, *args, **kwargs):
+            super()._record(operation, *args, **kwargs)
+            if operation == f"put_{entity_type}_inline_policy" and args[1] == "failed":
+                raise failure
+
+    service = _PartialFailureService()
+    name = "research"
+    common = dict(
+        name=name,
+        policies=["arn:policy/first", "arn:policy/second"],
+        inline_policies=[InlinePolicy(name=policy, document={}) for policy in ("first", "second", "failed")],
+    )
+    if entity_type == "user":
+        payload = IAMUserCreate(**common, create_key=True, groups=["first-group", "second-group"])
+    elif entity_type == "group":
+        payload = IAMGroupCreate(**common)
+    else:
+        payload = IAMRoleCreate(**common, assume_role_policy_document=EXPLICIT_ROLE_TRUST)
+
+    with pytest.raises(RGWIAMError) as exc_info:
+        getattr(manager_iam_support, f"create_iam_{entity_type}")(service, payload)
+
+    assert exc_info.value is failure
+    expected = [
+        (f"delete_{entity_type}_inline_policy", (name, "second")),
+        (f"delete_{entity_type}_inline_policy", (name, "first")),
+        (f"detach_{entity_type}_policy", (name, "arn:policy/second")),
+        (f"detach_{entity_type}_policy", (name, "arn:policy/first")),
+    ]
+    if entity_type == "user":
+        expected.extend([
+            ("remove_user_from_group", ("second-group", name)),
+            ("remove_user_from_group", ("first-group", name)),
+            ("delete_access_key", (name, "AKIA-created")),
+        ])
+    expected.append((f"delete_{entity_type}", (name,)))
+    failed_step = next(i for i, call in enumerate(service.calls) if call[1][:2] == (name, "failed"))
+    assert [(operation, args) for operation, args, _ in service.calls[failed_step + 1:]] == expected
+
+
+@pytest.mark.parametrize("entity_type", ["user", "group", "role"])
+def test_iam_creation_failure_does_not_delete_an_unconfirmed_identity(entity_type):
+    service = _CreateIdentityService(fail_on=f"create_{entity_type}")
+    common = dict(name="research", policies=[], inline_policies=[])
+    if entity_type == "user":
+        payload = IAMUserCreate(**common, create_key=False, groups=[])
+    elif entity_type == "group":
+        payload = IAMGroupCreate(**common)
+    else:
+        payload = IAMRoleCreate(**common, assume_role_policy_document=EXPLICIT_ROLE_TRUST)
+
+    with pytest.raises(RGWIAMError, match=f"create_{entity_type} failed"):
+        getattr(manager_iam_support, f"create_iam_{entity_type}")(service, payload)
+
+    assert [call[0] for call in service.calls] == [f"create_{entity_type}"]
+
+
+def test_role_creation_reports_all_rollback_failures_and_preserves_cause():
+    service = _CreateIdentityService(
+        fail_on={"put_role_inline_policy", "detach_role_policy", "delete_role"},
+    )
+    payload = IAMRoleCreate(
+        name="research",
+        assume_role_policy_document=EXPLICIT_ROLE_TRUST,
+        policies=["arn:policy/read"],
+        inline_policies=[InlinePolicy(name="failed", document={})],
+    )
+    with pytest.raises(RGWIAMError) as exc_info:
+        manager_iam_support.create_iam_role(service, payload)
+
+    assert str(exc_info.value) == (
+        "put_role_inline_policy failed; Unable to fully roll back created IAM role research: "
+        "detach_role_policy failed; delete_role failed"
+    )
+    assert isinstance(exc_info.value.__cause__, RGWIAMError)
+    assert str(exc_info.value.__cause__) == "put_role_inline_policy failed"
+    assert [call[0] for call in service.calls][-2:] == ["detach_role_policy", "delete_role"]
+
+
 @pytest.mark.parametrize("cleanup_fails", [False, True])
 def test_create_access_key_compensates_remote_key_when_metadata_persistence_fails(monkeypatch, cleanup_fails):
     service = _CreateIdentityService(fail_on="delete_access_key" if cleanup_fails else None)
