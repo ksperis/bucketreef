@@ -45,6 +45,13 @@ def test_fork_never_has_private_jobs_even_with_unknown_paths():
     assert set(plan["jobs"]) == set(PUBLIC)
 
 
+def test_commit_template_change_requires_only_baseline_checks():
+    plan = select("integration", ["ops/git/.gitmessage-ai.txt"])
+    assert plan["full"] is False
+    assert plan["images"] == []
+    assert set(plan["jobs"]) == {"project-naming", "ci-contract", "secret-scan"}
+
+
 @pytest.mark.parametrize("source,ref,protected,mode,tag", [
     ("merge_request_event", "main", True, "auto", ""),
     ("external_pull_request_event", "main", True, "auto", ""),

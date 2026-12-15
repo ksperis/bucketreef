@@ -395,7 +395,7 @@ Breaking changes:
 
 Repository helpers:
 
-- Use the versioned template at `.gitmessage-ai.txt`
+- Use the versioned template at `ops/git/.gitmessage-ai.txt`
 - Validate a prepared message with
   `python3 backend/scripts/validate_ai_commit_message.py <path-to-message>`
 

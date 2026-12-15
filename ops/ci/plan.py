@@ -136,7 +136,7 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
 
     full = paths is None or profile in {"qualify", "prepare-release", "regression"}
     for path in paths or []:
-        if path.startswith((".github/", "ops/ci/")) or path in {".gitlab-ci.yml", ".trivyignore", "pytest.ini"}:
+        if path.startswith((".github/", "ops/ci/")) or path in {".gitlab-ci.yml", ".trivyignore"}:
             full = True
         elif path.startswith("ops/cloudflare/"):
             add(DOCS | {"frontend-audit"}, path)
@@ -182,7 +182,7 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
         elif path.startswith(("ops/cron/", "scheduler/")):
             add(DEPLOY | {"scheduler-contract"}, path)
             images.add("scheduler")
-        elif path in {"AGENTS.md", "LICENSE", ".gitignore", ".gitmessage-ai.txt"} or path.startswith(".vscode/"):
+        elif path in {"AGENTS.md", "LICENSE", ".gitignore", "ops/git/.gitmessage-ai.txt"} or path.startswith(".vscode/"):
             pass
         else:
             full = True
