@@ -378,7 +378,7 @@ can grant Personal key access or Shared key access. A shared S3 connection has
 separate Manager and Browser grants. Private connection workspace flags are
 configured on the connection.
 
-Browser combines direct, group, and eligible self-service grants. It selects
+Browser combines direct and inherited group grants for native resources. It selects
 Account Root, Personal IAM, then Portal access for an Account, and Shared key
 then Personal key access for an RGW User. A disabled mode is skipped. A failure
 using the selected identity is returned to the user.
@@ -394,18 +394,18 @@ blocks new standalone requests. Disabling Portal also suspends the **Portal
 access** Browser mode. These settings retain the grants and RGW resources.
 Previously issued credentials remain subject to their own validity rules.
 
-Removing the last direct, group or self-service link that uses a personal
-key revokes that key in RGW. A private Manager connection using the same key
-keeps it in use. Manager access through the Account root or RGW User interface
+Removing the last direct or group personal IAM or personal key grant revokes
+the corresponding personal key in RGW. Suspended and lower-priority personal
+grants still count. Manager access through the Account root or RGW User interface
 key is independent. A later assignment reuses the identity and its policies
-with a new key on first use.
+with a new key on first authorized use.
 
 Admins can review a user's managed identities with
 `GET /api/admin/access-audit/managed-access/{user_id}`. To delete a retained
 identity deliberately, use
 `DELETE /api/admin/access-audit/managed-access/{user_id}/{provisioning_id}`
-with recent WebAuthn verification. Any personal Browser grant (including an
-inherited grant suspended by the owner's inactive status), self-service link,
+with recent WebAuthn verification. Any native personal Browser grant (including an
+inherited grant suspended by the owner's inactive status), key issuance in progress,
 or pending key rotation must be resolved first.
 
 The Settings tab of an existing Storage Space is separate from project

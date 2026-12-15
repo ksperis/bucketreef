@@ -298,8 +298,8 @@ flows unless the pathway is explicit, authorized, and audited.
   only automatic access for all eligible administrators. `disabled` disables
   that automatic path, `targeted` requires a resource override of `true`, and
   `default_on` enables it unless the resource override is `false`.
-- Standalone Browser resolves independent direct, group, and eligible managed
-  self-service grants using `EffectiveAccessService`. Select one available mode
+- Standalone Browser resolves independent direct and group grants using
+  `EffectiveAccessService`. Select one available mode
   per native resource, in descending priority `account_root`, `personal_iam`,
   `portal` for Accounts and `shared_key`, `personal_key` for RGW Users.
   Apply the workspace, resource, and shared-identity feature gates before
@@ -309,6 +309,8 @@ flows unless the pathway is explicit, authorized, and audited.
   resource. Portal mode uses the personal Portal IAM identity and Storage
   Space authorization; a standalone Portal-mode grant alone does not grant
   access to the Portal workspace.
+  Persisted native personal Browser grants, including suspended or lower-priority
+  grants, protect the managed access from retirement and explicit cleanup.
 - Embedded Manager Browser reuses the active Manager `ctx` and must send
   `X-S3-Workspace: manager-browser` on every data-plane request. Explicit RGW
   User grants aggregate the flag across direct and group Manager links.
