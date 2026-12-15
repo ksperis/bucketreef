@@ -9,7 +9,7 @@ from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.core.domain_errors import ManagerIAMManagedUserConflictError
+from app.core.domain_errors import CompensationFailureError, ManagerIAMManagedUserConflictError
 from app.db import PortalExternalAccessCredential, PortalIAMRevocation, PortalStorageSpaceMetadata
 from app.models.iam import (
     AccessKey, IAMGroup, IAMGroupCreate, IAMGroupUpdate, IAMRole,
@@ -443,9 +443,11 @@ def test_user_create_orchestration_continues_rollback_after_cleanup_failure():
     ]
 
 
-def test_create_access_key_compensates_remote_key_when_metadata_persistence_fails(monkeypatch):
-    service = _CreateIdentityService()
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_create_access_key_compensates_remote_key_when_metadata_persistence_fails(monkeypatch, cleanup_fails):
+    service = _CreateIdentityService(fail_on="delete_access_key" if cleanup_fails else None)
     context = _context()
+    audit = _Audit()
 
     class _FailingMetadata:
         def __init__(self, _db) -> None:
@@ -462,17 +464,22 @@ def test_create_access_key_compensates_remote_key_when_metadata_persistence_fail
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
     monkeypatch.setattr(iam_users, "AccessKeyMetadataService", _FailingMetadata)
 
-    with pytest.raises(RuntimeError, match="metadata persistence failed"):
+    with pytest.raises(
+        CompensationFailureError if cleanup_fails else RuntimeError,
+        match="remote key cleanup failed" if cleanup_fails else "metadata persistence failed",
+    ):
         iam_users.create_access_key(
             "alice",
             AccessKeyMetadataInput(name="backup"),
             context=context,
             current_user=object(),
-            audit_service=_Audit(),
+            audit_service=audit,
             db=object(),
         )
 
     assert [call[0] for call in service.calls] == ["create_access_key", "delete_access_key"]
+    assert service.calls[-1][1] == ("alice", "AKIA-created")
+    assert audit.calls == []
 
 
 def test_role_create_orchestration_applies_all_policies_and_audits(monkeypatch):

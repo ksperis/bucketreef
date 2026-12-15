@@ -85,11 +85,7 @@ def create_ceph_access_key(
         except ValueError as exc:
             raise_http_exception_from_exception(status.HTTP_400_BAD_REQUEST, exc)
     try:
-        key = service.create_access_key_entry(s3_user_id)
-        if payload is not None and payload.model_fields_set:
-            row = metadata_service.set_s3_user_metadata(s3_user_id, key.access_key_id, payload)
-            if row is not None:
-                metadata_service.apply_metadata([key], {key.access_key_id: row})
+        key = service.create_access_key_entry(s3_user_id, metadata=payload)
         audit_service.record_action(
             user=current_user,
             scope="manager",

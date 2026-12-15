@@ -23,6 +23,7 @@ from app.core.domain_errors import (
 from app.db import (
     CostStorageDaily,
     CostUsageDaily,
+    ManagerAccessKeyMetadata,
     BrowserFavorite,
     BucketMigration,
     BucketUsageStatsSnapshot,
@@ -38,6 +39,7 @@ from app.db import (
     UserS3User,
 )
 from app.core.domain_enums import StorageProvider, UserRole
+from app.models.access_key_metadata import AccessKeyMetadataInput
 from app.models.s3_user import (
     S3UserCreate,
     S3UserGroupLinkInput,
@@ -2447,6 +2449,66 @@ def test_create_access_key_entry_accepts_list_response(db_session, monkeypatch):
 
     assert generated.access_key_id == "AK-NEW-LIST"
     assert generated.secret_access_key == "SK-NEW-LIST"
+
+
+def test_create_access_key_entry_persists_metadata(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    user_service = _build_service(db_session, monkeypatch, fake)
+    created = user_service.create_user(S3UserCreate(
+        name="Metadata", uid="metadata", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+
+    key = S3UserKeyManagementService(db_session).create_access_key_entry(
+        created.id, metadata=AccessKeyMetadataInput(name="backup", notes="Nightly"),
+    )
+
+    row = db_session.scalar(select(ManagerAccessKeyMetadata))
+    assert row is not None
+    assert (row.s3_user_id, row.access_key_id, row.name, row.notes) == (
+        created.id, key.access_key_id, "backup", "Nightly",
+    )
+    assert (key.name, key.notes) == ("backup", "Nightly")
+    assert key.access_key_id in fake.created_keys
+    assert fake.deleted_keys == []
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_create_access_key_entry_compensates_metadata_commit_failure(db_session, monkeypatch, cleanup_fails):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    user_service = _build_service(db_session, monkeypatch, fake)
+    created = user_service.create_user(S3UserCreate(
+        name="Metadata", uid="metadata", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    interface_key = fake.remote_users["metadata"]["keys"][0]["access_key"]
+    original_delete = fake.delete_access_key
+    cleanup_attempts = []
+
+    def delete_key(uid, access_key, tenant=None):
+        assert not db_session.in_transaction()
+        cleanup_attempts.append((uid, access_key, tenant))
+        if cleanup_fails:
+            raise RGWAdminError("cleanup failed")
+        return original_delete(uid, access_key, tenant)
+
+    monkeypatch.setattr(fake, "delete_access_key", delete_key)
+    with fail_next_transaction_commit(db_session):
+        with pytest.raises(
+            CompensationFailureError if cleanup_fails else RuntimeError,
+            match="remote key cleanup failed" if cleanup_fails else "commit failed",
+        ):
+            S3UserKeyManagementService(db_session).create_access_key_entry(
+                created.id, metadata=AccessKeyMetadataInput(name="backup"),
+            )
+
+    new_key = fake.created_keys[-1]
+    assert new_key != interface_key
+    assert cleanup_attempts == [("metadata", new_key, None)]
+    assert {key["access_key"] for key in fake.remote_users["metadata"]["keys"]} == (
+        {interface_key, new_key} if cleanup_fails else {interface_key}
+    )
+    assert db_session.scalar(select(func.count()).select_from(ManagerAccessKeyMetadata)) == 0
 
 
 def test_delete_key_validations(db_session, monkeypatch):

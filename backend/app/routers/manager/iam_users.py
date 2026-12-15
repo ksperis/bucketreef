@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.domain_errors import CompensationFailureError
 from app.core.domain_errors import ResourceNameValidationError
 from app.services.access_context_contracts import ManagerActor
 from app.services.s3_execution_context import S3ExecutionContext
@@ -43,7 +42,7 @@ from app.routers.resource_name_validation import (
     validate_inline_policy_request,
 )
 from app.services.audit_service import AuditService
-from app.services.access_key_metadata_service import AccessKeyMetadataService
+from app.services.access_key_metadata_service import AccessKeyMetadataService, persist_created_key_metadata
 from app.services.manager_iam_support import (
     attach_iam_policy,
     create_iam_user,
@@ -291,18 +290,11 @@ def create_access_key(
     try:
         key = service.create_access_key(user_name)
         if payload is not None and payload.model_fields_set and context.id is not None:
-            try:
-                row = metadata_service.set_iam_metadata(context.id, user_name, key.access_key_id, payload)
-            except Exception:
-                try:
-                    service.delete_access_key(user_name, key.access_key_id)
-                except Exception as cleanup_exc:
-                    raise CompensationFailureError(
-                        "Unable to persist IAM access-key metadata and remote key cleanup failed"
-                    ) from cleanup_exc
-                raise
-            if row is not None:
-                metadata_service.apply_metadata([key], {key.access_key_id: row})
+            persist_created_key_metadata(
+                key,
+                persist=lambda access_key: metadata_service.set_iam_metadata(context.id, user_name, access_key, payload),
+                cleanup=lambda access_key: service.delete_access_key(user_name, access_key),
+            )
         audit_service.record_action(
             user=current_user,
             scope="manager",

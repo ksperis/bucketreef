@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.core.db_transactions import has_pending_db_changes
 from app.db import User
+from app.models.access_key_metadata import AccessKeyMetadataInput
 from app.models.s3_user import S3User as S3UserSchema, S3UserAccessKey, S3UserGeneratedKey
+from app.services.access_key_metadata_service import AccessKeyMetadataService, persist_created_key_metadata
 from app.services.durable_key_rotation_service import DurableKeyRotationService
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.s3_execution_context import S3ExecutionContext
@@ -86,9 +88,19 @@ class S3UserKeyManagementService:
         context, admin = self._prepare_key_operation(user_id, mutation=False)
         return self.access_keys.list_keys(context, admin)
 
-    def create_access_key_entry(self, user_id: int) -> S3UserGeneratedKey:
+    def create_access_key_entry(
+        self, user_id: int, *, metadata: AccessKeyMetadataInput | None = None,
+    ) -> S3UserGeneratedKey:
         context, admin = self._prepare_key_operation(user_id, mutation=True)
-        return self.access_keys.create_key(context, admin)
+        key = self.access_keys.create_key(context, admin)
+        if metadata is not None and metadata.model_fields_set:
+            metadata_service = AccessKeyMetadataService(self.db)
+            persist_created_key_metadata(
+                key,
+                persist=lambda access_key: metadata_service.set_s3_user_metadata(user_id, access_key, metadata),
+                cleanup=lambda access_key: self.access_keys.delete_key(context, admin, access_key, missing_ok=True),
+            )
+        return key
 
     def set_key_status(
         self,

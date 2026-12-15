@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db_transactions import run_replayable_db_unit
+from app.core.domain_errors import CompensationFailureError
 from app.db import ManagerAccessKeyMetadata, S3Account, S3User
 from app.core.domain_enums import StorageProvider
 from app.models.feature_policy import FeaturePolicy, ManagerFeaturePolicies, resolve_feature_policy
@@ -325,3 +326,24 @@ class AccessKeyMetadataService:
                     row, include_labels=include_labels,
                 ).items():
                     setattr(key, field, value)
+
+
+def persist_created_key_metadata(
+    key: AccessKeyWithMetadata,
+    *,
+    persist: Callable[[str], ManagerAccessKeyMetadata | None],
+    cleanup: Callable[[str], None],
+) -> None:
+    """Compensate remote key creation when its local metadata cannot be saved."""
+    try:
+        row = persist(key.access_key_id)
+    except Exception:
+        try:
+            cleanup(key.access_key_id)
+        except Exception as cleanup_exc:
+            raise CompensationFailureError(
+                "Unable to persist access-key metadata and remote key cleanup failed"
+            ) from cleanup_exc
+        raise
+    if row is not None:
+        AccessKeyMetadataService.apply_metadata([key], {key.access_key_id: row})
