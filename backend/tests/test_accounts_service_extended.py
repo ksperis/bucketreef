@@ -1256,7 +1256,7 @@ def test_account_iam_cleanup_only_wraps_expected_client_initialization_errors(
         raise RGWIAMError("IAM endpoint unavailable")
 
     monkeypatch.setattr(
-        "app.services.s3_account_iam_cleanup_service.RGWIAMService",
+        "app.services.rgw_iam.RGWIAMService",
         unavailable_iam,
     )
     with pytest.raises(ValueError, match="Unable to initialize RGW IAM cleanup"):
@@ -1266,7 +1266,7 @@ def test_account_iam_cleanup_only_wraps_expected_client_initialization_errors(
         raise RuntimeError("unexpected IAM runtime regression")
 
     monkeypatch.setattr(
-        "app.services.s3_account_iam_cleanup_service.RGWIAMService",
+        "app.services.rgw_iam.RGWIAMService",
         internal_runtime_regression,
     )
     with pytest.raises(RuntimeError, match="unexpected IAM runtime regression"):
@@ -1276,11 +1276,38 @@ def test_account_iam_cleanup_only_wraps_expected_client_initialization_errors(
         raise TypeError("unexpected IAM client bug")
 
     monkeypatch.setattr(
-        "app.services.s3_account_iam_cleanup_service.RGWIAMService",
+        "app.services.rgw_iam.RGWIAMService",
         broken_iam,
     )
     with pytest.raises(TypeError, match="unexpected IAM client bug"):
         S3AccountIamCleanupService._iam_for_account(account)
+
+
+def test_account_iam_cleanup_uses_configured_iam_endpoint_and_root_credentials(
+    db_session, monkeypatch,
+):
+    endpoint = _seed_endpoint(db_session, name="cleanup-iam-endpoint", iam_enabled=True)
+    endpoint.features = persisted_endpoint_features(
+        "features:\n  iam:\n    enabled: true\n    endpoint: https://iam.example.test\n"
+    )
+    endpoint.region = "eu-west-1"
+    endpoint.verify_tls = False
+    account = _seed_account(db_session, endpoint.id)
+    iam = object()
+    calls = []
+
+    def create_client(access_key, secret_key, *, endpoint, region, verify_tls):
+        calls.append((access_key, secret_key, endpoint, region, verify_tls))
+        return iam
+
+    monkeypatch.setattr("app.services.rgw_iam.RGWIAMService", create_client)
+    assert S3AccountIamCleanupService._iam_for_account(account) is iam
+    assert calls == [("AKIA-ROOT", "SECRET-ROOT", "https://iam.example.test", "eu-west-1", False)]
+
+    account.rgw_secret_key = None
+    with pytest.raises(ValueError, match="account root credentials are missing"):
+        S3AccountIamCleanupService._iam_for_account(account)
+    assert len(calls) == 1
 
 
 def test_delete_account_removes_empty_portal_groups_before_root_user(db_session, monkeypatch):

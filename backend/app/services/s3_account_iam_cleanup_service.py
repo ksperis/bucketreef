@@ -12,8 +12,8 @@ from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import S3Account, StorageEndpoint
 from app.models.iam import IAMGroup, IAMRole, IAMUser
 from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
-from app.services.rgw_iam import RGWIAMError, RGWIAMService
-from app.services.s3_client_options import resolve_iam_client_options
+from app.services.rgw_iam import RGWIAMError, RGWIAMService, get_iam_service_for_execution_context
+from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.storage_endpoint_features import resolve_feature_flags
 
 
@@ -49,21 +49,18 @@ class S3AccountIamCleanupService:
     @staticmethod
     def _iam_for_account(account: S3Account) -> RGWIAMService:
         access_key, secret_key = account.effective_rgw_credentials()
-        if not access_key or not secret_key:
-            raise ValueError("Unable to verify RGW IAM resources; account root credentials are missing.")
-        endpoint, region, verify_tls = resolve_iam_client_options(account)
+        context = S3ExecutionContext.from_account(
+            account, access_key=access_key, secret_key=secret_key,
+        )
         try:
-            return RGWIAMService(
-                access_key,
-                secret_key,
-                endpoint=endpoint,
-                region=region,
-                verify_tls=verify_tls,
-            )
+            iam = get_iam_service_for_execution_context(context)
         except (BotoCoreError, RGWIAMError, ValueError) as exc:
             raise ValueError(
                 f"Unable to initialize RGW IAM cleanup: {sanitized_error_log_detail(exc)}"
             ) from exc
+        if iam is None:
+            raise ValueError("Unable to verify RGW IAM resources; account root credentials are missing.")
+        return iam
 
     @staticmethod
     def _load_inventory(iam: RGWIAMService) -> _AccountIAMDeletionInventory:
