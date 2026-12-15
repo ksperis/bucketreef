@@ -20,7 +20,7 @@ import ManagerIamAssociationPicker, {
 } from "./ManagerIamAssociationPicker";
 import { useManagerI18n } from "./managerI18n";
 import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
-import { canManageIamUserMembership } from "./iamUserMembership";
+import { canManageIamUserPermissions } from "./iamUserPermissions";
 import { useExecutionContext } from "./ExecutionContextProvider";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
@@ -50,7 +50,7 @@ export default function ManagerUserGroupsPage() {
     setError(null);
     try {
       const user = await getIamUser(contextId, targetUser);
-      setIdentity({ context: contextId, name: targetUser, locked: !canManageIamUserMembership(user) });
+      setIdentity({ context: contextId, name: targetUser, locked: !canManageIamUserPermissions(user) });
       setGroups((user.groups ?? []).map((name) => ({ name })));
     } catch (err) {
       setIdentity(null);

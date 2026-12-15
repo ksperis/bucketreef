@@ -24,7 +24,7 @@ import ManagerIamAssociationPicker, {
 } from "./ManagerIamAssociationPicker";
 import { useManagerI18n } from "./managerI18n";
 import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
-import { canManageIamUserMembership } from "./iamUserMembership";
+import { canManageIamUserPermissions } from "./iamUserPermissions";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
 export default function ManagerGroupUsersPage({ embedded = false }: { embedded?: boolean }) {
@@ -78,7 +78,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   }, [accessMode, contextIdForApi, groupName, isS3User, load, needsContextSelection, setUserOptions]);
 
   const availableUsers = useMemo(
-    () => userOptions.items.filter((u) => canManageIamUserMembership(u) && !users.some((member) => member.name === u.name)),
+    () => userOptions.items.filter((u) => canManageIamUserPermissions(u) && !users.some((member) => member.name === u.name)),
     [userOptions.items, users]
   );
 
@@ -108,7 +108,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   };
 
   const handleAdd = async () => {
-    if (managed || needsContextSelection || !groupName || selectedUsers.length === 0 || busy || selectedUsers.some((user) => !canManageIamUserMembership(user))) return;
+    if (managed || needsContextSelection || !groupName || selectedUsers.length === 0 || busy || selectedUsers.some((user) => !canManageIamUserPermissions(user))) return;
     setBusy("add");
     setError(null);
     setActionMessage(null);
@@ -139,7 +139,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   };
 
   const removeUser = async (user: IAMUser) => {
-    if (managed || needsContextSelection || !groupName || !canManageIamUserMembership(user)) return;
+    if (managed || needsContextSelection || !groupName || !canManageIamUserPermissions(user)) return;
     const userName = user.name;
     setBusy(userName);
     setError(null);
@@ -156,7 +156,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   };
 
   const handleRemove = (user: IAMUser) => {
-    if (managed || !canManageIamUserMembership(user)) return;
+    if (managed || !canManageIamUserPermissions(user)) return;
     memberConfirmation.requestConfirmation({
       title: text("Remove user from group?"),
       description: text("Detach this IAM user from the selected group."),
@@ -221,7 +221,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
         <ListActionButton variant="danger"
           type="button"
           onClick={() => handleRemove(user)}
-          disabled={managed || busy === user.name || !canManageIamUserMembership(user)}
+          disabled={managed || busy === user.name || !canManageIamUserPermissions(user)}
         >
           {text(busy === user.name ? "Removing..." : "Remove")}
         </ListActionButton>

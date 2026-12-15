@@ -43,6 +43,8 @@ instead.
      Both the user's Groups tab and the group's Members tab follow the same
      membership restrictions. Protected members remain visible, and the member
      picker excludes users whose memberships Manager cannot change.
+     The user's **Policies** tab follows the same restrictions. For protected
+     users, attached and inline policies remain available for review only.
      Private Connection protections in Profile remain unchanged. Portal technical IAM groups
      (`bkr-portal-manager` and `bkr-portal-user`) also reject generic creation,
      deletion, membership and policy mutations in Manager.

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ManagerGroupPoliciesPage from "./ManagerGroupPoliciesPage";
@@ -7,6 +7,7 @@ import ManagerRolePoliciesPage from "./ManagerRolePoliciesPage";
 import ManagerUserPoliciesPage from "./ManagerUserPoliciesPage";
 
 const listIamPoliciesPageMock = vi.fn();
+const getIamUserMock = vi.fn();
 const listUserPoliciesMock = vi.fn();
 const attachUserPolicyMock = vi.fn();
 const listGroupPoliciesMock = vi.fn();
@@ -39,6 +40,7 @@ vi.mock("../../api/managerIamUsers", async () => {
   const actual = await vi.importActual<typeof import("../../api/managerIamUsers")>("../../api/managerIamUsers");
   return {
     ...actual,
+    getIamUser: (...args: unknown[]) => getIamUserMock(...args),
     attachUserPolicy: (...args: unknown[]) => attachUserPolicyMock(...args),
     deleteUserInlinePolicy: vi.fn(),
     detachUserPolicy: vi.fn(),
@@ -105,6 +107,7 @@ const pages: PageCase[] = [
 describe("manager entity policy pages", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getIamUserMock.mockResolvedValue({ name: "alice", is_bucketreef_managed: false });
     listIamPoliciesPageMock.mockResolvedValue({ items: [], next_marker: null });
     listUserPoliciesMock.mockResolvedValue([]);
     listGroupPoliciesMock.mockResolvedValue([]);
@@ -134,6 +137,81 @@ describe("manager entity policy pages", () => {
     expect(within(dialog).getByLabelText("Inline policy document (JSON)")).toHaveAttribute("readonly");
     expect(within(dialog).queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Delete inline policy" })).not.toBeInTheDocument();
+  });
+
+  it.each(["portal", "private_connection"])("protects policies for a user managed through %s", async (managementSource) => {
+    getIamUserMock.mockResolvedValue({ name: "alice", is_bucketreef_managed: true, management_source: managementSource });
+    listUserPoliciesMock.mockResolvedValue([{ name: "attached-policy", arn: "arn:aws:iam::aws:policy/attached-policy" }]);
+    render(<MemoryRouter initialEntries={["/manager/users/alice/policies"]}><Routes>
+      <Route path="/manager/users/:userName/policies" element={<ManagerUserPoliciesPage embedded />} />
+    </Routes></MemoryRouter>);
+
+    expect(await screen.findByText("Managed by BucketReef")).toBeInTheDocument();
+    expect(screen.getByText("attached-policy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach policies" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Detach" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create inline policy" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "View" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("Inline policy document (JSON)")).toHaveAttribute("readonly");
+    expect(within(dialog).queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Delete inline policy" })).not.toBeInTheDocument();
+  });
+
+  it("keeps personal Account IAM policies editable", async () => {
+    getIamUserMock.mockResolvedValue({ name: "alice", is_bucketreef_managed: true, management_source: "private_access" });
+    listUserPoliciesMock.mockResolvedValue([{ name: "attached-policy", arn: "arn:aws:iam::aws:policy/attached-policy" }]);
+    render(<MemoryRouter initialEntries={["/manager/users/alice/policies"]}><Routes>
+      <Route path="/manager/users/:userName/policies" element={<ManagerUserPoliciesPage />} />
+    </Routes></MemoryRouter>);
+
+    await screen.findByText("attached-policy");
+    expect(screen.queryByText("Managed by BucketReef")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach policies" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Detach" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Create inline policy" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeEnabled();
+  });
+
+  it("keeps policy mutations unavailable until the user can be resolved", async () => {
+    let reject!: (reason: Error) => void;
+    getIamUserMock.mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    listUserPoliciesMock.mockResolvedValue([{ name: "attached-policy", arn: "arn:aws:iam::aws:policy/attached-policy" }]);
+    render(<MemoryRouter initialEntries={["/manager/users/alice/policies"]}><Routes>
+      <Route path="/manager/users/:userName/policies" element={<ManagerUserPoliciesPage />} />
+    </Routes></MemoryRouter>);
+
+    expect(screen.getByRole("button", { name: "Attach policies" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create inline policy" })).toBeDisabled();
+    await act(async () => reject(new Error("Unable to resolve IAM user")));
+    expect(await screen.findByText("Unable to resolve IAM user")).toBeInTheDocument();
+    expect(screen.getByText("attached-policy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Detach" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create inline policy" })).toBeDisabled();
+  });
+
+  it("does not reuse a previous user's permissions when navigation races the identity lookup", async () => {
+    let resolve!: (value: { name: string; is_bucketreef_managed: boolean }) => void;
+    getIamUserMock
+      .mockReturnValueOnce(new Promise((done) => { resolve = done; }))
+      .mockResolvedValueOnce({ name: "bob", is_bucketreef_managed: true, management_source: "portal" });
+    listUserPoliciesMock
+      .mockResolvedValueOnce([{ name: "AlicePolicy", arn: "arn:aws:iam::aws:policy/AlicePolicy" }])
+      .mockResolvedValueOnce([{ name: "BobPolicy", arn: "arn:aws:iam::aws:policy/BobPolicy" }]);
+    render(<MemoryRouter initialEntries={["/manager/users/alice/policies"]}><Routes>
+      <Route path="/manager/users/:userName/policies" element={<>
+        <Link to="/manager/users/bob/policies">Bob policies</Link>
+        <ManagerUserPoliciesPage />
+      </>} />
+    </Routes></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole("link", { name: "Bob policies" }));
+    expect(await screen.findByText("BobPolicy")).toBeInTheDocument();
+    await act(async () => resolve({ name: "alice", is_bucketreef_managed: false }));
+    expect(screen.queryByText("AlicePolicy")).not.toBeInTheDocument();
+    expect(screen.getByText("Managed by BucketReef")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach policies" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Detach" })).toBeDisabled();
   });
 
   it.each(pages)("keeps existing inline policies visible on the $label page before editing", async ({ path, element }) => {
@@ -229,6 +307,7 @@ describe("manager entity policy pages", () => {
 
 
 it.each(pages)("preserves the $label inline draft while a managed policy is attached", async ({ path, element, attach }) => {
+  getIamUserMock.mockResolvedValue({ name: "fixture", is_bucketreef_managed: false });
   const policy = { name: "ManagedReadOnly", arn: "arn:aws:iam::acc-1:policy/ManagedReadOnly" };
   listIamPoliciesPageMock.mockResolvedValue({ items: [policy], next_marker: null });
   for (const list of [listUserPoliciesMock, listGroupPoliciesMock, listRolePoliciesMock]) list.mockResolvedValue([]);

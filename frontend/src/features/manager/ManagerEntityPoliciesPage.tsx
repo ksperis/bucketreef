@@ -4,10 +4,11 @@
  */
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import { ListActionButton } from "../../components/list/ListControls";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import type { S3ExecutionContextSelector } from "../../api/accountParams";
 import { IamPolicy, listIamPoliciesPage } from "../../api/managerIamPolicies";
+import { getIamUser } from "../../api/managerIamUsers";
 import PageShell from "../../components/PageShell";
 import PageBanner from "../../components/PageBanner";
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
@@ -24,6 +25,7 @@ import { useExecutionContext } from "./ExecutionContextProvider";
 import { managerPageBreadcrumbs } from "./managerBreadcrumbs";
 import { useManagerI18n } from "./managerI18n";
 import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
+import { canManageIamUserPermissions } from "./iamUserPermissions";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
 type ManagerPolicyEntityType = "user" | "group" | "role";
@@ -81,9 +83,15 @@ const ENTITY_CONFIG: Record<ManagerPolicyEntityType, EntityPageConfig> = {
   },
 };
 
-export default function ManagerEntityPoliciesPage({
+export default function ManagerEntityPoliciesPage(props: ManagerEntityPoliciesPageProps) {
+  const rawEntityName = useParams()[props.routeParam];
+  const context = useExecutionContext();
+  const scope = JSON.stringify([props.entityType, rawEntityName, context.selectedContextKind, context.contextIdForApi, context.requiresContextSelection, context.accessMode]);
+  return <ManagerEntityPoliciesContent key={scope} {...props} rawEntityName={rawEntityName} context={context} />;
+}
+
+function ManagerEntityPoliciesContent({
   entityType,
-  routeParam,
   listPoliciesForEntity,
   attachPolicyToEntity,
   detachPolicyFromEntity,
@@ -92,7 +100,9 @@ export default function ManagerEntityPoliciesPage({
   deleteInlinePolicyForEntity,
   extraActions,
   embedded = false,
-}: ManagerEntityPoliciesPageProps) {
+  rawEntityName,
+  context,
+}: ManagerEntityPoliciesPageProps & { rawEntityName: string | undefined; context: ReturnType<typeof useExecutionContext> }) {
   const { text } = useManagerI18n();
   const config = ENTITY_CONFIG[entityType];
   const singularLabel = text(config.singularLabel);
@@ -102,9 +112,7 @@ export default function ManagerEntityPoliciesPage({
     group: "groups",
     role: "roles",
   } as const;
-  const params = useParams();
-  const rawEntityName = params[routeParam];
-  const { selectedContextKind, contextIdForApi, requiresContextSelection, accessMode, namingValidationProfile } = useExecutionContext();
+  const { selectedContextKind, contextIdForApi, requiresContextSelection, namingValidationProfile } = context;
   const needsContextSelection = requiresContextSelection && !contextIdForApi;
   const isS3User = selectedContextKind === "s3_user";
 
@@ -119,44 +127,43 @@ export default function ManagerEntityPoliciesPage({
   const [inlineRefreshToken, setInlineRefreshToken] = useState(0);
   const policyConfirmation = useConfirmActionDialog();
   const availablePolicies = useManagerIamCursorCollection(listIamPoliciesPage);
-  const { setItems: setAvailablePolicies } = availablePolicies;
 
   const decodedEntity = decodeRouteValue(rawEntityName);
-  const managed = entityType === "group" && isPortalManagedIamGroup(decodedEntity);
+  const [userPermissionsEditable, setUserPermissionsEditable] = useState<boolean | null>(null);
+  const loadRequest = useRef(0);
+  const managedGroup = entityType === "group" && isPortalManagedIamGroup(decodedEntity);
+  const managedUser = entityType === "user" && userPermissionsEditable === false;
+  const mutationLocked = managedGroup || (entityType === "user" && userPermissionsEditable !== true);
 
   const load = useCallback(async (contextId: S3ExecutionContextSelector, entityName: string) => {
+    const request = ++loadRequest.current;
     setLoading(true);
     setError(null);
-    try {
-      const attachedPolicies = await listPoliciesForEntity(contextId, entityName);
-      setAttached(attachedPolicies);
-    } catch (err) {
-      setError(extractApiError(err, text("Unexpected error")));
-    } finally {
-      setLoading(false);
+    setUserPermissionsEditable(null);
+    const [policies, principal] = await Promise.allSettled([
+      listPoliciesForEntity(contextId, entityName),
+      entityType === "user" ? getIamUser(contextId, entityName) : Promise.resolve(null),
+    ]);
+    if (request !== loadRequest.current) return;
+    if (policies.status === "fulfilled") {
+      setAttached(policies.value);
+    } else {
+      setError(extractApiError(policies.reason, text("Unexpected error")));
     }
-  }, [listPoliciesForEntity, text]);
+    if (principal.status === "fulfilled" && principal.value) {
+      setUserPermissionsEditable(canManageIamUserPermissions(principal.value));
+    } else if (principal.status === "rejected") {
+      setError(extractApiError(principal.reason, text("Unexpected error")));
+    }
+    setLoading(false);
+  }, [entityType, listPoliciesForEntity, text]);
 
   useEffect(() => {
-    setPickerOpen(false);
-    setSelectedPolicies([]);
-    setAssociationFailures([]);
-    if (isS3User) {
-      setAttached([]);
-      setAvailablePolicies([]);
-      setLoading(false);
-      return;
+    if (!isS3User && !needsContextSelection && rawEntityName) {
+      void load(contextIdForApi, rawEntityName);
     }
-    if (needsContextSelection) {
-      setAttached([]);
-      setAvailablePolicies([]);
-      setLoading(false);
-      return;
-    }
-    if (rawEntityName) {
-      load(contextIdForApi, rawEntityName);
-    }
-  }, [accessMode, contextIdForApi, isS3User, load, needsContextSelection, rawEntityName, setAvailablePolicies]);
+    return () => { loadRequest.current += 1; };
+  }, [contextIdForApi, isS3User, load, needsContextSelection, rawEntityName]);
 
   const handleRefresh = () => {
     if (needsContextSelection || !rawEntityName) return;
@@ -170,7 +177,7 @@ export default function ManagerEntityPoliciesPage({
   );
 
   const openPicker = () => {
-    if (managed) return;
+    if (mutationLocked) return;
     setSelectedPolicies([]);
     setAssociationFailures([]);
     setActionMessage(null);
@@ -195,7 +202,7 @@ export default function ManagerEntityPoliciesPage({
   };
 
   const handleAttach = async () => {
-    if (managed || needsContextSelection || !rawEntityName || selectedPolicies.length === 0 || busy !== null || loading) return;
+    if (mutationLocked || needsContextSelection || !rawEntityName || selectedPolicies.length === 0 || busy !== null || loading) return;
     setBusy("attach");
     setError(null);
     setActionMessage(null);
@@ -226,7 +233,7 @@ export default function ManagerEntityPoliciesPage({
   };
 
   const detachPolicy = async (policyArn: string) => {
-    if (managed || needsContextSelection || !rawEntityName) return;
+    if (mutationLocked || needsContextSelection || !rawEntityName) return;
     setBusy(policyArn);
     setError(null);
     setActionMessage(null);
@@ -242,6 +249,7 @@ export default function ManagerEntityPoliciesPage({
   };
 
   const handleDetach = (policyArn: string) => {
+    if (mutationLocked) return;
     policyConfirmation.requestConfirmation({
       title: text("Detach managed policy?"),
       description: text("Remove this managed policy from the selected {entity}.", { entity: singularLabel }),
@@ -261,12 +269,12 @@ export default function ManagerEntityPoliciesPage({
   }, [contextIdForApi, listInlinePoliciesForEntity, needsContextSelection, rawEntityName]);
 
   const saveInlinePolicy = async (name: string, document: Record<string, unknown>) => {
-    if (managed || !rawEntityName) return;
+    if (mutationLocked || !rawEntityName) return;
     await putInlinePolicyForEntity(contextIdForApi, rawEntityName, name, document);
   };
 
   const removeInlinePolicy = async (name: string) => {
-    if (managed || !rawEntityName) return;
+    if (mutationLocked || !rawEntityName) return;
     await deleteInlinePolicyForEntity(contextIdForApi, rawEntityName, name);
   };
 
@@ -322,7 +330,7 @@ export default function ManagerEntityPoliciesPage({
         <ListActionButton variant="danger"
           type="button"
           onClick={() => handleDetach(policy.arn)}
-          disabled={managed || busy === policy.arn}
+          disabled={mutationLocked || busy === policy.arn}
         >
           {text(busy === policy.arn ? "Detaching..." : "Detach")}
         </ListActionButton>
@@ -344,7 +352,8 @@ export default function ManagerEntityPoliciesPage({
       );
 
   const content = <>
-      {managed && <PageBanner tone="info">{text("Managed by Portal")}</PageBanner>}
+      {managedGroup && <PageBanner tone="info">{text("Managed by Portal")}</PageBanner>}
+      {managedUser && <PageBanner tone="info">{text("Managed by BucketReef")}</PageBanner>}
       {error && <PageBanner tone="error">{text(error)}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
       <div className="settings-compact settings-stack">
@@ -357,7 +366,7 @@ export default function ManagerEntityPoliciesPage({
           savePolicy={saveInlinePolicy}
           deletePolicy={removeInlinePolicy}
           disabled={needsContextSelection}
-          readOnly={managed}
+          readOnly={mutationLocked}
           disabledReason={text("Select a context before editing {entity} inline policies.", { entity: singularLabel })}
           refreshToken={inlineRefreshToken}
           key={`${config.singularLabel}-inline-${contextIdForApi ?? "none"}-${rawEntityName ?? ""}`}
@@ -370,11 +379,11 @@ export default function ManagerEntityPoliciesPage({
         >
           <div className="settings-stack">
             <div className="flex justify-end">
-              <ListActionButton type="button" onClick={openPicker} disabled={managed || pickerOpen || busy !== null || loading}>
+              <ListActionButton type="button" onClick={openPicker} disabled={mutationLocked || pickerOpen || busy !== null || loading}>
                 {text("Attach policies")}
               </ListActionButton>
             </div>
-            {pickerOpen && !managed ? (
+            {pickerOpen && !mutationLocked ? (
               <ManagerIamAssociationPicker
                 title={text("Attach policies")}
                 searchLabel={text("Search policies")}

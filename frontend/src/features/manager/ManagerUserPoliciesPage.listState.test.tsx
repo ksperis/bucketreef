@@ -22,6 +22,7 @@ vi.mock("../../api/managerIamPolicies", () => ({
 }));
 
 vi.mock("../../api/managerIamUsers", () => ({
+  getIamUser: vi.fn(async () => ({ name: "alice", is_bucketreef_managed: false })),
   attachUserPolicy: vi.fn(),
   deleteUserInlinePolicy: vi.fn(),
   detachUserPolicy: (...args: unknown[]) => detachUserPolicyMock(...args),

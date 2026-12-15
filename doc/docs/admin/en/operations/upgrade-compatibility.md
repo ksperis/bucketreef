@@ -1,13 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
-## Manager IAM group membership responses
+## Manager IAM group membership and policy protections
 
 Deploy the matching frontend and backend together. Group member responses now
 populate the existing IAM user management fields using the same resolution as
 the user inventory. Both membership views reflect the existing API mutation
 restrictions, while personal Account IAM users remain eligible for ordinary
-group membership changes. No schema migration or remote identity changes are
-required.
+group membership and native IAM policy changes. The user policy page resolves
+the existing management fields before enabling changes and remains read-only
+for protected users. No schema migration or remote identity changes are required.
 
 ## Manager access-key expiration state
 

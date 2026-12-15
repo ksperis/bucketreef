@@ -625,8 +625,10 @@ Browser IAM principals and all their keys from generic lifecycle mutations.
 Ordinary group membership and policy mutations remain available for Browser
 personal identities under native IAM authorization. The Manager IAM group
 member response uses the same batched managed-principal resolution and user
-projection as the IAM user inventory. Both membership views reflect the
-server-enforced protection, including the exception for personal Account IAM.
+projection as the IAM user inventory. Both membership views and the user's
+policy view use a common permission predicate reflecting the server-enforced
+protection, including the exception for personal Account IAM. The policy view
+requires a resolved IAM user before offering mutation controls.
 For RGW Users, only the
 tracked personal key and the technical interface key are protected; other keys
 remain manageable. Portal and retained historical connection-sourced managed
