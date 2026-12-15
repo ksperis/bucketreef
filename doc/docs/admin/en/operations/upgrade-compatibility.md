@@ -1,5 +1,14 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager IAM group membership responses
+
+Deploy the matching frontend and backend together. Group member responses now
+populate the existing IAM user management fields using the same resolution as
+the user inventory. Both membership views reflect the existing API mutation
+restrictions, while personal Account IAM users remain eligible for ordinary
+group membership changes. No schema migration or remote identity changes are
+required.
+
 ## Manager access-key expiration state
 
 Apply `0292_access_key_expiration_state` before starting the updated backend.

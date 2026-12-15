@@ -40,6 +40,9 @@ instead.
      and all generic key mutations, including key creation and expiration.
      Manager can still edit their native IAM policies and ordinary group
      memberships. These changes apply immediately to Browser storage permissions.
+     Both the user's Groups tab and the group's Members tab follow the same
+     membership restrictions. Protected members remain visible, and the member
+     picker excludes users whose memberships Manager cannot change.
      Private Connection protections in Profile remain unchanged. Portal technical IAM groups
      (`bkr-portal-manager` and `bkr-portal-user`) also reject generic creation,
      deletion, membership and policy mutations in Manager.

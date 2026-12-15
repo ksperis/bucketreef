@@ -123,6 +123,17 @@ def managed_iam_principal(
     return managed_iam_principals(db, context, {username}).get(username)
 
 
+def annotate_managed_user(item: IAMUser, managed: ManagedIAMPrincipal | None) -> IAMUser:
+    if managed is not None:
+        item.is_bucketreef_managed = True
+        item.management_source = managed.source
+        item.management_owner = managed.owner
+        if managed.source in {"private_access", "private_connection"}:
+            item.is_private_access_managed = True
+            item.managed_connection_id = managed.connection_id
+    return item
+
+
 def ensure_unmanaged_iam_user(
     db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = False,
 ) -> None:

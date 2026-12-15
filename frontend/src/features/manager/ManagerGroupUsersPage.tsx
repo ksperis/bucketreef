@@ -24,6 +24,7 @@ import ManagerIamAssociationPicker, {
 } from "./ManagerIamAssociationPicker";
 import { useManagerI18n } from "./managerI18n";
 import { isPortalManagedIamGroup } from "./portalManagedIamGroups";
+import { canManageIamUserMembership } from "./iamUserMembership";
 import { useManagerIamCursorCollection } from "./useManagerIamCursorCollection";
 
 export default function ManagerGroupUsersPage({ embedded = false }: { embedded?: boolean }) {
@@ -77,7 +78,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   }, [accessMode, contextIdForApi, groupName, isS3User, load, needsContextSelection, setUserOptions]);
 
   const availableUsers = useMemo(
-    () => userOptions.items.filter((u) => !users.some((member) => member.name === u.name)),
+    () => userOptions.items.filter((u) => canManageIamUserMembership(u) && !users.some((member) => member.name === u.name)),
     [userOptions.items, users]
   );
 
@@ -107,7 +108,7 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
   };
 
   const handleAdd = async () => {
-    if (managed || needsContextSelection || !groupName || selectedUsers.length === 0 || busy) return;
+    if (managed || needsContextSelection || !groupName || selectedUsers.length === 0 || busy || selectedUsers.some((user) => !canManageIamUserMembership(user))) return;
     setBusy("add");
     setError(null);
     setActionMessage(null);
@@ -137,8 +138,9 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
     })));
   };
 
-  const removeUser = async (userName: string) => {
-    if (managed || needsContextSelection || !groupName) return;
+  const removeUser = async (user: IAMUser) => {
+    if (managed || needsContextSelection || !groupName || !canManageIamUserMembership(user)) return;
+    const userName = user.name;
     setBusy(userName);
     setError(null);
     setActionMessage(null);
@@ -153,17 +155,18 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
     }
   };
 
-  const handleRemove = (userName: string) => {
+  const handleRemove = (user: IAMUser) => {
+    if (managed || !canManageIamUserMembership(user)) return;
     memberConfirmation.requestConfirmation({
       title: text("Remove user from group?"),
       description: text("Detach this IAM user from the selected group."),
       confirmLabel: text("Remove user"),
       details: [
         { label: text("Group"), value: decodedGroup },
-        { label: text("User"), value: userName },
+        { label: text("User"), value: user.name },
       ],
       impacts: ["Permissions inherited only through this group will no longer apply to the user."],
-      onConfirm: () => removeUser(userName),
+      onConfirm: () => removeUser(user),
     });
   };
 
@@ -217,8 +220,8 @@ export default function ManagerGroupUsersPage({ embedded = false }: { embedded?:
       render: (user) => (
         <ListActionButton variant="danger"
           type="button"
-          onClick={() => handleRemove(user.name)}
-          disabled={managed || busy === user.name}
+          onClick={() => handleRemove(user)}
+          disabled={managed || busy === user.name || !canManageIamUserMembership(user)}
         >
           {text(busy === user.name ? "Removing..." : "Remove")}
         </ListActionButton>

@@ -848,6 +848,18 @@ def test_iam_page_batches_managed_principals_with_source_and_owner_precedence(db
     assert [item.is_bucketreef_managed for item in page.items] == [True] * 5 + [False] * 4
     assert [item.is_private_access_managed for item in page.items] == [True] + [False] * 8
 
+    service.list_group_users = lambda _: [IAMUser(name=name) for name in names]
+    monkeypatch.setattr(iam_groups, "get_iam_service_for_context", lambda _: service)
+    statements.clear()
+    event.listen(db_session.bind, "before_cursor_execute", capture_sql)
+    try:
+        members = iam_groups.list_group_users("operators", _context(), object(), db_session)
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_sql)
+
+    assert len(statements) == 4
+    assert members == page.items
+
     service.list_access_keys = lambda _: [AccessKey(access_key_id=key) for key in ("AK-LOCAL", "AK-EXTERNAL", "AK-ADDITIONAL")]
     keys = iam_users.list_access_keys("local", _context(), object(), db_session)
     assert [key.management_source for key in keys] == ["portal"] * 3

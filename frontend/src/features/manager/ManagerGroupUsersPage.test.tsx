@@ -140,6 +140,32 @@ describe("ManagerGroupUsersPage", () => {
     expect(screen.getByRole("button", { name: "Add members" })).toBeEnabled();
   });
 
+  it("keeps protected users visible while allowing personal account IAM membership changes", async () => {
+    listIamGroupUsersMock.mockResolvedValue([
+      { name: "portal-member", is_bucketreef_managed: true, management_source: "portal" },
+      { name: "connection-member", is_bucketreef_managed: true, management_source: "private_connection" },
+      { name: "personal-member", is_bucketreef_managed: true, management_source: "private_access" },
+    ]);
+    listIamUsersPageMock.mockResolvedValue({ items: [
+      { name: "portal-candidate", is_bucketreef_managed: true, management_source: "portal" },
+      { name: "connection-candidate", is_bucketreef_managed: true, management_source: "private_connection" },
+      { name: "personal-candidate", is_bucketreef_managed: true, management_source: "private_access" },
+      { name: "regular-candidate" },
+    ], next_marker: null });
+    renderPage();
+
+    for (const name of ["portal-member", "connection-member"]) {
+      const row = (await screen.findByText(name)).closest("tr")!;
+      expect(within(row).getByRole("button", { name: "Remove" })).toBeDisabled();
+    }
+    expect(within(screen.getByText("personal-member").closest("tr")!).getByRole("button", { name: "Remove" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Add members" }));
+    expect(await screen.findByRole("checkbox", { name: /personal-candidate/ })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /regular-candidate/ })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /portal-candidate/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /connection-candidate/ })).not.toBeInTheDocument();
+  });
+
   it("keeps embedded member actions and count in the shared list toolbar", async () => {
     renderPage(true);
 

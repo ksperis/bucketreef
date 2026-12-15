@@ -623,7 +623,11 @@ Manager, authorized IAM and RGW key operations expose the actual storage-side
 state and identify personal Browser or Portal ownership. The Manager API protects
 Browser IAM principals and all their keys from generic lifecycle mutations.
 Ordinary group membership and policy mutations remain available for Browser
-personal identities under native IAM authorization. For RGW Users, only the
+personal identities under native IAM authorization. The Manager IAM group
+member response uses the same batched managed-principal resolution and user
+projection as the IAM user inventory. Both membership views reflect the
+server-enforced protection, including the exception for personal Account IAM.
+For RGW Users, only the
 tracked personal key and the technical interface key are protected; other keys
 remain manageable. Portal and retained historical connection-sourced managed
 identities keep their existing protections. Previously scheduled personal-key

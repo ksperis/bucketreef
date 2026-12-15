@@ -44,13 +44,13 @@ from app.routers.resource_name_validation import (
 from app.services.audit_service import AuditService
 from app.services.access_key_metadata_service import AccessKeyMetadataService, persist_created_key_metadata
 from app.services.manager_iam_support import (
+    annotate_managed_user,
     attach_iam_policy,
     create_iam_user,
     load_iam_user_details,
     load_inline_policies,
     managed_iam_principal,
     managed_iam_principals,
-    ManagedIAMPrincipal,
     save_inline_policy,
     update_iam_user,
     validate_iam_user_create,
@@ -62,17 +62,6 @@ from app.services.managed_private_access_sources import iam_source_reference
 from app.services.rgw_iam import RGWIAMError, RGWIAMService
 
 router = APIRouter(prefix="/manager/iam/users", tags=["manager-iam-users"])
-
-
-def _annotate_managed_user(item: IAMUser, managed: ManagedIAMPrincipal | None) -> IAMUser:
-    if managed is not None:
-        item.is_bucketreef_managed = True
-        item.management_source = managed.source
-        item.management_owner = managed.owner
-        if managed.source in {"private_access", "private_connection"}:
-            item.is_private_access_managed = True
-            item.managed_connection_id = managed.connection_id
-    return item
 
 
 def _ensure_unmanaged_user(db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = False) -> None:
@@ -97,7 +86,7 @@ def list_users_page(
             users = [load_iam_user_details(service, user) for user in users]
         managed = managed_iam_principals(db, context, {user.name for user in users})
         return IAMUserPage(
-            items=[_annotate_managed_user(user, managed.get(user.name)) for user in users],
+            items=[annotate_managed_user(user, managed.get(user.name)) for user in users],
             next_marker=next_marker,
         )
     except RGWIAMError as exc:
@@ -116,7 +105,7 @@ def get_user(
         user = service.get_user(user_name)
         if user is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-        return _annotate_managed_user(
+        return annotate_managed_user(
             load_iam_user_details(service, user), managed_iam_principal(db, context, user.name),
         )
     except RGWIAMError as exc:
@@ -149,7 +138,7 @@ def update_user(
                     "path_updated": result.path_updated,
                 },
             )
-        return _annotate_managed_user(result.user, managed_iam_principal(db, context, result.user.name))
+        return annotate_managed_user(result.user, managed_iam_principal(db, context, result.user.name))
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:

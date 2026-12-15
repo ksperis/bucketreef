@@ -32,9 +32,11 @@ from app.routers.manager.iam_common import (
 )
 from app.services.audit_service import AuditService
 from app.services.manager_iam_support import (
+    annotate_managed_user,
     attach_iam_policy,
     create_iam_group,
     load_inline_policies,
+    managed_iam_principals,
     save_inline_policy,
 )
 from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
@@ -203,10 +205,13 @@ def list_group_users(
     group_name: str,
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     _: ManagerActor = Depends(require_iam_capable_manager),
+    db: Session = Depends(get_db),
 ) -> list[IAMUser]:
     service = get_iam_service_for_context(context)
     try:
-        return service.list_group_users(group_name)
+        users = service.list_group_users(group_name)
+        managed = managed_iam_principals(db, context, {user.name for user in users})
+        return [annotate_managed_user(user, managed.get(user.name)) for user in users]
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
 
