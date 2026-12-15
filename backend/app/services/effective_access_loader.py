@@ -156,11 +156,13 @@ class EffectiveAccessLoader:
     def load(self, users: list[User]) -> LoadedEffectiveAccess:
         user_ids = [int(user.id) for user in users]
         groups = self._load_group_memberships(users)
+        account_accumulators = self._load_account_roles(user_ids, groups)
+        s3_user_grants, connection_sources = self._load_manager_resource_grants(user_ids, groups)
         return LoadedEffectiveAccess(
             groups=groups,
-            account_accumulators=self._load_account_roles(user_ids, groups),
-            s3_user_grants=self._load_s3_user_grants(user_ids, groups),
-            connection_sources_by_user=self._load_shared_connection_grants(user_ids, groups),
+            account_accumulators=account_accumulators,
+            s3_user_grants=s3_user_grants,
+            connection_sources_by_user=connection_sources,
             owned_private_user_ids=self._load_owned_private_user_ids(user_ids),
             browser_grants=self._load_browser_grants(user_ids, groups),
         )
@@ -352,116 +354,71 @@ class EffectiveAccessLoader:
                 )
         return accumulators
 
-    def _load_s3_user_grants(
+    def _load_manager_resource_grants(
         self,
         user_ids: list[int],
         groups: _GroupMembershipIndex,
-    ) -> _S3UserGrantIndex:
+    ) -> tuple[_S3UserGrantIndex, _GrantSourcesByUser]:
         grants = _S3UserGrantIndex(
             sources_by_user={user_id: {} for user_id in user_ids},
             browser_sources_by_user={user_id: {} for user_id in user_ids},
         )
-        direct_rows = self.db.execute(
-            select(
-                UserS3User.user_id,
-                UserS3User.s3_user_id,
-                UserS3User.allow_manager_browser_data_access,
-            ).where(UserS3User.user_id.in_(user_ids), UserS3User.manager_access.is_(True))
-        ).all()
-        for user_id_raw, s3_user_id_raw, browser_allowed in direct_rows:
-            user_id = int(user_id_raw)
-            s3_user_id = int(s3_user_id_raw)
-            source = EffectiveAccessSource(kind="direct")
-            grants.sources_by_user[user_id].setdefault(s3_user_id, []).append(source)
-            if browser_allowed:
-                grants.browser_sources_by_user[user_id].setdefault(
-                    s3_user_id, []
-                ).append(source)
+        connection_sources: _GrantSourcesByUser = {user_id: {} for user_id in user_ids}
 
-        if not groups.group_ids:
-            return grants
-
-        group_rows = self.db.execute(
-            select(
-                UiGroupS3User.group_id,
-                UiGroupS3User.s3_user_id,
-                UiGroupS3User.allow_manager_browser_data_access,
-            ).where(UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.manager_access.is_(True))
-        ).all()
-        for group_id_raw, s3_user_id_raw, browser_allowed in group_rows:
-            group_id = int(group_id_raw)
-            s3_user_id = int(s3_user_id_raw)
-            source = EffectiveAccessSource(
-                kind="group",
-                group_id=group_id,
-                group_name=groups.group_names[group_id],
-            )
-            for user_id in groups.user_ids_by_group.get(group_id, []):
-                grants.sources_by_user[user_id].setdefault(s3_user_id, []).append(
-                    source
-                )
+        def add_grant(
+            user_id: int,
+            kind: str,
+            resource_id: int,
+            browser_allowed: bool,
+            source: EffectiveAccessSource,
+        ) -> None:
+            if kind == "s3_user":
+                grants.sources_by_user[user_id].setdefault(resource_id, []).append(source)
                 if browser_allowed:
-                    grants.browser_sources_by_user[user_id].setdefault(
-                        s3_user_id, []
-                    ).append(source)
-        return grants
+                    grants.browser_sources_by_user[user_id].setdefault(resource_id, []).append(source)
+            else:
+                connection_sources[user_id].setdefault(resource_id, []).append(source)
 
-    def _load_shared_connection_grants(
-        self,
-        user_ids: list[int],
-        groups: _GroupMembershipIndex,
-    ) -> _GrantSourcesByUser:
-        sources_by_user: _GrantSourcesByUser = {user_id: {} for user_id in user_ids}
-        direct_rows = self.db.execute(
-            select(UserS3Connection.user_id, UserS3Connection.s3_connection_id)
-            .join(
-                S3Connection,
-                S3Connection.id == UserS3Connection.s3_connection_id,
-            )
+        direct = EffectiveAccessSource(kind="direct")
+        for user_id, kind, resource_id, browser_allowed in self.db.execute(union_all(
+            select(
+                UserS3User.user_id, literal("s3_user"), UserS3User.s3_user_id,
+                UserS3User.allow_manager_browser_data_access,
+            ).where(UserS3User.user_id.in_(user_ids), UserS3User.manager_access.is_(True)),
+            select(
+                UserS3Connection.user_id, literal("connection"), UserS3Connection.s3_connection_id,
+                literal(False),
+            ).join(S3Connection, UserS3Connection.s3_connection_id == S3Connection.id)
             .where(
                 UserS3Connection.user_id.in_(user_ids),
                 UserS3Connection.manager_access.is_(True),
                 S3Connection.is_shared.is_(True),
-            )
-        ).all()
-        for user_id_raw, connection_id_raw in direct_rows:
-            user_id = int(user_id_raw)
-            connection_id = int(connection_id_raw)
-            sources_by_user[user_id].setdefault(connection_id, []).append(
-                EffectiveAccessSource(kind="direct")
-            )
+            ),
+        )):
+            add_grant(user_id, kind, resource_id, browser_allowed, direct)
 
-        if not groups.group_ids:
-            return sources_by_user
-
-        group_rows = self.db.execute(
-            select(
-                UiGroupS3Connection.group_id,
-                UiGroupS3Connection.s3_connection_id,
-            )
-            .join(
-                S3Connection,
-                S3Connection.id == UiGroupS3Connection.s3_connection_id,
-            )
-            .where(
-                UiGroupS3Connection.group_id.in_(groups.group_ids),
-                UiGroupS3Connection.manager_access.is_(True),
-                S3Connection.is_shared.is_(True),
-            )
-        ).all()
-        for group_id_raw, connection_id_raw in group_rows:
-            group_id = int(group_id_raw)
-            connection_id = int(connection_id_raw)
-            source = EffectiveAccessSource(
-                kind="group",
-                group_id=group_id,
-                group_name=groups.group_names[group_id],
-            )
-            for user_id in groups.user_ids_by_group.get(group_id, []):
-                sources_by_user[user_id].setdefault(
-                    connection_id, []
-                ).append(source)
-        return sources_by_user
+        if groups.group_ids:
+            for group_id, kind, resource_id, browser_allowed in self.db.execute(union_all(
+                select(
+                    UiGroupS3User.group_id, literal("s3_user"), UiGroupS3User.s3_user_id,
+                    UiGroupS3User.allow_manager_browser_data_access,
+                ).where(UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.manager_access.is_(True)),
+                select(
+                    UiGroupS3Connection.group_id, literal("connection"), UiGroupS3Connection.s3_connection_id,
+                    literal(False),
+                ).join(S3Connection, UiGroupS3Connection.s3_connection_id == S3Connection.id)
+                .where(
+                    UiGroupS3Connection.group_id.in_(groups.group_ids),
+                    UiGroupS3Connection.manager_access.is_(True),
+                    S3Connection.is_shared.is_(True),
+                ),
+            )):
+                source = EffectiveAccessSource(
+                    kind="group", group_id=group_id, group_name=groups.group_names[group_id],
+                )
+                for user_id in groups.user_ids_by_group[group_id]:
+                    add_grant(user_id, kind, resource_id, browser_allowed, source)
+        return grants, connection_sources
 
     def _load_owned_private_user_ids(self, user_ids: list[int]) -> set[int]:
         return {

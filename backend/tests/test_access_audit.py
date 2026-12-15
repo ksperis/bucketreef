@@ -4,6 +4,7 @@
 import json
 
 import pytest
+from sqlalchemy import event
 
 from app.db import (
     S3Connection,
@@ -264,7 +265,25 @@ def test_bulk_effective_access_resolution_keeps_per_user_grant_sources(db_sessio
     db_session.add(app_setting)
     db_session.commit()
 
-    resolved = EffectiveAccessService(db_session).resolve_users([user, second_user])
+    manager_resource_queries = []
+
+    def capture_manager_resource_queries(conn, cursor, statement, parameters, context, executemany):
+        sql = statement.lower()
+        if "manager_access is" in sql and (
+            "user_s3_users" in sql or "user_s3_connections" in sql
+            or "ui_group_s3_users" in sql or "ui_group_s3_connections" in sql
+        ):
+            manager_resource_queries.append(sql)
+
+    event.listen(db_session.bind, "before_cursor_execute", capture_manager_resource_queries)
+    try:
+        resolved = EffectiveAccessService(db_session).resolve_users([user, second_user])
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", capture_manager_resource_queries)
+
+    assert len(manager_resource_queries) == 2
+    assert all(table in manager_resource_queries[0] for table in ("user_s3_users", "user_s3_connections"))
+    assert all(table in manager_resource_queries[1] for table in ("ui_group_s3_users", "ui_group_s3_connections"))
 
     assert [source.kind for source in resolved[user.id].account_browser_sources[account.id]] == [
         "direct",
