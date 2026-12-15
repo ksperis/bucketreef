@@ -20,7 +20,7 @@ from app.services.app_settings_service import load_app_settings_for_db
 from app.services.feature_policy_service import validate_manager_overrides
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_account_root_service import RgwAccountRootService
-from app.services.s3_account_quota_service import S3AccountQuotaService
+from app.services.s3_account_rgw_settings_service import S3AccountRgwSettingsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
@@ -56,7 +56,7 @@ class S3AccountProvisioningService:
         repository: S3AccountRepository | None = None,
         rgw_context: S3AccountRgwContextService | None = None,
         account_roots: RgwAccountRootService | None = None,
-        quota: S3AccountQuotaService | None = None,
+        rgw_settings: S3AccountRgwSettingsService | None = None,
         metrics: S3AccountMetricsService | None = None,
         tags: TagsService | None = None,
     ) -> None:
@@ -64,7 +64,7 @@ class S3AccountProvisioningService:
         self.repository = repository or S3AccountRepository(db)
         self.rgw_context = rgw_context or S3AccountRgwContextService(db)
         self.account_roots = account_roots or RgwAccountRootService()
-        self.quota = quota or S3AccountQuotaService(self.rgw_context)
+        self.rgw_settings = rgw_settings or S3AccountRgwSettingsService(self.rgw_context)
         self.metrics = metrics or S3AccountMetricsService()
         self.tags = tags or TagsService(db)
 
@@ -377,7 +377,7 @@ class S3AccountProvisioningService:
         account: S3Account,
     ) -> None:
         if payload.quota_max_size_bytes is not None or payload.quota_max_objects is not None:
-            self.quota.update(
+            self.rgw_settings.set_quota(
                 account,
                 payload.quota_max_size_bytes,
                 payload.quota_max_objects,

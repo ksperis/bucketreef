@@ -34,7 +34,7 @@ from app.services.portal_collaborator_requests_service import PortalCollaborator
 from app.services.portal_request_notification_service import PortalRequestNotificationService
 from app.services.portal_service import PortalService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
-from app.services.s3_account_quota_service import S3AccountQuotaService
+from app.services.s3_account_rgw_settings_service import S3AccountRgwSettingsService
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.s3_execution_context import S3ExecutionContext
@@ -80,13 +80,13 @@ class PortalRequestsService:
         db: Session,
         *,
         account_metrics: Optional[S3AccountMetricsService] = None,
-        account_quota: Optional[S3AccountQuotaService] = None,
+        account_quota: Optional[S3AccountRgwSettingsService] = None,
         account_repository: Optional[S3AccountRepository] = None,
     ) -> None:
         self.db = db
         self.account_metrics = account_metrics or S3AccountMetricsService()
         self.account_repository = account_repository or S3AccountRepository(db)
-        self.account_quota = account_quota or S3AccountQuotaService(
+        self.account_quota = account_quota or S3AccountRgwSettingsService(
             S3AccountRgwContextService(db)
         )
         self.collaborator_requests = PortalCollaboratorRequestsService(db)
@@ -658,7 +658,7 @@ class PortalRequestsService:
             if direction == "decrease" and target_bytes >= current_bytes:
                 raise ValueError("Requested quota must be lower than the current quota")
         self.account_repository.ensure_not_pending_deletion(int(row.account_id))
-        self.account_quota.update(
+        self.account_quota.set_quota(
             row.account,
             target_bytes,
             current_objects,

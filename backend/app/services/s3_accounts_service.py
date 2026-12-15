@@ -14,7 +14,7 @@ from app.services.s3_account_deletion_service import S3AccountDeletionService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_provisioning_service import S3AccountProvisioningService
 from app.services.s3_account_query_service import S3AccountQueryService
-from app.services.s3_account_quota_service import S3AccountQuotaService
+from app.services.s3_account_rgw_settings_service import S3AccountRgwSettingsService
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.s3_account_rgw_users_service import S3AccountRgwUsersService
@@ -30,7 +30,7 @@ class S3AccountsService:
         self.associations = S3AccountAssociationsService(db)
         self.metrics = S3AccountMetricsService()
         self.rgw_context = S3AccountRgwContextService(db)
-        self.quota = S3AccountQuotaService(self.rgw_context)
+        self.rgw_settings = S3AccountRgwSettingsService(self.rgw_context)
         self.repository = S3AccountRepository(db)
         self.query = S3AccountQueryService(
             db,
@@ -47,7 +47,7 @@ class S3AccountsService:
             repository=self.repository,
             rgw_context=self.rgw_context,
             account_roots=self.account_roots,
-            quota=self.quota,
+            rgw_settings=self.rgw_settings,
             metrics=self.metrics,
             tags=self.tags,
         )

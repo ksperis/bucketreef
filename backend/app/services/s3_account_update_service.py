@@ -2,8 +2,6 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from functools import partial
-
 from sqlalchemy.orm import Session
 
 from app.db import S3Account, StorageEndpoint
@@ -25,11 +23,14 @@ from app.services.portal_role_sync import (
 )
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_account_associations_service import S3AccountAssociationsService
-from app.services.s3_account_limits_service import S3AccountLimitsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
-from app.services.s3_account_quota_service import S3AccountQuotaService
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
+from app.services.s3_account_rgw_settings_service import (
+    ACCOUNT_LIMIT_FIELDS,
+    ACCOUNT_QUOTA_FIELDS,
+    S3AccountRgwSettingsService,
+)
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.tags_service import TagsService
 from app.utils.storage_endpoint_features import resolve_feature_flags
@@ -44,20 +45,18 @@ class S3AccountUpdateService:
         *,
         repository: S3AccountRepository | None = None,
         rgw_context: S3AccountRgwContextService | None = None,
-        quota: S3AccountQuotaService | None = None,
+        rgw_settings: S3AccountRgwSettingsService | None = None,
         metrics: S3AccountMetricsService | None = None,
         associations: S3AccountAssociationsService | None = None,
         tags: TagsService | None = None,
-        limits: S3AccountLimitsService | None = None,
     ) -> None:
         self.db = db
         self.repository = repository or S3AccountRepository(db)
         self.rgw_context = rgw_context or S3AccountRgwContextService(db)
-        self.quota = quota or S3AccountQuotaService(self.rgw_context)
+        self.rgw_settings = rgw_settings or S3AccountRgwSettingsService(self.rgw_context)
         self.metrics = metrics or S3AccountMetricsService()
         self.associations = associations or S3AccountAssociationsService(db)
         self.tags = tags or TagsService(db)
-        self.limits = limits or S3AccountLimitsService(self.rgw_context)
 
     def update_account(
         self,
@@ -67,30 +66,28 @@ class S3AccountUpdateService:
         account = self.repository.get(account_id)
         self.repository.ensure_not_pending_deletion(account_id)
         original_identity = (account.storage_endpoint_id, account.rgw_account_id)
-        limits_endpoint = (
-            self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
-            if self.limits.requested(payload) else None
-        )
+        settings_fields: dict[StorageEndpoint, set[str]] = {}
+        limit_fields = ACCOUNT_LIMIT_FIELDS & payload.model_fields_set
+        if limit_fields:
+            endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
+            settings_fields[endpoint] = set(limit_fields)
         quota_endpoint = self._quota_endpoint(account, payload)
-        if limits_endpoint is not None or quota_endpoint is not None:
+        if quota_endpoint is not None:
+            settings_fields.setdefault(quota_endpoint, set()).update(ACCOUNT_QUOTA_FIELDS & payload.model_fields_set)
+        if settings_fields:
             self._validate_fields(account, payload)
             # Detach the remote inputs before ending the database read transaction.
-            for endpoint in {endpoint for endpoint in (limits_endpoint, quota_endpoint) if endpoint is not None}:
+            for endpoint in settings_fields:
                 self.db.expunge(endpoint)
             self.db.rollback()
-        remote_id = original_identity[1]
-        limits_before = self.limits.capture(remote_id, limits_endpoint, payload) if limits_endpoint is not None else None
-        quota_before = self.quota.capture(remote_id, quota_endpoint) if quota_endpoint is not None else None
+        # Capture every requested rollback value before attempting either mutation.
+        snapshots = [
+            self.rgw_settings.capture(original_identity[1], endpoint, fields)
+            for endpoint, fields in settings_fields.items()
+        ]
         with compensate_failed_rgw_update(self.db, subject="account", resource_id=account_id) as register:
-            if limits_before is not None:
-                register("limits", partial(self.limits.restore, limits_before))
-                self.limits.update(limits_before, payload)
-            if quota_before is not None:
-                register("quota", partial(self.quota.restore, quota_before))
-                self.quota.update_captured(
-                    quota_before, payload.quota_max_size_bytes, payload.quota_max_objects,
-                    fields=payload.model_fields_set,
-                )
+            for snapshot in snapshots:
+                self.rgw_settings.apply_update(snapshot, payload, register)
             retire, portal_roles_before, portal_roles_after = self._persist_update(
                 account, payload, expected_identity=original_identity,
             )
@@ -170,7 +167,7 @@ class S3AccountUpdateService:
         apply_resource_feature_overrides(payload, account)
 
     def _quota_endpoint(self, account: S3Account, payload: S3AccountUpdate) -> StorageEndpoint | None:
-        if not {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set:
+        if not ACCOUNT_QUOTA_FIELDS & payload.model_fields_set:
             return None
         quota_requested = (
             payload.quota_max_size_bytes is not None

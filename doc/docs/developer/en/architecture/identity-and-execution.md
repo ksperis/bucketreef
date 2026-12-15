@@ -248,6 +248,13 @@ A failed restoration is reported explicitly without skipping the remaining
 restorations. Post-commit synchronization and serialization are outside this
 scope and cannot undo an already committed update.
 
+Managed RGW Account settings capture all requested quotas and limits from a
+single verified Admin Ops account response per endpoint after checking
+`accounts_write` and the exact account ID. When an update changes the linked
+endpoint, limits remain scoped to the original endpoint and quota changes are
+scoped to the target endpoint. Every required rollback value is captured before
+any mutation, with the capture and mutation outside the local transaction.
+
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant
 and UID, and ownership of the stored access key. All requested rollback values

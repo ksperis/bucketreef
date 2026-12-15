@@ -7,7 +7,7 @@ import pytest
 
 from app.models.s3_account import S3AccountUpdate
 from app.models.s3_user import S3UserUpdate
-from app.services.s3_account_limits_service import S3AccountLimitsService
+from app.services.s3_account_rgw_settings_service import S3AccountRgwSettingsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -129,13 +129,15 @@ def test_user_metrics_reads_remote_max_buckets_with_tenant_identity():
 def test_account_limit_updates_preserve_field_presence(payload: S3AccountUpdate, expected: dict[str, int]):
     admin = _FakeAdmin(account={"max_buckets": 7, "max_users": 8, "max_roles": 0, "max_groups": 10})
     context = _AccountRgwContext(admin)
-    service = S3AccountLimitsService(context)
+    service = S3AccountRgwSettingsService(context)
 
-    snapshot = service.capture("RGW000000000000001", context.endpoint, payload)
-    service.update(snapshot, payload)
+    snapshot = service.capture("RGW000000000000001", context.endpoint, payload.model_fields_set)
+    restorations = []
+    service.apply_update(snapshot, payload, lambda _, restore: restorations.append(restore))
 
     assert admin.account_updates == [("RGW000000000000001", expected)]
-    service.restore(snapshot)
+    assert len(restorations) == 1
+    restorations[0]()
     assert admin.account_updates[-1] == ("RGW000000000000001", {
         field: admin.account[field] for field in expected
     })
@@ -144,32 +146,30 @@ def test_account_limit_updates_preserve_field_presence(payload: S3AccountUpdate,
 def test_account_limit_omission_is_unchanged():
     admin = _FakeAdmin(account={"max_buckets": 7})
     context = _AccountRgwContext(admin)
-    service = S3AccountLimitsService(context)
+    service = S3AccountRgwSettingsService(context)
     payload = S3AccountUpdate()
 
-    assert service.requested(payload) is False
-    snapshot = service.capture("RGW000000000000001", context.endpoint, payload)
-    service.update(snapshot, payload)
-    service.restore(snapshot)
+    snapshot = service.capture("RGW000000000000001", context.endpoint, payload.model_fields_set)
+    service.apply_update(snapshot, payload, lambda *_: pytest.fail("unexpected restoration"))
     assert admin.account_updates == []
 
 
 def test_account_limit_update_requires_accounts_write():
     admin = _FakeAdmin(caps="accounts=read", account={"max_buckets": 7})
     context = _AccountRgwContext(admin)
-    service = S3AccountLimitsService(context)
+    service = S3AccountRgwSettingsService(context)
 
     with pytest.raises(ValueError, match="accounts_write"):
-        service.capture("RGW000000000000001", context.endpoint, S3AccountUpdate(max_buckets=12))
+        service.capture("RGW000000000000001", context.endpoint, {'max_buckets'})
 
 
 def test_account_limit_snapshot_rejects_missing_requested_value():
     admin = _FakeAdmin(account={"max_buckets": 7})
     context = _AccountRgwContext(admin)
-    service = S3AccountLimitsService(context)
+    service = S3AccountRgwSettingsService(context)
 
     with pytest.raises(ValueError, match="max_users"):
-        service.capture("RGW000000000000001", context.endpoint, S3AccountUpdate(max_users=12))
+        service.capture("RGW000000000000001", context.endpoint, {'max_users'})
 
     assert admin.account_updates == []
 
@@ -177,10 +177,10 @@ def test_account_limit_snapshot_rejects_missing_requested_value():
 def test_account_limit_snapshot_rejects_conflicting_account_identity():
     admin = _FakeAdmin(account={"account_id": "RGW-OTHER", "max_buckets": 7})
     context = _AccountRgwContext(admin)
-    service = S3AccountLimitsService(context)
+    service = S3AccountRgwSettingsService(context)
 
     with pytest.raises(ValueError, match="identity"):
-        service.capture("RGW000000000000001", context.endpoint, S3AccountUpdate(max_buckets=12))
+        service.capture("RGW000000000000001", context.endpoint, {'max_buckets'})
 
     assert admin.account_updates == []
 

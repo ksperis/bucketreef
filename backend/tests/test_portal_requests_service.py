@@ -49,7 +49,7 @@ class FakeAccountQuotaOperations:
     def get_quota_bytes(self, account):  # noqa: ANN001
         return self.quota
 
-    def update(self, account, max_size_bytes, max_objects):  # noqa: ANN001
+    def set_quota(self, account, max_size_bytes, max_objects):  # noqa: ANN001
         self.updates.append((account.id, max_size_bytes, max_objects))
 
 
