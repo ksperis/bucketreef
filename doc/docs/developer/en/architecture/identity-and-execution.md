@@ -269,6 +269,14 @@ Listings only request administrator-backed quotas, while detail and post-update
 responses fall back to the Runtime identity for quotas when Admin Ops is
 unavailable. The post-update response omits usage and RGW user/topic details.
 
+Managed RGW User listing, detail, post-update and post-rotation responses
+also share local preparation and remote enrichment. The read transaction ends
+before quota, limit or bucket-list requests. Listings optionally read quotas
+using the Runtime identity; detail and post-update read limits using that
+identity. Detail exposes quotas only on request and counts buckets with the
+stored user credentials when requested. Post-rotation reads quotas using Admin
+Ops. Each read retains its endpoint and tenant scope.
+
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant
 and UID, and ownership of the stored access key. All requested rollback values

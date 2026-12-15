@@ -62,14 +62,7 @@ class S3UserKeyManagementService:
                 "Rotation is pending; check RGW connectivity and retry."
             ) from exc
 
-        admin = self.rgw_context.admin_for_context(context)
-        user_links_map, group_links_map = self.associations.load_links([s3_user.id])
-        return self.query.serialize_user(
-            s3_user,
-            user_links_map,
-            group_links_map,
-            quota_admin=admin,
-        )
+        return self.query.get_rotated_user(user_id)
 
     def list_keys(self, user_id: int) -> list[S3UserAccessKey]:
         s3_user = self.repository.get(user_id)

@@ -2,11 +2,13 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from typing import Any, Optional
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.db_transactions import has_pending_db_changes
 from app.db import S3User as S3UserModel
 from app.db import S3UserTag
 from app.models.s3_user import (
@@ -20,6 +22,7 @@ from app.models.s3_user import (
 from app.models.admin_listing import AdminSortDir
 from app.services.mappers.s3_user import s3_user_from_db
 from app.services.rgw_admin import RGWAdminClient
+from app.services.s3_client_options import resolve_s3_client_options
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_associations_service import S3UserAssociationsService
 from app.services.s3_user_metrics_service import S3UserMetricsService
@@ -30,6 +33,16 @@ from app.services.storage_association_search import storage_association_search_f
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
 from app.utils.sql_search import text_search_predicate
+
+
+_QuotaMode = Literal["none", "quota", "limits", "limits_only", "admin_quota"]
+
+
+@dataclass(frozen=True, repr=False)
+class _UserReadSnapshot:
+    response: S3UserSchema
+    context: S3ExecutionContext
+    admin: RGWAdminClient | None
 
 
 class S3UserQueryService:
@@ -55,62 +68,106 @@ class S3UserQueryService:
     def get_user_record(self, user_id: int) -> S3UserModel:
         return self.repository.get(user_id)
 
-    def serialize_user(
+    def _require_clean_session(self) -> None:
+        if has_pending_db_changes(self.db):
+            raise RuntimeError("S3 user serialization requires a clean caller session")
+
+    def _serialize_users(
+        self,
+        rows: list[S3UserModel],
+        *,
+        quota_mode: _QuotaMode,
+        include_buckets: bool = False,
+    ) -> list[S3UserSchema]:
+        user_links_map, group_links_map = self.associations.load_links([row.id for row in rows])
+        snapshots = [
+            self._prepare_user(
+                row,
+                user_links=user_links_map.get(row.id, []),
+                group_links=group_links_map.get(row.id, []),
+                quota_mode=quota_mode,
+                include_buckets=include_buckets,
+            )
+            for row in rows
+        ]
+        self._require_clean_session()
+        self.db.rollback()
+        return [
+            self._hydrate_user(snapshot, quota_mode=quota_mode, include_buckets=include_buckets)
+            for snapshot in snapshots
+        ]
+
+    def _prepare_user(
         self,
         row: S3UserModel,
-        user_links_map: dict[int, list[S3UserUserLink]],
-        group_links_map: dict[int, list[S3UserGroupLink]],
         *,
-        include_quota: bool = True,
-        include_limits: bool = False,
-        quota_admin: RGWAdminClient | None = None,
-        bucket_count: int | None = None,
-    ) -> S3UserSchema:
+        user_links: list[S3UserUserLink],
+        group_links: list[S3UserGroupLink],
+        quota_mode: _QuotaMode,
+        include_buckets: bool,
+    ) -> _UserReadSnapshot:
         context = S3ExecutionContext.from_s3_user(row)
         endpoint = self.rgw_context.endpoint_for_context(context)
-        quota_max_size_bytes = None
-        quota_max_objects = None
-        max_buckets = None
-        if include_limits:
-            quota_max_size_bytes, quota_max_objects, max_buckets = self.metrics.get_limits(
-                context, quota_admin
-            )
-            if not include_quota:
-                quota_max_size_bytes = quota_max_objects = None
-        elif include_quota:
-            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(
-                context,
-                quota_admin,
-            )
-        return s3_user_from_db(
+        admin = None
+        if quota_mode == "admin_quota":
+            admin = self.rgw_context.admin_for_context(context)
+        elif quota_mode != "none":
+            admin = self.metrics.runtime_client(context, allow_missing=True)
+        if include_buckets:
+            (
+                context.session_endpoint,
+                context.session_region,
+                context.session_force_path_style,
+                context.session_verify_tls,
+            ) = resolve_s3_client_options(context)
+        else:
+            context.access_key = context.secret_key = None
+        context.storage_endpoint = None
+        context.source_s3_user = None
+        response = s3_user_from_db(
             row,
-            user_links=user_links_map.get(row.id, []),
-            group_links=group_links_map.get(row.id, []),
-            quota_max_size_bytes=quota_max_size_bytes,
-            quota_max_objects=quota_max_objects,
-            max_buckets=max_buckets,
+            user_links=user_links,
+            group_links=group_links,
             storage_endpoint=endpoint,
-            bucket_count=bucket_count,
             tags=self.tags.get_tags(row),
         )
+        return _UserReadSnapshot(response, context, admin)
+
+    def _hydrate_user(
+        self,
+        snapshot: _UserReadSnapshot,
+        *,
+        quota_mode: _QuotaMode,
+        include_buckets: bool,
+    ) -> S3UserSchema:
+        response, context, admin = snapshot.response, snapshot.context, snapshot.admin
+        bucket_count = self.metrics.get_interface_bucket_count(context) if include_buckets else None
+        quota_max_size_bytes = quota_max_objects = max_buckets = None
+        if admin is not None:
+            if quota_mode in ("limits", "limits_only"):
+                quota_max_size_bytes, quota_max_objects, max_buckets = self.metrics.get_limits(context, admin)
+                if quota_mode == "limits_only":
+                    quota_max_size_bytes = quota_max_objects = None
+            elif quota_mode in ("quota", "admin_quota"):
+                quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
+                    context.rgw_user_uid, context.rgw_tenant, admin,
+                )
+        return S3UserSchema.model_validate({
+            **response.model_dump(),
+            "quota_max_size_bytes": quota_max_size_bytes,
+            "quota_max_objects": quota_max_objects,
+            "max_buckets": max_buckets,
+            "bucket_count": bucket_count,
+        })
 
     def list_users(self, include_quota: bool = False) -> list[S3UserSchema]:
+        self._require_clean_session()
         rows = self.db.scalars(
             select(S3UserModel)
             .options(selectinload(S3UserModel.tag_links).joinedload(S3UserTag.tag_definition))
             .order_by(*name_order_by(S3UserModel))
         ).all()
-        s3_user_ids = [row.id for row in rows]
-        user_links_map, group_links_map = self.associations.load_links(s3_user_ids)
-        return [
-            self.serialize_user(
-                row,
-                user_links_map,
-                group_links_map,
-                include_quota=include_quota,
-            )
-            for row in rows
-        ]
+        return self._serialize_users(rows, quota_mode="quota" if include_quota else "none")
 
     @staticmethod
     def _apply_user_search(query, search_value: str, *, exact: bool):
@@ -149,6 +206,7 @@ class S3UserQueryService:
         self,
         request: S3UserListingRequest,
     ) -> PaginatedS3UsersResponse:
+        self._require_clean_session()
         search_value = request.search.strip() if isinstance(request.search, str) else ""
         query = self._apply_user_search(
             select(S3UserModel).options(selectinload(S3UserModel.tag_links).joinedload(S3UserTag.tag_definition)),
@@ -162,17 +220,7 @@ class S3UserQueryService:
             page=request.page,
             page_size=request.page_size,
         )
-        s3_user_ids = [row.id for row in rows]
-        user_links_map, group_links_map = self.associations.load_links(s3_user_ids)
-        items = [
-            self.serialize_user(
-                row,
-                user_links_map,
-                group_links_map,
-                include_quota=request.include_quota,
-            )
-            for row in rows
-        ]
+        items = self._serialize_users(rows, quota_mode="quota" if request.include_quota else "none")
         return PaginatedS3UsersResponse(
             items=items,
             total=total,
@@ -187,18 +235,15 @@ class S3UserQueryService:
         include_buckets: bool = False,
         include_quota: bool = False,
     ) -> S3UserSchema:
-        s3_user = self.get_user_record(user_id)
-        user_links_map, group_links_map = self.associations.load_links([s3_user.id])
-        bucket_count = (
-            self.metrics.get_interface_bucket_count(S3ExecutionContext.from_s3_user(s3_user))
-            if include_buckets
-            else None
-        )
-        return self.serialize_user(
-            s3_user,
-            user_links_map,
-            group_links_map,
-            include_quota=include_quota,
-            include_limits=True,
-            bucket_count=bucket_count,
-        )
+        self._require_clean_session()
+        return self._serialize_users(
+            [self.get_user_record(user_id)],
+            quota_mode="limits" if include_quota else "limits_only",
+            include_buckets=include_buckets,
+        )[0]
+
+    def get_rotated_user(self, user_id: int) -> S3UserSchema:
+        self._require_clean_session()
+        return self._serialize_users(
+            [self.get_user_record(user_id)], quota_mode="admin_quota",
+        )[0]

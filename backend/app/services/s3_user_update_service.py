@@ -89,8 +89,7 @@ class S3UserUpdateService:
             retire = run_replayable_db_unit(self.db, persist_local_update_once)
 
         PersonalKeyService(self.db).finish(retire)
-        persisted_user = self.repository.get(user_id)
-        return self._serialize_updated_user(persisted_user)
+        return self.query.get_user(user_id, include_quota=True)
 
     @staticmethod
     def _identity(user: S3User) -> tuple:
@@ -115,12 +114,3 @@ class S3UserUpdateService:
         if payload.tags is not None:
             self.tags.replace_s3_user_tags(s3_user, payload.tags)
         apply_resource_feature_overrides(payload, s3_user)
-
-    def _serialize_updated_user(self, s3_user: S3User) -> S3UserSchema:
-        user_links_map, group_links_map = self.associations.load_links([s3_user.id])
-        return self.query.serialize_user(
-            s3_user,
-            user_links_map,
-            group_links_map,
-            include_limits=True,
-        )

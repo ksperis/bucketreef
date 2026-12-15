@@ -735,7 +735,6 @@ def test_personal_rgw_user_key_preserves_technical_and_foreign_keys(db_session, 
     service = ManagedPrivateAccessService(db_session)
     assert service.browser_credentials(user, resource) == ("FIRST", "FIRST-SECRET")
     update = S3UserUpdateService(db_session)
-    monkeypatch.setattr(update, "_serialize_updated_user", lambda row: row)
     update.update_user(resource.id, S3UserUpdate(user_links=[]))
     assert keys == ["TECHNICAL", "FOREIGN"]
     update.update_user(resource.id, S3UserUpdate(user_links=[dict(

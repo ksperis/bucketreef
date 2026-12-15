@@ -1019,6 +1019,145 @@ def _seed_local_user(
     return row
 
 
+def test_user_query_reads_only_requested_page_and_endpoint_outside_transaction(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    other = StorageEndpoint(
+        name="other-ceph", endpoint_url="https://other-ceph.example.test",
+        provider=StorageProvider.CEPH.value,
+    )
+    db_session.add(other)
+    db_session.commit()
+    first = _seed_local_user(db_session, name="alpha", uid="same-uid", endpoint_id=endpoint.id)
+    first.rgw_tenant = "team-a"
+    db_session.commit()
+    _seed_local_user(db_session, name="beta", uid="same-uid", endpoint_id=other.id)
+    calls = []
+
+    class ReadClient:
+        def __init__(self, endpoint_name):
+            self.endpoint_name = endpoint_name
+
+        def get_user_quota(self, uid, tenant=None):
+            assert not db_session.in_transaction()
+            calls.append((self.endpoint_name, uid, tenant))
+            return 1024, 20
+
+    monkeypatch.setattr(
+        "app.services.s3_user_metrics_service.get_endpoint_runtime_rgw_client",
+        lambda endpoint: ReadClient(endpoint.name),
+    )
+    service = S3UserQueryService(db_session)
+    result = service.list_users(include_quota=True)
+    assert not db_session.in_transaction()
+    assert [item.name for item in result] == ["alpha", "beta"]
+    assert all(item.quota_max_objects == 20 and item.max_buckets is None for item in result)
+    assert calls == [("ceph-users", "same-uid", "team-a"), ("other-ceph", "same-uid", None)]
+
+    calls.clear()
+    page = service.list_users_page(S3UserListingRequest(page_size=1, include_quota=True))
+    assert not db_session.in_transaction()
+    assert page.total == 2 and page.items[0].name == "alpha"
+    assert calls == [("ceph-users", "same-uid", "team-a")]
+
+    calls.clear()
+    assert all(item.quota_max_objects is None for item in service.list_users())
+    assert not db_session.in_transaction()
+    assert not calls
+
+
+def test_user_detail_update_and_rotation_enrichment_outside_transaction(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    endpoint.region = "custom-region"
+    endpoint.force_path_style = True
+    endpoint.verify_tls = False
+    db_session.commit()
+    row = _seed_local_user(db_session, name="reader", uid="reader", endpoint_id=endpoint.id)
+    row.rgw_tenant = "team-a"
+    db_session.commit()
+    user_id = row.id
+    calls = []
+
+    class RuntimeClient:
+        def get_user(self, uid, *, tenant, allow_not_found):
+            assert not db_session.in_transaction()
+            calls.append(("runtime", uid, tenant))
+            assert allow_not_found
+            return {"uid": uid, "tenant": tenant, "max_buckets": 5,
+                    "user_quota": {"enabled": True, "max_size": 1024, "max_objects": 20}}
+
+    class AdminClient:
+        def get_user_quota(self, uid, *, tenant):
+            assert not db_session.in_transaction()
+            calls.append(("admin", uid, tenant))
+            return 2048, 40
+
+    def list_buckets(**kwargs):
+        assert not db_session.in_transaction()
+        assert kwargs == {
+            "access_key": "AK-reader", "secret_key": "SK-reader",
+            "endpoint": "https://ceph-users.example.test", "region": "custom-region",
+            "force_path_style": True, "verify_tls": False,
+        }
+        calls.append(("s3",))
+        return [{"name": "first"}, {"name": "second"}]
+
+    monkeypatch.setattr("app.services.s3_user_metrics_service.get_endpoint_runtime_rgw_client", lambda _: RuntimeClient())
+    monkeypatch.setattr("app.services.s3_user_rgw_context_service.get_endpoint_admin_rgw_client", lambda _: AdminClient())
+    monkeypatch.setattr(s3_client, "list_buckets", list_buckets)
+    service = S3UserQueryService(db_session)
+    detail = service.get_user(user_id, include_buckets=True)
+    assert not db_session.in_transaction()
+    assert (detail.bucket_count, detail.max_buckets, detail.quota_max_objects) == (2, 5, None)
+    assert calls == [("s3",), ("runtime", "reader", "team-a")]
+
+    calls.clear()
+    updated = S3UserUpdateService(db_session).update_user(user_id, S3UserUpdate(description="updated"))
+    assert not db_session.in_transaction()
+    assert (updated.description, updated.max_buckets, updated.quota_max_objects, updated.bucket_count) == ("updated", 5, 20, None)
+    assert calls == [("runtime", "reader", "team-a")]
+
+    calls.clear()
+    rotated = service.get_rotated_user(user_id)
+    assert not db_session.in_transaction()
+    assert (rotated.quota_max_size_bytes, rotated.quota_max_objects, rotated.max_buckets, rotated.bucket_count) == (2048, 40, None, None)
+    assert calls == [("admin", "reader", "team-a")]
+
+
+def test_user_detail_without_runtime_still_reads_interface_buckets(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    row = _seed_local_user(db_session, name="reader", uid="reader", endpoint_id=endpoint.id)
+    user_id = row.id
+
+    def missing_runtime(_endpoint):
+        raise ValueError("runtime service identity is not ready")
+
+    def list_buckets(**kwargs):
+        assert not db_session.in_transaction()
+        assert kwargs["access_key"] == "AK-reader"
+        return [{"name": "first"}]
+
+    monkeypatch.setattr("app.services.s3_user_metrics_service.get_endpoint_runtime_rgw_client", missing_runtime)
+    monkeypatch.setattr(s3_client, "list_buckets", list_buckets)
+    detail = S3UserQueryService(db_session).get_user(user_id, include_buckets=True, include_quota=True)
+    assert not db_session.in_transaction()
+    assert (detail.bucket_count, detail.max_buckets, detail.quota_max_objects, detail.quota_max_size_bytes) == (1, None, None, None)
+
+
+@pytest.mark.parametrize("flushed", [False, True])
+def test_user_query_preserves_pending_caller_changes(db_session, flushed):
+    endpoint = _seed_ceph_endpoint(db_session)
+    row = _seed_local_user(db_session, name="pending", uid="pending", endpoint_id=endpoint.id)
+    user_id = row.id
+    row.description = "pending edit"
+    if flushed:
+        db_session.flush()
+    with pytest.raises(RuntimeError, match="clean caller session"):
+        S3UserQueryService(db_session).get_user(user_id)
+    assert db_session.in_transaction()
+    assert row.description == "pending edit"
+    db_session.rollback()
+
+
 def test_interface_bucket_count_only_suppresses_s3_operation_errors(db_session, monkeypatch):
     endpoint = _seed_ceph_endpoint(db_session)
     s3_user = _seed_local_user(
@@ -2102,8 +2241,16 @@ def test_rotate_keys_replaces_old_credentials_and_deletes_previous(db_session, m
     assert record is not None
     previous_key = record.rgw_access_key
 
+    get_user_quota = fake.get_user_quota
+
+    def quota_after_rotation(uid, tenant=None):
+        assert not db_session.in_transaction()
+        return get_user_quota(uid, tenant=tenant)
+
+    monkeypatch.setattr(fake, "get_user_quota", quota_after_rotation)
     monkeypatch.setattr("app.services.endpoint_service_identities.get_endpoint_bootstrap_rgw_client", lambda _: fake)
     rotated = key_service.rotate_keys(created.id)
+    assert not db_session.in_transaction()
 
     record = db_session.get(S3User, created.id)
     assert record is not None
