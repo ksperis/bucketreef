@@ -96,6 +96,7 @@ class S3UserAccessKeyService:
             interface_access_key=interface_access_key,
             action="disable",
         )
+        S3UserRgwContextService.verified_user(context, admin)
         try:
             admin.set_access_key_status(
                 uid,
@@ -117,6 +118,8 @@ class S3UserAccessKeyService:
         context: S3ExecutionContext,
         admin: RGWAdminClient,
         access_key: str,
+        *,
+        missing_ok: bool = False,
     ) -> None:
         uid, tenant, interface_access_key = self._identity(context)
         normalized = self._mutable_access_key(
@@ -124,6 +127,9 @@ class S3UserAccessKeyService:
             interface_access_key=interface_access_key,
             action="delete",
         )
+        _, _, remote = S3UserRgwContextService.verified_user(context, admin)
+        if missing_ok and normalized not in RgwUserKeyParser.access_key_ids(admin.extract_keys(remote)):
+            return
         try:
             admin.delete_access_key(
                 uid,

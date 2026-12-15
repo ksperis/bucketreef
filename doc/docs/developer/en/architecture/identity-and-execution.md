@@ -290,6 +290,9 @@ Key creation uses the verified user response as the baseline for selecting a
 new key and rejects responses containing only existing or incomplete credentials.
 Managed personal-key reissue and retirement reuse the same verified RGW user
 read to identify existing keys.
+The remote key service enforces identity and stored-key ownership for every
+mutation, including scheduled expiration. Managed personal-key retirement
+treats an already absent key as success only after verifying the source user.
 
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant

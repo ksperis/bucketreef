@@ -52,6 +52,7 @@ from app.services import (
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_key_management_service import S3UserKeyManagementService
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_query_service import S3UserQueryService
@@ -2464,6 +2465,45 @@ def test_delete_key_validations(db_session, monkeypatch):
     extra_key = key_service.create_access_key_entry(created.id).access_key_id
     key_service.delete_key(created.id, extra_key)
     assert extra_key in fake.deleted_keys
+
+
+def test_remote_key_service_rejects_mutations_without_stored_key_ownership(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    user_service = _build_service(db_session, monkeypatch, fake)
+    created = user_service.create_user(S3UserCreate(
+        name="Changed identity", uid="changed-identity", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    record = db_session.get(S3User, created.id)
+    context = S3ExecutionContext.from_s3_user(record)
+    remote_key = {"access_key": "FOREIGN", "secret_key": "FOREIGN-SECRET", "status": "enabled"}
+    fake.remote_users["changed-identity"]["keys"] = [remote_key]
+    keys = S3UserAccessKeyService()
+
+    with pytest.raises(ValueError, match="no longer owns its stored access key"):
+        keys.set_key_status(context, fake, "FOREIGN", False)
+    with pytest.raises(ValueError, match="no longer owns its stored access key"):
+        keys.delete_key(context, fake, "FOREIGN")
+    with pytest.raises(ValueError, match="no longer owns its stored access key"):
+        keys.delete_key(context, fake, "ABSENT", missing_ok=True)
+    assert fake.remote_users["changed-identity"]["keys"] == [remote_key]
+    assert remote_key["status"] == "enabled"
+    assert fake.deleted_keys == []
+
+
+def test_remote_key_service_idempotent_retirement(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    user_service = _build_service(db_session, monkeypatch, fake)
+    created = user_service.create_user(S3UserCreate(
+        name="Retirement", uid="retirement", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    context = S3ExecutionContext.from_s3_user(db_session.get(S3User, created.id))
+    keys = S3UserAccessKeyService()
+    key = keys.create_key(context, fake)
+    keys.delete_key(context, fake, key.access_key_id, missing_ok=True)
+    keys.delete_key(context, fake, key.access_key_id, missing_ok=True)
+    assert fake.deleted_keys == [key.access_key_id]
 
 
 def test_remote_key_mutations_do_not_commit_database_session(db_session, monkeypatch):

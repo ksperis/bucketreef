@@ -18,7 +18,6 @@ from app.services.effective_access_loader import EffectiveAccessLoader
 from app.services.managed_private_access_audit_service import ManagedPrivateAccessAuditService
 from app.services.managed_private_access_errors import ManagedPrivateAccessConflict, ManagedPrivateAccessError
 from app.services.managed_private_access_iam_service import ManagedPrivateAccessIAMService
-from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -145,10 +144,7 @@ class PersonalKeyService:
         self.db.rollback()
         keys = S3UserAccessKeyService()
         if retire:
-            _, _, remote = rgw.verified_user(context, admin)
-            existing = RgwUserKeyParser.access_key_ids(admin.extract_keys(remote))
-            if retire in existing:
-                keys.delete_key(context, admin, retire)
+            keys.delete_key(context, admin, retire, missing_ok=True)
             return None
         return keys.create_key(context, admin)
 

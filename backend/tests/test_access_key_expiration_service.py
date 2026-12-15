@@ -168,6 +168,43 @@ def test_due_rgw_user_key_is_disabled_even_after_resource_opt_out(db_session, mo
     assert audit_context.context_id == f"s3u-{s3_user.id}"
 
 
+def test_due_rgw_key_is_not_disabled_when_interface_key_ownership_has_changed(db_session, monkeypatch):
+    endpoint = _endpoint(db_session)
+    s3_user = _s3_user(db_session, endpoint)
+    row = _due_s3_user_row(db_session, s3_user)
+    calls = []
+
+    class Admin:
+        def get_user(self, uid, *, tenant, allow_not_found):
+            assert not db_session.in_transaction()
+            assert uid == "expiration-user"
+            calls.append(uid)
+            return {"uid": uid, "keys": [{"access_key": "AK-SECONDARY", "status": "enabled"}]}
+
+        def extract_keys(self, payload):
+            return payload["keys"]
+
+        def set_access_key_status(self, *_args, **_kwargs):
+            pytest.fail("must not mutate keys belonging to an unverified RGW identity")
+
+    monkeypatch.setattr(
+        access_key_expiration_service.S3UserRgwContextService,
+        "admin_for_endpoint",
+        staticmethod(lambda _endpoint: Admin()),
+    )
+    _patch_audit(monkeypatch)
+
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    assert result.retried == 1
+    assert row.expiration_state == "retrying"
+    assert row.expiration_enforced_at is None
+    assert "no longer owns its stored access key" in row.expiration_last_error
+    assert calls == ["expiration-user", "expiration-user"]
+    assert not _FakeAuditService.calls
+
+
 def test_enforced_persistence_retries_sqlite_busy_without_repeating_provider_call(
     db_session,
     monkeypatch,
