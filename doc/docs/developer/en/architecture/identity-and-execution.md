@@ -240,6 +240,14 @@ RGW `extra_params` cannot override account identity, names, format or fields
 already exposed through dedicated inputs. Account-root reconciliation rejects
 contradictory top-level and nested account IDs.
 
+RGW Account and RGW User quota and limit updates share a compensation scope.
+Register each remote restoration before attempting its mutation so a lost
+response cannot skip cleanup. If the operation fails before local commit,
+roll back locally and attempt all registered restorations in reverse order.
+A failed restoration is reported explicitly without skipping the remaining
+restorations. Post-commit synchronization and serialization are outside this
+scope and cannot undo an already committed update.
+
 Ceph Admin bucket linking requires the resolved target's RGW account ID or
 user UID and tenant to match the selected target; missing or contradictory
 identifiers block the mutation. Link and unlink send the source bucket with an

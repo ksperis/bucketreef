@@ -2,12 +2,11 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-import logging
+from functools import partial
 
 from sqlalchemy.orm import Session
 
-from app.core.db_transactions import rollback_safely, run_replayable_db_unit
-from app.core.domain_errors import CompensationFailureError
+from app.core.db_transactions import run_replayable_db_unit
 from app.db import S3User
 from app.models.s3_user import S3User as S3UserSchema, S3UserUpdate
 from app.services.app_settings_service import load_app_settings_for_db
@@ -17,16 +16,14 @@ from app.services.feature_policy_service import (
 )
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
+from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_user_associations_service import S3UserAssociationsService
-from app.services.s3_user_limits_service import S3UserLimitsService, S3UserLimitsSnapshot
+from app.services.s3_user_limits_service import S3UserLimitsService
 from app.services.s3_user_query_service import S3UserQueryService
-from app.services.s3_user_quota_service import S3UserQuotaService, S3UserQuotaSnapshot
+from app.services.s3_user_quota_service import S3UserQuotaService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.tags_service import TagsService
-
-
-logger = logging.getLogger(__name__)
 
 
 class S3UserUpdateService:
@@ -83,12 +80,9 @@ class S3UserUpdateService:
             else None
         )
         limits_before = self.limits.capture(quota_context) if limits_requested and quota_context is not None else None
-        quota_update_attempted = False
-        limits_update_attempted = False
-
-        try:
+        with compensate_failed_rgw_update(self.db, subject="user", resource_id=user_id) as register:
             if quota_before is not None:
-                quota_update_attempted = True
+                register("quota", partial(self.quota.restore, quota_before))
                 self.quota.update_captured(
                     quota_before,
                     payload.quota_max_size_bytes,
@@ -96,7 +90,7 @@ class S3UserUpdateService:
                     fields=payload.model_fields_set,
                 )
             if limits_before is not None:
-                limits_update_attempted = True
+                register("limits", partial(self.limits.restore, limits_before))
                 self.limits.update(limits_before, payload)
 
             def persist_local_update_once(write_db: Session) -> list[int]:
@@ -114,15 +108,6 @@ class S3UserUpdateService:
                 return stage_personal_key_revocations(write_db, before)
 
             retire = run_replayable_db_unit(self.db, persist_local_update_once)
-        except Exception as exc:
-            self._rollback_failed_update(
-                exc,
-                quota_before=quota_before,
-                quota_update_attempted=quota_update_attempted,
-                limits_before=limits_before,
-                limits_update_attempted=limits_update_attempted,
-            )
-            raise
 
         PersonalKeyService(self.db).finish(retire)
         persisted_user = self.repository.get(user_id)
@@ -151,48 +136,6 @@ class S3UserUpdateService:
         if payload.tags is not None:
             self.tags.replace_s3_user_tags(s3_user, payload.tags)
         apply_resource_feature_overrides(payload, s3_user)
-
-    def _rollback_failed_update(
-        self,
-        exc: Exception,
-        *,
-        quota_before: S3UserQuotaSnapshot | None,
-        quota_update_attempted: bool,
-        limits_before: S3UserLimitsSnapshot | None,
-        limits_update_attempted: bool,
-    ) -> None:
-        rollback_error = rollback_safely(self.db)
-        if rollback_error is not None:  # pragma: no cover - defensive database failure
-            logger.error("Unable to roll back failed S3 user update: %s", rollback_error)
-
-        limits_rollback_failed = False
-        if limits_update_attempted and limits_before is not None:
-            try:
-                self.limits.restore(limits_before)
-            except Exception as rollback_exc:  # pragma: no cover - defensive remote failure
-                logger.error(
-                    "Unable to restore RGW limits after failed S3 user update for %s: %s",
-                    limits_before.uid,
-                    rollback_exc,
-                )
-                limits_rollback_failed = True
-
-        quota_rollback_failed = False
-        if quota_update_attempted and quota_before is not None:
-            try:
-                self.quota.restore(quota_before)
-            except Exception as rollback_exc:  # pragma: no cover - defensive remote failure
-                logger.error(
-                    "Unable to restore RGW quota after failed S3 user update for %s: %s",
-                    quota_before.uid,
-                    rollback_exc,
-                )
-                quota_rollback_failed = True
-
-        if rollback_error is not None or limits_rollback_failed or quota_rollback_failed:
-            raise CompensationFailureError(
-                "Unable to update S3 user. Local or RGW rollback also failed."
-            ) from exc
 
     def _serialize_updated_user(self, s3_user: S3User) -> S3UserSchema:
         user_links_map, group_links_map = self.associations.load_links([s3_user.id])
