@@ -209,7 +209,9 @@ flows unless the pathway is explicit, authorized, and audited.
   secret to the frontend. Store it only in the encrypted S3 Connection field;
   keep durable provenance and compensation state secret-free, and route remote
   key/principal deletion through the provisioning orchestrator for Profile and
-  managed-access lifecycle operations. Manager must protect Browser IAM
+  managed-access lifecycle operations. Both IAM mutations and RGW User key
+  creation must compensate a failed durable checkpoint and record pending
+  cleanup if immediate compensation fails. Manager must protect Browser IAM
   identities and their keys against generic lifecycle mutations while allowing
   native policy and ordinary group membership changes. Native RGW User personal
   keys must be protected individually, including from scheduled expiration;

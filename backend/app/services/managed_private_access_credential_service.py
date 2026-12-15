@@ -38,12 +38,12 @@ class ManagedPrivateAccessCredentialService:
         self.state = state or ManagedPrivateAccessStateService(db)
 
     @staticmethod
-    def _run_iam_mutation(
+    def _run_remote_mutation(
         operation: Callable[[], _T],
         checkpoint: Callable[[_T], None],
         rollback: Callable[[_T], None],
     ) -> _T:
-        """Undo a successful IAM mutation if its durable checkpoint fails."""
+        """Undo a successful remote mutation if its durable checkpoint fails."""
         result = operation()
         try:
             checkpoint(result)
@@ -58,11 +58,11 @@ class ManagedPrivateAccessCredentialService:
                         rollback(result)
                     except Exception as retry_rollback_error:
                         raise ManagedPrivateAccessError(
-                            "An IAM resource could not be checkpointed or removed after provisioning failed"
+                            "A remote resource could not be checkpointed or removed after provisioning failed"
                         ) from retry_rollback_error
                     raise checkpoint_error
                 raise ManagedPrivateAccessError(
-                    "An IAM resource could not be removed immediately. Cleanup was recorded for retry."
+                    "A remote resource could not be removed immediately. Cleanup was recorded for retry."
                 ) from rollback_error
             raise
         return result
@@ -81,7 +81,7 @@ class ManagedPrivateAccessCredentialService:
                 "The deterministic IAM user already exists and is not linked to a known provisioning"
             )
 
-        self._run_iam_mutation(
+        self._run_remote_mutation(
             lambda: iam.create_user(username, create_key=False),
             lambda _result: self.state.checkpoint(
                 provisioning,
@@ -91,7 +91,7 @@ class ManagedPrivateAccessCredentialService:
         )
 
         for group_name in payload.groups:
-            self._run_iam_mutation(
+            self._run_remote_mutation(
                 lambda group_name=group_name: iam.add_user_to_group(group_name, username),
                 lambda _result, group_name=group_name: self.state.append_list_value(
                     provisioning,
@@ -104,7 +104,7 @@ class ManagedPrivateAccessCredentialService:
                 ),
             )
         for policy_arn in payload.managed_policies:
-            self._run_iam_mutation(
+            self._run_remote_mutation(
                 lambda policy_arn=policy_arn: iam.attach_user_policy(username, policy_arn),
                 lambda _result, policy_arn=policy_arn: self.state.append_list_value(
                     provisioning,
@@ -117,7 +117,7 @@ class ManagedPrivateAccessCredentialService:
                 ),
             )
         for inline in payload.inline_policies:
-            self._run_iam_mutation(
+            self._run_remote_mutation(
                 lambda inline=inline: iam.put_user_inline_policy(
                     username,
                     inline.name,
@@ -134,7 +134,7 @@ class ManagedPrivateAccessCredentialService:
                 ),
             )
 
-        key = self._run_iam_mutation(
+        key = self._run_remote_mutation(
             lambda: iam.create_access_key(username),
             lambda created_key: self.state.checkpoint(
                 provisioning,
@@ -158,10 +158,14 @@ class ManagedPrivateAccessCredentialService:
         *,
         source_id: int,
     ) -> tuple[str, str]:
-        key = S3UserKeyManagementService(self.db).create_access_key_entry(source_id)
-        self.state.checkpoint(
-            provisioning,
-            access_key_id=key.access_key_id,
-            created_access_key=True,
+        keys = S3UserKeyManagementService(self.db)
+        key = self._run_remote_mutation(
+            lambda: keys.create_access_key_entry(source_id),
+            lambda created_key: self.state.checkpoint(
+                provisioning,
+                access_key_id=created_key.access_key_id,
+                created_access_key=True,
+            ),
+            lambda created_key: keys.delete_key(source_id, created_key.access_key_id),
         )
         return key.access_key_id, key.secret_access_key

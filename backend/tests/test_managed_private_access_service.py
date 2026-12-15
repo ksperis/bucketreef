@@ -1488,6 +1488,81 @@ def test_personal_rgw_user_provisioning_preserves_tenant_identity(db_session, mo
     assert all(audit.context_name == s3_user.name for audit in audits)
 
 
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_personal_rgw_user_key_checkpoint_failure_is_compensated(
+    db_session, monkeypatch, cleanup_fails,
+):
+    user = _user(db_session, email="rgw-checkpoint@example.test")
+    endpoint = _endpoint(db_session, iam=False, admin=True)
+    s3_user = S3User(
+        rgw_tenant="customer01",
+        name="RGW user",
+        rgw_user_uid="rgw-principal",
+        rgw_access_key="TECHNICAL-AK",
+        rgw_secret_key="TECHNICAL-SK",
+        storage_endpoint_id=endpoint.id,
+        allow_access_key_management=False,
+    )
+    db_session.add(s3_user)
+    db_session.flush()
+    source_id = s3_user.id
+    db_session.add(UserS3User(user_id=user.id, s3_user_id=source_id, browser_mode="personal_key"))
+    db_session.commit()
+
+    class FakeKeys:
+        fail_cleanup = cleanup_fails
+        remote_keys = {"TECHNICAL-AK", "FOREIGN-AK"}
+
+        def create_access_key_entry(self, user_id):
+            assert user_id == source_id
+            self.remote_keys.add("PERSONAL-AK")
+            return S3UserGeneratedKey(access_key_id="PERSONAL-AK", secret_access_key="PERSONAL-SK")
+
+        def delete_key(self, user_id, access_key):
+            assert user_id == source_id
+            assert access_key == "PERSONAL-AK"
+            if self.fail_cleanup:
+                raise RuntimeError("remote cleanup unavailable")
+            self.remote_keys.remove(access_key)
+
+    keys = FakeKeys()
+    for module in ("managed_private_access_credential_service", "managed_private_access_remote_cleanup_service"):
+        monkeypatch.setattr(f"app.services.{module}.S3UserKeyManagementService", lambda _db: keys)
+    service = ManagedPrivateAccessService(db_session)
+    original_checkpoint = service.credentials.state.checkpoint
+    failed_once = False
+
+    def fail_first_key_checkpoint(provisioning, **changes):
+        nonlocal failed_once
+        if changes.get("created_access_key") and not failed_once:
+            failed_once = True
+            with fail_next_transaction_commit(db_session):
+                return original_checkpoint(provisioning, **changes)
+        return original_checkpoint(provisioning, **changes)
+
+    monkeypatch.setattr(service.credentials.state, "checkpoint", fail_first_key_checkpoint)
+    _disable_capability_probe(monkeypatch)
+
+    with pytest.raises(ManagedPrivateAccessError, match=("remote cleanup requires remediation" if cleanup_fails else "Unable to create")):
+        service.browser_credentials(user, s3_user)
+
+    provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(S3Connection)) == 0
+    if cleanup_fails:
+        assert provisioning.state == "cleanup_pending"
+        assert provisioning.access_key_id == "PERSONAL-AK"
+        assert provisioning.created_access_key is True
+        assert "PERSONAL-AK" in keys.remote_keys
+        provisioning_id = provisioning.id
+        keys.fail_cleanup = False
+        service.cleanup.retry_provisioning_cleanup(user=user, provisioning_id=provisioning_id)
+        assert db_session.get(ManagedPrivateAccess, provisioning_id) is None
+    else:
+        assert provisioning.state == "failed"
+        assert provisioning.created_access_key is False
+    assert keys.remote_keys == {"TECHNICAL-AK", "FOREIGN-AK"}
+
+
 def test_managed_iam_connection_delete_cleans_remote_resources_before_local_rows(db_session, monkeypatch):
     user = _user(db_session, email="delete-managed@example.test")
     account = _account(db_session, user, _endpoint(db_session))
