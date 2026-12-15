@@ -94,7 +94,7 @@ class PortalBucketsUsersMixin:
 
         restored_statuses: list[tuple[str, str]] = []
         if link.iam_username:
-            iam_service = self._get_iam_service(account)
+            iam_service = self._get_iam_service(account, reconcile_existing=True)
             remote_user = iam_service.get_user(link.iam_username)
             if remote_user is not None:
                 try:
@@ -136,7 +136,7 @@ class PortalBucketsUsersMixin:
             remote_rollback_failed = False
             if link.iam_username and restored_statuses:
                 remote_rollback_failed = self._restore_portal_iam_key_statuses(
-                    self._get_iam_service(account),
+                    self._get_iam_service(account, reconcile_existing=True),
                     iam_username=link.iam_username,
                     restore_key_statuses=restored_statuses,
                     context="after local revocation preparation failed",
@@ -166,7 +166,7 @@ class PortalBucketsUsersMixin:
                 preparation.account_id,
             )
             return True
-        iam_service = self._get_iam_service(account)
+        iam_service = self._get_iam_service(account, reconcile_existing=True)
         return self._restore_portal_iam_key_statuses(
             iam_service,
             iam_username=preparation.iam_username,
@@ -197,7 +197,7 @@ class PortalBucketsUsersMixin:
         try:
             if pending_iam_username:
                 self._delete_portal_iam_user(
-                    self._get_iam_service(account),
+                    self._get_iam_service(account, reconcile_existing=True),
                     pending_iam_username,
                 )
             self._sync_account_storage_space_bucket_policies(account)
@@ -440,7 +440,7 @@ class PortalBucketsUsersMixin:
         if portal_role not in PORTAL_DATA_ROLE_VALUES:
             raise ValueError("Portal role is required for IAM reconciliation")
 
-        iam_service = self._get_iam_service(account)
+        iam_service = self._get_iam_service(account, reconcile_existing=True)
         self._set_portal_storage_space_bucket_policy_sync_state(
             link, synced=False, persist_in_caller_transaction=persist_in_caller_transaction,
         )

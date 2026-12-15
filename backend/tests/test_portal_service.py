@@ -1024,7 +1024,7 @@ def test_failed_existing_portal_role_sync_keeps_bucket_policy_projection_pending
 
     service = PortalService(db_session)
     iam = Mock()
-    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account, **_kwargs: iam)
     monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
     monkeypatch.setattr(service, "_sync_user_storage_space_projection", Mock())
     sync_policies = Mock(side_effect=[RuntimeError("simulated policy sync failure"), None])

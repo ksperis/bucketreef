@@ -449,9 +449,12 @@ def resolve_sts_endpoint(endpoint: StorageEndpoint) -> Optional[str]:
     return endpoint.endpoint_url
 
 
-def resolve_iam_endpoint(endpoint: StorageEndpoint) -> Optional[str]:
+def resolve_iam_endpoint(
+    endpoint: StorageEndpoint, *, allow_disabled: bool = False,
+) -> Optional[str]:
+    """Resolve IAM routing, including existing-identity reconciliation when requested."""
     flags = resolve_feature_flags(endpoint)
-    if not flags.iam_enabled:
+    if not flags.iam_enabled and not allow_disabled:
         return None
     if flags.iam_endpoint:
         return flags.iam_endpoint

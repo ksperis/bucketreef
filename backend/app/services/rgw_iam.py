@@ -834,11 +834,15 @@ class RGWIAMService:
 
 def get_iam_service_for_execution_context(
     context: S3ExecutionContext,
+    *,
+    allow_disabled_endpoint: bool = False,
 ) -> RGWIAMService | None:
     access_key, secret_key = context.effective_rgw_credentials()
     if not access_key or not secret_key:
         return None
-    endpoint, region, verify_tls = resolve_iam_client_options(context)
+    endpoint, region, verify_tls = resolve_iam_client_options(
+        context, allow_disabled_endpoint=allow_disabled_endpoint,
+    )
     return RGWIAMService(
         access_key,
         secret_key,

@@ -592,7 +592,7 @@ def test_delete_user_prepare_failure_restores_earlier_portal_iam_identity(
     monkeypatch.setattr(
         PortalService,
         "_get_iam_service",
-        lambda _service, account: services_by_account[int(account.id)],
+        lambda _service, account, **_kwargs: services_by_account[int(account.id)],
     )
 
     with pytest.raises(RuntimeError, match="simulated IAM user lookup failure"):

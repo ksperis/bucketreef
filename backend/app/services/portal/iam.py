@@ -18,9 +18,13 @@ from app.models.portal_access_keys import PortalAccessKey
 from app.services.managed_resource_naming import portal_iam_username
 from app.services.mappers.portal import portal_access_key_from_active_link, portal_access_key_from_iam_metadata
 from app.services.portal.exceptions import PortalConflictError, PortalOperationError
-from app.services.rgw_iam import RGWIAMGroupAlreadyExistsError, RGWIAMService
+from app.services.rgw_iam import (
+    RGWIAMGroupAlreadyExistsError,
+    RGWIAMService,
+    get_iam_service_for_execution_context,
+)
+from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.account_roles import PortalAccountRoleValue
-from app.services.s3_client_options import resolve_s3_client_options
 from app.utils.storage_endpoint_features import resolve_feature_flags
 
 if TYPE_CHECKING:
@@ -33,16 +37,21 @@ _PORTAL_GROUP_MARKER_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8)
 
 
 class PortalIamMixin:
-    def _get_iam_service(self, account: S3Account) -> RGWIAMService:
-        access_key, secret_key = self._account_credentials(account)
-        endpoint, region, _, verify_tls = resolve_s3_client_options(account)
-        return RGWIAMService(
-            access_key,
-            secret_key,
-            endpoint=endpoint,
-            region=region,
-            verify_tls=verify_tls,
+    def _get_iam_service(
+        self, account: S3Account, *, reconcile_existing: bool = False,
+    ) -> RGWIAMService:
+        access_key, secret_key = account.effective_rgw_credentials()
+        context = S3ExecutionContext.from_account(
+            account, access_key=access_key, secret_key=secret_key,
         )
+        # Existing identities still need remote policy reconciliation and
+        # revocation when the endpoint's interactive IAM feature is disabled.
+        service = get_iam_service_for_execution_context(
+            context, allow_disabled_endpoint=reconcile_existing,
+        )
+        if service is None:
+            raise PortalOperationError("S3Account is missing root credentials")
+        return service
 
     def check_eligibility(self, access: "AccountAccess") -> tuple[bool, list[str]]:
         """Return whether the portal can be used for this account context.

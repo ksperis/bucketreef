@@ -71,14 +71,16 @@ def resolve_s3_client_kwargs(target: S3ClientTarget) -> dict[str, object]:
     }
 
 
-def resolve_iam_client_options(target: S3ClientTarget) -> tuple[Optional[str], Optional[str], bool]:
+def resolve_iam_client_options(
+    target: S3ClientTarget, *, allow_disabled_endpoint: bool = False,
+) -> tuple[Optional[str], Optional[str], bool]:
     """Resolve IAM client options for an account or explicit execution context."""
     context = _execution_context(target)
     endpoint_obj = target.storage_endpoint
     region = context.session_region if context is not None else None
     verify_tls = True
     if endpoint_obj is not None:
-        endpoint = resolve_iam_endpoint(endpoint_obj)
+        endpoint = resolve_iam_endpoint(endpoint_obj, allow_disabled=allow_disabled_endpoint)
         if endpoint_obj.provider == "aws":
             region = resolve_iam_signing_region(endpoint_obj)
         elif region is None:

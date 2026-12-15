@@ -62,7 +62,7 @@ def install_portal_revocation_fakes(monkeypatch, fake_iam: FakePortalRevocationI
     monkeypatch.setattr(
         PortalService,
         "_get_iam_service",
-        lambda _service, _account: fake_iam,
+        lambda _service, _account, **_kwargs: fake_iam,
     )
     monkeypatch.setattr(
         PortalService,

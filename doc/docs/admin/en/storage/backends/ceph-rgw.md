@@ -45,6 +45,10 @@ Ceph RGW is a primary target, especially when RGW Accounts are available.
   not add capabilities to the RGW service identity.
 - If the S3 endpoint URL is not the RGW Admin Ops URL, configure the dedicated
   Admin endpoint override instead of relying on the S3 endpoint as a fallback.
+- Manager and Portal use the configured IAM endpoint override when present.
+  Disabling the IAM capability prevents interactive IAM operations, but does
+  not revoke existing Portal identities by itself. Existing Portal identity
+  reconciliation and revocation can still use the configured IAM route.
 - Configure the final Admin Ops URL directly. BucketReef does not follow HTTP
   redirects for signed Admin Ops requests because the SigV4 signature is bound
   to the requested URL. An HTTP-to-HTTPS redirect is reported as a configuration

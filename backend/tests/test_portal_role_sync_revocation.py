@@ -9,15 +9,17 @@ from sqlalchemy.orm import Session
 from app.services.app_settings_service import enable_onboarding_features
 from app.core.domain_enums import PortalAccountRole
 from app.db import AccountIAMUser, PortalIAMRevocation, User, UserS3Account
-from app.services.portal.exceptions import PortalConflictError
+from app.services.portal.exceptions import PortalConflictError, PortalOperationError
 from app.services.portal_role_sync import acquire_portal_role_write_transaction, commit_portal_role_changes
 from app.services.portal_service import PortalService
+from app.services.rgw_iam import RGWIAMError
 from tests.db_transaction_test_utils import fail_next_sqlite_statement_with_busy_snapshot
 from tests.portal_iam_test_support import (
     FakePortalRevocationIAM,
     install_portal_revocation_fakes,
 )
 from tests.s3_account_factory import make_s3_account
+from tests.storage_endpoint_features import persisted_endpoint_features
 
 
 def _seed_portal_identity(db_session, *, suffix: str, portal_role: str):
@@ -51,6 +53,65 @@ def _seed_portal_identity(db_session, *, suffix: str, portal_role: str):
     db_session.add_all([association, iam_link])
     db_session.commit()
     return account, user, association, iam_link
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("override", [None, "https://iam.test.invalid"])
+def test_portal_role_removal_uses_configured_iam_routing(monkeypatch, db_session, enabled, override):
+    account, user, association, iam_link = _seed_portal_identity(
+        db_session, suffix="routing", portal_role=PortalAccountRole.PORTAL_USER.value,
+    )
+    endpoint = account.storage_endpoint
+    endpoint.features = persisted_endpoint_features(
+        f"features:\n  iam:\n    enabled: {str(enabled).lower()}\n"
+        + (f"    endpoint: {override}\n" if override else ""),
+    )
+    endpoint.region = "test-region"
+    endpoint.verify_tls = False
+    db_session.commit()
+    portal = PortalService(db_session)
+    fake_iam = FakePortalRevocationIAM(iam_link.iam_username, iam_link.active_access_key)
+    expected_endpoint = override or endpoint.endpoint_url
+    if not enabled:
+        with pytest.raises(RGWIAMError, match="IAM endpoint is not configured"):
+            portal._get_iam_service(account)
+
+    created = []
+
+    def make_iam(access_key, secret_key, *, endpoint, region, verify_tls):
+        assert (access_key, secret_key) == ("ROOT-AK", "ROOT-SK")
+        assert (endpoint, region, verify_tls) == (expected_endpoint, "test-region", False)
+        created.append(endpoint)
+        return fake_iam
+
+    monkeypatch.setattr("app.services.rgw_iam.RGWIAMService", make_iam)
+    monkeypatch.setattr(PortalService, "_sync_account_storage_space_bucket_policies", lambda *_args: None)
+    monkeypatch.setattr(PortalService, "_sync_portal_server_access_log_bucket_policy_if_present", lambda *_args: None)
+    if enabled:
+        assert portal._get_iam_service(account) is fake_iam
+        created.clear()
+
+    before = {(user.id, account.id): PortalAccountRole.PORTAL_USER.value}
+    db_session.delete(association)
+    db_session.flush()
+    commit_portal_role_changes(db_session, before=before, user_ids=[user.id], account_ids=[account.id])
+
+    assert len(created) == 2
+    assert fake_iam.key_status == "Inactive"
+    assert not fake_iam.key_exists
+    assert not fake_iam.user_exists
+    assert db_session.scalar(select(PortalIAMRevocation.id)) is None
+
+
+def test_portal_iam_client_requires_root_credentials(monkeypatch, db_session):
+    account = make_s3_account(db_session, name="missing-portal-credentials")
+    monkeypatch.setattr(
+        "app.services.rgw_iam.RGWIAMService",
+        lambda *_args, **_kwargs: pytest.fail("IAM client must not be constructed without root credentials"),
+    )
+    for reconcile_existing in (False, True):
+        with pytest.raises(PortalOperationError, match="S3Account is missing root credentials"):
+            PortalService(db_session)._get_iam_service(account, reconcile_existing=reconcile_existing)
 
 
 def test_role_removal_commit_failure_restores_disabled_portal_key(monkeypatch, db_session):
@@ -174,7 +235,7 @@ def test_role_downgrade_preserves_transaction_and_restores_previous_remote_role(
         if failure == "policy" and synced_roles[-1] == PortalAccountRole.PORTAL_USER.value:
             raise RuntimeError("simulated downgrade policy failure")
 
-    monkeypatch.setattr(PortalService, "_get_iam_service", lambda *_args: object())
+    monkeypatch.setattr(PortalService, "_get_iam_service", lambda *_args, **_kwargs: object())
     monkeypatch.setattr(PortalService, "_sync_user_group_membership", sync_group)
     monkeypatch.setattr(PortalService, "_sync_user_storage_space_projection", lambda *_args: None)
     monkeypatch.setattr(PortalService, "_sync_account_storage_space_bucket_policies", sync_policies)
