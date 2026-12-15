@@ -254,6 +254,12 @@ single verified Admin Ops account response per endpoint after checking
 endpoint, limits remain scoped to the original endpoint and quota changes are
 scoped to the target endpoint. Every required rollback value is captured before
 any mutation, with the capture and mutation outside the local transaction.
+Before local persistence, lock the affected endpoint rows in ID order and
+revalidate their resolved Admin Ops URL, provider, identity namespace, region,
+TLS verification and administrator credentials. Apply the same check to RGW
+User settings. A configuration change aborts local persistence and triggers
+compensation with the originally captured clients. Unrelated endpoint metadata
+changes do not invalidate the operation.
 
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant

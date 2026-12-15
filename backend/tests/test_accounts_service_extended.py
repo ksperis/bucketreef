@@ -817,6 +817,50 @@ def test_update_account_compensates_limits_on_source_and_quota_on_target_endpoin
     assert account.storage_endpoint_id == source_id
 
 
+@pytest.mark.parametrize("changed_endpoint", ["source", "target", "same"])
+def test_update_account_revalidates_all_remote_endpoints(db_session, monkeypatch, changed_endpoint):
+    source_id = _seed_endpoint(db_session, name="settings-source", is_default=True).id
+    target_id = source_id if changed_endpoint == "same" else _seed_endpoint(db_session, name="settings-target").id
+    account = _seed_account(db_session, source_id, name="settings-account")
+    account_id = account.id
+    source_admin = _FakeRGWAdmin()
+    target_admin = source_admin if changed_endpoint == "same" else _FakeRGWAdmin()
+    previous_quota = {"enabled": False, "max_size": 4096, "max_objects": -1}
+    source_admin.account_payload = {"max_buckets": 7}
+    target_admin.account_payload["quota"] = previous_quota.copy()
+    service = _update_service(db_session)
+    monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda endpoint: {
+        source_id: source_admin, target_id: target_admin,
+    }[endpoint.id])
+    changed_id = source_id if changed_endpoint == "source" else target_id
+    set_quota = target_admin.set_account_quota
+
+    def write_quota(*args, **kwargs):
+        assert not db_session.in_transaction()
+        result = set_quota(*args, **kwargs)
+        if len(target_admin.quota_calls) == 1:
+            with type(db_session)(bind=db_session.get_bind()) as concurrent:
+                row = concurrent.get(StorageEndpoint, changed_id)
+                row.admin_secret_key = "ROTATED-ADMIN-SECRET"
+                concurrent.commit()
+        return result
+
+    monkeypatch.setattr(target_admin, "set_account_quota", write_quota)
+    with pytest.raises(ValueError, match="Storage endpoint configuration changed"):
+        service.update_account(account_id, S3AccountUpdate(
+            storage_endpoint_id=target_id, description="uncommitted", quota_max_objects=100, max_buckets=12,
+        ))
+
+    assert len(source_admin.limit_calls) == len(target_admin.quota_calls) == 2
+    assert source_admin.account_payload["max_buckets"] == 7
+    assert target_admin.account_payload["quota"] == previous_quota
+    assert source_admin.permission_reads == target_admin.permission_reads == 1
+    db_session.refresh(account)
+    assert account.storage_endpoint_id == source_id
+    assert account.description is None
+    assert db_session.get(StorageEndpoint, changed_id).admin_secret_key == "ROTATED-ADMIN-SECRET"
+
+
 def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     endpoint = _seed_endpoint(db_session, name="ceph-account-limits", is_default=True)
     account = _seed_account(

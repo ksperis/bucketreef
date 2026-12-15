@@ -21,6 +21,7 @@ from app.services.portal_role_sync import (
     finish_portal_role_changes,
     persist_portal_role_changes,
 )
+from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_account_associations_service import S3AccountAssociationsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
@@ -74,6 +75,7 @@ class S3AccountUpdateService:
         quota_endpoint = self._quota_endpoint(account, payload)
         if quota_endpoint is not None:
             settings_fields.setdefault(quota_endpoint, set()).update(ACCOUNT_QUOTA_FIELDS & payload.model_fields_set)
+        endpoint_configurations = [AdminRgwEndpointConfiguration.capture(endpoint) for endpoint in settings_fields]
         if settings_fields:
             self._validate_fields(account, payload)
             # Detach the remote inputs before ending the database read transaction.
@@ -90,6 +92,7 @@ class S3AccountUpdateService:
                 self.rgw_settings.apply_update(snapshot, payload, register)
             retire, portal_roles_before, portal_roles_after = self._persist_update(
                 account, payload, expected_identity=original_identity,
+                endpoint_configurations=endpoint_configurations,
             )
         finish_portal_role_changes(self.db, before=portal_roles_before, after=portal_roles_after)
         PersonalKeyService(self.db).finish(retire)
@@ -102,12 +105,14 @@ class S3AccountUpdateService:
         payload: S3AccountUpdate,
         *,
         expected_identity: tuple[int, str],
+        endpoint_configurations: list[AdminRgwEndpointConfiguration],
     ) -> tuple[list[int], PortalRoleMap, PortalRoleMap]:
         acquire_portal_role_write_transaction(self.db)
-        self.db.refresh(account)
+        self.db.refresh(account, with_for_update={"of": S3Account})
         self.repository.ensure_not_pending_deletion(account.id)
         if (account.storage_endpoint_id, account.rgw_account_id) != expected_identity:
             raise ValueError("S3 account identity changed during update; retry the operation")
+        require_unchanged_admin_rgw_endpoints(self.db, endpoint_configurations)
         affected_portal_user_ids = self.associations.affected_portal_user_ids(
             account,
             payload,

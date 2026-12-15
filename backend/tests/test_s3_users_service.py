@@ -1783,6 +1783,64 @@ def test_update_user_rejects_local_identity_change_and_restores_quota(db_session
     assert row.rgw_access_key == "NEW-KEY"
 
 
+@pytest.mark.parametrize("field,value", [
+    ("admin_access_key", "NEW-ADMIN-KEY"),
+    ("admin_secret_key", "NEW-ADMIN-SECRET"),
+    ("endpoint_url", "https://different.example.test"),
+    ("region", "different-region"),
+    ("verify_tls", False),
+    ("features", {"enabled": False}),
+    ("features", {"endpoint": "https://new-admin.example.test"}),
+    ("name", "Renamed endpoint"),
+])
+def test_update_user_revalidates_admin_endpoint_configuration(db_session, monkeypatch, field, value):
+    endpoint_id = _seed_ceph_endpoint(db_session).id
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    created = service.create_user(S3UserCreate(
+        name="Original", uid="quota-endpoint", rgw_tenant="", storage_endpoint_id=endpoint_id,
+    ))
+    user_id = created.id
+    original_quota = (False, 4096, -1)
+    fake.quota_by_uid["quota-endpoint"] = original_quota
+    set_quota = fake.set_user_quota
+    calls = 0
+
+    def write_quota(*args, **kwargs):
+        nonlocal calls
+        assert not db_session.in_transaction()
+        calls += 1
+        result = set_quota(*args, **kwargs)
+        if calls == 1:
+            with type(db_session)(bind=db_session.get_bind()) as concurrent:
+                row = concurrent.get(StorageEndpoint, endpoint_id)
+                if field == "features":
+                    row.features = {**row.features, "admin": {**row.features["admin"], **value}}
+                else:
+                    setattr(row, field, value)
+                concurrent.commit()
+        return result
+
+    monkeypatch.setattr(fake, "set_user_quota", write_quota)
+    payload = S3UserUpdate(name="Changed", quota_max_objects=25)
+    if field == "name":
+        S3UserUpdateService(db_session).update_user(user_id, payload)
+        assert calls == 1
+        assert fake.quota_by_uid["quota-endpoint"][2] == 25
+        assert db_session.get(S3User, user_id).name == "Changed"
+    else:
+        with pytest.raises(ValueError, match="Storage endpoint configuration changed"):
+            S3UserUpdateService(db_session).update_user(user_id, payload)
+        assert calls == 2
+        assert fake.quota_by_uid["quota-endpoint"] == original_quota
+        assert db_session.get(S3User, user_id).name == "Original"
+    persisted = db_session.get(StorageEndpoint, endpoint_id)
+    if field == "features":
+        assert all(persisted.features["admin"][key] == val for key, val in value.items())
+    else:
+        assert getattr(persisted, field) == value
+
+
 @pytest.mark.parametrize("commit_fails", [False, True])
 def test_update_user_combines_verified_settings_capture_and_compensation(
     db_session,

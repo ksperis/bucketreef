@@ -14,6 +14,7 @@ from app.services.feature_policy_service import (
 )
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
+from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_user_associations_service import S3UserAssociationsService
 from app.services.s3_user_query_service import S3UserQueryService
@@ -55,9 +56,11 @@ class S3UserUpdateService:
         remote_requested = self.rgw_settings.requested(payload)
         settings_context = S3ExecutionContext.from_s3_user(s3_user) if remote_requested else None
         expected_identity = self._identity(s3_user) if remote_requested else None
+        endpoint_configurations: list[AdminRgwEndpointConfiguration] = []
         if settings_context is not None:
             # Keep endpoint configuration available without reopening the read transaction.
             if settings_context.storage_endpoint is not None:
+                endpoint_configurations.append(AdminRgwEndpointConfiguration.capture(settings_context.storage_endpoint))
                 self.db.expunge(settings_context.storage_endpoint)
             settings_context.source_s3_user = None
             self.db.rollback()
@@ -69,9 +72,12 @@ class S3UserUpdateService:
             def persist_local_update_once(write_db: Session) -> list[int]:
                 write_service = S3UserUpdateService(write_db)
                 write_user = write_service.repository.get(user_id)
+                if remote_requested:
+                    write_db.refresh(write_user, with_for_update={"of": S3User})
                 write_service.repository.ensure_not_pending_deletion(user_id)
                 if expected_identity is not None and self._identity(write_user) != expected_identity:
                     raise ValueError("S3 user identity changed during update; retry the operation")
+                require_unchanged_admin_rgw_endpoints(write_db, endpoint_configurations)
                 write_service._validate_update(write_user, payload)
                 before = capture_personal_keys(
                     write_db, resource=("s3_user", user_id),
