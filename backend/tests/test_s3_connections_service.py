@@ -488,7 +488,7 @@ def test_update_admin_shared_clears_identity_when_endpoint_changes(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
 
     updated = _update_admin_shared(
         service,
@@ -518,7 +518,7 @@ def test_update_admin_shared_clears_identity_when_access_key_changes(
         rgw_account_id="RGW00000000000000001",
     )
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
 
     updated = _update_admin_shared(
         service,
@@ -556,7 +556,7 @@ def test_update_admin_shared_keeps_explicit_identity_on_source_change(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
 
     updated = _update_admin_shared(
         service,
@@ -742,6 +742,110 @@ def test_create_rejects_managed_endpoint_drift_during_probe(db_session, monkeypa
     assert endpoint.verify_tls is True
 
 
+def _rotate_connection(service, row, is_shared, **values):
+    credentials = dict(access_key_id="ROTATED-AK", secret_access_key="ROTATED-SK")
+    if is_shared:
+        return _update_admin_shared(service, row, S3ConnectionAdminUpdate(
+            credentials=S3ConnectionCredentialsUpdate(**credentials), **values,
+        ))
+    return service.update(row.created_by_user_id, row.id, S3ConnectionUpdate(**credentials, **values))
+
+
+@pytest.mark.parametrize("is_shared", [False, True])
+def test_update_retries_sqlite_write_without_replaying_probe(db_session, monkeypatch, is_shared):
+    user = _user(db_session, "update-busy@example.test")
+    endpoint = _endpoint(db_session)
+    row = _create_row(db_session, created_by_user_id=user.id, is_shared=is_shared)
+    row_id, endpoint_id = row.id, endpoint.id
+    probes = []
+
+    def probe(*args):
+        assert not db_session.in_transaction()
+        probes.append(args)
+        return True
+
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    with fail_next_sqlite_statement_with_busy_snapshot(db_session, "UPDATE s3_connections") as statements:
+        result = _rotate_connection(S3ConnectionsService(db_session), row, is_shared, storage_endpoint_id=endpoint_id)
+
+    assert len(statements) == 2
+    assert len(probes) == 1
+    assert probes[0][:2] == ("ROTATED-AK", "ROTATED-SK")
+    assert probes[0][2][2] is False
+    assert result.storage_endpoint_id == endpoint_id
+    assert result.capabilities["can_manage_iam"] is True
+    persisted = db_session.get(S3Connection, row_id)
+    assert persisted.access_key_id == "ROTATED-AK"
+    assert persisted.secret_access_key == "ROTATED-SK"
+    assert persisted.storage_endpoint_id == endpoint_id
+    assert persisted.storage_endpoint.endpoint_url == endpoint.endpoint_url
+
+
+@pytest.mark.parametrize("is_shared", [False, True])
+@pytest.mark.parametrize("drift", ["endpoint", "credentials", "identity", "activation"])
+def test_update_rejects_source_drift_during_probe(db_session, monkeypatch, is_shared, drift):
+    user = _user(db_session, "update-drift@example.test")
+    endpoint = _endpoint(db_session)
+    row = _create_row(db_session, created_by_user_id=user.id, is_shared=is_shared,
+                      storage_endpoint_id=endpoint.id)
+    row_id = row.id
+
+    def probe(*_):
+        assert not db_session.in_transaction()
+        if drift == "endpoint":
+            endpoint.verify_tls = True
+        elif drift == "credentials":
+            row.secret_access_key = "CONCURRENT-SK"
+        elif drift == "identity":
+            row.rgw_user_uid = "concurrent-user"
+        else:
+            row.is_active = False
+        db_session.commit()
+        return True
+
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    with pytest.raises(S3ConnectionConflictError, match="(Storage endpoint configuration|Connection source) changed"):
+        _rotate_connection(S3ConnectionsService(db_session), row, is_shared, name="changed-name")
+
+    persisted = db_session.get(S3Connection, row_id)
+    db_session.refresh(persisted)
+    assert persisted.name == "conn"
+    assert persisted.access_key_id == "AKIA-CONN-001"
+    assert persisted.secret_access_key == ("CONCURRENT-SK" if drift == "credentials" else "SECRET-CONN-001")
+    assert persisted.rgw_user_uid == ("concurrent-user" if drift == "identity" else None)
+    assert persisted.is_active is (drift != "activation")
+    assert persisted.capabilities["can_manage_iam"] is False
+
+
+@pytest.mark.parametrize("is_shared", [False, True])
+def test_update_provider_hint_reprobes_iam_but_metadata_does_not(db_session, monkeypatch, is_shared):
+    user = _user(db_session, "update-provider@example.test")
+    row = _create_row(db_session, created_by_user_id=user.id, is_shared=is_shared)
+    service = S3ConnectionsService(db_session)
+    probes = []
+    monkeypatch.setattr(
+        "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
+        lambda value, field_name="Endpoint URL": value.rstrip("/"),
+    )
+
+    def probe(*args):
+        assert not db_session.in_transaction()
+        probes.append(args)
+        return True
+
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    if is_shared:
+        _update_admin_shared(service, row, S3ConnectionAdminUpdate(name="renamed"))
+        result = _update_admin_shared(service, row, S3ConnectionAdminUpdate(provider_hint="aws"))
+    else:
+        service.update(user.id, row.id, S3ConnectionUpdate(name="renamed"))
+        result = service.update(user.id, row.id, S3ConnectionUpdate(provider_hint="aws"))
+
+    assert len(probes) == 1
+    assert probes[0][2][0] != "https://existing.example.test"
+    assert result.capabilities["can_manage_iam"] is True
+
+
 def test_touch_usage_best_effort_ignores_database_errors(db_session, monkeypatch):
     user = _user(db_session, "touch-best-effort-db@example.test")
     row = _create_row(
@@ -916,8 +1020,14 @@ def test_update_connection_updates_private_connection(db_session, monkeypatch):
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
 
-    refreshed: list[int] = []
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: refreshed.append(current.id))
+    probes: list[tuple] = []
+
+    def probe(*args):
+        assert not db_session.in_transaction()
+        probes.append(args)
+        return True
+
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
 
     updated = service.update(
         owner.id,
@@ -942,7 +1052,8 @@ def test_update_connection_updates_private_connection(db_session, monkeypatch):
     assert updated.access_manager is True
     assert updated.rgw_user_uid == "user-42"
     assert updated.rgw_tenant == "tenant_a"
-    assert refreshed == [row.id]
+    assert probes == [("AKIA-UPDATED-7777", "SECRET-UPDATED", ("https://new.example.test", "us-east-2", True))]
+    assert updated.capabilities["can_manage_iam"] is True
 
 
 def test_update_connection_clears_optional_custom_endpoint_metadata(
@@ -962,7 +1073,7 @@ def test_update_connection_clears_optional_custom_endpoint_metadata(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
 
     updated = service.update(
         owner.id,
@@ -995,7 +1106,7 @@ def test_update_connection_clears_persisted_identity_when_endpoint_changes(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda current: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
 
     updated = service.update(
         owner.id,
@@ -1026,9 +1137,8 @@ def test_update_private_connection_requires_explicit_managed_detachment(
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
     monkeypatch.setattr(
-        service,
-        "_refresh_detected_capabilities",
-        lambda _row: None,
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *_: False,
     )
 
     with pytest.raises(ValueError, match="Custom endpoint fields"):
@@ -1231,9 +1341,8 @@ def test_update_private_rolls_back_mutation_when_capability_refresh_fails(
     )
     service = S3ConnectionsService(db_session)
     monkeypatch.setattr(
-        service,
-        "_refresh_detected_capabilities",
-        lambda current: (_ for _ in ()).throw(RuntimeError("capability refresh failed")),
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *_: (_ for _ in ()).throw(RuntimeError("capability refresh failed")),
     )
 
     with pytest.raises(RuntimeError, match="capability refresh failed"):

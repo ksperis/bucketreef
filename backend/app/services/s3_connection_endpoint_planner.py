@@ -49,6 +49,17 @@ class S3ConnectionEndpointPlan:
     custom_provider: str | None
 
     @classmethod
+    def from_connection(cls, row: DBS3Connection) -> "S3ConnectionEndpointPlan":
+        return cls(
+            row.storage_endpoint_id,
+            row.custom_endpoint_url,
+            row.custom_region,
+            row.custom_force_path_style,
+            row.custom_verify_tls,
+            row.custom_provider,
+        )
+
+    @classmethod
     def managed(cls, endpoint_id: int) -> "S3ConnectionEndpointPlan":
         return cls(endpoint_id, None, None, None, None, None)
 

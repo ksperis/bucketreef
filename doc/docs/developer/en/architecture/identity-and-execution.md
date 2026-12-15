@@ -50,6 +50,14 @@ imports also revalidate the UI and OpenStack sessions, cloud admission and
 target association. A replay of the database write never repeats the remote
 probe.
 
+Private and administrative shared connection updates use the same endpoint
+resolution for capability probing and local persistence. Credential and IAM
+endpoint changes are probed outside the database transaction. The local write
+locks and revalidates the connection source, its mutation permissions and the
+managed endpoint options before applying the prepared changes. A concurrent
+source or endpoint configuration change invalidates the update and requires a
+retry. Metadata-only updates do not repeat the IAM probe.
+
 - Use a dedicated IAM identity or owned private S3 connection for individual
   data-plane attribution. Shared Account root and RGW User key access in
   standalone Browser require explicit grants and the opt-in shared-identity

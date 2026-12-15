@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from sqlalchemy import select, text, update
@@ -34,10 +34,7 @@ from app.services.s3_connection_associations_service import (
     S3ConnectionAssociationPlan,
     S3ConnectionAssociationsService,
 )
-from app.services.s3_connection_capabilities_service import (
-    probe_connection_iam_options,
-    refresh_connection_detected_capabilities,
-)
+from app.services.s3_connection_capabilities_service import probe_connection_iam_options
 from app.services.s3_connection_endpoint_planner import (
     S3ConnectionEndpointPlan,
     S3ConnectionEndpointPlanner,
@@ -81,6 +78,7 @@ _CAPABILITY_PROBE_FIELDS = {
     "endpoint_url",
     "region",
     "verify_tls",
+    "provider_hint",
 }
 _PRIVATE_SERVER_MANAGED_IMMUTABLE_FIELDS = (
     S3_CONNECTION_ENDPOINT_FIELDS
@@ -96,10 +94,38 @@ _PRIVATE_MANAGED_SOURCE_IMMUTABLE_FIELDS = (
 class S3ConnectionCreatePlan:
     """Prepared local connection state whose persistence is safe to replay."""
 
-    values: dict[str, Any]
+    values: dict[str, Any] = field(repr=False)
     tags: tuple[dict[str, str], ...]
     iam_options: tuple[str | None, str | None, bool]
     managed_endpoint_url: str | None
+
+
+@dataclass(frozen=True)
+class S3ConnectionUpdateSource:
+    endpoint: S3ConnectionEndpointPlan
+    credentials: tuple[str, str] = field(repr=False)
+    rgw_identity: S3ConnectionRgwIdentityPlan
+    is_active: bool
+
+    @classmethod
+    def from_connection(cls, row: DBS3Connection) -> "S3ConnectionUpdateSource":
+        return cls(
+            S3ConnectionEndpointPlan.from_connection(row),
+            (row.access_key_id, row.secret_access_key),
+            S3ConnectionRgwIdentityPlan(row.rgw_user_uid, row.rgw_tenant, row.rgw_account_id),
+            row.is_active,
+        )
+
+    def validate(self, row: DBS3Connection) -> None:
+        if self != self.from_connection(row):
+            raise S3ConnectionConflictError("Connection source changed; retry connection update")
+
+
+@dataclass(frozen=True)
+class S3ConnectionUpdateProbe:
+    iam_options: tuple[str | None, str | None, bool]
+    managed_endpoint_url: str | None
+    can_manage_iam: bool
 
 
 @dataclass(frozen=True)
@@ -109,6 +135,7 @@ class S3ConnectionAdminUpdatePlan:
     endpoint: S3ConnectionEndpointPlan | None
     rgw_identity: S3ConnectionRgwIdentityPlan | None
     associations: S3ConnectionAssociationPlan
+    source: S3ConnectionUpdateSource
 
 
 class S3ConnectionsService:
@@ -123,24 +150,11 @@ class S3ConnectionsService:
         self.managed_private_access_queries = ManagedPrivateAccessQueryService(db)
 
     @contextmanager
-    def _write_transaction(
-        self,
-        *,
-        name_conflict_key: tuple[int, str, bool, int | None] | None = None,
-    ) -> Iterator[None]:
+    def _write_transaction(self) -> Iterator[None]:
         try:
             self._acquire_sqlite_write_transaction()
             yield
             self.db.commit()
-        except IntegrityError as exc:
-            self.db.rollback()
-            if name_conflict_key is not None and self._connection_name_exists(
-                *name_conflict_key
-            ):
-                raise S3ConnectionConflictError(
-                    S3_CONNECTION_NAME_CONFLICT_ERROR
-                ) from exc
-            raise
         except Exception:
             self.db.rollback()
             raise
@@ -175,6 +189,9 @@ class S3ConnectionsService:
         *,
         plan: S3ConnectionAdminUpdatePlan,
     ) -> DBS3Connection:
+        self._ensure_clean_update_session()
+        plan.source.validate(row)
+        connection_id = row.id
         fields_set = payload.model_fields_set
         name_conflict_key = self._update_name_conflict_key(
             row,
@@ -182,34 +199,101 @@ class S3ConnectionsService:
         )
         if name_conflict_key is not None:
             self._ensure_connection_name_available(*name_conflict_key)
-        with self._write_transaction(
-            name_conflict_key=name_conflict_key,
-        ):
-            endpoint_changed = self._apply_admin_shared_values(
-                row,
+        probe = None
+        if _CAPABILITY_PROBE_FIELDS & fields_set or payload.credentials is not None:
+            credentials = payload.credentials
+            probe = self._prepare_update_probe(
+                plan.endpoint or plan.source.endpoint,
+                (credentials.access_key_id, credentials.secret_access_key)
+                if credentials is not None else plan.source.credentials,
+            )
+
+        def persist(write_db: Session) -> int:
+            scoped = self if write_db is self.db else S3ConnectionsService(write_db)
+            current = scoped.queries.get_admin_shared(connection_id, for_update=True)
+            plan.source.validate(current)
+            scoped._validate_admin_shared_mutability(current, payload)
+            if name_conflict_key is not None:
+                scoped._ensure_connection_name_available(*name_conflict_key)
+            endpoint_changed = scoped._apply_admin_shared_values(
+                current,
                 payload,
                 fields_set=fields_set,
                 endpoint_plan=plan.endpoint,
             )
             if plan.rgw_identity is not None:
-                plan.rgw_identity.apply(row)
-            access_key_changed = self._apply_admin_shared_credentials(row, payload)
-            self._clear_rgw_identity_after_source_change(
-                row,
+                plan.rgw_identity.apply(current)
+            access_key_changed = scoped._apply_admin_shared_credentials(current, payload)
+            scoped._clear_rgw_identity_after_source_change(
+                current,
                 fields_set=fields_set,
                 source_changed=endpoint_changed or access_key_changed,
             )
             if "tags" in fields_set:
-                self.tags.replace_connection_tags(row, payload.tags)
-            self.associations.replace_links(
-                row.id,
+                scoped.tags.replace_connection_tags(current, payload.tags)
+            scoped.associations.replace_links(
+                current.id,
                 plan.associations,
             )
-            if _CAPABILITY_PROBE_FIELDS & fields_set or "credentials" in fields_set:
-                self._refresh_detected_capabilities(row)
-            row.updated_at = utcnow()
-        self.db.refresh(row)
-        return row
+            if probe is not None:
+                scoped._apply_update_probe(current, probe)
+            current.updated_at = utcnow()
+            return connection_id
+
+        return self._commit_prepared_update(persist, name_conflict_key)
+
+    def _ensure_clean_update_session(self) -> None:
+        if has_pending_db_changes(self.db):
+            raise RuntimeError("Connection update requires a clean caller session")
+
+    def _resolve_probe_endpoint(
+        self, row: DBS3Connection, *, for_update: bool = False,
+    ) -> tuple[tuple[str | None, str | None, bool], str | None]:
+        endpoint = None
+        if row.storage_endpoint_id is not None:
+            statement = select(StorageEndpoint).where(StorageEndpoint.id == row.storage_endpoint_id)
+            if for_update:
+                statement = statement.with_for_update().execution_options(populate_existing=True)
+            endpoint = self.db.scalar(statement)
+            if endpoint is None:
+                raise StorageEndpointNotFoundError("Storage endpoint not found")
+        # A foreign-key change alone does not invalidate a previously loaded
+        # relationship in the caller's identity map.
+        row.storage_endpoint = endpoint
+        return (
+            resolve_connection_iam_options(row),
+            endpoint.endpoint_url if endpoint is not None else None,
+        )
+
+    def _prepare_update_probe(
+        self, endpoint_plan: S3ConnectionEndpointPlan, credentials: tuple[str, str],
+    ) -> S3ConnectionUpdateProbe:
+        projected = DBS3Connection(**endpoint_plan.persistence_values())
+        iam_options, managed_url = self._resolve_probe_endpoint(projected)
+        self.db.rollback()
+        return S3ConnectionUpdateProbe(
+            iam_options, managed_url, probe_connection_iam_options(*credentials, iam_options),
+        )
+
+    def _apply_update_probe(self, row: DBS3Connection, probe: S3ConnectionUpdateProbe) -> None:
+        options, managed_url = self._resolve_probe_endpoint(row, for_update=True)
+        if (options, managed_url) != (probe.iam_options, probe.managed_endpoint_url):
+            raise S3ConnectionConflictError("Storage endpoint configuration changed; retry connection update")
+        row.capabilities = with_s3_connection_can_manage_iam(
+            row.capabilities, can_manage_iam=probe.can_manage_iam,
+        )
+
+    def _commit_prepared_update(
+        self, persist: Callable[[Session], int],
+        name_conflict_key: tuple[int, str, bool, int] | None,
+    ) -> DBS3Connection:
+        try:
+            connection_id = run_replayable_db_unit(self.db, persist)
+        except IntegrityError:
+            if name_conflict_key is not None:
+                self._ensure_connection_name_available(*name_conflict_key)
+            raise
+        return self.queries.get_record(connection_id)
 
     def _apply_admin_shared_values(
         self,
@@ -316,15 +400,9 @@ class S3ConnectionsService:
             **values,
             capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES),
         )
-        if probe.storage_endpoint_id is not None:
-            endpoint = self.db.get(StorageEndpoint, probe.storage_endpoint_id)
-            if endpoint is None:
-                raise StorageEndpointNotFoundError("Storage endpoint not found")
-            if expected_managed_endpoint_url is not None and endpoint.endpoint_url != expected_managed_endpoint_url:
-                raise ValueError("Storage endpoint configuration changed; retry connection creation")
-            probe.storage_endpoint = endpoint
-        iam_options = resolve_connection_iam_options(probe)
-        managed_endpoint_url = probe.storage_endpoint.endpoint_url if probe.storage_endpoint else None
+        iam_options, managed_endpoint_url = self._resolve_probe_endpoint(probe)
+        if expected_managed_endpoint_url is not None and managed_endpoint_url != expected_managed_endpoint_url:
+            raise ValueError("Storage endpoint configuration changed; retry connection creation")
         self.db.rollback()
         can_manage_iam = probe_connection_iam_options(
             values["access_key_id"], values["secret_access_key"], iam_options,
@@ -342,21 +420,9 @@ class S3ConnectionsService:
         """Persist a prepared connection without repeating external capability probes."""
 
         row = DBS3Connection(**plan.values)
-        if row.storage_endpoint_id is not None:
-            endpoint = self.db.scalar(
-                select(StorageEndpoint)
-                .where(StorageEndpoint.id == row.storage_endpoint_id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-            if endpoint is None:
-                raise StorageEndpointNotFoundError("Storage endpoint not found")
-            row.storage_endpoint = endpoint
-            if (
-                endpoint.endpoint_url != plan.managed_endpoint_url
-                or resolve_connection_iam_options(row) != plan.iam_options
-            ):
-                raise ValueError("Storage endpoint configuration changed; retry connection creation")
+        options, managed_url = self._resolve_probe_endpoint(row, for_update=True)
+        if (options, managed_url) != (plan.iam_options, plan.managed_endpoint_url):
+            raise ValueError("Storage endpoint configuration changed; retry connection creation")
         self.ensure_prepared_create_name_available(plan)
         self.db.add(row)
         self.db.flush()
@@ -462,7 +528,7 @@ class S3ConnectionsService:
         row: DBS3Connection,
         requested_name: str | None,
     ) -> tuple[int, str, bool, int] | None:
-        if requested_name is None or requested_name == row.name:
+        if requested_name is None:
             return None
         return (
             row.created_by_user_id,
@@ -472,7 +538,9 @@ class S3ConnectionsService:
         )
 
     def update(self, user_id: int, connection_id: int, payload: S3ConnectionUpdate) -> S3Connection:
+        self._ensure_clean_update_session()
         row = self.queries.get_owned(user_id, connection_id)
+        source = S3ConnectionUpdateSource.from_connection(row)
         payload_data = payload.model_dump(exclude_unset=True)
         self._validate_private_update_mutability(row, payload_data)
         endpoint_plan = self._plan_private_endpoint_update(row, payload, payload_data)
@@ -482,20 +550,35 @@ class S3ConnectionsService:
         )
         if name_conflict_key is not None:
             self._ensure_connection_name_available(*name_conflict_key)
-        with self._write_transaction(
-            name_conflict_key=name_conflict_key,
-        ):
-            should_probe_iam = self._apply_private_update(
-                row,
+        probe = None
+        if (_CAPABILITY_PROBE_FIELDS | _CONNECTION_CREDENTIAL_FIELDS) & payload_data.keys():
+            probe = self._prepare_update_probe(
+                endpoint_plan or source.endpoint,
+                (
+                    payload.access_key_id if "access_key_id" in payload_data else source.credentials[0],
+                    payload.secret_access_key if "secret_access_key" in payload_data else source.credentials[1],
+                ),
+            )
+
+        def persist(write_db: Session) -> int:
+            scoped = self if write_db is self.db else S3ConnectionsService(write_db)
+            current = scoped.queries.get_owned(user_id, connection_id, for_update=True)
+            source.validate(current)
+            scoped._validate_private_update_mutability(current, payload_data)
+            if name_conflict_key is not None:
+                scoped._ensure_connection_name_available(*name_conflict_key)
+            scoped._apply_private_update(
+                current,
                 payload,
                 payload_data,
                 endpoint_plan=endpoint_plan,
             )
-            if should_probe_iam:
-                self._refresh_detected_capabilities(row)
-            row.updated_at = utcnow()
-        self.db.refresh(row)
-        return self.queries.serialize(row)
+            if probe is not None:
+                scoped._apply_update_probe(current, probe)
+            current.updated_at = utcnow()
+            return connection_id
+
+        return self.queries.serialize(self._commit_prepared_update(persist, name_conflict_key))
 
     def _validate_private_update_mutability(
         self,
@@ -544,12 +627,12 @@ class S3ConnectionsService:
         payload_data: dict[str, Any],
         *,
         endpoint_plan: Optional[S3ConnectionEndpointPlan],
-    ) -> bool:
+    ) -> None:
         if "name" in payload_data:
             row.name = payload.name
         if "is_active" in payload_data:
             row.is_active = payload.is_active
-        should_probe_iam, endpoint_changed, access_key_changed = (
+        endpoint_changed, access_key_changed = (
             self._apply_private_endpoint_credentials(
                 row,
                 payload,
@@ -568,7 +651,6 @@ class S3ConnectionsService:
         )
         if "tags" in payload_data:
             self.tags.replace_connection_tags(row, payload.tags)
-        return should_probe_iam
 
     def _apply_private_endpoint_credentials(
         self,
@@ -577,23 +659,19 @@ class S3ConnectionsService:
         payload_data: dict[str, Any],
         *,
         endpoint_plan: Optional[S3ConnectionEndpointPlan],
-    ) -> tuple[bool, bool, bool]:
+    ) -> tuple[bool, bool]:
         endpoint_changed = endpoint_plan is not None and not endpoint_plan.matches(row)
-        should_probe_iam = False
         if endpoint_plan is not None:
             endpoint_plan.apply(row)
-            should_probe_iam = bool(_CAPABILITY_PROBE_FIELDS & payload_data.keys())
         access_key_changed = (
             "access_key_id" in payload_data
             and row.access_key_id != payload.access_key_id
         )
         if "access_key_id" in payload_data:
             row.access_key_id = payload.access_key_id
-            should_probe_iam = True
         if "secret_access_key" in payload_data:
             row.secret_access_key = payload.secret_access_key
-            should_probe_iam = True
-        return should_probe_iam, endpoint_changed, access_key_changed
+        return endpoint_changed, access_key_changed
 
     def _apply_private_access_flags(
         self,
@@ -638,6 +716,24 @@ class S3ConnectionsService:
         row: DBS3Connection,
         payload: S3ConnectionAdminUpdate,
     ) -> S3ConnectionAdminUpdatePlan:
+        self._validate_admin_shared_mutability(row, payload)
+        endpoint_plan = None
+        if S3_CONNECTION_ENDPOINT_FIELDS & payload.model_fields_set:
+            endpoint_plan = self.endpoint_planner.plan(
+                row,
+                payload,
+                enforce_manual_endpoint_policy=False,
+            )
+        return S3ConnectionAdminUpdatePlan(
+            endpoint=endpoint_plan,
+            rgw_identity=S3ConnectionRgwIdentityPlan.from_update(row, payload),
+            associations=self.associations.prepare_update(row.id, payload),
+            source=S3ConnectionUpdateSource.from_connection(row),
+        )
+
+    def _validate_admin_shared_mutability(
+        self, row: DBS3Connection, payload: S3ConnectionAdminUpdate,
+    ) -> None:
         validate_manager_overrides(
             payload,
             load_app_settings_for_db(self.db).manager.feature_policies,
@@ -651,18 +747,6 @@ class S3ConnectionsService:
             if _ADMIN_SHARED_SOURCE_IMMUTABLE_FIELDS & fields_set:
                 raise S3ConnectionConflictError(ACTIVE_MANAGED_SOURCE_UPDATE_ERROR)
             raise S3ConnectionConflictError(ACTIVE_MANAGED_SOURCE_CREDENTIALS_ERROR)
-        endpoint_plan = None
-        if S3_CONNECTION_ENDPOINT_FIELDS & fields_set:
-            endpoint_plan = self.endpoint_planner.plan(
-                row,
-                payload,
-                enforce_manual_endpoint_policy=False,
-            )
-        return S3ConnectionAdminUpdatePlan(
-            endpoint=endpoint_plan,
-            rgw_identity=S3ConnectionRgwIdentityPlan.from_update(row, payload),
-            associations=self.associations.prepare_update(row.id, payload),
-        )
 
     def _delete_entry(self, row: DBS3Connection) -> None:
         context_id = f"conn-{row.id}"
@@ -684,9 +768,6 @@ class S3ConnectionsService:
         if not manager and not browser:
             raise ValueError("At least one access flag must be enabled")
         return manager, browser
-
-    def _refresh_detected_capabilities(self, row: DBS3Connection) -> None:
-        refresh_connection_detected_capabilities(row)
 
     def touch_usage(self, row: DBS3Connection) -> None:
         now = utcnow()

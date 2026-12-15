@@ -1118,8 +1118,8 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
     monkeypatch,
 ):
     monkeypatch.setattr(
-        "app.services.s3_connections_service.refresh_connection_detected_capabilities",
-        lambda row: None,
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *_: False,
     )
     _set_admin_passkey_policy(db_session, True)
     admin = _user(db_session, email="connection-guard-admin@example.com", role=UserRole.UI_SUPERADMIN.value)

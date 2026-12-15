@@ -44,13 +44,14 @@ class S3ConnectionQueryService:
         """Return the single scope used by every Admin selector."""
         return (DBS3Connection.is_shared.is_(True),)
 
-    def get_admin_shared(self, connection_id: int) -> DBS3Connection:
-        row = self.db.scalar(
-            select(DBS3Connection).where(
-                *self.admin_shared_predicates(),
-                DBS3Connection.id == connection_id,
-            )
+    def get_admin_shared(self, connection_id: int, *, for_update: bool = False) -> DBS3Connection:
+        statement = select(DBS3Connection).where(
+            *self.admin_shared_predicates(),
+            DBS3Connection.id == connection_id,
         )
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        row = self.db.scalar(statement)
         if row is None:
             raise S3ConnectionNotFoundError("S3Connection not found")
         return row
@@ -61,14 +62,16 @@ class S3ConnectionQueryService:
             raise S3ConnectionNotFoundError("S3Connection not found")
         return row
 
-    def get_owned(self, user_id: int, connection_id: int) -> DBS3Connection:
-        row = self.db.scalar(
-            select(DBS3Connection).where(
-                DBS3Connection.created_by_user_id == user_id,
-                DBS3Connection.id == connection_id,
-            )
+    def get_owned(self, user_id: int, connection_id: int, *, for_update: bool = False) -> DBS3Connection:
+        statement = select(DBS3Connection).where(
+            DBS3Connection.created_by_user_id == user_id,
+            DBS3Connection.id == connection_id,
+            DBS3Connection.is_shared.is_(False),
         )
-        if row is None or row.is_shared:
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        row = self.db.scalar(statement)
+        if row is None:
             raise S3ConnectionNotFoundError("S3Connection not found")
         return row
 
