@@ -1479,7 +1479,7 @@ def test_stop_cannot_interrupt_preparation_or_cleanup(prepared):
     assert migration.status == "draft" and migration.preparation_status == "checking"
 
 
-def test_active_destination_probe_exercises_multipart_tags_and_cleanup(prepared):
+def test_active_destination_probe_exercises_multipart_tags_and_cleanup(prepared, db_session):
     service, migration, _ = prepared
     item = migration.items[0]
     migration.lock_target_writes = False
@@ -1492,16 +1492,27 @@ def test_active_destination_probe_exercises_multipart_tags_and_cleanup(prepared)
     client.create_multipart_upload.return_value = {"UploadId": "upload"}
     client.upload_part.return_value = {"ETag": "etag"}
     service._context_client = Mock(return_value=client)
-    service._precheck_bucket_exists = Mock(side_effect=[True, False])
-    service._buckets.create_bucket = Mock(
-        side_effect=lambda *args, **kwargs: item.preparation_effects
-        or pytest.fail("Intent was not saved")
-    )
+    service._precheck_bucket_exists = Mock(side_effect=[False, True, False])
+
+    def create_probe(*_args, **_kwargs):
+        assert item.preparation_effects["probe_bucket"]["creation_confirmed"] is False
+
+    service._buckets.create_bucket = Mock(side_effect=create_probe)
     service._buckets.delete_bucket = Mock()
+    confirm_probe = service._confirm_probe_bucket_creation
+
+    def confirm_after_sqlite_retry(probe_item, probe):
+        with fail_next_sqlite_statement_with_busy_snapshot(db_session, "UPDATE bucket_migration_items") as statements:
+            confirm_probe(probe_item, probe)
+        assert len(statements) >= 2
+        assert item.preparation_effects["probe_bucket"]["creation_confirmed"] is True
+
+    service._confirm_probe_bucket_creation = confirm_after_sqlite_retry
     BucketMigrationService._precheck_destination(
         service, migration, item, source, target, strategy="current_only"
     )
     assert item.preparation_effects is None
+    service._buckets.create_bucket.assert_called_once()
     assert client.put_object.call_args.kwargs["Key"] == MIGRATION_PROBE_OBJECT_KEY
     client.put_object_tagging.assert_called_once()
     client.get_object_tagging.assert_called_once()
@@ -1515,12 +1526,11 @@ def test_destination_probe_types_provider_failure_after_cleanup(prepared):
     item = migration.items[0]
     source = service._resolve_context(migration.source_context_id)
     target = service._resolve_context(migration.target_context_id)
-    service._journal_preparation_effect = Mock()
-    service._run_destination_probe = Mock(
+    service._buckets.create_bucket = Mock()
+    service._configuration.set_versioning = Mock(
         side_effect=S3OperationError("destination provider unavailable")
     )
     service._cleanup_destination_probe_bucket = Mock()
-    service._clear_preparation_effect = Mock()
 
     with pytest.raises(
         MigrationPrecheckError,
@@ -1532,11 +1542,11 @@ def test_destination_probe_types_provider_failure_after_cleanup(prepared):
             item,
             source,
             target,
-            strategy="current_only",
+            strategy="version_aware",
         )
 
-    service._cleanup_destination_probe_bucket.assert_called_once()
-    service._clear_preparation_effect.assert_called_once()
+    assert service._cleanup_destination_probe_bucket.call_args.kwargs["creation_confirmed"] is True
+    assert item.preparation_effects is None
 
 
 def test_destination_probe_does_not_retype_unexpected_runtime_failure(prepared):
@@ -1544,12 +1554,11 @@ def test_destination_probe_does_not_retype_unexpected_runtime_failure(prepared):
     item = migration.items[0]
     source = service._resolve_context(migration.source_context_id)
     target = service._resolve_context(migration.target_context_id)
-    service._journal_preparation_effect = Mock()
+    service._buckets.create_bucket = Mock()
     service._run_destination_probe = Mock(
         side_effect=RuntimeError("unexpected destination regression")
     )
     service._cleanup_destination_probe_bucket = Mock()
-    service._clear_preparation_effect = Mock()
 
     with pytest.raises(RuntimeError, match="unexpected destination regression"):
         BucketMigrationService._precheck_destination(
@@ -1562,7 +1571,57 @@ def test_destination_probe_does_not_retype_unexpected_runtime_failure(prepared):
         )
 
     service._cleanup_destination_probe_bucket.assert_called_once()
-    service._clear_preparation_effect.assert_called_once()
+    assert item.preparation_effects is None
+
+
+@pytest.mark.parametrize("code", ["BucketAlreadyExists", "BucketAlreadyOwnedByYou"])
+def test_destination_probe_never_cleans_a_bucket_rejected_at_creation(prepared, code):
+    service, migration, _ = prepared
+    item = migration.items[0]
+    source = service._resolve_context(migration.source_context_id)
+    target = service._resolve_context(migration.target_context_id)
+
+    def reject_creation(*_args, **_kwargs):
+        try:
+            raise ClientError({"Error": {"Code": code}}, "CreateBucket")
+        except ClientError as exc:
+            raise S3OperationError(code) from exc
+
+    service._buckets.create_bucket = Mock(side_effect=reject_creation)
+    service._buckets.delete_bucket = Mock()
+    service._configuration.delete_policy = Mock()
+    service._precheck_bucket_exists = Mock(side_effect=lambda *_args: (
+        service._buckets.create_bucket.called and not service._buckets.delete_bucket.called
+    ))
+
+    with pytest.raises(MigrationPrecheckError, match="is already in use"):
+        BucketMigrationService._precheck_destination(
+            service, migration, item, source, target, strategy="current_only"
+        )
+
+    service._configuration.delete_policy.assert_not_called()
+    service._buckets.delete_bucket.assert_not_called()
+    assert item.preparation_effects is None
+
+
+@pytest.mark.parametrize("exists", [True, None])
+def test_destination_probe_requires_confirmed_absence_before_creation(prepared, exists):
+    service, migration, _ = prepared
+    item = migration.items[0]
+    source = service._resolve_context(migration.source_context_id)
+    target = service._resolve_context(migration.target_context_id)
+    service._precheck_bucket_exists = Mock(return_value=exists)
+    service._buckets.create_bucket = Mock()
+    service._buckets.delete_bucket = Mock()
+
+    with pytest.raises(MigrationPrecheckError, match="name .* is unavailable"):
+        BucketMigrationService._precheck_destination(
+            service, migration, item, source, target, strategy="current_only"
+        )
+
+    service._buckets.create_bucket.assert_not_called()
+    service._buckets.delete_bucket.assert_not_called()
+    assert item.preparation_effects is None
 
 
 def test_same_endpoint_probe_uses_in_memory_source_profile(prepared):
@@ -1604,7 +1663,7 @@ def test_same_endpoint_probe_uses_in_memory_source_profile(prepared):
     )
 
 
-def test_probe_interruption_leaves_durable_cleanup_intent(prepared):
+def test_interrupted_probe_creation_requires_verifying_absence_for_recovery(prepared):
     service, migration, _ = prepared
     item = migration.items[0]
     migration.lock_target_writes = False
@@ -1618,9 +1677,40 @@ def test_probe_interruption_leaves_durable_cleanup_intent(prepared):
         )
     effect = item.preparation_effects["probe_bucket"]
     assert effect["bucket"].startswith("bkr-mig-precheck-")
+    assert effect["creation_confirmed"] is False
+    service._precheck_bucket_exists = Mock(return_value=True)
+    service._configuration.delete_policy = Mock()
+    service._buckets.delete_bucket = Mock()
+    with pytest.raises(MigrationRecoveryError, match="was not confirmed"):
+        service._recover_preparation_effects(migration)
+    assert item.preparation_effects["probe_bucket"] == effect
+    service._buckets.delete_bucket.assert_not_called()
+    service._configuration.delete_policy.assert_not_called()
+
+    service._precheck_bucket_exists.return_value = False
+    service._recover_preparation_effects(migration)
+    assert item.preparation_effects is None
+
+
+def test_interruption_after_probe_creation_retains_confirmed_recovery_record(prepared):
+    service, migration, _ = prepared
+    item = migration.items[0]
+    migration.lock_target_writes = False
+    service._commit()
+    source = service._resolve_context(migration.source_context_id)
+    target = service._resolve_context(migration.target_context_id)
+    service._buckets.create_bucket = Mock()
+    service._run_destination_probe = Mock(side_effect=KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        BucketMigrationService._precheck_destination(
+            service, migration, item, source, target, strategy="current_only"
+        )
+
+    assert item.preparation_effects["probe_bucket"]["creation_confirmed"] is True
     service._precheck_bucket_exists = Mock(side_effect=[True, False])
     service._buckets.delete_bucket = Mock()
     service._recover_preparation_effects(migration)
+    service._buckets.delete_bucket.assert_called_once()
     assert item.preparation_effects is None
 
 
@@ -1631,6 +1721,7 @@ def test_probe_cleanup_unknown_state_keeps_recovery_record(prepared):
         "probe_bucket": {
             "context_id": migration.target_context_id,
             "bucket": "temporary-bucket",
+            "creation_confirmed": True,
         }
     }
     service._precheck_bucket_exists = Mock(side_effect=[True, True])

@@ -20,6 +20,7 @@ from app.services.s3_client import S3OperationError
 from app.services.s3_deletion import BucketNotEmptyError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
+from app.utils.s3_errors import matches_s3_error
 from app.utils.time import utcnow
 from .command_state import MigrationCommandState
 from .diagnostics import (
@@ -305,56 +306,52 @@ class BucketMigrationPreparationMixin:
         checkpoint = self._preparation_checkpoint
         if checkpoint:
             checkpoint()
-        item_id = int(item.id)
-        migration_id = int(item.migration_id)
         payload_snapshot = deepcopy(payload)
-        updated_at = utcnow()
 
-        def journal_once(
-            _migration: BucketMigration,
-            current: BucketMigrationItem,
-        ) -> None:
-            self._assert_workflow_lease()
-            effects = dict(current.preparation_effects or {})
+        def add_effect(effects: dict) -> None:
             if name in effects:
                 raise RuntimeError(
                     "An earlier temporary change needs restoration before another test"
                 )
             effects[name] = deepcopy(payload_snapshot)
-            current.preparation_effects = effects
-            current.updated_at = updated_at
 
-        _migration, current = self._persist_item_checkpoint(
-            migration_id,
-            item_id,
-            journal_once,
-        )
-        set_committed_value(
-            item,
-            "preparation_effects",
-            deepcopy(current.preparation_effects),
-        )
-        set_committed_value(item, "updated_at", current.updated_at)
+        self._update_preparation_effects(item, add_effect)
+
+    def _confirm_probe_bucket_creation(self, item, probe: str) -> None:
+        def confirm(effects: dict) -> None:
+            effect = effects.get("probe_bucket")
+            if not effect or effect["bucket"] != probe:
+                raise WorkerLeaseLostError("The temporary destination recovery record changed during creation")
+            effects["probe_bucket"] = {**effect, "creation_confirmed": True}
+
+        self._update_preparation_effects(item, confirm)
 
     def _clear_preparation_effect(self, item, name: str) -> None:
+        def clear(effects: dict) -> None:
+            effects.pop(name, None)
+
+        self._update_preparation_effects(item, clear)
+
+    def _update_preparation_effects(self, item, update_effects: Callable[[dict], None]) -> None:
         item_id = int(item.id)
         migration_id = int(item.migration_id)
         updated_at = utcnow()
 
-        def clear_once(
+        def update_once(
             _migration: BucketMigration,
             current: BucketMigrationItem,
         ) -> None:
-            self._assert_workflow_lease()
+            if int(current.migration_id) != migration_id:
+                raise WorkerLeaseLostError("Preparation item no longer belongs to this migration")
             effects = dict(current.preparation_effects or {})
-            effects.pop(name, None)
+            update_effects(effects)
             current.preparation_effects = effects or None
             current.updated_at = updated_at
 
         _migration, current = self._persist_item_checkpoint(
             migration_id,
             item_id,
-            clear_once,
+            update_once,
         )
         set_committed_value(
             item,
@@ -375,6 +372,7 @@ class BucketMigrationPreparationMixin:
                         context,
                         bucket,
                         policy_tested=bool(effect.get("policy_tested")),
+                        creation_confirmed=effect["creation_confirmed"] is True,
                     )
                 else:
                     self._restore_checked_policy(
@@ -412,6 +410,7 @@ class BucketMigrationPreparationMixin:
         probe: str,
         *,
         policy_tested: bool,
+        creation_confirmed: bool,
     ) -> None:
         self._assert_workflow_lease()
         ensure_manager_migration_bucket_allowed(self.db, target_ctx.execution_context, probe)
@@ -419,16 +418,18 @@ class BucketMigrationPreparationMixin:
             exists = self._precheck_bucket_exists(target_ctx, probe)
             if exists is None:
                 raise MigrationRecoveryError(
-                    "Unable to establish whether the temporary probe bucket still exists"
+                    f"Unable to establish whether temporary bucket '{probe}' still exists"
                 )
-            if exists:
-                if policy_tested:
-                    self._configuration.delete_policy(
-                        probe, target_ctx.execution_context
-                    )
-                self._buckets.delete_bucket(
-                    probe, target_ctx.execution_context, force=True
+            if not exists:
+                return
+            if not creation_confirmed:
+                raise MigrationRecoveryError(
+                    f"Creation of temporary bucket '{probe}' was not confirmed. "
+                    "Verify ownership before removing it, then retry recovery."
                 )
+            if policy_tested:
+                self._configuration.delete_policy(probe, target_ctx.execution_context)
+            self._buckets.delete_bucket(probe, target_ctx.execution_context, force=True)
             if self._precheck_bucket_exists(target_ctx, probe) is not False:
                 raise MigrationRecoveryError(
                     "Temporary bucket removal could not be verified"
@@ -550,6 +551,9 @@ class BucketMigrationPreparationMixin:
         strategy: str,
     ) -> None:
         probe = migration_probe_bucket_name(migration.id)
+        ensure_manager_migration_bucket_allowed(self.db, target_ctx.execution_context, probe)
+        if self._precheck_bucket_exists(target_ctx, probe) is not False:
+            raise MigrationPrecheckError(f"Temporary destination bucket name '{probe}' is unavailable")
         policy_tested = bool(
             migration.lock_target_writes or migration.copy_bucket_settings
         )
@@ -560,10 +564,17 @@ class BucketMigrationPreparationMixin:
                 "context_id": target_ctx.context_id,
                 "bucket": probe,
                 "policy_tested": policy_tested,
+                "creation_confirmed": False,
             },
         )
         error = None
+        creation_confirmed = False
         try:
+            self._buckets.create_bucket(
+                probe, target_ctx.execution_context, location_constraint=target_ctx.region,
+            )
+            self._confirm_probe_bucket_creation(item, probe)
+            creation_confirmed = True
             self._run_destination_probe(
                 migration,
                 item,
@@ -573,13 +584,21 @@ class BucketMigrationPreparationMixin:
                 source_profile=source_profile,
                 strategy=strategy,
             )
-        except Exception as exc:  # Cleanup must run for any probe failure.
+        except WorkerLeaseLostError:
+            raise
+        except Exception as exc:
+            if not creation_confirmed and matches_s3_error(
+                exc, codes={"BucketAlreadyExists", "BucketAlreadyOwnedByYou"},
+            ):
+                self._clear_preparation_effect(item, "probe_bucket")
+                raise MigrationPrecheckError(f"Temporary destination bucket name '{probe}' is already in use") from exc
             error = exc
         try:
             self._cleanup_destination_probe_bucket(
                 target_ctx,
                 probe,
                 policy_tested=policy_tested,
+                creation_confirmed=creation_confirmed,
             )
             self._clear_preparation_effect(item, "probe_bucket")
         except MigrationRecoveryError as cleanup_error:
@@ -615,13 +634,8 @@ class BucketMigrationPreparationMixin:
         source_profile: Optional[dict[str, Any]],
         strategy: str,
     ) -> None:
-        self._buckets.create_bucket(
-            probe,
-            target_ctx.execution_context,
-            versioning=strategy == "version_aware",
-            location_constraint=target_ctx.region,
-            object_lock_enabled=False,
-        )
+        if strategy == "version_aware":
+            self._configuration.set_versioning(probe, target_ctx.execution_context, True)
         if migration.copy_bucket_settings:
             self._copy_bucket_settings(
                 source_ctx.execution_context,

@@ -1,5 +1,16 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Migration probe bucket recovery
+
+Stop the old migration workers before applying
+`0290_confirm_migration_probe_creation`, then start the updated backend.
+Preparation now records a successful probe bucket creation before
+running its remaining checks. Recovery requires this record before removing a
+bucket. Existing probe records lack creation confirmation and are migrated as
+unconfirmed. Recovery can clear these records once it verifies the bucket is
+absent. If the bucket exists, verify its origin before removing it and retry
+recovery. Resolve unconfirmed probe records before downgrading.
+
 ## Bucket migration diagnostic counts
 
 Apply revision `0289_derive_precheck_diagnostic_counts` before starting the

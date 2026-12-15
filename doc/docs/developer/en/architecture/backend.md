@@ -248,7 +248,9 @@ Source and target execution identities remain governed by effective context acce
 
 Temporary policy changes and probe buckets have durable restoration records before
 mutation. Recovery is repeatable and policy/removal verification is mandatory before
-clearing the journal. Target provenance permits resuming owned destinations without
+clearing the journal. A probe bucket can be deleted only after a successful creation
+was recorded. Recovery clears an unconfirmed probe record when it verifies the
+bucket is absent. Target provenance permits resuming owned destinations without
 adopting an unrelated existing bucket. The create/record boundary intentionally fails
 closed if ownership cannot be established after interruption.
 
