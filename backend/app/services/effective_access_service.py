@@ -16,7 +16,7 @@ from app.core.domain_enums import BrowserAccessMode, ManagerAccountRole, Storage
 from app.core.runtime_surfaces import runtime_surface_enabled
 from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3ConnectionTag, S3User, StorageEndpoint, StorageEndpointTag, UiGroup, User
 from app.models.app_settings import GeneralSettings
-from app.models.user import EffectiveUserAccess, LinkedUiGroup, ManagerToolAccess
+from app.models.user import EffectiveUserAccess, ManagerToolAccess
 from app.services.access_context_contracts import BucketMigrationAccessScope, EffectiveAccountLink
 from app.services.association_names import load_s3_user_names, load_shared_s3_connection_names
 from app.services.effective_access_contracts import (
@@ -223,7 +223,6 @@ class EffectiveAccessService:
                 account_links.append(link)
             account_links.sort(key=lambda link: link.account_id)
 
-            manager_browser_s3_user_ids: list[int] = []
             s3_user_browser_sources: dict[int, tuple[EffectiveAccessSource, ...]] = {}
             for s3_user_id in sorted(s3_user_grants.sources_by_user[user_id]):
                 browser_sources = list(
@@ -240,17 +239,12 @@ class EffectiveAccessService:
                             EffectiveAccessSource(kind=automatic_state.source)
                         )
                 if browser_sources:
-                    manager_browser_s3_user_ids.append(s3_user_id)
                     s3_user_browser_sources[s3_user_id] = self._ordered_sources(
                         browser_sources
                     )
             resolved_by_user[user_id] = ResolvedUserAccess(
                 group_ids=[int(group.id) for group in user_groups],
-                group_details=[LinkedUiGroup(id=group.id, name=group.name) for group in user_groups],
                 account_links=account_links,
-                s3_user_ids=sorted(s3_user_grants.sources_by_user[user_id]),
-                manager_browser_s3_user_ids=manager_browser_s3_user_ids,
-                s3_connection_ids=sorted(connection_sources_by_user[user_id]),
                 can_access_ceph_admin=features.can_access_ceph_admin,
                 can_access_storage_ops=features.can_access_storage_ops,
                 can_create_manual_private_connections=features.can_create_manual_private_connections,

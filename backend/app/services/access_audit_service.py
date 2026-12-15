@@ -163,12 +163,12 @@ class AccessAuditService:
         s3_user_ids = {
             s3_user_id
             for resolved in resolved_by_user.values()
-            for s3_user_id in resolved.s3_user_ids
+            for s3_user_id in resolved.s3_user_sources
         }
         connection_ids = {
             connection_id
             for resolved in resolved_by_user.values()
-            for connection_id in resolved.s3_connection_ids
+            for connection_id in resolved.s3_connection_sources
         }
         for resolved in resolved_by_user.values():
             for kind, resource_id in resolved.browser_access:
@@ -302,8 +302,7 @@ class AccessAuditService:
         s3_users: dict[int, S3User],
     ) -> list[AccessAuditRow]:
         rows: list[AccessAuditRow] = []
-        browser_s3_user_ids = set(resolved.manager_browser_s3_user_ids)
-        resource_ids = set(resolved.s3_user_ids)
+        resource_ids = set(resolved.s3_user_sources)
         resource_ids.update(resource_id for kind, resource_id in resolved.browser_access if kind == "s3_user")
         for s3_user_id in sorted(resource_ids):
             s3_user = s3_users.get(s3_user_id)
@@ -312,14 +311,14 @@ class AccessAuditService:
             rights = [
                 self._right(
                     "rgw_user_access",
-                    resolved.s3_user_sources.get(s3_user_id, ()),
+                    resolved.s3_user_sources[s3_user_id],
                 )
-            ] if s3_user_id in resolved.s3_user_ids else []
-            if s3_user_id in browser_s3_user_ids:
+            ] if resolved.has_s3_user(s3_user_id) else []
+            if resolved.can_browse_s3_user(s3_user_id):
                 rights.append(
                     self._right(
                         "manager_browser_data_access",
-                        resolved.s3_user_browser_sources.get(s3_user_id, ()),
+                        resolved.s3_user_browser_sources[s3_user_id],
                     )
                 )
             rights.extend(self._standalone_browser_rights(resolved, "s3_user", s3_user_id))
@@ -346,15 +345,15 @@ class AccessAuditService:
         connections: dict[int, S3Connection],
     ) -> list[AccessAuditRow]:
         rows: list[AccessAuditRow] = []
-        resource_ids = set(resolved.s3_connection_ids)
+        resource_ids = set(resolved.s3_connection_sources)
         resource_ids.update(resource_id for kind, resource_id in resolved.browser_access if kind == "connection")
         for connection_id in sorted(resource_ids):
             connection = connections.get(connection_id)
             if connection is None:
                 continue
             rights = [
-                self._right("shared_connection_access", resolved.s3_connection_sources.get(connection_id, ()))
-            ] if connection_id in resolved.s3_connection_ids else []
+                self._right("shared_connection_access", resolved.s3_connection_sources[connection_id])
+            ] if connection_id in resolved.s3_connection_sources else []
             rights.extend(self._standalone_browser_rights(resolved, "connection", connection_id))
             rows.append(
                 AccessAuditRow(

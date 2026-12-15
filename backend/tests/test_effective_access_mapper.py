@@ -8,13 +8,13 @@ from app.services.mappers.effective_access import effective_user_access_from_res
 
 
 def test_resolved_user_access_checks_grant_membership_without_changing_grants() -> None:
+    direct = (EffectiveAccessSource(kind="direct"),)
     resolved = ResolvedUserAccess(
         group_ids=[],
-        group_details=[],
         account_links=[],
-        s3_user_ids=[7, 8],
-        manager_browser_s3_user_ids=[7],
-        s3_connection_ids=[],
+        s3_user_sources={8: direct, 7: direct, 6: direct},
+        s3_user_browser_sources={7: direct, 6: direct},
+        s3_connection_sources={12: direct, 11: direct},
         can_access_ceph_admin=False,
         can_access_storage_ops=False,
         can_create_manual_private_connections=False,
@@ -24,6 +24,9 @@ def test_resolved_user_access_checks_grant_membership_without_changing_grants() 
         browser_advanced_features_enabled=False,
     )
 
+    assert resolved.s3_user_ids == [6, 7, 8]
+    assert resolved.manager_browser_s3_user_ids == [6, 7]
+    assert resolved.s3_connection_ids == [11, 12]
     assert resolved.has_s3_user(7) is True
     assert resolved.has_s3_user(9) is False
     assert resolved.can_browse_s3_user(7) is True
@@ -31,6 +34,8 @@ def test_resolved_user_access_checks_grant_membership_without_changing_grants() 
 
 
 def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks() -> None:
+    direct = (EffectiveAccessSource(kind="direct"),)
+    inherited = (EffectiveAccessSource(kind="group", group_id=4, group_name="Operators"),)
     group_source = EffectiveAccountGroupRole(
         group_id=4,
         group_name="Operators",
@@ -40,7 +45,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
     )
     resolved = ResolvedUserAccess(
         group_ids=[4],
-        group_details=[],
         account_links=[
             EffectiveAccountLink(
                 account_id=42,
@@ -51,9 +55,9 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
                 group_sources=(group_source,),
             )
         ],
-        s3_user_ids=[7, 8],
-        manager_browser_s3_user_ids=[7],
-        s3_connection_ids=[11, 12],
+        s3_user_sources={8: inherited, 7: direct},
+        s3_user_browser_sources={7: direct},
+        s3_connection_sources={12: inherited, 11: direct},
         can_access_ceph_admin=True,
         can_access_storage_ops=True,
         can_create_manual_private_connections=False,
@@ -73,10 +77,6 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
                 EffectiveAccessSource(kind="group", group_id=4, group_name="Operators"),
             ),
             "private_connection_create": (EffectiveAccessSource(kind="direct"),),
-            "managed_private_connection_provision": (
-                EffectiveAccessSource(kind="platform"),
-                EffectiveAccessSource(kind="group", group_id=4, group_name="Operators"),
-            ),
             "multisite_endpoint_switching": (
                 EffectiveAccessSource(kind="group", group_id=4, group_name="Operators"),
             ),
