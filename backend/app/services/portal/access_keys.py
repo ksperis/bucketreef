@@ -22,6 +22,7 @@ from app.models.portal_access_keys import (
     PortalAccessKeysState,
     PortalIAMUser,
 )
+from app.services.iam_verified_mutations import delete_iam_access_key, update_iam_access_key_status
 from app.services.managed_resource_naming import (
     PORTAL_EXTERNAL_STORAGE_SPACE_SID,
     portal_external_iam_username,
@@ -636,17 +637,11 @@ class PortalAccessKeysMixin:
         if active:
             self._sync_personal_access_key_permissions(user, access, iam_service, link)
         status_value = "Active" if active else "Inactive"
-        iam_service.update_access_key_status(link.iam_username, access_key_id, status_value)
-        metas = iam_service.list_access_keys(link.iam_username)
-        meta = next((m for m in metas if m.access_key_id == access_key_id), None)
-        if meta is None:
-            raise PortalNotFoundError("Clé introuvable après mise à jour")
+        meta = update_iam_access_key_status(iam_service, link.iam_username, access_key_id, status_value)
         return portal_access_key_from_iam_metadata(
             meta,
             is_portal=False,
             deletable=True,
-            active_default=active,
-            status=meta.status or status_value,
         )
 
     def delete_access_key(self, user: User, access: "AccountAccess", access_key_id: str) -> Optional[PortalAccessKey]:
@@ -710,5 +705,5 @@ class PortalAccessKeysMixin:
             raise PortalAccessKeyProtected("Cannot delete the portal access key")
         if not link.iam_username:
             raise PortalOperationError("IAM username missing for this portal user")
-        iam_service.delete_access_key(link.iam_username, access_key_id)
+        delete_iam_access_key(iam_service, link.iam_username, access_key_id)
         return None

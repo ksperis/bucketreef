@@ -19,7 +19,6 @@ from app.core.domain_errors import (
 )
 from app.db import AccountIAMUser, PortalExternalAccessCredential, PortalIAMRevocation, User
 from app.models.iam import (
-    AccessKey,
     IAMGroup,
     IAMGroupCreate,
     IAMRole,
@@ -40,7 +39,6 @@ from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
 from app.services.resource_name_validation import validate_inline_policy_requests
 from app.services.rgw_iam import RGWIAMError, RGWIAMService, get_iam_service_for_execution_context
 from app.services.s3_execution_context import S3ExecutionContext
-from app.utils.s3_errors import matches_s3_error
 
 
 _IAMIdentity = TypeVar("_IAMIdentity", IAMUser, IAMGroup)
@@ -184,38 +182,6 @@ def load_iam_user_details(service: RGWIAMService, user: IAMUser) -> IAMUser:
     user.inline_policies = inline or None
     user.has_keys = bool(service.list_access_keys(user.name))
     return user
-
-
-def update_iam_access_key_status(
-    service: RGWIAMService, user_name: str, access_key_id: str, status: str,
-) -> AccessKey:
-    service.update_access_key_status(user_name, access_key_id, status)
-    updated = next(
-        (key for key in service.list_access_keys(user_name) if key.access_key_id == access_key_id),
-        None,
-    )
-    if updated is None or updated.status != status:
-        raise RGWIAMError("IAM access key status update could not be confirmed")
-    return updated
-
-
-def delete_iam_access_key(service: RGWIAMService, user_name: str, access_key_id: str) -> None:
-    service.delete_access_key(user_name, access_key_id)
-    try:
-        remaining = service.list_access_keys(user_name)
-    except RGWIAMError as exc:
-        # ListAccessKeys returns NoSuchEntity when the user has already disappeared.
-        if matches_s3_error(exc, codes={"NoSuchEntity"}):
-            return
-        raise
-    if any(key.access_key_id == access_key_id for key in remaining):
-        raise RGWIAMError("IAM access key deletion could not be confirmed")
-
-
-def delete_iam_user(service: RGWIAMService, user_name: str) -> None:
-    service.delete_user(user_name)
-    if service.get_user(user_name) is not None:
-        raise RGWIAMError("IAM user deletion could not be confirmed")
 
 
 def update_iam_identity(

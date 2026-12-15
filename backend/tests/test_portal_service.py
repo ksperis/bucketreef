@@ -9723,7 +9723,8 @@ def test_personal_key_creation_retries_storage_space_projection_before_issuing_k
 
 
 @pytest.mark.parametrize("active", [True, False])
-def test_personal_key_status_projects_permissions_before_activation(db_session, monkeypatch, active):
+@pytest.mark.parametrize("observed", ["matching", "opposite", "unknown", "missing"])
+def test_personal_key_status_projects_permissions_before_activation(db_session, monkeypatch, active, observed):
     account = make_s3_account(db_session, name="personal-key-status")
     user = User(email="personal-key-status@example.com", hashed_password="x", role="ui_user")
     db_session.add_all([account, user])
@@ -9734,7 +9735,15 @@ def test_personal_key_status_projects_permissions_before_activation(db_session, 
     link = AccountIAMUser(user_id=user.id, account_id=account.id, iam_user_id="managed-uid", iam_username=username)
     iam = Mock()
     status = "Active" if active else "Inactive"
-    iam.list_access_keys.return_value = [IAMAccessKey(access_key_id="AK-PERSONAL", status=status)]
+    keys = [IAMAccessKey(access_key_id="AK-OTHER", status=status)]
+    if observed != "missing":
+        observed_status = {
+            "matching": status,
+            "opposite": "Inactive" if active else "Active",
+            "unknown": None,
+        }[observed]
+        keys.append(IAMAccessKey(access_key_id="AK-PERSONAL", status=observed_status))
+    iam.list_access_keys.return_value = keys
     monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
     monkeypatch.setattr(service, "_ensure_portal_user", lambda *_args: (link, None, False))
     monkeypatch.setattr(service, "get_effective_portal_settings", lambda _account: portal_settings_fixture())
@@ -9755,10 +9764,52 @@ def test_personal_key_status_projects_permissions_before_activation(db_session, 
             projection.assert_not_called()
 
     iam.update_access_key_status.side_effect = update_status
-    result = service.update_access_key_status(user, access, "AK-PERSONAL", active)
-
-    assert result.status == status
+    if observed == "matching":
+        result = service.update_access_key_status(user, access, "AK-PERSONAL", active)
+        assert result.status == status
+        assert result.is_active is active
+    else:
+        with pytest.raises(RGWIAMError, match="status update could not be confirmed"):
+            service.update_access_key_status(user, access, "AK-PERSONAL", active)
     iam.update_access_key_status.assert_called_once_with(username, "AK-PERSONAL", status)
+
+
+@pytest.mark.parametrize("observed", ["absent", "present", "missing_user", "denied"])
+def test_personal_key_deletion_requires_provider_confirmation(db_session, monkeypatch, observed):
+    account = make_s3_account(db_session, name="personal-key-deletion")
+    user = User(email="personal-key-deletion@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.commit()
+    service = PortalService(db_session)
+    access = _portal_access(account, user)
+    username = portal_iam_username(account.id, user.id)
+    link = AccountIAMUser(user_id=user.id, account_id=account.id, iam_user_id="managed-uid", iam_username=username)
+    iam = Mock()
+    keys = [IAMAccessKey(access_key_id="AK-OTHER", status="Active")]
+    if observed == "present":
+        keys.append(IAMAccessKey(access_key_id="AK-PERSONAL", status="Active"))
+    iam.list_access_keys.return_value = keys
+
+    if observed in {"missing_user", "denied"}:
+        def fail_inventory(_username):
+            code = "NoSuchEntity" if observed == "missing_user" else "AccessDenied"
+            cause = ClientError({"Error": {"Code": code, "Message": code}}, "ListAccessKeys")
+            raise RGWIAMError("Unable to list IAM access keys") from cause
+
+        iam.list_access_keys.side_effect = fail_inventory
+
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam)
+    monkeypatch.setattr(service, "_ensure_portal_user", lambda *_args: (link, None, False))
+    monkeypatch.setattr(service, "get_effective_portal_settings", lambda _account: portal_settings_fixture())
+    monkeypatch.setattr(service, "_sync_user_group_membership", Mock())
+
+    if observed in {"absent", "missing_user"}:
+        assert service.delete_access_key(user, access, "AK-PERSONAL") is None
+    else:
+        with pytest.raises(RGWIAMError):
+            service.delete_access_key(user, access, "AK-PERSONAL")
+    iam.delete_access_key.assert_called_once_with(username, "AK-PERSONAL")
+    iam.list_access_keys.assert_called_once_with(username)
 
 
 @pytest.mark.parametrize(

@@ -2098,6 +2098,11 @@ Portal `POST /portal/access-keys` now requires a request body with an explicit
 choice for personal and external access-key creation, so the backend no longer
 treats an omitted body or target as an implicit personal-key request.
 
+Personal Portal access-key status changes and deletions now use the same
+provider confirmation as Manager IAM access keys. A missing or mismatched
+status, or an unconfirmed deletion, returns an upstream error. External
+Portal credentials retain their separate revocation workflow.
+
 Deploy the backend and bundled frontend together. No database migration is
 required.
 

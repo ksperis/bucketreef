@@ -43,18 +43,20 @@ from app.routers.resource_name_validation import (
 )
 from app.services.audit_service import AuditService
 from app.services.access_key_metadata_service import AccessKeyMetadataService, persist_created_key_metadata
+from app.services.iam_verified_mutations import (
+    delete_iam_access_key,
+    delete_iam_user,
+    update_iam_access_key_status,
+)
 from app.services.manager_iam_support import (
     annotate_managed_user,
     attach_iam_policy,
     create_iam_user,
-    delete_iam_access_key,
-    delete_iam_user,
     load_iam_user_details,
     load_inline_policies,
     managed_iam_principal,
     managed_iam_principals,
     save_inline_policy,
-    update_iam_access_key_status,
     update_iam_user,
     validate_iam_user_create,
 )
