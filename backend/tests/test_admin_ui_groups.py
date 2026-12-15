@@ -214,25 +214,26 @@ def test_ui_group_crud_defaults_and_rejects_private_connections(client: TestClie
     assert payload["account_links"] == [
         {
             "account_id": account.id,
+            "name": "group-account",
+            "rgw_account_id": "RGW-group-account",
             "manager_role": ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
             "portal_role": None,
             "allow_manager_browser_data_access": True,
             "browser_mode": None,
         }
     ]
-    assert payload["account_details"] == [
-        {"id": account.id, "name": "group-account", "rgw_account_id": "RGW-group-account"}
-    ]
+    assert "account_details" not in payload
     assert "s3_users" not in payload
     assert payload["s3_user_links"] == [
         {
             "s3_user_id": s3_user.id,
+            "name": "group-s3-user",
             "allow_manager_browser_data_access": True,
             "manager_access": True,
             "browser_mode": None,
         }
     ]
-    assert payload["s3_user_details"] == [{"id": s3_user.id, "name": "group-s3-user"}]
+    assert "s3_user_details" not in payload
     assert "s3_connections" not in payload
     assert payload["s3_connection_details"] == [
         {

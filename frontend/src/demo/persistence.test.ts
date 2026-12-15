@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { disableManagerBrowserAssociationGrants } from "./persistence";
+import { disableManagerBrowserAssociationGrants, removeRedundantPrincipalStorageDetails } from "./persistence";
 import { createSeed } from "./state";
 
 describe("demo persistence migrations", () => {
+  it("drops redundant principal labels without changing direct grants", () => {
+    const state = createSeed();
+    const principals = [...state.users, ...state.groups];
+    const original = JSON.parse(JSON.stringify(principals));
+    for (const principal of principals) {
+      Object.assign(principal, { account_details: [{ id: 1, name: "stale" }], s3_user_details: [{ id: 2, name: "stale" }] });
+    }
+    removeRedundantPrincipalStorageDetails(state);
+    expect(JSON.parse(JSON.stringify(principals))).toEqual(original);
+  });
+
   it("removes Manager Browser data-access grants from every Account and RGW User association", () => {
     const state = createSeed();
     for (const principal of [...state.users, ...state.groups]) {

@@ -4,11 +4,13 @@ import type {
   ManagerToolAccess,
   User,
   UserSummary,
+  UiPrincipalStorageAssociationsOut,
 } from "../api/users";
+import type { UiGroup } from "../api/groups";
 import { resolveDemoAccountGrant } from "./http";
 import { resolveDemoAccountManagerBrowserAccess } from "./managerBrowserAccess";
 import { demoS3UserResources } from "./s3Users";
-import { demoGroupsForUser, settings, type DemoState, type DemoUser } from "./state";
+import { demoGroupsForUser, settings, type DemoGroup, type DemoState, type DemoUser } from "./state";
 
 const MANAGER_TOOLS = [
   "bucket_compare",
@@ -163,14 +165,32 @@ function demoEffectiveAccess(state: DemoState, user: DemoUser): EffectiveUserAcc
   };
 }
 
-export function demoUserView(state: DemoState, user: DemoUser): User {
+function demoPrincipalStorageAssociations(
+  state: DemoState, principal: DemoUser | DemoGroup,
+): Pick<UiPrincipalStorageAssociationsOut, "account_links" | "s3_user_links"> {
   return {
-    ...user,
-    account_details: state.accounts
-      .filter(account => user.account_links.some(link => link.account_id === account.id))
-      .map(({ id, name, rgw_account_id }) => ({ id, name, rgw_account_id })),
-    effective_access: demoEffectiveAccess(state, user),
+    account_links: principal.account_links.flatMap(link => {
+      const account = state.accounts.find(candidate => candidate.id === link.account_id);
+      if (!account) return [];
+      const { account_id, manager_role, portal_role, browser_mode, allow_manager_browser_data_access } = link;
+      return [{ account_id, manager_role, portal_role, browser_mode, allow_manager_browser_data_access,
+        name: account.name, rgw_account_id: account.rgw_account_id }];
+    }),
+    s3_user_links: principal.s3_user_links.map(link => {
+      const user = state.s3Users.find(candidate => candidate.id === link.s3_user_id);
+      const { s3_user_id, manager_access, browser_mode, allow_manager_browser_data_access } = link;
+      return { s3_user_id, manager_access, browser_mode, allow_manager_browser_data_access,
+        name: user?.name || `S3 User #${s3_user_id}` };
+    }),
   };
+}
+
+export function demoUserView(state: DemoState, user: DemoUser): User {
+  return { ...user, ...demoPrincipalStorageAssociations(state, user), effective_access: demoEffectiveAccess(state, user) };
+}
+
+export function demoGroupView(state: DemoState, group: DemoGroup): UiGroup {
+  return { ...group, ...demoPrincipalStorageAssociations(state, group) };
 }
 
 export function demoUserSummary(user: DemoUser): UserSummary {

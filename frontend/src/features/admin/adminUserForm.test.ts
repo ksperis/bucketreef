@@ -47,7 +47,6 @@ function makeUser(overrides: Partial<User> = {}): User {
     account_links: [],
     group_details: [],
     s3_user_links: [],
-    s3_user_details: [],
     s3_connection_details: [],
     openstack_cloud_details: [],
     ...overrides,

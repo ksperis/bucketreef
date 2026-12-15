@@ -76,7 +76,7 @@ describe("demo user projection", () => {
     const user = state.users[7];
     const account = state.accounts[0];
     user.account_links = [];
-    expect(demoUserView(state, user).account_details).toEqual([]);
+    expect(demoUserView(state, user).account_links).toEqual([]);
 
     user.account_links = [{
       account_id: account.id,
@@ -86,14 +86,38 @@ describe("demo user projection", () => {
       browser_mode: "account_root",
     }];
     account.name = "Renamed account";
-    expect(demoUserView(state, user).account_details).toEqual([{
-      id: account.id,
+    expect(demoUserView(state, user).account_links).toEqual([{
+      ...user.account_links[0],
       name: "Renamed account",
       rgw_account_id: account.rgw_account_id,
     }]);
 
     user.account_links = [];
-    expect(demoUserView(state, user).account_details).toEqual([]);
+    expect(demoUserView(state, user).account_links).toEqual([]);
+  });
+
+  it("returns the current resource labels and direct grants for both principal types", async () => {
+    const state = createSeed();
+    const user = state.users[7];
+    const group = state.groups[2];
+    const account = state.accounts[0];
+    const rgwUser = state.s3Users[0];
+    for (const principal of [user, group]) {
+      principal.account_links = [{ account_id: account.id, manager_role: null, portal_role: null,
+        browser_mode: "account_root", allow_manager_browser_data_access: false }];
+      principal.s3_user_links = [{ s3_user_id: rgwUser.id, manager_access: true,
+        browser_mode: "personal_key", allow_manager_browser_data_access: false }];
+    }
+    account.name = "Renamed Account";
+    rgwUser.name = "Renamed RGW User";
+    for (const path of [`/admin/users/${user.id}`, `/admin/groups/${group.id}`]) {
+      const projection = await governance(request(state, path))!.json();
+      expect(projection.account_links).toEqual([{ ...user.account_links[0],
+        name: account.name, rgw_account_id: account.rgw_account_id }]);
+      expect(projection.s3_user_links).toEqual([{ ...user.s3_user_links[0], name: rgwUser.name }]);
+      expect(projection).not.toHaveProperty("account_details");
+      expect(projection).not.toHaveProperty("s3_user_details");
+    }
   });
 
   it("returns account association metadata after updates with grant-only payloads", async () => {

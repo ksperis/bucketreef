@@ -4,7 +4,6 @@ import {
   type AccessAuditRow,
   type AccessAuditScope,
 } from "../api/accessAudit";
-import type { UiGroup } from "../api/groups";
 import { demoBrowserAccountMode, demoBrowserS3UserMode, resolveDemoAccountGrant } from "./http";
 import {
   demoS3UserResources,
@@ -13,7 +12,7 @@ import {
   type DemoManagerBrowserAccessSource,
 } from "./managerBrowserAccess";
 import { listDemoS3Users } from "./s3Users";
-import { demoGroupsForUser, settings, type DemoState, type DemoUser } from "./state";
+import { demoGroupsForUser, settings, type DemoGroup, type DemoState, type DemoUser } from "./state";
 
 type AuditSource = AccessAuditRight["sources"][number];
 type AuditTarget = AccessAuditRow["target"];
@@ -58,7 +57,7 @@ function directSource(): AuditSource {
   return { kind: "direct", group_id: null, group_name: null };
 }
 
-function groupSource(group: UiGroup): AuditSource {
+function groupSource(group: DemoGroup): AuditSource {
   return { kind: "group", group_id: group.id, group_name: group.name };
 }
 
@@ -70,8 +69,8 @@ function managerBrowserAuditSource(source: DemoManagerBrowserAccessSource): Audi
 
 function flagSources(
   userValue: unknown,
-  groups: UiGroup[],
-  groupValue: (group: UiGroup) => unknown,
+  groups: DemoGroup[],
+  groupValue: (group: DemoGroup) => unknown,
 ): AuditSource[] {
   return [
     ...(userValue ? [directSource()] : []),
@@ -119,7 +118,7 @@ function addRight(
   row.rights.push({ code, sources: [...sources], ...selection });
 }
 
-function addPlatformRows(rows: Map<string, AccessAuditRow>, user: DemoUser, groups: UiGroup[]): void {
+function addPlatformRows(rows: Map<string, AccessAuditRow>, user: DemoUser, groups: DemoGroup[]): void {
   const supportsManagerTools = user.role !== "ui_none";
   const supportsCephAdmin = user.role === "ui_admin" || user.role === "ui_superadmin";
   const target: AuditTarget = { id: null, name: "Platform", identifier: null };
@@ -185,7 +184,7 @@ function addAccountRows(rows: Map<string, AccessAuditRow>, state: DemoState, use
   }
 }
 
-function addS3UserRows(rows: Map<string, AccessAuditRow>, state: DemoState, user: DemoUser, groups: UiGroup[]): void {
+function addS3UserRows(rows: Map<string, AccessAuditRow>, state: DemoState, user: DemoUser, groups: DemoGroup[]): void {
   for (const rgwUser of demoS3UserResources(state)) {
     const direct = user.s3_user_links?.find(link => link.s3_user_id === rgwUser.id);
     const inherited = groups.flatMap(group => group.s3_user_links
@@ -212,7 +211,7 @@ function addS3UserRows(rows: Map<string, AccessAuditRow>, state: DemoState, user
   }
 }
 
-function addConnectionRows(rows: Map<string, AccessAuditRow>, state: DemoState, user: DemoUser, groups: UiGroup[]): void {
+function addConnectionRows(rows: Map<string, AccessAuditRow>, state: DemoState, user: DemoUser, groups: DemoGroup[]): void {
   for (const connection of state.connections.filter(candidate => candidate.is_shared)) {
     const direct = connection.user_details.find(member => member.id === user.id);
     const inherited = groups.flatMap(group => connection.group_details

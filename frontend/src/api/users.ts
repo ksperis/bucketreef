@@ -24,6 +24,17 @@ export type S3UserMembership = S3UserAccessGrant & {
   s3_user_id: number;
 };
 
+type AccountMembershipOut = AccountMembership & { name: string; rgw_account_id: string };
+
+type S3UserMembershipOut = S3UserMembership & { name: string };
+
+export type UiPrincipalStorageAssociationsOut = {
+  account_links: AccountMembershipOut[];
+  s3_user_links: S3UserMembershipOut[];
+  s3_connection_details: (ConnectionAccessGrant & { id: number; name: string })[];
+  openstack_cloud_details: { id: number; name: string }[];
+};
+
 export type UiPrincipalStorageAssociationsPayload = {
   account_links?: AccountMembership[];
   s3_user_links?: S3UserMembership[];
@@ -100,7 +111,7 @@ export type EffectiveUserAccess = PlatformAccessFields & {
   s3_connection_details: { id: number; name: string }[];
 };
 
-export type User = PlatformAccessFields & {
+export type User = PlatformAccessFields & UiPrincipalStorageAssociationsOut & {
   id: number;
   email: string;
   full_name: string | null;
@@ -114,19 +125,7 @@ export type User = PlatformAccessFields & {
   quota_alerts_enabled: boolean;
   quota_alerts_global_watch: boolean;
   ui_preferences: UiPreferences;
-  account_links: AccountMembership[];
-  account_details: { id: number; name: string; rgw_account_id: string }[];
   group_details: { id: number; name: string }[];
-  s3_user_links: S3UserMembership[];
-  s3_user_details: { id: number; name: string }[];
-  s3_connection_details: (ConnectionAccessGrant & {
-    id: number;
-    name: string;
-  })[];
-  openstack_cloud_details: {
-    id: number;
-    name: string;
-  }[];
   effective_access: EffectiveUserAccess;
   last_login_at: string | null;
 };

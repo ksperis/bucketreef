@@ -1,6 +1,6 @@
 import { DEFAULT_MANAGER_FEATURE_POLICIES, DEFAULT_PORTAL_FEATURE_POLICIES, DEFAULT_PROJECT_COLLECTION_POLICIES, DEFAULT_PROJECT_FEATURE_POLICIES } from "../api/featurePolicies";
 import type { BrowserFavorite } from "../api/browserFavorites";
-import type { User } from "../api/users";
+import type { AccountMembership, S3UserMembership, User } from "../api/users";
 import type { S3Account } from "../api/accounts";
 import type { UiGroup, UiGroupUserDetail } from "../api/groups";
 import type { StorageEndpoint } from "../api/storageEndpoints";
@@ -70,7 +70,9 @@ export type DemoIam = {
   })[]; groups: IAMGroup[]; roles: IAMRole[]; policies: IamPolicy[];
   keys: Record<string, AccessKey[]>; attachments: Record<string, IamPolicy[]>; inline: Record<string, InlinePolicy[]>;
 };
-export type DemoUser = Omit<User, "effective_access" | "account_details">;
+type DemoPrincipalLinks = { account_links: AccountMembership[]; s3_user_links: S3UserMembership[] };
+export type DemoUser = Omit<User, "effective_access" | keyof DemoPrincipalLinks> & DemoPrincipalLinks;
+export type DemoGroup = Omit<UiGroup, keyof DemoPrincipalLinks> & DemoPrincipalLinks;
 export type DemoConnection = S3Connection & S3ConnectionAdminItem & { demo_backing_account_id: number | null };
 
 export function refreshConnectionDetails(state: Pick<DemoState, "connections" | "users" | "groups">): void {
@@ -160,7 +162,6 @@ export function createDemoUser(input: Pick<DemoUser, "id" | "email"> & Partial<D
     account_links: input.account_links ?? [],
     group_details: input.group_details ?? [],
     s3_user_links: input.s3_user_links ?? [],
-    s3_user_details: input.s3_user_details ?? [],
     s3_connection_details: input.s3_connection_details ?? [],
     openstack_cloud_details: input.openstack_cloud_details ?? [],
     last_login_at: input.last_login_at ?? null,
@@ -186,7 +187,7 @@ export function demoConnectionUser(user: DemoUser): Omit<S3ConnectionUserDetail,
   };
 }
 
-export function createDemoGroup(input: Pick<UiGroup, "id" | "name"> & Partial<UiGroup>): UiGroup {
+export function createDemoGroup(input: Pick<DemoGroup, "id" | "name"> & Partial<DemoGroup>): DemoGroup {
   const initials = input.name
     .split(/\s+/)
     .filter(Boolean)
@@ -218,10 +219,8 @@ export function createDemoGroup(input: Pick<UiGroup, "id" | "name"> & Partial<Ui
     },
     browser_advanced_features_enabled: input.browser_advanced_features_enabled ?? false,
     user_details: input.user_details ?? [],
-    account_details: input.account_details ?? [],
     account_links: input.account_links ?? [],
     s3_user_links: input.s3_user_links ?? [],
-    s3_user_details: input.s3_user_details ?? [],
     s3_connection_details: input.s3_connection_details ?? [],
     openstack_cloud_details: input.openstack_cloud_details ?? [],
     created_at: input.created_at ?? null,
@@ -231,7 +230,7 @@ export function createDemoGroup(input: Pick<UiGroup, "id" | "name"> & Partial<Ui
 
 export type DemoState = {
   browserFavorites?: Record<number, BrowserFavorite[]>;
-  initializedAt: string; nextId: number; users: DemoUser[]; groups: UiGroup[];
+  initializedAt: string; nextId: number; users: DemoUser[]; groups: DemoGroup[];
   accounts: (S3Account & { rgw?: Partial<CephAdminRgwAccountDetail> })[]; endpoints: StorageEndpoint[]; buckets: DemoBucket[]; spaces: DemoSpace[];
   s3Users: DemoS3User[];
   requests: PortalAdminRequest[]; iam: Record<number, DemoIam>;
@@ -241,7 +240,7 @@ export type DemoState = {
   history: { timestamp: string; bytes_in: number; bytes_out: number; ops: number; success_ops: number }[];
 };
 
-export function demoGroupsForUser(state: DemoState, userId: number): UiGroup[] {
+export function demoGroupsForUser(state: DemoState, userId: number): DemoGroup[] {
   return state.groups.filter(group => group.user_details.some(member => member.id === userId));
 }
 
@@ -380,7 +379,7 @@ export function createSeed(): DemoState {
       browser_advanced_features_enabled: true, manager_tool_access: { ...tools }, last_login_at: at(i % 9),
       account_links: [{ account_id: 101 + (i < 5 ? 0 : i % 5), manager_role: i === 1 ? "account_administrator" : null,
         portal_role: i === 3 ? "portal_manager" : i === 1 ? null : "portal_user", allow_manager_browser_data_access: false }],
-      group_details: [], s3_user_details: [], s3_connection_details: [] });
+      group_details: [], s3_connection_details: [] });
   });
   for (const user of [users[0], users[4]]) {
     user.account_links = [];
@@ -398,7 +397,7 @@ export function createSeed(): DemoState {
     user.account_links = user.account_links.map((link) => ({ ...link, browser_mode: link.portal_role ? "portal" : null }));
   }
   for (const account of accounts) account.user_links = users.flatMap(user => user.account_links?.filter(link => link.account_id === account.id).map(link => ({ ...link, user_id: user.id, user_email: user.email, user_full_name: user.full_name, user_avatar: user.avatar })) ?? []);
-  const groups: UiGroup[] = ["Platform", "Engineering", "Design", "Research", "Operations", "Contractors"].map((name, i) => createDemoGroup({
+  const groups: DemoGroup[] = ["Platform", "Engineering", "Design", "Research", "Operations", "Contractors"].map((name, i) => createDemoGroup({
     id: 201 + i,
     name,
     description: `${name} team · demo organisation`,
@@ -408,7 +407,6 @@ export function createSeed(): DemoState {
   }));
   const designGroupGrant = { account_id: accounts[0].id, manager_role: "account_administrator" as const, portal_role: null, allow_manager_browser_data_access: false };
   groups[2].account_links = [designGroupGrant];
-  groups[2].account_details = [{ id: accounts[0].id, name: accounts[0].name, rgw_account_id: accounts[0].rgw_account_id }];
   accounts[0].group_links = [{ ...designGroupGrant, group_id: groups[2].id, group_name: groups[2].name, group_description: groups[2].description, group_avatar: groups[2].avatar }];
   const buckets: DemoBucket[] = [];
   // Different account workloads, ordered as documents/media/reports/backups/logs/datasets.

@@ -1,13 +1,12 @@
 import type { FeaturePolicy } from "../api/featurePolicies";
 import type { S3Account } from "../api/accounts";
-import type { UiGroup } from "../api/groups";
 import { resolveDemoAccountGrant } from "./http";
 import { demoS3UserResources, type DemoS3UserResource } from "./s3Users";
-import { demoGroupsForUser, settings, type DemoState, type DemoUser } from "./state";
+import { demoGroupsForUser, settings, type DemoGroup, type DemoState, type DemoUser } from "./state";
 
 export type DemoManagerBrowserAccessSource =
   | { kind: "direct" }
-  | { kind: "group"; group: UiGroup }
+  | { kind: "group"; group: DemoGroup }
   | { kind: "resource" | "platform" };
 
 function resolveDemoManagerBrowserAutomaticAccess(

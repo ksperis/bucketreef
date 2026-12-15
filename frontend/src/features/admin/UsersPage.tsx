@@ -268,14 +268,14 @@ export default function UsersPage() {
   const accountOptions = useMemo(() => accounts.map((a) => ({ id: a.id, label: a.name })), [accounts]);
   const accountOptionsById = useMemo(() => {
     const map = new Map<number, { name: string }>();
-    users.forEach((user) => user.account_details.forEach((account) => map.set(account.id, account)));
+    users.forEach((user) => user.account_links.forEach((account) => map.set(account.account_id, account)));
     accounts.forEach((account) => map.set(account.id, account));
     return map;
   }, [accounts, users]);
   const s3UserOptions = useMemo(() => s3Users.map((u) => ({ id: u.id, label: u.name })), [s3Users]);
   const s3UserLabelById = useMemo(
     () => buildAdminAssociationLookup(
-      [editingUser?.s3_user_details ?? [], s3Users],
+      [editingUser?.s3_user_links.map((link) => ({ id: link.s3_user_id, name: link.name })) ?? [], s3Users],
       (user) => user.id,
       (user) => user.name,
     ),

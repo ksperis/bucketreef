@@ -99,10 +99,8 @@ function fixtureUser(input: Pick<AuthUser, "id" | "email" | "role"> & Partial<Au
     quota_alerts_global_watch: input.quota_alerts_global_watch ?? false,
     ui_preferences: input.ui_preferences ?? { theme: null, selected_portal_account_id: null },
     account_links: input.account_links ?? [],
-    account_details: input.account_details ?? [],
     group_details: input.group_details ?? [],
     s3_user_links: input.s3_user_links ?? [],
-    s3_user_details: input.s3_user_details ?? [],
     s3_connection_details: input.s3_connection_details ?? [],
     openstack_cloud_details: input.openstack_cloud_details ?? [],
     effective_access: input.effective_access ?? effectiveAccess(),
@@ -110,10 +108,9 @@ function fixtureUser(input: Pick<AuthUser, "id" | "email" | "role"> & Partial<Au
   };
 }
 
-const superAdminAccountLinks: AccountMembership[] = [
-  { account_id: 101, manager_role: "account_administrator", portal_role: "portal_manager", allow_manager_browser_data_access: true },
+const superAdminAccountLinks: AuthUser["account_links"] = [
+  { account_id: 101, name: "Helios Retail", rgw_account_id: "RGW-HELIOS", manager_role: "account_administrator", portal_role: "portal_manager", allow_manager_browser_data_access: true },
 ];
-const heliosAccountDetails = [{ id: 101, name: "Helios Retail", rgw_account_id: "RGW-HELIOS" }];
 const superAdminS3Users = [{ id: 901, name: "helios-admin" }];
 const sharedConnections = [{ id: 701, name: "BlueHarbor Shared Connection" }];
 const sharedConnectionGrants = sharedConnections.map(connection => ({
@@ -129,9 +126,7 @@ export const superAdminUser = fixtureUser({
   can_access_ceph_admin: true,
   manager_tool_access: managerTools,
   account_links: superAdminAccountLinks,
-  account_details: heliosAccountDetails,
-  s3_user_links: [{ s3_user_id: 901, manager_access: true, allow_manager_browser_data_access: true }],
-  s3_user_details: superAdminS3Users,
+  s3_user_links: [{ s3_user_id: 901, name: "helios-admin", manager_access: true, allow_manager_browser_data_access: true }],
   s3_connection_details: sharedConnectionGrants,
   effective_access: effectiveAccess({
     canAccessCephAdmin: true,
@@ -148,8 +143,7 @@ export const adminUser = fixtureUser({
   email: "platform.admin@example.com",
   full_name: "Platform Administrator",
   role: "ui_admin",
-  s3_user_links: [{ s3_user_id: 903, manager_access: true, allow_manager_browser_data_access: true }],
-  s3_user_details: adminS3Users,
+  s3_user_links: [{ s3_user_id: 903, name: "platform-admin", manager_access: true, allow_manager_browser_data_access: true }],
   effective_access: effectiveAccess({
     canAccessCephAdmin: true,
     accountLinks: superAdminAccountLinks,
@@ -167,8 +161,8 @@ export const storageOpsAdminUser = fixtureUser({
   },
 });
 
-const portalAccountLinks: AccountMembership[] = [
-  { account_id: 101, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false },
+const portalAccountLinks: AuthUser["account_links"] = [
+  { account_id: 101, name: "Helios Retail", rgw_account_id: "RGW-HELIOS", manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false },
 ];
 export const portalUser = fixtureUser({
   id: 3,
@@ -178,7 +172,6 @@ export const portalUser = fixtureUser({
   ui_language: "en",
   can_access_ceph_admin: false,
   account_links: portalAccountLinks,
-  account_details: heliosAccountDetails,
   effective_access: effectiveAccess({ accountLinks: portalAccountLinks }),
 });
 
@@ -187,8 +180,7 @@ export const storageUser = fixtureUser({
   ...portalUser,
   browser_advanced_features_enabled: true,
   manager_tool_access: managerTools,
-  s3_user_links: [{ s3_user_id: 904, manager_access: true, allow_manager_browser_data_access: false, browser_mode: "personal_key" }],
-  s3_user_details: storageS3Users,
+  s3_user_links: [{ s3_user_id: 904, name: "storage-user-helios", manager_access: true, allow_manager_browser_data_access: false, browser_mode: "personal_key" }],
   s3_connection_details: sharedConnectionGrants,
   effective_access: effectiveAccess({
     browserAdvancedFeaturesEnabled: true,

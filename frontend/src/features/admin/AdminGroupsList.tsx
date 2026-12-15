@@ -41,8 +41,6 @@ type AdminGroupsListProps = {
   pageSize: number;
   total: number;
   busyId: number | null;
-  accountOptionsById: ReadonlyMap<number, { name: string }>;
-  s3UserLabelById: ReadonlyMap<number, string>;
   connectionLabelById: ReadonlyMap<number, string>;
   onFilterChange: (value: string) => void;
   onSort: (field: GroupSortField) => void;
@@ -62,8 +60,6 @@ export default function AdminGroupsList({
   pageSize,
   total,
   busyId,
-  accountOptionsById,
-  s3UserLabelById,
   connectionLabelById,
   onFilterChange,
   onSort,
@@ -170,21 +166,12 @@ export default function AdminGroupsList({
         label: text("storageAssociations"),
         cellClassName: "min-w-[18rem]",
         render: (group) => {
-          const accountDetailsById = new Map(
-            group.account_details.map((account) => [account.id, account]),
-          );
-          const s3UserDetailsById = new Map(
-            group.s3_user_details.map((user) => [Number(user.id), user]),
-          );
           const accountItems: AssociationAccountItem[] = group.account_links.map(
             (link) => {
               const accountId = Number(link.account_id);
               return {
                 id: accountId,
-                label:
-                  accountDetailsById.get(accountId)?.name ??
-                  accountOptionsById.get(accountId)?.name ??
-                  text("accountNumber", { id: link.account_id }),
+                label: link.name,
                 manager_role: link.manager_role,
                 portal_role: link.portal_role,
               };
@@ -194,10 +181,7 @@ export default function AdminGroupsList({
             const s3UserId = Number(link.s3_user_id);
             return {
               id: s3UserId,
-              label:
-                s3UserDetailsById.get(s3UserId)?.name ??
-                s3UserLabelById.get(s3UserId) ??
-                text("s3UserNumber", { id: s3UserId }),
+              label: link.name,
             };
           });
           const connectionItems = group.s3_connection_details.map((details) => {
@@ -284,12 +268,10 @@ export default function AdminGroupsList({
       },
     ],
     [
-      accountOptionsById,
       busyId,
       connectionLabelById,
       onDelete,
       onEdit,
-      s3UserLabelById,
       text,
     ],
   );

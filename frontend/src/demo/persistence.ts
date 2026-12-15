@@ -65,7 +65,6 @@ export function updateAdministratorGrants(state: Pick<DemoState, "users" | "acco
     user.can_access_ceph_admin = user.id === personaIds["ceph-admin"];
     user.account_links = [];
     user.s3_user_links = [];
-    user.s3_user_details = [];
 
     for (const account of state.accounts) {
       account.user_links = account.user_links.filter(link => link.user_id !== user.id);
@@ -79,6 +78,13 @@ export function updateAdministratorGrants(state: Pick<DemoState, "users" | "acco
     user.group_details = state.groups
       .filter(group => group.user_details.some(member => member.id === user.id))
       .map(group => ({ id: group.id, name: group.name }));
+  }
+}
+
+export function removeRedundantPrincipalStorageDetails(state: Pick<DemoState, "users" | "groups">): void {
+  for (const principal of [...state.users, ...state.groups]) {
+    Reflect.deleteProperty(principal, "account_details");
+    Reflect.deleteProperty(principal, "s3_user_details");
   }
 }
 
@@ -108,7 +114,6 @@ export function updateMemberGrants(state: Pick<DemoState, "users" | "accounts" |
     ...link, manager_role: null, allow_manager_browser_data_access: false,
   }));
   member.s3_user_links = [];
-  member.s3_user_details = [];
 
   const managerGroupIds = new Set(state.accounts.flatMap(account => account.group_links
     .filter(link => link.manager_role === "account_administrator").map(link => link.group_id)));
@@ -190,6 +195,10 @@ export async function loadState(): Promise<DemoState | null> {
       if (envelope?.demoDataVersion === 10) {
         disableManagerBrowserAssociationGrants(envelope.state);
         envelope.demoDataVersion = 11;
+      }
+      if (envelope?.demoDataVersion === 11) {
+        removeRedundantPrincipalStorageDetails(envelope.state);
+        envelope.demoDataVersion = 12;
         store.put(envelope, "state");
       }
     };

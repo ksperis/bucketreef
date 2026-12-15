@@ -1,5 +1,15 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Admin UI principal storage association responses
+
+Deploy the matching frontend and backend together. Admin UI user and group
+responses now carry the resource name and, for accounts, the RGW account ID
+in each direct `account_links` or `s3_user_links` entry. The separate
+`account_details` and direct `s3_user_details` arrays are removed. Mutation
+payloads and effective access responses retain their existing fields. The
+change requires no server database migration. The demo upgrades its local
+storage and derives resource labels from current resources.
+
 ## Bucket migration preparation report state
 
 Apply `0291_remove_precheck_report_state` before starting the updated backend.

@@ -20,11 +20,9 @@ from app.db import (
 from app.db.openstack import OpenStackCloud, cloud_groups, cloud_users
 from app.models.openstack import LinkedOpenStackCloud
 from app.models.user import (
-    AccountMembership,
-    LinkedS3Account,
+    AccountMembershipOut,
     LinkedS3ConnectionGrant,
-    LinkedS3User,
-    S3UserMembership,
+    S3UserMembershipOut,
     UiPrincipalStorageAssociationsOut,
 )
 
@@ -38,9 +36,7 @@ def load_principal_storage_associations(
     projections = {
         principal_id: UiPrincipalStorageAssociationsOut(
             account_links=[],
-            account_details=[],
             s3_user_links=[],
-            s3_user_details=[],
             s3_connection_details=[],
             openstack_cloud_details=[],
         )
@@ -73,16 +69,15 @@ def load_principal_storage_associations(
     for owner_id, link, name, rgw_account_id in accounts:
         projection = projections[owner_id]
         projection.account_links.append(
-            AccountMembership(
+            AccountMembershipOut(
                 account_id=link.account_id,
+                name=name,
+                rgw_account_id=rgw_account_id,
                 manager_role=link.manager_role,
                 portal_role=link.portal_role,
                 browser_mode=link.browser_mode,
                 allow_manager_browser_data_access=link.allow_manager_browser_data_access,
             )
-        )
-        projection.account_details.append(
-            LinkedS3Account(id=link.account_id, name=name, rgw_account_id=rgw_account_id)
         )
 
     s3_users = db.execute(
@@ -94,19 +89,14 @@ def load_principal_storage_associations(
     for owner_id, link, name in s3_users:
         projection = projections[owner_id]
         projection.s3_user_links.append(
-            S3UserMembership(
+            S3UserMembershipOut(
                 s3_user_id=link.s3_user_id,
+                name=name or f"S3 User #{link.s3_user_id}",
                 manager_access=link.manager_access,
                 browser_mode=link.browser_mode,
                 allow_manager_browser_data_access=link.allow_manager_browser_data_access,
             )
         )
-        projection.s3_user_details.append(
-            LinkedS3User(id=link.s3_user_id, name=name or f"S3 User #{link.s3_user_id}")
-        )
-    if principal is UiGroup:
-        for projection in projections.values():
-            projection.s3_user_details.sort(key=lambda detail: detail.id)
 
     connections = db.execute(
         select(connection_owner, connection_link, S3Connection.name)

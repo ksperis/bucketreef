@@ -3,11 +3,9 @@
  * Licensed under the Apache License, Version 2.0
  */
 import client from "./client";
-import type { ConnectionAccessGrant } from "./accountAccess";
 import type {
-  AccountMembership,
   PlatformAccessFields,
-  S3UserMembership,
+  UiPrincipalStorageAssociationsOut,
   UiPrincipalStorageAssociationsPayload,
   UiRole,
 } from "./users";
@@ -41,25 +39,13 @@ export type UiGroupUserDetail = {
   avatar: UserAvatarDescriptor | null;
 };
 
-export type UiGroup = PlatformAccessFields & {
+export type UiGroup = PlatformAccessFields & UiPrincipalStorageAssociationsOut & {
   id: number;
   name: string;
   system_key: string | null;
   description: string | null;
   avatar: UiGroupAvatarDescriptor;
   user_details: UiGroupUserDetail[];
-  account_details: { id: number; name: string; rgw_account_id: string }[];
-  account_links: AccountMembership[];
-  s3_user_links: S3UserMembership[];
-  s3_user_details: { id: number; name: string }[];
-  s3_connection_details: (ConnectionAccessGrant & {
-    id: number;
-    name: string;
-  })[];
-  openstack_cloud_details: {
-    id: number;
-    name: string;
-  }[];
   created_at: string | null;
   updated_at: string | null;
 };

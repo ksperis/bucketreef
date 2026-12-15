@@ -39,10 +39,11 @@ function makeGroup(overrides: Partial<UiGroup> = {}): UiGroup {
         avatar: null,
       },
     ],
-    account_details: [],
     account_links: [
       {
         account_id: 21,
+        name: "account-21",
+        rgw_account_id: "RGW-21",
         manager_role: "account_administrator",
         portal_role: null,
         allow_manager_browser_data_access: true,
@@ -51,11 +52,11 @@ function makeGroup(overrides: Partial<UiGroup> = {}): UiGroup {
     s3_user_links: [
       {
         s3_user_id: 31,
+        name: "rgw-user-31",
         manager_access: true,
         allow_manager_browser_data_access: true,
       },
     ],
-    s3_user_details: [],
     s3_connection_details: [{ id: 41, name: "shared", manager_access: true, browser_access: false }],
     openstack_cloud_details: [{ id: 51, name: "cloud" }],
     created_at: null,

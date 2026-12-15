@@ -117,7 +117,10 @@ describe("demo profile workspaces", () => {
     updateMemberGrants(state);
 
     const user = await governance(request(state, "admin", `/admin/users/${member.id}`))!.json();
-    expect(user.account_links).toEqual([101, 102].map(account_id => ({ account_id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" })));
+    expect(user.account_links).toEqual([101, 102].map(account_id => {
+      const { name, rgw_account_id } = state.accounts.find(account => account.id === account_id)!;
+      return { account_id, name, rgw_account_id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" };
+    }));
     expect(user.s3_user_links).toEqual([]);
     expect(user.effective_access.s3_user_details).toEqual([]);
     expect(user.group_details).toEqual([{ id: 206, name: "Contractors" }]);

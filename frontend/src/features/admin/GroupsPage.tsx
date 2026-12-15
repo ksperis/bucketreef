@@ -244,7 +244,7 @@ export default function GroupsPage() {
 
   const accountOptionsById = useMemo(() => {
     const map = new Map<number, { name: string }>();
-    editingGroup?.account_details.forEach((account) => map.set(account.id, account));
+    editingGroup?.account_links.forEach((account) => map.set(account.account_id, account));
     accounts.forEach((account) => {
       const id = account.id;
       if (!Number.isNaN(id)) map.set(id, account);
@@ -254,7 +254,7 @@ export default function GroupsPage() {
 
   const s3UserLabelById = useMemo(() => {
     return buildAdminAssociationLookup(
-      [editingGroup?.s3_user_details ?? [], s3Users],
+      [editingGroup?.s3_user_links.map((link) => ({ id: link.s3_user_id, name: link.name })) ?? [], s3Users],
       (user) => user.id,
       (user) => user.name,
     );
@@ -727,8 +727,6 @@ export default function GroupsPage() {
         pageSize={pageSize}
         total={totalGroups}
         busyId={busyId}
-        accountOptionsById={accountOptionsById}
-        s3UserLabelById={s3UserLabelById}
         connectionLabelById={connectionLabelById}
         onFilterChange={handleFilterChange}
         onSort={toggleSort}

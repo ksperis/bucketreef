@@ -67,9 +67,8 @@ const ADMIN_UI_USERS: User[] = [
     can_access_storage_ops: true,
     account_links: [
       ...adminUser.account_links,
-      { account_id: 102, manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: false },
+      { account_id: 102, name: "Northwind Ops", rgw_account_id: "RGW-NORTHWIND", manager_role: "account_administrator", portal_role: null, allow_manager_browser_data_access: false },
     ],
-    account_details: [...adminUser.account_details, { id: 102, name: "Northwind Ops", rgw_account_id: "RGW-NORTHWIND" }],
     effective_access: {
       ...adminUser.effective_access,
       can_access_storage_ops: true,
@@ -340,12 +339,10 @@ function executionContexts(user: User | null, workspace: string): ExecutionConte
     contexts.push(ACCOUNT_EXECUTION_CONTEXT);
   }
   for (const link of user.s3_user_links) {
-    const identity = user.s3_user_details.find(detail => detail.id === link.s3_user_id);
-    if (!identity) continue;
     if (workspace === "manager" && link.manager_access) {
-      contexts.push(s3UserExecutionContext(identity.id, identity.name));
+      contexts.push(s3UserExecutionContext(link.s3_user_id, link.name));
     } else if (workspace === "browser" && link.browser_mode === "personal_key") {
-      contexts.push({ ...s3UserExecutionContext(identity.id, identity.name), browser_mode: link.browser_mode });
+      contexts.push({ ...s3UserExecutionContext(link.s3_user_id, link.name), browser_mode: link.browser_mode });
     }
   }
   const connection = user.s3_connection_details.find(detail => detail.id === 701);
@@ -1702,9 +1699,9 @@ export function buildBaseRules(): MockRule[] {
         const isS3User = contextId.startsWith("s3u-");
         const hasLimits = url.searchParams.get("include_limits") === "true" && !isConnection;
         const hasAccountLimits = hasLimits && !isS3User;
-        const s3User = user?.s3_user_details.find(detail => `s3u-${detail.id}` === contextId);
+        const s3User = user?.s3_user_links.find(link => `s3u-${link.s3_user_id}` === contextId);
         const canBrowse = !isConnection && (isS3User
-          ? Boolean(user?.s3_user_links.find(link => `s3u-${link.s3_user_id}` === contextId)?.allow_manager_browser_data_access)
+          ? Boolean(s3User?.allow_manager_browser_data_access)
           : Boolean(user?.account_links.find(link => String(link.account_id) === contextId)?.allow_manager_browser_data_access));
         return {
           feature_states: {

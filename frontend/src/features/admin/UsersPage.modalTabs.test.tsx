@@ -7,7 +7,7 @@ import { ApiError } from "../../api/client";
 import { DEFAULT_MANAGER_FEATURE_POLICIES, type ManagerFeaturePolicies } from "../../api/featurePolicies";
 import type { S3UserSummary } from "../../api/s3Users";
 import type { S3ConnectionSummary } from "../../api/s3ConnectionsAdmin";
-import type { EffectiveUserAccess, ManagerToolAccess, UpdateUserPayload, User } from "../../api/users";
+import type { AccountMembership, EffectiveUserAccess, ManagerToolAccess, S3UserMembership, UpdateUserPayload, User } from "../../api/users";
 import { buildEffectiveUserAccess, buildManagerToolAccess } from "../../test/effectiveAccess";
 
 const listUsersMock = vi.fn();
@@ -28,10 +28,12 @@ const listGroupOptionsMock = vi.fn();
 const listAdminOpenStackCloudOptionsMock = vi.fn();
 const fetchLdapProvidersMock = vi.fn();
 
-type UserFixture = Omit<Partial<User>, "effective_access" | "manager_tool_access"> &
+type UserFixture = Omit<Partial<User>, "effective_access" | "manager_tool_access" | "account_links" | "s3_user_links"> &
   Pick<User, "id" | "email" | "role"> & {
     effective_access?: Partial<EffectiveUserAccess>;
     manager_tool_access?: Partial<ManagerToolAccess>;
+    account_links?: (AccountMembership & { name?: string; rgw_account_id?: string })[];
+    s3_user_links?: (S3UserMembership & { name?: string })[];
   };
 
 function canonicalUserFixture(input: UserFixture): User {
@@ -64,19 +66,18 @@ function canonicalUserFixture(input: UserFixture): User {
       theme: null,
       selected_portal_account_id: null,
     },
-    account_links: [],
-    account_details: input.account_details ?? (input.account_links ?? []).map((link) => ({
-      id: link.account_id,
-      name: `acc-${link.account_id}`,
-      rgw_account_id: `RGW-ACC-${link.account_id}`,
-    })),
     group_details: [],
-    s3_user_links: [],
-    s3_user_details: [],
     s3_connection_details: [],
     openstack_cloud_details: [],
     last_login_at: null,
     ...input,
+    account_links: (input.account_links ?? []).map((link) => ({
+      ...link, name: link.name ?? `acc-${link.account_id}`,
+      rgw_account_id: link.rgw_account_id ?? `RGW-ACC-${link.account_id}`,
+    })),
+    s3_user_links: (input.s3_user_links ?? []).map((link) => ({
+      ...link, name: link.name ?? `s3-user-${link.s3_user_id}`,
+    })),
     manager_tool_access: buildManagerToolAccess(input.manager_tool_access),
     effective_access: buildEffectiveUserAccess(input.effective_access),
   };
@@ -405,13 +406,13 @@ describe("UsersPage modal tabs", () => {
         role: "ui_user",
         account_links: [{
           account_id: 101,
+          name: "Production Account",
+          rgw_account_id: "RGW-PROD",
           manager_role: "account_administrator",
           portal_role: null,
           allow_manager_browser_data_access: false,
         }],
-        account_details: [{ id: 101, name: "Production Account", rgw_account_id: "RGW-PROD" }],
-        s3_user_links: [{ s3_user_id: 102, manager_access: true, allow_manager_browser_data_access: false }],
-        s3_user_details: [{ id: 102, name: "Application User" }],
+        s3_user_links: [{ s3_user_id: 102, name: "Application User", manager_access: true, allow_manager_browser_data_access: false }],
         s3_connection_details: [{ id: 103, name: "Shared MinIO", manager_access: true, browser_access: false }],
         openstack_cloud_details: [{ id: 104, name: "OpenStack Production" }],
       }],
@@ -491,8 +492,7 @@ describe("UsersPage modal tabs", () => {
             s3_user_details: [{ id: 11, name: "s3-user-1" }],
             s3_connection_details: [{ id: 21, name: "conn-1" }],
           },
-          s3_user_links: [{ s3_user_id: 11, manager_access: true, allow_manager_browser_data_access: false }],
-          s3_user_details: [{ id: 11, name: "s3-user-1" }],
+          s3_user_links: [{ s3_user_id: 11, name: "s3-user-1", manager_access: true, allow_manager_browser_data_access: false }],
           s3_connection_details: [{ id: 21, name: "conn-1", manager_access: true, browser_access: false }],
           group_details: [{ id: 31, name: "storage-operators" }],
         },

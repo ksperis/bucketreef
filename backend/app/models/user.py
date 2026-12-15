@@ -48,12 +48,6 @@ class LinkedS3ConnectionGrant(LinkedS3Connection, ConnectionAccessGrant):
     pass
 
 
-class LinkedS3Account(ApiModel):
-    id: int
-    name: str
-    rgw_account_id: str
-
-
 class LinkedUiGroup(ApiModel):
     id: int
     name: str
@@ -67,11 +61,18 @@ class S3UserMembership(S3UserAccessGrant):
     s3_user_id: int
 
 
+class AccountMembershipOut(AccountMembership):
+    name: str
+    rgw_account_id: str
+
+
+class S3UserMembershipOut(S3UserMembership):
+    name: str
+
+
 class UiPrincipalStorageAssociationsOut(ApiModel):
-    account_links: list[AccountMembership]
-    account_details: list[LinkedS3Account]
-    s3_user_links: list[S3UserMembership]
-    s3_user_details: list[LinkedS3User]
+    account_links: list[AccountMembershipOut]
+    s3_user_links: list[S3UserMembershipOut]
     s3_connection_details: list[LinkedS3ConnectionGrant]
     openstack_cloud_details: list[LinkedOpenStackCloud]
 

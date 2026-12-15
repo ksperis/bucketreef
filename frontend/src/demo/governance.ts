@@ -1,11 +1,10 @@
 import type { ConnectionAccessGrant } from "../api/accountAccess";
-import type { UiGroup } from "../api/groups";
 import type { S3Account } from "../api/accounts";
 import type { StorageEndpoint } from "../api/storageEndpoints";
 import type { NativeS3Access } from "../api/nativeS3Access";
-import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, refreshConnectionDetails, settings, tools, type DemoConnection, type DemoState, type DemoUser } from "./state";
+import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, refreshConnectionDetails, settings, tools, type DemoConnection, type DemoGroup, type DemoState, type DemoUser } from "./state";
 import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, requireRgwUserManagerAccess, safeFields, textField, type DemoRequest } from "./http";
-import { demoUserSummary, demoUserView } from "./userProjection";
+import { demoGroupView, demoUserSummary, demoUserView } from "./userProjection";
 
 function synchronizeLinks(c: DemoRequest, source: "users" | "accounts" | "groups") {
   const { state } = c;
@@ -16,7 +15,6 @@ function synchronizeLinks(c: DemoRequest, source: "users" | "accounts" | "groups
   }
   if (source === "groups") for (const a of state.accounts) a.group_links = state.groups.flatMap(g => g.account_links.filter(l => l.account_id === a.id).map(l => ({ ...l, group_id: g.id, group_name: g.name, group_description: g.description, group_avatar: g.avatar })));
   for (const u of state.users) u.group_details = state.groups.filter(g => g.user_details.some(m => m.id === u.id)).map(g => ({ id: g.id, name: g.name }));
-  for (const g of state.groups) g.account_details = state.accounts.filter(a => g.account_links.some(l => l.account_id === a.id)).map(a => ({ id: a.id, name: a.name, rgw_account_id: a.rgw_account_id }));
 }
 
 function userGroups(c: DemoRequest, user: DemoUser, ids: unknown) {
@@ -50,7 +48,7 @@ function connectionView(state: DemoState, connection: DemoConnection) {
   };
 }
 
-function updatePrincipalConnections(state: DemoState, principal: DemoUser | UiGroup, body: Record<string, unknown>) {
+function updatePrincipalConnections(state: DemoState, principal: DemoUser | DemoGroup, body: Record<string, unknown>) {
   const managerIds = body.s3_connection_ids;
   const browserIds = body.browser_s3_connection_ids;
   if (!Array.isArray(managerIds) && !Array.isArray(browserIds)) return;
@@ -147,17 +145,21 @@ export function governance(c: DemoRequest): Response | undefined {
   const groupMatch = path.match(/^\/admin\/groups(?:\/(\d+))?$/);
   if (groupMatch) {
     let group = state.groups.find(g => g.id === Number(groupMatch[1]));
-    if (method === "GET") return json(groupMatch[1] ? required(group) : page(state.groups, c.url));
+    if (method === "GET") {
+      if (groupMatch[1]) return json(demoGroupView(state, required(group)));
+      const result = page(state.groups, c.url);
+      return json({ ...result, items: result.items.map(item => demoGroupView(state, item)) });
+    }
     const creatingGroup = method === "POST" && !groupMatch[1];
     if (creatingGroup || (method === "PATCH" && group)) validateRgwUserLinks(body);
     if (creatingGroup) { group = createDemoGroup({ id: state.nextId++, name: textField(body, "name") }); state.groups.push(group); }
     if ((creatingGroup || method === "PATCH") && group) {
-      const managerToolAccess = { ...group.manager_tool_access, ...(body.manager_tool_access as Partial<UiGroup["manager_tool_access"]>) };
-      Object.assign(group, body as Partial<UiGroup>);
+      const managerToolAccess = { ...group.manager_tool_access, ...(body.manager_tool_access as Partial<DemoGroup["manager_tool_access"]>) };
+      Object.assign(group, body as Partial<DemoGroup>);
       group.manager_tool_access = managerToolAccess; group.can_access_storage_ops = false;
       if (Array.isArray(body.user_ids)) group.user_details = state.users.filter(u => (body.user_ids as number[]).includes(u.id)).map(demoGroupUser);
       updatePrincipalConnections(state, group, body);
-      synchronizeLinks(c, "groups"); return json(group, creatingGroup ? 201 : 200);
+      synchronizeLinks(c, "groups"); return json(demoGroupView(state, group), creatingGroup ? 201 : 200);
     }
     if (method === "DELETE" && group) { state.groups = state.groups.filter(g => g !== group); synchronizeLinks(c, "groups"); return done(); }
   }

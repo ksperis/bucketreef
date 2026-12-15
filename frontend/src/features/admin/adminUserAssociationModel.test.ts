@@ -6,6 +6,8 @@ describe("adminUserAssociationModel", () => {
     expect(adminUserAssociationSelection({
       account_links: [{
         account_id: 7,
+        name: "Production",
+        rgw_account_id: "RGW-ACC-7",
         manager_role: "account_administrator",
         portal_role: "portal_user",
         allow_manager_browser_data_access: true,
@@ -13,6 +15,7 @@ describe("adminUserAssociationModel", () => {
       }],
       s3_user_links: [{
         s3_user_id: 8,
+        name: "Archive",
         allow_manager_browser_data_access: false,
         manager_access: false,
         browser_mode: "personal_key",
