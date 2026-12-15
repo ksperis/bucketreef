@@ -17,7 +17,7 @@ from app.db import AuthSession, StorageEndpoint, UiGroup, User, UserUiGroup
 from app.db.openstack import OpenStackCloud, OpenStackConnection, OpenStackProjectContext, OpenStackProjectCredential, OpenStackSession
 from app.db.s3_connection import S3Connection as DBS3Connection
 from app.models.openstack import OpenStackAuthenticate, OpenStackCloudWrite, OpenStackPrivateConnectionCreate
-from app.services.auth_session_service import AuthSessionService
+from app.services.auth_session_service import AuthSessionError, AuthSessionService
 from app.services import app_settings_service
 from app.services.execution_context_catalog_service import ExecutionContextCatalogService
 from app.services.effective_access_service import EffectiveAccessService
@@ -926,6 +926,38 @@ def test_other_session_other_user_and_bearer_catalog_cannot_reuse_credentials(db
     first = service.resolve(user, auth.id, ctx)
     first.execution_auth_session_id = second.id
     assert s3_execution_cache_key(first) != s3_execution_cache_key(service.resolve(user, auth.id, ctx))
+
+
+@pytest.mark.parametrize("invalidated_by", ["revocation", "idle", "absolute", "version", "inactive"])
+def test_ui_and_openstack_session_validation_share_invalidation_rules(db_session, setup_cloud, invalidated_by):
+    service, user, auth, _, ctx = connect(db_session, setup_cloud)
+    auth_id = auth.id
+    now = utcnow()
+    if invalidated_by == "revocation":
+        auth.revoked_at = now
+    elif invalidated_by == "idle":
+        auth.idle_expires_at = now
+    elif invalidated_by == "absolute":
+        auth.absolute_expires_at = now
+    elif invalidated_by == "version":
+        user.auth_version += 1
+    else:
+        user.is_active = False
+    db_session.commit()
+    before_activity = auth.last_activity_at
+    before_idle_expiry = auth.idle_expires_at
+    before_revocation = auth.revoked_at
+
+    assert service.catalogue(user, auth_id) == []
+    with pytest.raises(OpenStackError, match="no longer active"):
+        service.resolve(user, auth_id, ctx)
+    db_session.refresh(auth)
+    assert auth.last_activity_at == before_activity
+    assert auth.idle_expires_at == before_idle_expiry
+    assert auth.revoked_at == before_revocation
+
+    with pytest.raises(AuthSessionError, match="Session expired or invalid"):
+        AuthSessionService(db_session).validate_access(auth_id, expected_type="ui_access")
 
 
 def test_endpoint_service_identities_never_enrich_or_administer_openstack_contexts(db_session, setup_cloud, monkeypatch):

@@ -25,6 +25,7 @@ from app.models.openstack import (
 )
 from app.models.s3_connection import S3Connection, S3ConnectionCreate
 from app.services.access_context_contracts import AccountCapabilities
+from app.services.auth_session_policy import auth_session_has_current_user, auth_session_is_active
 from app.services.iam_capability_probe import probe_iam_list_users
 from app.services.keystone_client import KeystoneClient, KeystoneIdentity, OpenStackError
 from app.services.openstack_access_policy import admitted_openstack_clouds
@@ -208,9 +209,12 @@ class OpenStackService:
         auth = self.db.scalar(statement)
         now = utcnow()
         current_user = self.db.get(User, user.id, populate_existing=True)
-        if (not auth or auth.user_id != user.id or auth.principal_type != "user"
-                or auth.revoked_at or min(auth.idle_expires_at, auth.absolute_expires_at) <= now
-                or not current_user or not current_user.is_active or auth.auth_version != current_user.auth_version):
+        if (
+            auth is None
+            or auth.principal_type != "user"
+            or not auth_session_is_active(auth, now)
+            or not auth_session_has_current_user(auth, current_user)
+        ):
             raise OpenStackError("reauthentication_required", "The BucketReef session is no longer active")
         return auth
 

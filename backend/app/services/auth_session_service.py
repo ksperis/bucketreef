@@ -24,6 +24,7 @@ from app.core.security import (
 )
 from app.db import ApiToken, AuthSession, RefreshToken, S3Session, User
 from app.core.domain_enums import UserRole, is_superadmin_ui_role
+from app.services.auth_session_policy import auth_session_has_current_user, auth_session_is_active
 from app.utils.time import utcnow
 
 
@@ -253,7 +254,7 @@ class AuthSessionService:
             return RefreshReplayError("Refresh token replay detected")
 
         session = self.db.get(AuthSession, current.auth_session_id)
-        if session is None or not self._is_session_active(session, now) or current.expires_at <= now:
+        if session is None or not auth_session_is_active(session, now) or current.expires_at <= now:
             if session is not None:
                 self._revoke_session_in_transaction(session, "expired", now)
             return AuthSessionError("Session expired")
@@ -296,7 +297,7 @@ class AuthSessionService:
     ) -> tuple[Optional[User], Optional[S3Session], Optional[str]]:
         if session.user_id is not None:
             user = self.db.get(User, session.user_id)
-            if not user or not user.is_active or user.auth_version != session.auth_version:
+            if not auth_session_has_current_user(session, user):
                 self._revoke_session_in_transaction(session, "principal_changed", now)
                 return None, None, "principal_changed"
             return user, None, None
@@ -384,7 +385,7 @@ class AuthSessionService:
         expected_principal = "s3" if expected_type == "s3_access" else "user"
         if session is None:
             return AuthSessionError("Session expired or invalid")
-        if not self._is_session_active(session, now):
+        if not auth_session_is_active(session, now):
             self._revoke_session_in_transaction(session, "expired", now)
             return AuthSessionError("Session expired or invalid")
         if session.principal_type != expected_principal:
@@ -943,15 +944,6 @@ class AuthSessionService:
             standard_user_ids = select(User.id).where(User.role.in_(_STANDARD_UI_ROLES))
             filters.append(AuthSession.user_id.in_(standard_user_ids))
         return filters
-
-    @staticmethod
-    def _is_session_active(session: Optional[AuthSession], now) -> bool:
-        return bool(
-            session
-            and session.revoked_at is None
-            and session.idle_expires_at > now
-            and session.absolute_expires_at > now
-        )
 
     @staticmethod
     def _is_s3_session_active(session: Optional[S3Session], now) -> bool:

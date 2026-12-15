@@ -25,7 +25,9 @@ OpenStack projects use an explicit `openstack_project` branch and opaque
 `os-<uuid>` selectors, independent of Portal and RGW Accounts. Durable references
 contain no secrets. Keystone tokens and EC2 credentials belong to one
 `AuthSession`, are encrypted, and are erased through every revocation path.
-Catalogue and execution share cloud admission and session validation. A scoped
+Catalogue and execution share cloud admission and session validation. OpenStack
+uses the same session expiration, revocation, and current-user checks as UI
+authentication, without extending the UI session's lifetime. A scoped
 Keystone catalog is the source of truth for the OpenStack S3 target, including
 region, service/interface and endpoint URL. BucketReef dynamically associates a
 catalog target with a `StorageEndpoint` only when the canonical S3 URLs are
