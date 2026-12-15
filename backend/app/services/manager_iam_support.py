@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, Generic, TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,12 +41,32 @@ from app.services.rgw_iam import RGWIAMError, RGWIAMService, get_iam_service_for
 from app.services.s3_execution_context import S3ExecutionContext
 
 
+_IAMIdentity = TypeVar("_IAMIdentity", IAMUser, IAMGroup)
+
+
 @dataclass(frozen=True)
-class ManagerIAMUserUpdateResult:
-    user: IAMUser
+class IAMIdentityUpdateResult(Generic[_IAMIdentity]):
+    identity: _IAMIdentity
     previous_name: str | None
     name_updated: bool
     path_updated: bool
+    path_unconfirmed: bool = False
+    name_unconfirmed: bool = False
+
+    @property
+    def audit_metadata(self) -> dict[str, str | bool | None]:
+        return {
+            "previous_name": self.previous_name,
+            "name_updated": self.name_updated,
+            "path_updated": self.path_updated,
+        }
+
+    def require_confirmed(self) -> None:
+        if self.name_unconfirmed or self.path_unconfirmed:
+            fields = [field for field, unconfirmed in (
+                ("name", self.name_unconfirmed), ("path", self.path_unconfirmed),
+            ) if unconfirmed]
+            raise RGWIAMError(f"IAM identity update could not be confirmed: {', '.join(fields)}")
 
 
 _IAMEntity = TypeVar("_IAMEntity")
@@ -164,40 +184,72 @@ def load_iam_user_details(service: RGWIAMService, user: IAMUser) -> IAMUser:
     return user
 
 
+def update_iam_identity(
+    existing: _IAMIdentity,
+    *,
+    identity_name: str,
+    requested_name: str | None,
+    requested_path: str | None,
+    update: Callable[..., None],
+    reload: Callable[[str], _IAMIdentity | None],
+) -> IAMIdentityUpdateResult[_IAMIdentity]:
+    if existing.name != identity_name:
+        raise RGWIAMError("IAM identity lookup returned an unexpected name")
+    new_name = requested_name if requested_name != identity_name else None
+    new_path = requested_path if requested_path != existing.path else None
+    if new_name is None and new_path is None:
+        return IAMIdentityUpdateResult(existing, None, False, False)
+
+    update(identity_name, new_name=new_name, new_path=new_path)
+    effective_name = new_name or identity_name
+    updated = reload(effective_name)
+    if updated is None and new_name is not None:
+        # A provider may apply the path change but ignore the rename.
+        effective_name = identity_name
+        updated = reload(effective_name)
+    if updated is None or updated.name != effective_name:
+        raise RGWIAMError("Updated IAM identity could not be reloaded")
+    if isinstance(existing, IAMUser) and existing.user_id is not None:
+        if not isinstance(updated, IAMUser) or updated.user_id != existing.user_id:
+            raise RGWIAMError("Updated IAM user does not match the original identity")
+
+    name_updated = new_name is not None and updated.name == new_name
+    path_updated = new_path is not None and updated.path == new_path
+    return IAMIdentityUpdateResult(
+        identity=updated,
+        previous_name=identity_name if name_updated else None,
+        name_updated=name_updated,
+        path_updated=path_updated,
+        path_unconfirmed=new_path is not None and not path_updated,
+        name_unconfirmed=new_name is not None and not name_updated,
+    )
+
+
 def update_iam_user(
     db: Session,
     context: S3ExecutionContext,
     service: RGWIAMService,
     user_name: str,
     payload: IAMUserUpdate,
-) -> ManagerIAMUserUpdateResult:
+) -> IAMIdentityUpdateResult[IAMUser]:
     ensure_unmanaged_iam_user(db, context, user_name)
     existing = service.get_user(user_name)
     if existing is None:
         raise ManagerIAMUserNotFoundError("User not found")
 
-    new_name = payload.name if payload.name is not None and payload.name != user_name else None
-    if new_name is not None:
-        ensure_unmanaged_iam_user(db, context, new_name, allow_personal_access=False)
-    new_path = payload.path if payload.path is not None and payload.path != existing.path else None
-    service.update_user(user_name, new_name=new_name, new_path=new_path)
-
-    effective_name = new_name or user_name
-    if new_name is not None and context.id is not None:
+    if payload.name is not None and payload.name != user_name:
+        ensure_unmanaged_iam_user(db, context, payload.name)
+    result = update_iam_identity(
+        existing, identity_name=user_name, requested_name=payload.name,
+        requested_path=payload.path, update=service.update_user, reload=service.get_user,
+    )
+    if result.name_updated and context.id is not None:
         AccessKeyMetadataService(db).rename_iam_principal_metadata(
             context.id,
             user_name,
-            effective_name,
+            result.identity.name,
         )
-    updated = service.get_user(effective_name)
-    if updated is None:
-        raise RGWIAMError("Updated IAM user could not be reloaded")
-    return ManagerIAMUserUpdateResult(
-        user=load_iam_user_details(service, updated),
-        previous_name=user_name if new_name is not None else None,
-        name_updated=new_name is not None,
-        path_updated=new_path is not None,
-    )
+    return result
 
 
 def validate_iam_user_create(

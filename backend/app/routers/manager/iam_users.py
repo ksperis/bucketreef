@@ -130,15 +130,15 @@ def update_user(
                 scope="manager",
                 action="update_iam_user",
                 entity_type="iam_user",
-                entity_id=result.user.name,
+                entity_id=result.identity.name,
                 execution_context=context,
-                metadata={
-                    "previous_name": result.previous_name,
-                    "name_updated": result.name_updated,
-                    "path_updated": result.path_updated,
-                },
+                metadata=result.audit_metadata,
             )
-        return annotate_managed_user(result.user, managed_iam_principal(db, context, result.user.name))
+        result.require_confirmed()
+        return annotate_managed_user(
+            load_iam_user_details(service, result.identity),
+            managed_iam_principal(db, context, result.identity.name),
+        )
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:

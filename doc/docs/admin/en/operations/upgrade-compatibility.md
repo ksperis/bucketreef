@@ -1937,6 +1937,13 @@ The unused IAM role `path` PATCH field has been removed because RGW IAM does
 not support changing a role path and the BucketReef frontend never submitted
 that field. Omit fields to preserve their current value.
 
+Manager IAM user and group updates now reload the identity and verify the
+requested name and path before reporting success. An unconfirmed change
+returns an upstream error. A verified user rename still moves the local access
+key metadata, even if an accompanying path change cannot be confirmed. Audit
+entries record only the confirmed requested changes. Reload the identity before
+retrying a partially applied update.
+
 Deploy the backend and bundled frontend together. No database migration is
 required.
 

@@ -164,7 +164,7 @@ class _UserService:
     def get_user(self, name: str):
         if name != self.current_name:
             return None
-        return IAMUser(name=name, arn=f"arn:user/{name}", path=self.path)
+        return IAMUser(name=name, user_id="stable-user-id", arn=f"arn:user/{name}", path=self.path)
 
     def update_user(self, name: str, *, new_name=None, new_path=None) -> None:
         self.update_calls.append({"name": name, "new_name": new_name, "new_path": new_path})
@@ -692,6 +692,134 @@ def test_update_user_renames_moves_metadata_and_audits_changed_fields(monkeypatc
     assert audit.calls[0]["action"] == "update_iam_user"
     assert audit.calls[0]["execution_context"] is context
     assert audit.calls[0]["metadata"] == {"previous_name": "alice", "name_updated": True, "path_updated": True}
+
+
+@pytest.mark.parametrize("kind", ["user", "group"])
+@pytest.mark.parametrize("apply_name,apply_path", [(False, False), (True, False), (False, True), (True, True)])
+def test_identity_update_audits_only_confirmed_changes(monkeypatch, kind, apply_name, apply_path):
+    audit = _Audit()
+    metadata = _Metadata(object())
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda *_args: None)
+    monkeypatch.setattr(iam_users, "managed_iam_principal", lambda *_args: None)
+    monkeypatch.setattr(manager_iam_support, "AccessKeyMetadataService", lambda _db: metadata)
+    if kind == "user":
+        service = _UserService()
+        route = iam_users.update_user
+        payload = IAMUserUpdate(name="renamed", path="/service/")
+        kwargs = {"db": object()}
+        monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+    else:
+        service = _GroupService()
+        route = iam_groups.update_group
+        payload = IAMGroupUpdate(name="renamed", path="/service/")
+        kwargs = {}
+        monkeypatch.setattr(iam_groups, "get_iam_service_for_context", lambda _context: service)
+
+    old_name = service.current_name
+    original_update = getattr(service, f"update_{kind}")
+
+    def partial_update(name, *, new_name, new_path):
+        original_update(name, new_name=new_name if apply_name else None,
+                        new_path=new_path if apply_path else None)
+
+    monkeypatch.setattr(service, f"update_{kind}", partial_update)
+    if apply_name and apply_path:
+        result = route(old_name, payload, context=_context(), current_user=object(), audit_service=audit, **kwargs)
+        assert result.name == "renamed"
+        assert result.path == "/service/"
+    else:
+        with pytest.raises(HTTPException) as exc_info:
+            route(old_name, payload, context=_context(), current_user=object(), audit_service=audit, **kwargs)
+        assert exc_info.value.status_code == 502
+        assert "could not be confirmed" in exc_info.value.detail
+    assert metadata.calls == ([(7, old_name, "renamed")] if kind == "user" and apply_name else [])
+    if apply_name or apply_path:
+        assert len(audit.calls) == 1
+        assert audit.calls[0]["entity_id"] == ("renamed" if apply_name else old_name)
+        assert audit.calls[0]["metadata"] == {
+            "previous_name": old_name if apply_name else None,
+            "name_updated": apply_name,
+            "path_updated": apply_path,
+        }
+    else:
+        assert audit.calls == []
+
+
+@pytest.mark.parametrize("kind", ["user", "group"])
+def test_identity_path_update_rejects_unchanged_provider_state(monkeypatch, kind):
+    audit = _Audit()
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda *_args: None)
+    if kind == "user":
+        service = _UserService()
+        service.update_user = lambda *args, **kwargs: None
+        monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+        route, payload, kwargs = iam_users.update_user, IAMUserUpdate(path="/new/"), {"db": object()}
+    else:
+        service = _GroupService()
+        service.update_group = lambda *args, **kwargs: None
+        monkeypatch.setattr(iam_groups, "get_iam_service_for_context", lambda _context: service)
+        route, payload, kwargs = iam_groups.update_group, IAMGroupUpdate(path="/new/"), {}
+    with pytest.raises(HTTPException) as exc_info:
+        route(service.current_name, payload, context=_context(), current_user=object(), audit_service=audit, **kwargs)
+    assert exc_info.value.status_code == 502
+    assert "path" in exc_info.value.detail
+    assert audit.calls == []
+
+
+def test_user_rename_does_not_move_metadata_to_different_identity(monkeypatch):
+    service = _UserService()
+    audit = _Audit()
+    metadata = _Metadata(object())
+
+    def lookup(name):
+        return IAMUser(name=name, user_id="original" if name == "alice" else "different", path="/old/")
+
+    service.get_user = lookup
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda *_args: None)
+    monkeypatch.setattr(manager_iam_support, "AccessKeyMetadataService", lambda _db: metadata)
+
+    with pytest.raises(HTTPException) as exc_info:
+        iam_users.update_user("alice", IAMUserUpdate(name="renamed"), context=_context(),
+                              current_user=object(), audit_service=audit, db=object())
+    assert exc_info.value.status_code == 502
+    assert "original identity" in exc_info.value.detail
+    assert metadata.calls == []
+    assert audit.calls == []
+
+
+def test_user_rename_audited_before_loading_relationships(monkeypatch):
+    service = _UserService()
+    audit = _Audit()
+    metadata = _Metadata(object())
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+    monkeypatch.setattr(manager_iam_support, "managed_iam_principal", lambda *_args: None)
+    monkeypatch.setattr(manager_iam_support, "AccessKeyMetadataService", lambda _db: metadata)
+
+    def failed_relationship_read(_name):
+        raise RGWIAMError("Unable to list IAM user groups")
+
+    service.list_groups_for_user = failed_relationship_read
+    with pytest.raises(HTTPException) as exc_info:
+        iam_users.update_user("alice", IAMUserUpdate(name="renamed"), context=_context(),
+                              current_user=object(), audit_service=audit, db=object())
+    assert exc_info.value.status_code == 502
+    assert metadata.calls == [(7, "alice", "renamed")]
+    assert audit.calls[0]["metadata"] == {
+        "previous_name": "alice", "name_updated": True, "path_updated": False,
+    }
+
+
+def test_identity_noop_avoids_mutation_and_reload():
+    existing = IAMGroup(name="researchers", path="/old/")
+    result = manager_iam_support.update_iam_identity(
+        existing, identity_name="researchers", requested_name="researchers", requested_path="/old/",
+        update=lambda *args, **kwargs: pytest.fail("No mutation expected"),
+        reload=lambda *args: pytest.fail("No reload expected"),
+    )
+    result.require_confirmed()
+    assert result.identity is existing
+    assert not result.name_updated and not result.path_updated
 
 
 def test_update_user_blocks_bucketreef_managed_identity(monkeypatch):

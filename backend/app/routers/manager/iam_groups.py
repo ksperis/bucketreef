@@ -38,6 +38,7 @@ from app.services.manager_iam_support import (
     load_inline_policies,
     managed_iam_principals,
     save_inline_policy,
+    update_iam_identity,
 )
 from app.services.managed_resource_naming import PORTAL_MANAGED_IAM_GROUP_NAMES
 from app.services.rgw_iam import RGWIAMError
@@ -122,28 +123,22 @@ def update_group(
         existing = service.get_group(group_name)
         if existing is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
-        new_name = payload.name if payload.name is not None and payload.name != group_name else None
-        new_path = payload.path if payload.path is not None and payload.path != existing.path else None
-        service.update_group(group_name, new_name=new_name, new_path=new_path)
-        effective_name = new_name or group_name
-        updated = service.get_group(effective_name)
-        if updated is None:
-            raise RGWIAMError("Updated IAM group could not be reloaded")
-        if new_name is not None or new_path is not None:
+        result = update_iam_identity(
+            existing, identity_name=group_name, requested_name=payload.name,
+            requested_path=payload.path, update=service.update_group, reload=service.get_group,
+        )
+        if result.name_updated or result.path_updated:
             audit_service.record_action(
                 user=current_user,
                 scope="manager",
                 action="update_iam_group",
                 entity_type="iam_group",
-                entity_id=effective_name,
+                entity_id=result.identity.name,
                 execution_context=context,
-                metadata={
-                    "previous_name": group_name if new_name is not None else None,
-                    "name_updated": new_name is not None,
-                    "path_updated": new_path is not None,
-                },
+                metadata=result.audit_metadata,
             )
-        return _annotate_managed_group(updated)
+        result.require_confirmed()
+        return _annotate_managed_group(result.identity)
     except RGWIAMError as exc:
         raise_bad_gateway_from_runtime(exc)
 
