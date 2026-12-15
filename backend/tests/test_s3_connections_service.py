@@ -303,7 +303,7 @@ def test_create_connection_custom_endpoint_and_storage_endpoint_paths(db_session
     )
 
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *_: True,
     )
 
@@ -361,7 +361,7 @@ def test_create_connection_rolls_back_service_owned_transaction_on_failure(
     user = _user(db_session, "creator-rollback@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     monkeypatch.setattr(
         TagsService,
         "replace_connection_tags",
@@ -394,7 +394,7 @@ def test_create_admin_shared_rolls_back_service_owned_transaction_on_failure(
     user = _user(db_session, "admin-rollback@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     monkeypatch.setattr(
         TagsService,
         "replace_connection_tags",
@@ -425,7 +425,7 @@ def test_create_private_duplicate_name_raises_typed_conflict_without_rolling_bac
     user = _user(db_session, "duplicate-private@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     payload = S3ConnectionCreate(
         name="duplicate-private",
         storage_endpoint_id=endpoint.id,
@@ -454,7 +454,7 @@ def test_create_admin_shared_duplicate_name_raises_typed_conflict_across_creator
     second_admin = _user(db_session, "duplicate-shared-second@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     payload = S3ConnectionAdminCreate(
         name="duplicate-shared",
         storage_endpoint_id=endpoint.id,
@@ -488,7 +488,7 @@ def test_update_admin_shared_clears_identity_when_endpoint_changes(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
 
     updated = _update_admin_shared(
         service,
@@ -518,7 +518,7 @@ def test_update_admin_shared_clears_identity_when_access_key_changes(
         rgw_account_id="RGW00000000000000001",
     )
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
 
     updated = _update_admin_shared(
         service,
@@ -556,7 +556,7 @@ def test_update_admin_shared_keeps_explicit_identity_on_source_change(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
 
     updated = _update_admin_shared(
         service,
@@ -653,7 +653,7 @@ def test_create_preserves_pending_caller_changes(db_session, monkeypatch, is_sha
     def unexpected_probe(*_):
         pytest.fail("Connection creation must not probe with pending caller changes")
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", unexpected_probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", unexpected_probe)
     values = dict(
         name="create-pending",
         endpoint_url="https://create-pending.example.test",
@@ -688,7 +688,7 @@ def test_create_retries_sqlite_insert_without_replaying_capability_probe(
         probes["count"] += 1
         return True
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe)
 
     values = dict(
         name="create-busy",
@@ -725,7 +725,7 @@ def test_create_rejects_managed_endpoint_drift_during_probe(db_session, monkeypa
         db_session.commit()
         return True
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe)
     values = dict(
         name="create-drift",
         storage_endpoint_id=endpoint.id,
@@ -764,7 +764,7 @@ def test_update_retries_sqlite_write_without_replaying_probe(db_session, monkeyp
         probes.append(args)
         return True
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe)
     with fail_next_sqlite_statement_with_busy_snapshot(db_session, "UPDATE s3_connections") as statements:
         result = _rotate_connection(S3ConnectionsService(db_session), row, is_shared, storage_endpoint_id=endpoint_id)
 
@@ -803,7 +803,7 @@ def test_update_rejects_source_drift_during_probe(db_session, monkeypatch, is_sh
         db_session.commit()
         return True
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe)
     with pytest.raises(S3ConnectionConflictError, match="(Storage endpoint configuration|Connection source) changed"):
         _rotate_connection(S3ConnectionsService(db_session), row, is_shared, name="changed-name")
 
@@ -833,7 +833,7 @@ def test_update_provider_hint_reprobes_iam_but_metadata_does_not(db_session, mon
         probes.append(args)
         return True
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe)
     if is_shared:
         _update_admin_shared(service, row, S3ConnectionAdminUpdate(name="renamed"))
         result = _update_admin_shared(service, row, S3ConnectionAdminUpdate(provider_hint="aws"))
@@ -893,7 +893,7 @@ def test_create_and_update_connection_normalize_tags(db_session, monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *_: False,
     )
 
@@ -1027,7 +1027,7 @@ def test_update_connection_updates_private_connection(db_session, monkeypatch):
         probes.append(args)
         return True
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe)
 
     updated = service.update(
         owner.id,
@@ -1073,7 +1073,7 @@ def test_update_connection_clears_optional_custom_endpoint_metadata(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
 
     updated = service.update(
         owner.id,
@@ -1106,7 +1106,7 @@ def test_update_connection_clears_persisted_identity_when_endpoint_changes(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
 
     updated = service.update(
         owner.id,
@@ -1137,7 +1137,7 @@ def test_update_private_connection_requires_explicit_managed_detachment(
         lambda value, field_name="Endpoint URL": value.rstrip("/"),
     )
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *_: False,
     )
 
@@ -1341,7 +1341,7 @@ def test_update_private_rolls_back_mutation_when_capability_refresh_fails(
     )
     service = S3ConnectionsService(db_session)
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *_: (_ for _ in ()).throw(RuntimeError("capability refresh failed")),
     )
 

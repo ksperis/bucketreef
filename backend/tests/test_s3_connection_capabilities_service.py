@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from botocore.exceptions import ClientError
 import pytest
 
+from app.db import S3Connection
 from app.services import s3_connection_capabilities_service as svc
+from app.utils.s3_connection_endpoint import resolve_connection_iam_options
 from tests.storage_endpoint_features import persisted_endpoint_features
 
 
@@ -42,11 +44,18 @@ def _conn(**kwargs):
     return SimpleNamespace(**base)
 
 
+def _probe(connection):
+    return svc.probe_connection_iam_options(
+        connection.access_key_id, connection.secret_access_key,
+        resolve_connection_iam_options(connection),
+    )
+
+
 def test_probe_connection_can_manage_iam_false_when_missing_required_fields():
-    assert svc.probe_connection_can_manage_iam(_conn(access_key_id="")) is False
-    assert svc.probe_connection_can_manage_iam(_conn(secret_access_key="")) is False
+    assert _probe(_conn(access_key_id="")) is False
+    assert _probe(_conn(secret_access_key="")) is False
     with pytest.raises(ValueError, match="endpoint URL"):
-        svc.probe_connection_can_manage_iam(
+        _probe(
             _conn(custom_endpoint_url=None)
         )
 
@@ -54,7 +63,7 @@ def test_probe_connection_can_manage_iam_false_when_missing_required_fields():
 def test_probe_connection_can_manage_iam_success(monkeypatch):
     fake = _FakeIAMClient()
     monkeypatch.setattr(svc, "get_iam_client", lambda **kwargs: fake)
-    assert svc.probe_connection_can_manage_iam(_conn()) is True
+    assert _probe(_conn()) is True
     assert fake.calls == [{"MaxItems": 1}]
 
 
@@ -79,7 +88,7 @@ def test_probe_connection_can_manage_iam_uses_aws_iam_endpoint(monkeypatch):
         )
     )
 
-    assert svc.probe_connection_can_manage_iam(connection) is True
+    assert _probe(connection) is True
     assert captured["endpoint"] == "https://iam.amazonaws.com"
     assert captured["region"] == "us-east-1"
 
@@ -105,7 +114,7 @@ def test_probe_connection_can_manage_iam_signs_commercial_aws_iam_with_us_east_1
         )
     )
 
-    assert svc.probe_connection_can_manage_iam(connection) is True
+    assert _probe(connection) is True
     assert captured["endpoint"] == "https://iam.amazonaws.com"
     assert captured["region"] == "us-east-1"
 
@@ -125,7 +134,7 @@ def test_probe_connection_can_manage_iam_signs_custom_aws_connection_with_us_eas
         custom_region="eu-west-1",
     )
 
-    assert svc.probe_connection_can_manage_iam(connection) is True
+    assert _probe(connection) is True
     assert captured["endpoint"] == "https://iam.amazonaws.com"
     assert captured["region"] == "us-east-1"
 
@@ -150,13 +159,13 @@ def test_probe_connection_can_manage_iam_respects_disabled_endpoint_iam(monkeypa
         )
     )
 
-    assert svc.probe_connection_can_manage_iam(connection) is False
+    assert _probe(connection) is False
     assert calls["count"] == 0
 
 
 def test_probe_connection_can_manage_iam_handles_provider_errors(monkeypatch):
     monkeypatch.setattr(svc, "get_iam_client", lambda **kwargs: _FakeIAMClient(error=_client_error("AccessDenied")))
-    assert svc.probe_connection_can_manage_iam(_conn()) is False
+    assert _probe(_conn()) is False
 
 
 def test_probe_connection_can_manage_iam_propagates_unexpected_runtime_errors(monkeypatch):
@@ -167,12 +176,25 @@ def test_probe_connection_can_manage_iam_propagates_unexpected_runtime_errors(mo
     )
 
     with pytest.raises(RuntimeError, match="capability probe regression"):
-        svc.probe_connection_can_manage_iam(_conn())
+        _probe(_conn())
 
 
-def test_refresh_connection_detected_capabilities_updates_structured_profile(monkeypatch):
-    connection = _conn(capabilities={"can_manage_iam": False, "x": 1})
-    monkeypatch.setattr(svc, "probe_connection_can_manage_iam", lambda conn: True)
+def test_prepared_probe_updates_structured_profile(db_session, monkeypatch):
+    connection = S3Connection(
+        access_key_id="AKIA-CONN",
+        secret_access_key="SECRET-CONN",
+        capabilities={"can_manage_iam": False, "x": 1},
+        custom_endpoint_url="https://s3.example.test",
+        custom_region="eu-west-1",
+        custom_force_path_style=False,
+        custom_verify_tls=True,
+    )
 
-    svc.refresh_connection_detected_capabilities(connection)
+    def probe(*_args):
+        assert not db_session.in_transaction()
+        return True
+
+    monkeypatch.setattr(svc, "probe_connection_iam_options", probe)
+    prepared = svc.prepare_connection_capability_probe(db_session, connection)
+    svc.apply_prepared_connection_capability_probe(db_session, connection, prepared)
     assert connection.capabilities == {"can_manage_iam": True, "x": 1}

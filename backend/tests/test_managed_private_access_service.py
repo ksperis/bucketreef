@@ -216,8 +216,8 @@ def _payload(name="Private account access"):
 
 def _disable_capability_probe(monkeypatch):
     monkeypatch.setattr(
-        "app.services.managed_private_access_connection_service.refresh_connection_detected_capabilities",
-        lambda row: setattr(row, "capabilities", {"can_manage_iam": False}),
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
+        lambda *_args: False,
     )
 
 
@@ -1187,14 +1187,14 @@ def test_managed_private_access_activation_attaches_managed_endpoint_for_capabil
     provisioning = ManagedPrivateAccessStateService(db_session).claim(user, source)
     probed: dict[str, object] = {}
 
-    def capture_probe(row):
-        probed["endpoint_id"] = row.storage_endpoint.id
-        probed["endpoint_url"] = row.storage_endpoint.endpoint_url
-        probed["capabilities"] = row.capabilities
+    def capture_probe(access_key, secret_key, options):
+        assert not db_session.in_transaction()
+        probed["options"] = options
+        assert (access_key, secret_key) == ("AK-MANAGED", "NEVER-IN-RESPONSE")
         return False
 
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         capture_probe,
     )
 
@@ -1208,11 +1208,7 @@ def test_managed_private_access_activation_attaches_managed_endpoint_for_capabil
     )
 
     assert result.status == "active"
-    assert probed == {
-        "endpoint_id": endpoint.id,
-        "endpoint_url": endpoint.endpoint_url,
-        "capabilities": {"can_manage_iam": False},
-    }
+    assert probed == {"options": (endpoint.endpoint_url, endpoint.region, endpoint.verify_tls)}
     connection = db_session.get(S3Connection, result.connection.id)
     assert connection.storage_endpoint_id == endpoint.id
 
@@ -1370,15 +1366,72 @@ def test_iam_checkpoint_failure_records_cleanup_when_immediate_rollback_fails(
     assert fake.deleted_keys == [(username, "AK-MANAGED")]
 
 
-def test_failed_capability_probe_rolls_back_flushed_local_connection(db_session, monkeypatch):
+def test_managed_activation_replays_local_write_without_repeating_probe(db_session, monkeypatch):
+    user = _user(db_session, email="activation-replay@example.test")
+    account = _account(db_session, user, _endpoint(db_session))
+    fake = FakeIAM()
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+    calls = []
+
+    def probe(*args):
+        assert not db_session.in_transaction()
+        calls.append(args)
+        return True
+
+    monkeypatch.setattr(
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe,
+    )
+    with fail_next_sqlite_statement_with_busy_snapshot(db_session, "INSERT INTO s3_connections") as statements:
+        result = _provision_test_iam(service, user, account, _payload())
+
+    assert len(statements) == 2
+    assert len(calls) == 1
+    assert result.status == "active"
+    assert db_session.get(S3Connection, result.connection.id).capabilities["can_manage_iam"] is True
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(S3Connection)) == 1
+    assert len(fake.created_keys) == 1
+    assert not fake.deleted_keys
+
+
+def test_managed_activation_compensates_when_endpoint_changes_during_probe(db_session, monkeypatch):
+    user = _user(db_session, email="activation-endpoint-change@example.test")
+    endpoint = _endpoint(db_session)
+    endpoint_id = endpoint.id
+    account = _account(db_session, user, endpoint)
+    fake = FakeIAM()
+    service = ManagedPrivateAccessService(db_session)
+    monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
+
+    def probe(*_args):
+        assert not db_session.in_transaction()
+        db_session.get(StorageEndpoint, endpoint_id).verify_tls = False
+        db_session.commit()
+        return True
+
+    monkeypatch.setattr(
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe,
+    )
+    with pytest.raises(ManagedPrivateAccessError, match="Unable to create"):
+        _provision_test_iam(service, user, account, _payload())
+
+    provisioning = db_session.scalars(sa.select(ManagedPrivateAccess)).one()
+    assert provisioning.state == "failed"
+    assert provisioning.s3_connection_id is None
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(S3Connection)) == 0
+    assert fake.deleted_keys == [(provisioning.iam_username, "AK-MANAGED")]
+    assert fake.deleted_users == [provisioning.iam_username]
+
+
+def test_failed_capability_probe_compensates_before_local_connection(db_session, monkeypatch):
     user = _user(db_session, email="probe-rollback@example.test")
     account = _account(db_session, user, _endpoint(db_session))
     fake = FakeIAM()
     service = ManagedPrivateAccessService(db_session)
     monkeypatch.setattr(service.iam, "for_context", lambda _context: fake)
     monkeypatch.setattr(
-        "app.services.managed_private_access_connection_service.refresh_connection_detected_capabilities",
-        lambda _row: (_ for _ in ()).throw(RuntimeError("probe failed")),
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
+        lambda *_args: (_ for _ in ()).throw(RuntimeError("probe failed")),
     )
 
     with pytest.raises(ManagedPrivateAccessError, match="Unable to create"):

@@ -1118,7 +1118,7 @@ def test_shared_connection_expansion_requires_recent_webauthn_but_revocation_doe
     monkeypatch,
 ):
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *_: False,
     )
     _set_admin_passkey_policy(db_session, True)

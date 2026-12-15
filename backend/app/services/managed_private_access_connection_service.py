@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.db import ManagedPrivateAccess, S3Account, S3Connection, StorageEndpoint, User
+from app.db import ManagedPrivateAccess, S3Account, S3Connection, User
 from app.models.managed_private_access import (
     ManagedIAMPrivateAccessRequest,
     ManagedPrivateAccessResult,
@@ -24,7 +24,8 @@ from app.services.managed_private_access_destination_service import (
     ManagedPrivateAccessDestination,
 )
 from app.services.s3_connection_capabilities_service import (
-    refresh_connection_detected_capabilities,
+    apply_prepared_connection_capability_probe,
+    prepare_connection_capability_probe,
 )
 from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.personal_key_service import stage_personal_key_revocations
@@ -84,17 +85,7 @@ class ManagedPrivateAccessConnectionService:
             created_at=created_at,
             updated_at=updated_at,
         )
-        probe_connection = S3Connection(
-            **connection_values,
-            capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES),
-        )
-        if destination.storage_endpoint_id is not None:
-            probe_connection.storage_endpoint = self.db.get(
-                StorageEndpoint,
-                destination.storage_endpoint_id,
-            )
-        refresh_connection_detected_capabilities(probe_connection)
-        capabilities = probe_connection.capabilities
+        probe = prepare_connection_capability_probe(self.db, S3Connection(**connection_values))
 
         def persist_once(write_db: Session) -> int:
             current_provisioning = write_db.get(ManagedPrivateAccess, provisioning_id, with_for_update=True)
@@ -117,8 +108,9 @@ class ManagedPrivateAccessConnectionService:
                 suffix += 1
             connection = S3Connection(
                 **{**connection_values, "name": candidate},
-                capabilities=capabilities,
+                capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES),
             )
+            apply_prepared_connection_capability_probe(write_db, connection, probe)
             write_db.add(connection)
             write_db.flush()
             current_provisioning.s3_connection_id = connection.id

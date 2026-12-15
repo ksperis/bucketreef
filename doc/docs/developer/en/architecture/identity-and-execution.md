@@ -58,6 +58,12 @@ managed endpoint options before applying the prepared changes. A concurrent
 source or endpoint configuration change invalidates the update and requires a
 retry. Metadata-only updates do not repeat the IAM probe.
 
+Managed private access activation also uses this preparation and persistence
+contract. If the probe fails or the endpoint changes during probing, the
+provisioning saga compensates remote credential creation through its durable
+cleanup path. A replay of local activation never repeats the IAM probe or
+remote credential creation.
+
 - Use a dedicated IAM identity or owned private S3 connection for individual
   data-plane attribution. Shared Account root and RGW User key access in
   standalone Browser require explicit grants and the opt-in shared-identity

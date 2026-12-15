@@ -15,9 +15,8 @@ from app.core.db_transactions import (
     has_pending_db_changes,
     run_replayable_db_unit,
 )
-from app.core.domain_errors import S3ConnectionConflictError, StorageEndpointNotFoundError
+from app.core.domain_errors import S3ConnectionConflictError
 from app.db.s3_connection import S3Connection as DBS3Connection
-from app.db.storage_endpoint import StorageEndpoint
 from app.models.s3_connection import (
     S3_CONNECTION_ENDPOINT_FIELDS,
     S3Connection,
@@ -34,7 +33,11 @@ from app.services.s3_connection_associations_service import (
     S3ConnectionAssociationPlan,
     S3ConnectionAssociationsService,
 )
-from app.services.s3_connection_capabilities_service import probe_connection_iam_options
+from app.services.s3_connection_capabilities_service import (
+    S3ConnectionCapabilityProbe,
+    apply_prepared_connection_capability_probe,
+    prepare_connection_capability_probe,
+)
 from app.services.s3_connection_endpoint_planner import (
     S3ConnectionEndpointPlan,
     S3ConnectionEndpointPlanner,
@@ -51,11 +54,7 @@ from app.utils.connection_rgw_identity import (
     S3ConnectionRgwIdentityPlan,
     normalize_connection_rgw_identity,
 )
-from app.utils.s3_connection_capabilities import (
-    DEFAULT_S3_CONNECTION_CAPABILITIES,
-    with_s3_connection_can_manage_iam,
-)
-from app.utils.s3_connection_endpoint import resolve_connection_iam_options
+from app.utils.s3_connection_capabilities import DEFAULT_S3_CONNECTION_CAPABILITIES
 from app.utils.time import utcnow
 
 
@@ -96,8 +95,7 @@ class S3ConnectionCreatePlan:
 
     values: dict[str, Any] = field(repr=False)
     tags: tuple[dict[str, str], ...]
-    iam_options: tuple[str | None, str | None, bool]
-    managed_endpoint_url: str | None
+    probe: S3ConnectionCapabilityProbe
 
 
 @dataclass(frozen=True)
@@ -119,13 +117,6 @@ class S3ConnectionUpdateSource:
     def validate(self, row: DBS3Connection) -> None:
         if self != self.from_connection(row):
             raise S3ConnectionConflictError("Connection source changed; retry connection update")
-
-
-@dataclass(frozen=True)
-class S3ConnectionUpdateProbe:
-    iam_options: tuple[str | None, str | None, bool]
-    managed_endpoint_url: str | None
-    can_manage_iam: bool
 
 
 @dataclass(frozen=True)
@@ -236,7 +227,7 @@ class S3ConnectionsService:
                 plan.associations,
             )
             if probe is not None:
-                scoped._apply_update_probe(current, probe)
+                apply_prepared_connection_capability_probe(write_db, current, probe)
             current.updated_at = utcnow()
             return connection_id
 
@@ -246,42 +237,15 @@ class S3ConnectionsService:
         if has_pending_db_changes(self.db):
             raise RuntimeError("Connection update requires a clean caller session")
 
-    def _resolve_probe_endpoint(
-        self, row: DBS3Connection, *, for_update: bool = False,
-    ) -> tuple[tuple[str | None, str | None, bool], str | None]:
-        endpoint = None
-        if row.storage_endpoint_id is not None:
-            statement = select(StorageEndpoint).where(StorageEndpoint.id == row.storage_endpoint_id)
-            if for_update:
-                statement = statement.with_for_update().execution_options(populate_existing=True)
-            endpoint = self.db.scalar(statement)
-            if endpoint is None:
-                raise StorageEndpointNotFoundError("Storage endpoint not found")
-        # A foreign-key change alone does not invalidate a previously loaded
-        # relationship in the caller's identity map.
-        row.storage_endpoint = endpoint
-        return (
-            resolve_connection_iam_options(row),
-            endpoint.endpoint_url if endpoint is not None else None,
-        )
-
     def _prepare_update_probe(
         self, endpoint_plan: S3ConnectionEndpointPlan, credentials: tuple[str, str],
-    ) -> S3ConnectionUpdateProbe:
-        projected = DBS3Connection(**endpoint_plan.persistence_values())
-        iam_options, managed_url = self._resolve_probe_endpoint(projected)
-        self.db.rollback()
-        return S3ConnectionUpdateProbe(
-            iam_options, managed_url, probe_connection_iam_options(*credentials, iam_options),
+    ) -> S3ConnectionCapabilityProbe:
+        projected = DBS3Connection(
+            **endpoint_plan.persistence_values(),
+            access_key_id=credentials[0],
+            secret_access_key=credentials[1],
         )
-
-    def _apply_update_probe(self, row: DBS3Connection, probe: S3ConnectionUpdateProbe) -> None:
-        options, managed_url = self._resolve_probe_endpoint(row, for_update=True)
-        if (options, managed_url) != (probe.iam_options, probe.managed_endpoint_url):
-            raise S3ConnectionConflictError("Storage endpoint configuration changed; retry connection update")
-        row.capabilities = with_s3_connection_can_manage_iam(
-            row.capabilities, can_manage_iam=probe.can_manage_iam,
-        )
+        return prepare_connection_capability_probe(self.db, projected)
 
     def _commit_prepared_update(
         self, persist: Callable[[Session], int],
@@ -396,33 +360,22 @@ class S3ConnectionsService:
             access_browser=access_browser,
         )
         self._ensure_connection_name_available(user_id, payload.name, is_shared)
-        probe = DBS3Connection(
-            **values,
-            capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES),
-        )
-        iam_options, managed_endpoint_url = self._resolve_probe_endpoint(probe)
-        if expected_managed_endpoint_url is not None and managed_endpoint_url != expected_managed_endpoint_url:
-            raise ValueError("Storage endpoint configuration changed; retry connection creation")
-        self.db.rollback()
-        can_manage_iam = probe_connection_iam_options(
-            values["access_key_id"], values["secret_access_key"], iam_options,
+        probe = prepare_connection_capability_probe(
+            self.db,
+            DBS3Connection(**values),
+            expected_managed_endpoint_url=expected_managed_endpoint_url,
         )
         return S3ConnectionCreatePlan(
-            values={**values, "capabilities": with_s3_connection_can_manage_iam(
-                DEFAULT_S3_CONNECTION_CAPABILITIES, can_manage_iam=can_manage_iam,
-            )},
+            values=values,
             tags=tuple(tag.model_dump(mode="json") for tag in payload.tags),
-            iam_options=iam_options,
-            managed_endpoint_url=managed_endpoint_url,
+            probe=probe,
         )
 
     def persist_prepared_create(self, plan: S3ConnectionCreatePlan) -> int:
         """Persist a prepared connection without repeating external capability probes."""
 
-        row = DBS3Connection(**plan.values)
-        options, managed_url = self._resolve_probe_endpoint(row, for_update=True)
-        if (options, managed_url) != (plan.iam_options, plan.managed_endpoint_url):
-            raise ValueError("Storage endpoint configuration changed; retry connection creation")
+        row = DBS3Connection(**plan.values, capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES))
+        apply_prepared_connection_capability_probe(self.db, row, plan.probe)
         self.ensure_prepared_create_name_available(plan)
         self.db.add(row)
         self.db.flush()
@@ -574,7 +527,7 @@ class S3ConnectionsService:
                 endpoint_plan=endpoint_plan,
             )
             if probe is not None:
-                scoped._apply_update_probe(current, probe)
+                apply_prepared_connection_capability_probe(write_db, current, probe)
             current.updated_at = utcnow()
             return connection_id
 

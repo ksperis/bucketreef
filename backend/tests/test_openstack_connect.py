@@ -735,7 +735,7 @@ def test_private_connection_import_preserves_managed_endpoint_association(db_ses
     db_session.add(endpoint)
     db_session.commit()
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *args: False,
     )
 
@@ -1869,7 +1869,7 @@ def test_private_connection_import_is_durable_encrypted_and_metadata_only(client
     user.can_create_manual_private_connections = True
     db_session.commit()
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *args: False,
     )
     credentials = authenticate_ui_client(client, db_session, user)

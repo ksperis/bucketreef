@@ -309,7 +309,7 @@ def test_manual_connection_creation_supports_direct_free_url_and_group_registere
     monkeypatch,
 ):
     monkeypatch.setattr(
-        "app.services.s3_connections_service.probe_connection_iam_options",
+        "app.services.s3_connection_capabilities_service.probe_connection_iam_options",
         lambda *_: False,
     )
     monkeypatch.setattr(

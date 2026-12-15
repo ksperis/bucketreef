@@ -667,7 +667,7 @@ def test_private_only_new_endpoint_does_not_configure_admin_credentials(
         "detect_features",
         lambda *_args, **_kwargs: detection(admin=False, account=False),
     )
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     original_serialize = StorageEndpointQueryService.serialize_endpoint
     monkeypatch.setattr(
         StorageEndpointQueryService,
@@ -1233,7 +1233,7 @@ def test_configured_apply_is_idempotent_and_does_not_duplicate_private_connectio
     user = actor(db_session)
     ep = endpoint(db_session)
     monkeypatch.setattr(guided.endpoints, "detect_features", lambda *_args, **_kwargs: detection())
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     journey = save(guided, user, endpoint_id=ep.id, private_connection=True)
     first = apply(
         guided,
@@ -1274,7 +1274,7 @@ def test_private_connection_checkpoint_retries_sqlite_busy_atomically(
         assert not db_session.in_transaction()
         return False
 
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe_once)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", probe_once)
     journey = save(guided, user, endpoint_id=ep.id, private_connection=True)
 
     with fail_next_sqlite_statement_with_busy_snapshot(
@@ -1333,7 +1333,7 @@ def test_required_features_are_minimal_and_supported(guided, db_session):
 def test_private_generic_onboarding_requires_no_ceph_credentials(guided, db_session, monkeypatch, provider):
     user = actor(db_session)
     ep = endpoint(db_session, provider=provider)
-    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.probe_connection_iam_options", lambda *_: False)
     monkeypatch.setattr(guided.endpoints, "detect_features", lambda *_: pytest.fail("private path inspected Ceph"))
     result = apply(guided, user, save(guided, user, endpoint_id=ep.id, private_connection=True),
                    service_identity_mode="external", private_access_key="PRIVATE", private_secret_key="PRIVATE-SECRET")
