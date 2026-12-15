@@ -64,29 +64,29 @@ async def _migration_stream_events(
                     events_limit=events_limit,
                     previous_signature=last_signature,
                 )
-                if snapshot.detail is not None:
-                    detail = snapshot.detail
+            if snapshot.detail is not None:
+                detail = snapshot.detail
+                stream_event_id += 1
+                yield format_sse_event(
+                    "snapshot",
+                    detail.model_dump(mode="json"),
+                    event_id=stream_event_id,
+                )
+                last_signature = snapshot.signature
+                last_keepalive_at = monotonic()
+
+                if detail.status in FINAL_STATUSES and detail.maintenance_status not in ACTIVE_MAINTENANCE_STATUSES:
                     stream_event_id += 1
                     yield format_sse_event(
-                        "snapshot",
-                        detail.model_dump(mode="json"),
+                        "done",
+                        {
+                            "migration_id": migration_id,
+                            "status": detail.status,
+                            "reason": "final_state",
+                        },
                         event_id=stream_event_id,
                     )
-                    last_signature = snapshot.signature
-                    last_keepalive_at = monotonic()
-
-                    if detail.status in FINAL_STATUSES and detail.maintenance_status not in ACTIVE_MAINTENANCE_STATUSES:
-                        stream_event_id += 1
-                        yield format_sse_event(
-                            "done",
-                            {
-                                "migration_id": migration_id,
-                                "status": detail.status,
-                                "reason": "final_state",
-                            },
-                            event_id=stream_event_id,
-                        )
-                        break
+                    break
         except BucketMigrationNotFoundError:
             stream_event_id += 1
             yield format_sse_event(
@@ -138,14 +138,9 @@ def get_migration(
 ) -> BucketMigrationDetail:
     service = build_bucket_migration_service(db, scope)
     try:
-        migration = service.get_migration(migration_id)
+        return build_bucket_migration_detail(service, migration_id, events_limit=events_limit)
     except BucketMigrationNotFoundError as exc:
         raise_http_error_from_value_error(exc)
-    return build_bucket_migration_detail(
-        service,
-        migration,
-        events_limit=events_limit,
-    )
 
 
 @router.get("/{migration_id}/stream")

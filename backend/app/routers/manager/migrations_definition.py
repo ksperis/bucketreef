@@ -103,7 +103,7 @@ def create_migration(
         entity_id=str(migration.id),
         metadata=_migration_definition_audit_metadata(payload, migration),
     )
-    return build_bucket_migration_detail(service, migration, events_limit=200)
+    return build_bucket_migration_detail(service, migration.id, events_limit=200)
 
 
 @router.put("/{migration_id}", response_model=BucketMigrationDetail)
@@ -131,7 +131,7 @@ def update_migration(
         entity_id=str(migration.id),
         metadata=_migration_definition_audit_metadata(payload, migration),
     )
-    return build_bucket_migration_detail(service, migration, events_limit=200)
+    return build_bucket_migration_detail(service, migration.id, events_limit=200)
 
 
 @router.post(
@@ -171,4 +171,4 @@ def run_migration_precheck(
             "configuration_revision": migration.configuration_revision,
         },
     )
-    return build_bucket_migration_detail(service, migration, events_limit=200)
+    return build_bucket_migration_detail(service, migration.id, events_limit=200)

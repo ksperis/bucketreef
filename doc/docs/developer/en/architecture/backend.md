@@ -232,6 +232,9 @@ the same action rules for the API and command validation. The Manager API counts
 checked buckets from the saved report entries.
 Preparation and the Manager API count blocking errors and warnings from the
 saved diagnostics at both migration and bucket level.
+The detail read authorizes both execution contexts once and eagerly loads the
+items used for counts and action rules. Event-stream polls materialize their
+response and close the database session before emitting SSE events.
 Command writes compare the migration state captured before validation with the
 stored state in the same SQL update that changes it. Starting also checks the
 approved report's expiry and the saved item plans within that transaction.

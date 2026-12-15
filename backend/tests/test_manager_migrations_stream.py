@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 import sqlalchemy as sa
 from fastapi import HTTPException
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import BucketMigration, BucketMigrationEvent, BucketMigrationItem
 from app.services.access_context_contracts import BucketMigrationAccessScope
@@ -103,6 +103,41 @@ def test_manager_migration_stream_emits_snapshot_and_done_for_final_state(
     assert "event: done" in body
     assert f'"migration_id":{migration_id}' in body
     assert '"reason":"final_state"' in body
+
+
+def test_manager_migration_stream_closes_read_transaction_before_yield(
+    db_session, monkeypatch: pytest.MonkeyPatch,
+):
+    sessions = []
+
+    class TrackedSession(Session):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            sessions.append(self)
+
+    test_session_factory = sessionmaker(bind=db_session.get_bind(), class_=TrackedSession)
+    migration_id = _seed_migration(test_session_factory, status="completed")
+    monkeypatch.setattr(migrations_router, "SessionLocal", test_session_factory)
+
+    async def _run():
+        response = await migrations_router.stream_migration(
+            migration_id=migration_id,
+            request=_request_with_disconnect_after(100),
+            events_limit=200,
+            scope=_scope("source-ctx", "target-ctx"),
+        )
+        try:
+            snapshot = await anext(response.body_iterator)
+            assert "event: snapshot" in snapshot
+            assert len(sessions) >= 3
+            assert all(not session.in_transaction() for session in sessions)
+            done = await anext(response.body_iterator)
+            assert "event: done" in done
+            assert all(not session.in_transaction() for session in sessions)
+        finally:
+            await response.body_iterator.aclose()
+
+    asyncio.run(_run())
 
 
 def test_manager_migration_stream_returns_404_for_unknown_migration(
@@ -253,3 +288,42 @@ def test_manager_migration_get_detail_respects_events_limit(
         )
 
     assert len(detail.recent_events) == 2
+
+
+def test_manager_migration_detail_loads_authorized_rows_once(db_session):
+    test_session_factory = sessionmaker(bind=db_session.get_bind())
+    migration_id = _seed_migration(test_session_factory, status="completed")
+    statements = []
+    bind = db_session.get_bind()
+
+    def record_select(_conn, _cursor, statement, _params, _context, _executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+
+    sa.event.listen(bind, "before_cursor_execute", record_select)
+    try:
+        with test_session_factory() as db:
+            detail = migrations_router.get_migration(
+                migration_id=migration_id,
+                events_limit=200,
+                db=db,
+                scope=_scope("source-ctx", "target-ctx"),
+            )
+    finally:
+        sa.event.remove(bind, "before_cursor_execute", record_select)
+
+    assert len(statements) == 3
+    assert detail.completed_items == 1
+    assert detail.items[0].status == "completed"
+    assert detail.available_actions["delete"].enabled
+
+
+@pytest.mark.parametrize("contexts", [("source-ctx",), ("target-ctx",), ()])
+def test_manager_migration_detail_requires_both_contexts(db_session, contexts):
+    test_session_factory = sessionmaker(bind=db_session.get_bind())
+    migration_id = _seed_migration(test_session_factory, status="completed")
+    with test_session_factory() as db, pytest.raises(HTTPException) as exc:
+        migrations_router.get_migration(
+            migration_id=migration_id, events_limit=200, db=db, scope=_scope(*contexts)
+        )
+    assert exc.value.status_code == 404

@@ -43,13 +43,12 @@ def wake_bucket_migration_worker() -> None:
 
 def build_bucket_migration_detail(
     service: BucketMigrationService,
-    migration: BucketMigration,
+    migration_id: int,
     *,
     events_limit: int,
 ) -> BucketMigrationDetail:
-    items = service.list_migration_items(migration.id)
-    recent_events = service.list_recent_migration_events(
-        migration.id,
+    migration, items, recent_events = service.load_migration_detail_rows(
+        migration_id,
         limit=events_limit,
     )
     return bucket_migration_to_detail(
@@ -61,21 +60,19 @@ def build_bucket_migration_detail(
 
 def migration_stream_signature(
     db: Session,
-    migration_id: int,
-    *,
-    migration: BucketMigration | None = None,
+    migration: BucketMigration,
 ) -> MigrationStreamSignature:
     max_item_updated_at = db.scalar(
         select(func.max(BucketMigrationItem.updated_at)).where(
-            BucketMigrationItem.migration_id == migration_id
+            BucketMigrationItem.migration_id == migration.id
         )
     )
     max_event_id = db.scalar(
         select(func.max(BucketMigrationEvent.id)).where(
-            BucketMigrationEvent.migration_id == migration_id
+            BucketMigrationEvent.migration_id == migration.id
         )
     )
-    migration_updated_at = migration.updated_at if migration is not None else None
+    migration_updated_at = migration.updated_at
     return (
         migration_updated_at.isoformat() if migration_updated_at else "",
         max_item_updated_at.isoformat() if max_item_updated_at else "",
@@ -94,7 +91,7 @@ def load_migration_stream_snapshot(
     """Load one authorized migration stream poll and project changed state."""
     service = build_bucket_migration_service(db, scope)
     migration = service.get_migration(migration_id)
-    signature = migration_stream_signature(db, migration_id, migration=migration)
+    signature = migration_stream_signature(db, migration)
     if signature == previous_signature:
         return BucketMigrationStreamSnapshot(signature=signature, detail=None)
 
@@ -102,7 +99,7 @@ def load_migration_stream_snapshot(
         signature=signature,
         detail=build_bucket_migration_detail(
             service,
-            migration,
+            migration.id,
             events_limit=events_limit,
         ),
     )
