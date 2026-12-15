@@ -122,17 +122,13 @@ class _GroupMembershipIndex:
         return list(self.group_names)
 
 
+_GrantSourcesByUser = dict[int, dict[int, list[EffectiveAccessSource]]]
+
+
 @dataclass
 class _S3UserGrantIndex:
-    ids_by_user: dict[int, set[int]]
-    sources_by_user: dict[int, dict[int, list[EffectiveAccessSource]]]
-    browser_sources_by_user: dict[int, dict[int, list[EffectiveAccessSource]]]
-
-
-@dataclass
-class _ConnectionGrantIndex:
-    ids_by_user: dict[int, set[int]]
-    sources_by_user: dict[int, dict[int, list[EffectiveAccessSource]]]
+    sources_by_user: _GrantSourcesByUser
+    browser_sources_by_user: _GrantSourcesByUser
 
 
 @dataclass(frozen=True)
@@ -140,7 +136,7 @@ class LoadedEffectiveAccess:
     groups: _GroupMembershipIndex
     account_accumulators: dict[int, dict[int, _AccountRoleAccumulator]]
     s3_user_grants: _S3UserGrantIndex
-    connection_grants: _ConnectionGrantIndex
+    connection_sources_by_user: _GrantSourcesByUser
     owned_private_user_ids: set[int]
     browser_grants: dict[int, dict[BrowserResource, list[BrowserGrant]]]
 
@@ -164,7 +160,7 @@ class EffectiveAccessLoader:
             groups=groups,
             account_accumulators=self._load_account_roles(user_ids, groups),
             s3_user_grants=self._load_s3_user_grants(user_ids, groups),
-            connection_grants=self._load_shared_connection_grants(user_ids, groups),
+            connection_sources_by_user=self._load_shared_connection_grants(user_ids, groups),
             owned_private_user_ids=self._load_owned_private_user_ids(user_ids),
             browser_grants=self._load_browser_grants(user_ids, groups),
         )
@@ -199,8 +195,8 @@ class EffectiveAccessLoader:
 
         s3_user_ids = {
             s3_user_id
-            for user_s3_user_ids in loaded.s3_user_grants.ids_by_user.values()
-            for s3_user_id in user_s3_user_ids
+            for sources in loaded.s3_user_grants.sources_by_user.values()
+            for s3_user_id in sources
         }
         s3_user_ids.update(
             resource_id
@@ -362,7 +358,6 @@ class EffectiveAccessLoader:
         groups: _GroupMembershipIndex,
     ) -> _S3UserGrantIndex:
         grants = _S3UserGrantIndex(
-            ids_by_user={user_id: set() for user_id in user_ids},
             sources_by_user={user_id: {} for user_id in user_ids},
             browser_sources_by_user={user_id: {} for user_id in user_ids},
         )
@@ -377,7 +372,6 @@ class EffectiveAccessLoader:
             user_id = int(user_id_raw)
             s3_user_id = int(s3_user_id_raw)
             source = EffectiveAccessSource(kind="direct")
-            grants.ids_by_user[user_id].add(s3_user_id)
             grants.sources_by_user[user_id].setdefault(s3_user_id, []).append(source)
             if browser_allowed:
                 grants.browser_sources_by_user[user_id].setdefault(
@@ -403,7 +397,6 @@ class EffectiveAccessLoader:
                 group_name=groups.group_names[group_id],
             )
             for user_id in groups.user_ids_by_group.get(group_id, []):
-                grants.ids_by_user[user_id].add(s3_user_id)
                 grants.sources_by_user[user_id].setdefault(s3_user_id, []).append(
                     source
                 )
@@ -417,11 +410,8 @@ class EffectiveAccessLoader:
         self,
         user_ids: list[int],
         groups: _GroupMembershipIndex,
-    ) -> _ConnectionGrantIndex:
-        grants = _ConnectionGrantIndex(
-            ids_by_user={user_id: set() for user_id in user_ids},
-            sources_by_user={user_id: {} for user_id in user_ids},
-        )
+    ) -> _GrantSourcesByUser:
+        sources_by_user: _GrantSourcesByUser = {user_id: {} for user_id in user_ids}
         direct_rows = self.db.execute(
             select(UserS3Connection.user_id, UserS3Connection.s3_connection_id)
             .join(
@@ -437,13 +427,12 @@ class EffectiveAccessLoader:
         for user_id_raw, connection_id_raw in direct_rows:
             user_id = int(user_id_raw)
             connection_id = int(connection_id_raw)
-            grants.ids_by_user[user_id].add(connection_id)
-            grants.sources_by_user[user_id].setdefault(connection_id, []).append(
+            sources_by_user[user_id].setdefault(connection_id, []).append(
                 EffectiveAccessSource(kind="direct")
             )
 
         if not groups.group_ids:
-            return grants
+            return sources_by_user
 
         group_rows = self.db.execute(
             select(
@@ -469,11 +458,10 @@ class EffectiveAccessLoader:
                 group_name=groups.group_names[group_id],
             )
             for user_id in groups.user_ids_by_group.get(group_id, []):
-                grants.ids_by_user[user_id].add(connection_id)
-                grants.sources_by_user[user_id].setdefault(
+                sources_by_user[user_id].setdefault(
                     connection_id, []
                 ).append(source)
-        return grants
+        return sources_by_user
 
     def _load_owned_private_user_ids(self, user_ids: list[int]) -> set[int]:
         return {

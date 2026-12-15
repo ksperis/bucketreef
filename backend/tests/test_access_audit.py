@@ -288,6 +288,60 @@ def test_bulk_effective_access_resolution_keeps_per_user_grant_sources(db_sessio
     assert resolved[second_user.id].s3_connection_ids == [shared.id]
 
 
+def test_manager_resource_ids_follow_grant_sources_without_including_browser_only_links(db_session):
+    user, group, _, rgw_user, shared, private = _seed_access_graph(db_session)
+    user.is_active = True
+    app_setting = db_session.get(AppSetting, "default")
+    settings = AppSettings.model_validate(app_setting.payload)
+    settings.general.managed_rgw_users_enabled = True
+    settings.general.shared_s3_connections_enabled = True
+    settings.general.browser_enabled = True
+    settings.general.browser_root_enabled = True
+    app_setting.payload = settings.model_dump(mode="json")
+    direct_rgw = db_session.query(UserS3User).filter_by(user_id=user.id, s3_user_id=rgw_user.id).one()
+    group_rgw = db_session.query(UiGroupS3User).filter_by(group_id=group.id, s3_user_id=rgw_user.id).one()
+    direct_conn = db_session.query(UserS3Connection).filter_by(user_id=user.id, s3_connection_id=shared.id).one()
+    group_conn = db_session.query(UiGroupS3Connection).filter_by(group_id=group.id, s3_connection_id=shared.id).one()
+    other = User(email="unlinked@example.test", hashed_password="x", is_active=True, role=UserRole.UI_USER.value)
+    db_session.add(other)
+    db_session.commit()
+    service = EffectiveAccessService(db_session)
+
+    def assert_manager_sources(expected):
+        results = service.resolve_users([user, other])
+        resolved = results[user.id]
+        assert resolved.s3_user_ids == ([rgw_user.id] if expected else [])
+        assert resolved.s3_connection_ids == ([shared.id] if expected else [])
+        assert [source.kind for source in resolved.s3_user_sources.get(rgw_user.id, ())] == expected
+        assert [source.kind for source in resolved.s3_connection_sources.get(shared.id, ())] == expected
+        assert private.id not in resolved.s3_connection_sources
+        assert results[other.id].s3_user_ids == results[other.id].s3_connection_ids == []
+        assert results[other.id].s3_user_sources == results[other.id].s3_connection_sources == {}
+        return resolved
+
+    assert_manager_sources(["direct", "group"])
+    direct_rgw.manager_access = False
+    direct_rgw.allow_manager_browser_data_access = False
+    direct_rgw.browser_mode = "personal_key"
+    direct_conn.manager_access = False
+    direct_conn.browser_access = True
+    db_session.commit()
+    assert_manager_sources(["group"])
+
+    group_rgw.manager_access = False
+    group_rgw.allow_manager_browser_data_access = False
+    group_rgw.browser_mode = "personal_key"
+    group_conn.manager_access = False
+    group_conn.browser_access = True
+    db_session.commit()
+    resolved = assert_manager_sources([])
+    assert resolved.manager_browser_s3_user_ids == []
+    assert resolved.browser_mode("s3_user", rgw_user.id) == "personal_key"
+    assert resolved.browser_mode("connection", shared.id) == "connection"
+    assert [grant.source.kind for grant in resolved.browser_access[("s3_user", rgw_user.id)].grants] == ["direct", "group"]
+    assert [grant.source.kind for grant in resolved.browser_access[("connection", shared.id)].grants] == ["direct", "group"]
+
+
 def test_access_audit_reflects_manager_browser_global_policy(db_session):
     user, _, account, rgw_user, _, _ = _seed_access_graph(db_session)
     app_settings = db_session.get(AppSetting, "default")

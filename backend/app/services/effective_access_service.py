@@ -159,7 +159,7 @@ class EffectiveAccessService:
         groups = loaded.groups
         account_accumulators = loaded.account_accumulators
         s3_user_grants = loaded.s3_user_grants
-        connection_grants = loaded.connection_grants
+        connection_sources_by_user = loaded.connection_sources_by_user
         owned_private_user_ids = loaded.owned_private_user_ids
         resources = self.loader.load_related_resources(loaded)
         accounts_by_id = resources.accounts_by_id
@@ -225,7 +225,7 @@ class EffectiveAccessService:
 
             manager_browser_s3_user_ids: list[int] = []
             s3_user_browser_sources: dict[int, tuple[EffectiveAccessSource, ...]] = {}
-            for s3_user_id in sorted(s3_user_grants.ids_by_user[user_id]):
+            for s3_user_id in sorted(s3_user_grants.sources_by_user[user_id]):
                 browser_sources = list(
                     s3_user_grants.browser_sources_by_user[user_id].get(s3_user_id, [])
                 )
@@ -248,9 +248,9 @@ class EffectiveAccessService:
                 group_ids=[int(group.id) for group in user_groups],
                 group_details=[LinkedUiGroup(id=group.id, name=group.name) for group in user_groups],
                 account_links=account_links,
-                s3_user_ids=sorted(s3_user_grants.ids_by_user[user_id]),
+                s3_user_ids=sorted(s3_user_grants.sources_by_user[user_id]),
                 manager_browser_s3_user_ids=manager_browser_s3_user_ids,
-                s3_connection_ids=sorted(connection_grants.ids_by_user[user_id]),
+                s3_connection_ids=sorted(connection_sources_by_user[user_id]),
                 can_access_ceph_admin=features.can_access_ceph_admin,
                 can_access_storage_ops=features.can_access_storage_ops,
                 can_create_manual_private_connections=features.can_create_manual_private_connections,
@@ -267,7 +267,7 @@ class EffectiveAccessService:
                 s3_user_browser_sources=s3_user_browser_sources,
                 s3_connection_sources={
                     connection_id: self._ordered_sources(sources)
-                    for connection_id, sources in connection_grants.sources_by_user[user_id].items()
+                    for connection_id, sources in connection_sources_by_user[user_id].items()
                 },
                 browser_access={
                     resource: self._browser_decision(
