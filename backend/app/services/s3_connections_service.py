@@ -11,8 +11,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import acquire_sqlite_write_transaction
-from app.core.domain_errors import S3ConnectionConflictError
+from app.core.domain_errors import S3ConnectionConflictError, StorageEndpointNotFoundError
 from app.db.s3_connection import S3Connection as DBS3Connection
+from app.db.storage_endpoint import StorageEndpoint
 from app.models.s3_connection import (
     S3_CONNECTION_ENDPOINT_FIELDS,
     S3Connection,
@@ -29,7 +30,10 @@ from app.services.s3_connection_associations_service import (
     S3ConnectionAssociationPlan,
     S3ConnectionAssociationsService,
 )
-from app.services.s3_connection_capabilities_service import refresh_connection_detected_capabilities
+from app.services.s3_connection_capabilities_service import (
+    probe_connection_iam_options,
+    refresh_connection_detected_capabilities,
+)
 from app.services.s3_connection_endpoint_planner import (
     S3ConnectionEndpointPlan,
     S3ConnectionEndpointPlanner,
@@ -46,7 +50,11 @@ from app.utils.connection_rgw_identity import (
     S3ConnectionRgwIdentityPlan,
     normalize_connection_rgw_identity,
 )
-from app.utils.s3_connection_capabilities import DEFAULT_S3_CONNECTION_CAPABILITIES
+from app.utils.s3_connection_capabilities import (
+    DEFAULT_S3_CONNECTION_CAPABILITIES,
+    with_s3_connection_can_manage_iam,
+)
+from app.utils.s3_connection_endpoint import resolve_connection_iam_options
 from app.utils.time import utcnow
 
 
@@ -86,6 +94,8 @@ class S3ConnectionCreatePlan:
 
     values: dict[str, Any]
     tags: tuple[dict[str, str], ...]
+    iam_options: tuple[str | None, str | None, bool]
+    managed_endpoint_url: str | None
 
 
 @dataclass(frozen=True)
@@ -257,36 +267,6 @@ class S3ConnectionsService:
         row.rgw_account_id = None
 
     def create(self, user_id: int, payload: S3ConnectionCreate, *, commit: bool = True) -> S3Connection:
-        return self._create(
-            user_id,
-            payload,
-            commit=commit,
-            enforce_manual_endpoint_policy=True,
-        )
-
-    def create_from_validated_endpoint(
-        self,
-        user_id: int,
-        payload: S3ConnectionCreate,
-        *,
-        commit: bool = True,
-    ) -> S3Connection:
-        """Create a private connection from an endpoint validated by a trusted provider flow."""
-        return self._create(
-            user_id,
-            payload,
-            commit=commit,
-            enforce_manual_endpoint_policy=False,
-        )
-
-    def _create(
-        self,
-        user_id: int,
-        payload: S3ConnectionCreate,
-        *,
-        commit: bool,
-        enforce_manual_endpoint_policy: bool,
-    ) -> S3Connection:
         access_manager, access_browser = self._resolve_access_flags(
             access_manager=payload.access_manager,
             access_browser=payload.access_browser,
@@ -294,7 +274,7 @@ class S3ConnectionsService:
         row = self._new_connection_row(
             user_id,
             payload,
-            enforce_manual_endpoint_policy=enforce_manual_endpoint_policy,
+            enforce_manual_endpoint_policy=True,
             is_shared=False,
             access_manager=access_manager,
             access_browser=access_browser,
@@ -306,6 +286,9 @@ class S3ConnectionsService:
         self,
         user_id: int,
         payload: S3ConnectionCreate,
+        *,
+        enforce_manual_endpoint_policy: bool = True,
+        expected_managed_endpoint_url: str | None = None,
     ) -> S3ConnectionCreatePlan:
         """Resolve and probe a private connection before replayable DB persistence."""
 
@@ -316,25 +299,57 @@ class S3ConnectionsService:
         values = self._new_connection_values(
             user_id,
             payload,
-            enforce_manual_endpoint_policy=True,
+            enforce_manual_endpoint_policy=enforce_manual_endpoint_policy,
             is_shared=False,
             access_manager=access_manager,
             access_browser=access_browser,
         )
+        self._ensure_connection_name_available(user_id, payload.name, False)
         probe = DBS3Connection(
             **values,
             capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES),
         )
-        self._refresh_detected_capabilities(probe)
+        if probe.storage_endpoint_id is not None:
+            endpoint = self.db.get(StorageEndpoint, probe.storage_endpoint_id)
+            if endpoint is None:
+                raise StorageEndpointNotFoundError("Storage endpoint not found")
+            if expected_managed_endpoint_url is not None and endpoint.endpoint_url != expected_managed_endpoint_url:
+                raise ValueError("Storage endpoint configuration changed; retry connection creation")
+            probe.storage_endpoint = endpoint
+        iam_options = resolve_connection_iam_options(probe)
+        managed_endpoint_url = probe.storage_endpoint.endpoint_url if probe.storage_endpoint else None
+        self.db.rollback()
+        can_manage_iam = probe_connection_iam_options(
+            values["access_key_id"], values["secret_access_key"], iam_options,
+        )
         return S3ConnectionCreatePlan(
-            values={**values, "capabilities": dict(probe.capabilities)},
+            values={**values, "capabilities": with_s3_connection_can_manage_iam(
+                DEFAULT_S3_CONNECTION_CAPABILITIES, can_manage_iam=can_manage_iam,
+            )},
             tags=tuple(tag.model_dump(mode="json") for tag in payload.tags),
+            iam_options=iam_options,
+            managed_endpoint_url=managed_endpoint_url,
         )
 
     def persist_prepared_create(self, plan: S3ConnectionCreatePlan) -> int:
         """Persist a prepared connection without repeating external capability probes."""
 
         row = DBS3Connection(**plan.values)
+        if row.storage_endpoint_id is not None:
+            endpoint = self.db.scalar(
+                select(StorageEndpoint)
+                .where(StorageEndpoint.id == row.storage_endpoint_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if endpoint is None:
+                raise StorageEndpointNotFoundError("Storage endpoint not found")
+            row.storage_endpoint = endpoint
+            if (
+                endpoint.endpoint_url != plan.managed_endpoint_url
+                or resolve_connection_iam_options(row) != plan.iam_options
+            ):
+                raise ValueError("Storage endpoint configuration changed; retry connection creation")
         self._persist_created_connection(
             row,
             list(plan.tags),
@@ -342,6 +357,11 @@ class S3ConnectionsService:
             refresh_capabilities=False,
         )
         return int(row.id)
+
+    def ensure_prepared_create_name_available(self, plan: S3ConnectionCreatePlan) -> None:
+        self._ensure_connection_name_available(
+            plan.values["created_by_user_id"], plan.values["name"], plan.values["is_shared"],
+        )
 
     def _new_connection_row(
         self,

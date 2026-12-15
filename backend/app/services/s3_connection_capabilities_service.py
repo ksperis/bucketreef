@@ -11,12 +11,24 @@ from app.utils.s3_connection_endpoint import resolve_connection_iam_options
 
 
 def probe_connection_can_manage_iam(connection: S3Connection) -> bool:
-    iam_endpoint, iam_region, verify_tls = resolve_connection_iam_options(connection)
-    if not iam_endpoint or not connection.access_key_id or not connection.secret_access_key:
-        return False
-    return probe_iam_list_users(
+    return probe_connection_iam_options(
         connection.access_key_id,
         connection.secret_access_key,
+        resolve_connection_iam_options(connection),
+    )
+
+
+def probe_connection_iam_options(
+    access_key: str | None,
+    secret_key: str | None,
+    options: tuple[str | None, str | None, bool],
+) -> bool:
+    iam_endpoint, iam_region, verify_tls = options
+    if not iam_endpoint or not access_key or not secret_key:
+        return False
+    return probe_iam_list_users(
+        access_key,
+        secret_key,
         endpoint=iam_endpoint,
         region=iam_region,
         verify_tls=verify_tls,

@@ -735,8 +735,8 @@ def test_private_connection_import_preserves_managed_endpoint_association(db_ses
     db_session.add(endpoint)
     db_session.commit()
     monkeypatch.setattr(
-        "app.services.s3_connections_service.S3ConnectionsService._refresh_detected_capabilities",
-        lambda *args: None,
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *args: False,
     )
 
     user, target, cloud = setup_cloud
@@ -769,6 +769,106 @@ def test_private_connection_import_preserves_managed_endpoint_association(db_ses
     assert row.storage_endpoint_id == endpoint.id
     assert row.custom_endpoint_url is None
     assert row.custom_region is None
+
+
+@pytest.mark.parametrize("managed", [False, True])
+def test_private_connection_import_probes_once_outside_replayable_write(
+    db_session, setup_cloud, monkeypatch, managed,
+):
+    user, target, cloud = setup_cloud
+    if managed:
+        db_session.add(StorageEndpoint(
+            name="Managed S3", endpoint_url=target["endpoint_url"], region=target["region_id"],
+            provider="ceph", features=persisted_endpoint_features("features: {iam: {enabled: true}}"),
+        ))
+        db_session.commit()
+    auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    connection = service.authenticate(
+        user, auth.id, OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
+    )
+    probe_calls = []
+
+    def iam_client(**kwargs):
+        assert not db_session.in_transaction()
+        probe_calls.append(kwargs)
+        return Mock()
+
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.get_iam_client", iam_client)
+    with fail_next_sqlite_statement_with_busy_snapshot(db_session, "INSERT INTO s3_connections") as statements:
+        created = service.create_private_connection(
+            user, auth.id, connection.id, "project-a", OpenStackPrivateConnectionCreate(
+                connection_name="Project A", target_id=target["target_id"], access_manager=True, access_browser=True,
+            ),
+        )
+
+    assert len(statements) == 2
+    assert len(probe_calls) == 1
+    assert probe_calls[0]["endpoint"] == target["endpoint_url"]
+    assert probe_calls[0]["access_key"] == "EC2-ACCESS"
+    assert created.capabilities["can_manage_iam"] is True
+    assert (created.storage_endpoint_id is not None) is managed
+    assert len(db_session.scalars(select(DBS3Connection)).all()) == 1
+
+
+def test_private_connection_import_revalidates_session_after_iam_probe(
+    db_session, setup_cloud, monkeypatch,
+):
+    user, target, cloud = setup_cloud
+    auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    connection = service.authenticate(
+        user, auth.id, OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
+    )
+    auth_id = str(auth.id)
+
+    def iam_client(**_kwargs):
+        assert not db_session.in_transaction()
+        AuthSessionService(db_session).revoke_session(auth_id, "test")
+        return Mock()
+
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.get_iam_client", iam_client)
+    with pytest.raises(OpenStackError) as caught:
+        service.create_private_connection(
+            user, auth_id, connection.id, "project-a", OpenStackPrivateConnectionCreate(
+                connection_name="Project A", target_id=target["target_id"], access_manager=True, access_browser=True,
+            ),
+        )
+    assert caught.value.code == "reauthentication_required"
+    assert db_session.scalars(select(DBS3Connection)).all() == []
+
+
+def test_private_connection_import_rejects_changed_managed_endpoint_configuration(
+    db_session, setup_cloud, monkeypatch,
+):
+    user, target, cloud = setup_cloud
+    endpoint = StorageEndpoint(
+        name="Managed S3", endpoint_url=target["endpoint_url"], region=target["region_id"],
+        provider="ceph", features=persisted_endpoint_features("features: {iam: {enabled: true}}"),
+    )
+    db_session.add(endpoint)
+    db_session.commit()
+    endpoint_id = endpoint.id
+    auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    connection = service.authenticate(
+        user, auth.id, OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
+    )
+
+    def iam_client(**_kwargs):
+        assert not db_session.in_transaction()
+        db_session.get(StorageEndpoint, endpoint_id).verify_tls = False
+        db_session.commit()
+        return Mock()
+
+    monkeypatch.setattr("app.services.s3_connection_capabilities_service.get_iam_client", iam_client)
+    with pytest.raises(ValueError, match="Storage endpoint configuration changed"):
+        service.create_private_connection(
+            user, auth.id, connection.id, "project-a", OpenStackPrivateConnectionCreate(
+                connection_name="Project A", target_id=target["target_id"], access_manager=True, access_browser=True,
+            ),
+        )
+    assert db_session.scalars(select(DBS3Connection)).all() == []
 
 
 def test_managed_endpoints_only_keeps_unmanaged_target_visible_but_rejects_activation(db_session, setup_cloud):
@@ -1769,8 +1869,8 @@ def test_private_connection_import_is_durable_encrypted_and_metadata_only(client
     user.can_create_manual_private_connections = True
     db_session.commit()
     monkeypatch.setattr(
-        "app.services.s3_connections_service.S3ConnectionsService._refresh_detected_capabilities",
-        lambda *args: None,
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *args: False,
     )
     credentials = authenticate_ui_client(client, db_session, user)
     headers = trusted_origin_headers(csrf_token=credentials.csrf_token)

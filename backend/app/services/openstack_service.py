@@ -474,6 +474,11 @@ class OpenStackService:
     def project_access(self, user: User, auth_id: str, connection_id: str, project_id: str) -> dict:
         """Resolve the selected project's current S3 catalog targets and EC2 credentials."""
         snapshot = self._snapshot_session_for_io(user, auth_id, connection_id)
+        return self._project_access_for_snapshot(snapshot, auth_id, project_id)
+
+    def _project_access_for_snapshot(
+        self, snapshot: _OpenStackSessionSnapshot, auth_id: str, project_id: str,
+    ) -> dict:
         client = KeystoneClient(snapshot.auth_url)
         projects = client.projects(snapshot.token)
         project = next((item for item in projects if item["id"] == project_id), None)
@@ -580,22 +585,10 @@ class OpenStackService:
         payload: OpenStackPrivateConnectionCreate,
     ) -> S3Connection:
         """Copy one current project EC2 credential into a durable private S3 connection."""
-        connection = self.owned(user, connection_id)
-        cloud = self.cloud(user, connection.cloud_id)
-        session = self._session(user, auth_id, connection)
-        session_id = session.id
-        access = self.project_access(user, auth_id, connection_id, project_id)
+        initial = self._snapshot_session_for_io(user, auth_id, connection_id)
+        access = self._project_access_for_snapshot(initial, auth_id, project_id)
         target = self._select_project_target(access, payload.target_id)
         key = self._select_project_credential(access, payload.access_key)
-
-        self._auth(user, auth_id, lock=True)
-        self.db.scalar(
-            select(OpenStackCloud)
-            .where(OpenStackCloud.id == cloud.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        self._session(user, auth_id, connection, expected_id=session_id)
 
         endpoint_fields = (
             {"storage_endpoint_id": target["storage_endpoint_id"]}
@@ -605,8 +598,9 @@ class OpenStackService:
                 "region": target["region_id"],
             }
         )
-        return S3ConnectionsService(self.db).create_from_validated_endpoint(
-            user.id,
+        connection_service = S3ConnectionsService(self.db)
+        plan = connection_service.prepare_private_create(
+            initial.user_id,
             S3ConnectionCreate(
                 name=payload.connection_name,
                 **endpoint_fields,
@@ -615,6 +609,37 @@ class OpenStackService:
                 access_manager=payload.access_manager,
                 access_browser=payload.access_browser,
             ),
+            enforce_manual_endpoint_policy=False,
+            expected_managed_endpoint_url=(
+                target["endpoint_url"] if target["storage_endpoint_id"] is not None else None
+            ),
+        )
+
+        def persist(write_db: Session) -> int:
+            connection, _session = self._locked_session_for_write(
+                write_db,
+                user_id=initial.user_id,
+                auth_id=auth_id,
+                connection_id=connection_id,
+                session_id=initial.session_id,
+                lock_cloud_id=initial.cloud_id,
+            )
+            scoped = self if write_db is self.db else OpenStackService(write_db)
+            endpoint = scoped._managed_endpoint(target["endpoint_url"])
+            if (
+                not scoped._endpoint_allowed(connection.cloud, endpoint)
+                or (endpoint.id if endpoint is not None else None) != target["storage_endpoint_id"]
+            ):
+                raise OpenStackError("endpoint_not_allowed", "S3 region changed; retry connection creation", 403)
+            return S3ConnectionsService(write_db).persist_prepared_create(plan)
+
+        try:
+            created_id = run_replayable_db_unit(self.db, persist)
+        except IntegrityError:
+            connection_service.ensure_prepared_create_name_available(plan)
+            raise
+        return connection_service.queries.serialize(
+            connection_service.queries.get_owned(initial.user_id, created_id),
         )
 
     def _active_project_contexts(
@@ -756,7 +781,7 @@ class OpenStackService:
         user_id = int(user.id)
         initial = self._snapshot_session_for_io(user, auth_id, connection_id)
         session_id = initial.session_id
-        access = self.project_access(user, auth_id, connection_id, project_id)
+        access = self._project_access_for_snapshot(initial, auth_id, project_id)
         project = access["project"]
         target = self._select_project_target(access, target_id)
         key = self._select_project_credential(access, access_key)
