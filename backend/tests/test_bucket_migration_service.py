@@ -54,6 +54,7 @@ from app.services.bucket_migration.diagnostics import (
     MigrationRecoveryError,
 )
 from app.services.bucket_migration.precheck_item_inspection import BucketMigrationItemInspector
+from app.services.bucket_migration.precheck import BucketMigrationPrecheckPlanner
 from app.services.bucket_migration.precheck_rules import BucketMigrationPrecheckRules
 from app.services.bucket_migration.execution_runtime import ResolvedContext
 from app.services.bucket_migration.execution_signals import MigrationControlRequested, WorkerLeaseLostError
@@ -2806,10 +2807,37 @@ def test_run_precheck_interruption_persists_canonical_report(db_session):
     diagnostic = report["checks"][0]
     assert diagnostic["code"] == "preparation_interrupted"
     assert diagnostic["impact"] is None
+    assert diagnostic["remediation"] == "Restore access if required, then run checks again."
+    assert diagnostic["message"] == "inspection crashed"
     assert diagnostic["permission"] is None
     assert diagnostic["context_id"] is None
     assert diagnostic["bucket"] is None
     assert diagnostic["details"] is None
+
+
+def test_precheck_item_collector_builds_complete_diagnostics():
+    checks, add_check = BucketMigrationPrecheckPlanner._create_item_check_collector(
+        SimpleNamespace(context_id="source"),
+        SimpleNamespace(context_id="target"),
+        SimpleNamespace(source_bucket="source-bucket", target_bucket="target-bucket"),
+    )
+    add_check(
+        code="source_access_denied", severity="error", blocking=True,
+        scope="source_bucket", message="Access denied", permission="s3:ListBucket",
+        details={"password": "secret-value"},
+    )
+    add_check(
+        code="target_exists", severity="error", blocking=True,
+        scope="target_bucket", message="Destination exists",
+    )
+    assert checks[0]["context_id"] == "source"
+    assert checks[0]["bucket"] == "source-bucket"
+    assert checks[0]["remediation"] == "Allow s3:ListBucket for this execution identity, then run checks again."
+    assert checks[0]["details"]["password"] != "secret-value"
+    assert checks[1]["context_id"] == "target"
+    assert checks[1]["bucket"] == "target-bucket"
+    assert checks[1]["remediation"] == "Choose a new destination name."
+    assert all(check["impact"] == "Copy cannot start until this check is resolved." for check in checks)
 
 
 def test_precheck_item_inspection_records_typed_count_failure():

@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.services.manager_managed_buckets import managed_bucket_sources
@@ -291,14 +291,15 @@ class BucketMigrationPrecheckPlanner:
         def add_check(
             *,
             code: str,
-            severity: str,
+            severity: Literal["info", "warning", "error"],
             blocking: bool,
             scope: str,
             message: str,
             details: dict[str, Any] | None = None,
             permission: str | None = None,
         ) -> None:
-            check = build_diagnostic(
+            target_scope = scope.startswith("target")
+            checks.append(build_diagnostic(
                 code=code,
                 severity=severity,
                 blocking=blocking,
@@ -306,19 +307,9 @@ class BucketMigrationPrecheckPlanner:
                 message=message,
                 details=details,
                 permission=permission,
-            )
-            target_scope = scope.startswith("target")
-            check["context_id"] = (
-                target_ctx.context_id if target_scope else source_ctx.context_id
-            )
-            check["bucket"] = (
-                item.target_bucket if target_scope else item.source_bucket
-            )
-            if permission:
-                check["remediation"] = (
-                    f"Allow {permission} for this execution identity, then run checks again."
-                )
-            checks.append(check)
+                context_id=target_ctx.context_id if target_scope else source_ctx.context_id,
+                bucket=item.target_bucket if target_scope else item.source_bucket,
+            ))
 
         return checks, add_check
 

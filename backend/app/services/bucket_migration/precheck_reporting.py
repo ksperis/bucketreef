@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from app.core.sensitive_data import sanitized_error_log_detail, sanitize_error_detail
 from app.models.bucket_migration import BucketMigrationDiagnostic
@@ -57,37 +57,38 @@ def create_precheck_report(*, checked_at: Any) -> dict[str, Any]:
 def build_diagnostic(
     *,
     code: str,
-    severity: str,
+    severity: Literal["info", "warning", "error"],
     blocking: bool,
     scope: str,
     message: str,
     details: dict[str, Any] | None = None,
     permission: str | None = None,
+    context_id: str | None = None,
+    bucket: str | None = None,
 ) -> dict[str, Any]:
+    remediation = impact = None
+    if blocking:
+        remediation = "Review the indicated context permissions or configuration, then run checks again."
+        impact = "Copy cannot start until this check is resolved."
+    if code == "target_exists" and blocking:
+        remediation = "Choose a new destination name."
+    if permission:
+        remediation = f"Allow {permission} for this execution identity, then run checks again."
+    if code == "preparation_interrupted":
+        remediation = "Restore access if required, then run checks again."
+        impact = None
     return BucketMigrationDiagnostic(
-        **{
-            "code": code,
-            "severity": severity,
-            "blocking": bool(blocking),
-            "scope": scope,
-            "message": sanitized_error_log_detail(message),
-            "remediation": (
-                (
-                    "Choose a new destination name."
-                    if code == "target_exists"
-                    else "Review the indicated context permissions or configuration, then run checks again."
-                )
-                if blocking
-                else None
-            ),
-            "impact": (
-                "Copy cannot start until this check is resolved." if blocking else None
-            ),
-            "permission": permission,
-            "context_id": None,
-            "bucket": None,
-            "details": sanitize_error_detail(details) if details else None,
-        }
+        code=code,
+        severity=severity,
+        blocking=blocking,
+        scope=scope,
+        message=sanitized_error_log_detail(message),
+        remediation=remediation,
+        impact=impact,
+        permission=permission,
+        context_id=context_id,
+        bucket=bucket,
+        details=sanitize_error_detail(details) if details else None,
     ).model_dump(mode="json")
 
 

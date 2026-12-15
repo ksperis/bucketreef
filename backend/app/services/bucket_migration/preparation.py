@@ -33,7 +33,7 @@ from .diagnostics import (
     MigrationSettingsCopyError,
 )
 from .execution_signals import WorkerLeaseLostError
-from .precheck_reporting import count_diagnostics, create_precheck_report, report_diagnostics
+from .precheck_reporting import build_diagnostic, count_diagnostics, create_precheck_report, report_diagnostics
 from .workflow import require_action
 
 
@@ -255,19 +255,13 @@ class BucketMigrationPreparationMixin:
             )
             report["checks"] = [
                 *report["checks"],
-                {
-                    "code": "preparation_interrupted",
-                    "severity": "error",
-                    "blocking": True,
-                    "scope": "migration",
-                    "message": error_message,
-                    "impact": None,
-                    "remediation": "Restore access if required, then run checks again.",
-                    "permission": None,
-                    "context_id": None,
-                    "bucket": None,
-                    "details": None,
-                }
+                build_diagnostic(
+                    code="preparation_interrupted",
+                    severity="error",
+                    blocking=True,
+                    scope="migration",
+                    message=error_message,
+                ),
             ]
             migration.precheck_report = report
 
