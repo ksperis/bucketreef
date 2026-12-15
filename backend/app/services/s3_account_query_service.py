@@ -2,11 +2,13 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from typing import Any, Optional
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.db_transactions import has_pending_db_changes
 from app.db import S3Account, S3AccountTag
 from app.models.s3_account import (
     AccountGroupLink,
@@ -19,6 +21,7 @@ from app.models.s3_account import (
 from app.models.admin_listing import AdminSortDir
 from app.services.mappers.s3_account import s3_account_from_db
 from app.services.rgw_account_root_service import RgwAccountRootService
+from app.services.rgw_admin import RGWAdminClient
 from app.services.rgw_account_topics_resolver import RgwAccountTopicsResolver
 from app.services.s3_account_associations_service import S3AccountAssociationsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
@@ -31,6 +34,17 @@ from app.services.storage_association_search import storage_association_search_f
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
 from app.utils.sql_search import text_search_predicate
+
+
+_QuotaMode = Literal["none", "quota", "limits"]
+
+
+@dataclass(frozen=True, repr=False)
+class _AccountReadSnapshot:
+    response: S3AccountSchema
+    context: S3ExecutionContext
+    admin: RGWAdminClient | None
+    runtime: RGWAdminClient | None
 
 
 class S3AccountQueryService:
@@ -63,6 +77,7 @@ class S3AccountQueryService:
         include_quota: bool = True,
         include_rgw_details: bool = True,
     ) -> list[S3AccountSchema]:
+        self._require_clean_session()
         db_accounts = self.db.scalars(
             select(S3Account)
             .options(selectinload(S3Account.tag_links).joinedload(S3AccountTag.tag_definition))
@@ -71,91 +86,142 @@ class S3AccountQueryService:
         return self._serialize_accounts(
             db_accounts,
             include_usage_stats=include_usage_stats,
-            include_quota=include_quota,
+            quota_mode="quota" if include_quota else "none",
             include_rgw_details=include_rgw_details,
         )
+
+    def _require_clean_session(self) -> None:
+        if has_pending_db_changes(self.db):
+            raise RuntimeError("Account serialization requires a clean caller session")
 
     def _serialize_accounts(
         self,
         db_accounts: list[S3Account],
         *,
         include_usage_stats: bool,
-        include_quota: bool,
+        quota_mode: _QuotaMode,
         include_rgw_details: bool,
     ) -> list[S3AccountSchema]:
         account_ids = [account.id for account in db_accounts]
         user_links_by_account = self.associations.load_user_links(account_ids)
         group_links_by_account = self.associations.load_group_links(account_ids)
-        return [
-            self._serialize_account(
+        snapshots = [
+            self._prepare_account(
                 account,
                 include_usage_stats=include_usage_stats,
-                include_quota=include_quota,
+                quota_mode=quota_mode,
                 include_rgw_details=include_rgw_details,
                 user_links=user_links_by_account.get(account.id, []),
                 group_links=group_links_by_account.get(account.id, []),
             )
             for account in db_accounts
         ]
+        self._require_clean_session()
+        # All local fields and client configuration have been captured; the
+        # remaining calls use only scalar context fields and prepared clients.
+        self.db.rollback()
+        return [
+            self._hydrate_account(
+                snapshot,
+                include_usage_stats=include_usage_stats,
+                quota_mode=quota_mode,
+                include_rgw_details=include_rgw_details,
+            )
+            for snapshot in snapshots
+        ]
 
-    def _serialize_account(
+    def _prepare_account(
         self,
         account: S3Account,
         *,
         include_usage_stats: bool,
-        include_quota: bool,
+        quota_mode: _QuotaMode,
         include_rgw_details: bool,
         user_links: list[AccountUserLink],
         group_links: list[AccountGroupLink],
-    ) -> S3AccountSchema:
-        execution_context = S3ExecutionContext.from_account(account)
+    ) -> _AccountReadSnapshot:
         endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
-        endpoint_capabilities = self.rgw_context.endpoint_capabilities(endpoint)
-        used_bytes = used_objects = bucket_count = None
-        rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
-        quota_max_size_bytes = quota_max_objects = None
-        max_buckets = max_users = max_roles = max_groups = None
-        if include_usage_stats:
-            used_bytes, used_objects, bucket_count = self.metrics.get_usage(execution_context)
+        context = S3ExecutionContext.from_account(account)
+        context.storage_endpoint = endpoint
         admin = None
-        if include_quota or include_rgw_details:
+        if quota_mode != "none" or include_rgw_details:
             admin = self.rgw_context.admin_for_account(account, allow_missing=True)
-        if include_quota and admin:
-            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(execution_context, admin)
-        if include_rgw_details and admin:
-            rgw_user_count, rgw_user_uids = self.rgw_users.resolve(
-                account.rgw_account_id,
-                None,
-                admin,
-                endpoint_capabilities=endpoint_capabilities,
-                root_uid=account.rgw_user_uid,
-            )
-            rgw_topic_count, rgw_topics = self.account_topics.resolve(
-                account.rgw_account_id,
-                admin,
-                account.storage_endpoint_id,
-            )
-        return s3_account_from_db(
+        runtime = None
+        if include_usage_stats or (quota_mode == "limits" and admin is None):
+            runtime = self.metrics.runtime_client(context, allow_missing=True)
+        context.storage_endpoint = None
+        context.source_account = None
+        response = s3_account_from_db(
             account,
-            quota_max_size_bytes=quota_max_size_bytes,
-            quota_max_objects=quota_max_objects,
-            max_buckets=max_buckets,
-            max_users=max_users,
-            max_roles=max_roles,
-            max_groups=max_groups,
-            used_bytes=used_bytes,
-            used_objects=used_objects,
-            rgw_user_count=rgw_user_count,
-            rgw_user_uids=rgw_user_uids,
-            rgw_topic_count=rgw_topic_count,
-            rgw_topics=rgw_topics,
-            bucket_count=bucket_count,
             user_links=user_links,
             group_links=group_links,
             storage_endpoint=endpoint,
-            storage_endpoint_capabilities=endpoint_capabilities,
+            storage_endpoint_capabilities=self.rgw_context.endpoint_capabilities(endpoint),
             tags=self.tags.get_tags(account),
         )
+        return _AccountReadSnapshot(response, context, admin, runtime)
+
+    def _hydrate_account(
+        self,
+        snapshot: _AccountReadSnapshot,
+        *,
+        include_usage_stats: bool,
+        quota_mode: _QuotaMode,
+        include_rgw_details: bool,
+    ) -> S3AccountSchema:
+        response, context, admin, runtime = snapshot.response, snapshot.context, snapshot.admin, snapshot.runtime
+        used_bytes = used_objects = bucket_count = None
+        quota_max_size_bytes = quota_max_objects = None
+        max_buckets = max_users = max_roles = max_groups = None
+        rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
+        if include_usage_stats and runtime is not None:
+            used_bytes, used_objects, bucket_count = self.metrics.get_usage_with_admin(context, runtime)
+        if quota_mode == "limits" and admin is not None:
+            (
+                quota_max_size_bytes,
+                quota_max_objects,
+                max_buckets,
+                max_users,
+                max_roles,
+                max_groups,
+            ) = self.metrics.get_limits(context, admin)
+        elif quota_mode == "limits" and runtime is not None:
+            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
+                context.rgw_account_id, runtime,
+            )
+        elif quota_mode == "quota" and admin is not None:
+            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes_with_admin(
+                context.rgw_account_id, admin,
+            )
+        if include_rgw_details and admin is not None:
+            rgw_user_count, rgw_user_uids = self.rgw_users.resolve(
+                response.rgw_account_id,
+                None,
+                admin,
+                endpoint_capabilities=response.storage_endpoint_capabilities,
+                root_uid=context.rgw_user_uid,
+            )
+            rgw_topic_count, rgw_topics = self.account_topics.resolve(
+                response.rgw_account_id,
+                admin,
+                response.storage_endpoint_id,
+            )
+        return S3AccountSchema.model_validate({
+            **response.model_dump(),
+            "quota_max_size_bytes": quota_max_size_bytes,
+            "quota_max_objects": quota_max_objects,
+            "max_buckets": max_buckets,
+            "max_users": max_users,
+            "max_roles": max_roles,
+            "max_groups": max_groups,
+            "used_bytes": used_bytes,
+            "used_objects": used_objects,
+            "bucket_count": bucket_count,
+            "rgw_user_count": rgw_user_count,
+            "rgw_user_uids": rgw_user_uids,
+            "rgw_topic_count": rgw_topic_count,
+            "rgw_topics": rgw_topics,
+        })
 
     @staticmethod
     def _apply_account_search(query, search_value: str, *, exact: bool):
@@ -188,6 +254,7 @@ class S3AccountQueryService:
         self,
         request: S3AccountListingRequest,
     ) -> PaginatedS3AccountsResponse:
+        self._require_clean_session()
         search_value = request.search.strip() if isinstance(request.search, str) else ""
         query = self._apply_account_search(
             select(S3Account).options(selectinload(S3Account.tag_links).joinedload(S3AccountTag.tag_definition)),
@@ -204,7 +271,7 @@ class S3AccountQueryService:
         accounts = self._serialize_accounts(
             db_accounts,
             include_usage_stats=False,
-            include_quota=request.include_quota,
+            quota_mode="quota" if request.include_quota else "none",
             include_rgw_details=request.include_rgw_details,
         )
         return PaginatedS3AccountsResponse(
@@ -215,64 +282,17 @@ class S3AccountQueryService:
             has_next=has_next,
         )
 
-    def get_account_detail(self, account_id: int, include_usage: bool = False) -> S3AccountSchema:
-        account = self.repository.get(account_id)
-        execution_context = S3ExecutionContext.from_account(account)
-        user_links = self.associations.load_user_links([account.id]).get(account.id, [])
-        group_links = self.associations.load_group_links([account.id]).get(account.id, [])
-        used_bytes = used_objects = bucket_count = None
-        if include_usage:
-            used_bytes, used_objects, bucket_count = self.metrics.get_usage(execution_context)
-        admin = self.rgw_context.admin_for_account(account, allow_missing=True)
-        rgw_user_count = rgw_user_uids = rgw_topic_count = rgw_topics = None
-        max_buckets = max_users = max_roles = max_groups = None
-        if admin is None:
-            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(execution_context)
-        else:
-            (
-                quota_max_size_bytes,
-                quota_max_objects,
-                max_buckets,
-                max_users,
-                max_roles,
-                max_groups,
-            ) = self.metrics.get_limits(
-                execution_context,
-                admin,
-            )
-        endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
-        endpoint_capabilities = self.rgw_context.endpoint_capabilities(endpoint)
-        if admin:
-            rgw_user_count, rgw_user_uids = self.rgw_users.resolve(
-                account.rgw_account_id,
-                None,
-                admin,
-                endpoint_capabilities=endpoint_capabilities,
-                root_uid=account.rgw_user_uid,
-            )
-            rgw_topic_count, rgw_topics = self.account_topics.resolve(
-                account.rgw_account_id,
-                admin,
-                account.storage_endpoint_id,
-            )
-        return s3_account_from_db(
-            account,
-            quota_max_size_bytes=quota_max_size_bytes,
-            quota_max_objects=quota_max_objects,
-            max_buckets=max_buckets,
-            max_users=max_users,
-            max_roles=max_roles,
-            max_groups=max_groups,
-            used_bytes=used_bytes,
-            used_objects=used_objects,
-            bucket_count=bucket_count,
-            rgw_user_count=rgw_user_count,
-            rgw_user_uids=rgw_user_uids,
-            rgw_topic_count=rgw_topic_count,
-            rgw_topics=rgw_topics,
-            user_links=user_links,
-            group_links=group_links,
-            storage_endpoint=endpoint,
-            storage_endpoint_capabilities=endpoint_capabilities,
-            tags=self.tags.get_tags(account),
-        )
+    def get_account_detail(
+        self,
+        account_id: int,
+        include_usage: bool = False,
+        *,
+        include_rgw_details: bool = True,
+    ) -> S3AccountSchema:
+        self._require_clean_session()
+        return self._serialize_accounts(
+            [self.repository.get(account_id)],
+            include_usage_stats=include_usage,
+            quota_mode="limits",
+            include_rgw_details=include_rgw_details,
+        )[0]

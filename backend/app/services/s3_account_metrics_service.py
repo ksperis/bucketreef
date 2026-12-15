@@ -42,6 +42,13 @@ class S3AccountMetricsService:
         admin = self.runtime_client(context, allow_missing=True)
         if not admin:
             return None, None, None
+        return self.get_usage_with_admin(context, admin)
+
+    @staticmethod
+    def get_usage_with_admin(
+        context: S3ExecutionContext,
+        admin: RGWAdminClient,
+    ) -> tuple[Optional[int], Optional[int], Optional[int]]:
         try:
             uid = context.rgw_user_uid
             if not uid:

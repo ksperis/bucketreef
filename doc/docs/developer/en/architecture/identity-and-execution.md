@@ -261,6 +261,14 @@ User settings. A configuration change aborts local persistence and triggers
 compensation with the originally captured clients. Unrelated endpoint metadata
 changes do not invalidate the operation.
 
+Managed RGW Account listing, detail and post-update responses share one
+serialization path. Collect the local account metadata, associations, tags and
+endpoint configuration before ending the read transaction; then read the
+requested RGW usage, quotas, limits and details outside that transaction.
+Listings only request administrator-backed quotas, while detail and post-update
+responses fall back to the Runtime identity for quotas when Admin Ops is
+unavailable. The post-update response omits usage and RGW user/topic details.
+
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant
 and UID, and ownership of the stored access key. All requested rollback values

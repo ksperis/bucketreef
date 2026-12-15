@@ -12,7 +12,7 @@ from tests.db_transaction_test_utils import (
 from tests.feature_policy_fixtures import enable_manager_features
 from app.core.domain_errors import CompensationFailureError
 from app.services.app_settings_service import enable_onboarding_features
-from app.db import S3Account, S3AccountDeletion, StorageEndpoint, User, UserS3Account
+from app.db import EndpointServiceIdentity, S3Account, S3AccountDeletion, StorageEndpoint, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, StorageProvider, UserRole
 from app.models.iam import IAMGroup, IAMRole, IAMUser
 from app.models.s3_account import (
@@ -893,6 +893,173 @@ def test_account_detail_reads_effective_rgw_limits(db_session, monkeypatch):
     assert result.quota_max_size_bytes == 12 * 1024**3 + 1024
     assert result.quota_max_objects == 200
     assert admin.get_account_calls == 1
+
+
+@pytest.fixture
+def account_read_clients(db_session, monkeypatch):
+    calls = []
+
+    class ReadClient(_FakeRGWAdmin):
+        def __init__(self, identity):
+            super().__init__()
+            self.identity = identity
+            self.account_payload = {
+                "user_list": ["member"],
+                "quota": {"enabled": True, "max_size": 1024, "max_objects": 20},
+                "max_buckets": 5,
+                "max_users": 6,
+                "max_roles": 7,
+                "max_groups": 8,
+            }
+
+        def record(self, operation, *args):
+            assert not db_session.in_transaction()
+            calls.append((self.identity, operation, *args))
+
+        def get_all_buckets(self, *, uid, with_stats, tenant=None):
+            self.record("usage", uid, tenant, with_stats)
+            return {"buckets": [{"name": "bucket", "usage": {"total_bytes": 64, "total_objects": 2}}]}
+
+        def get_account_quota(self, account_id):
+            self.record("quota", account_id)
+            return 1024, 20
+
+        def get_account(self, account_id, **kwargs):
+            self.record("account", account_id)
+            return super().get_account(account_id, **kwargs)
+
+        def list_topics(self, account_id=None):
+            self.record("topics", account_id)
+            return ["notification"]
+
+    def build_client(*, access_key, secret_key, endpoint, **kwargs):
+        return ReadClient((endpoint, access_key))
+
+    monkeypatch.setattr("app.services.rgw_endpoint_clients.get_rgw_admin_client", build_client)
+    return calls
+
+
+def _seed_account_read_endpoint(db_session, *, name, admin_enabled=True):
+    endpoint = _seed_endpoint(db_session, name=name, admin_enabled=admin_enabled)
+    db_session.add(EndpointServiceIdentity(
+        endpoint_id=endpoint.id,
+        kind="runtime",
+        status="ready",
+        access_key="RUNTIME-" + name,
+        secret_key="RUNTIME-SECRET",
+    ))
+    db_session.commit()
+    return endpoint.id
+
+
+def test_account_list_reads_rgw_outside_transaction_across_endpoints(db_session, account_read_clients):
+    first_endpoint = _seed_account_read_endpoint(db_session, name="first")
+    second_endpoint = _seed_account_read_endpoint(db_session, name="second", admin_enabled=False)
+    for endpoint_id, name, tenant in (
+        (first_endpoint, "alpha", "tenant-a"),
+        (first_endpoint, "beta", ""),
+        (second_endpoint, "gamma", "tenant-c"),
+    ):
+        _seed_account(db_session, endpoint_id, name=name, rgw_account_id=f"RGW-{name}", rgw_tenant=tenant)
+
+    service = S3AccountQueryService(db_session)
+    result = service.list_accounts()
+    assert not db_session.in_transaction()
+    assert [item.name for item in result] == ["alpha", "beta", "gamma"]
+    for item in result:
+        assert (item.used_bytes, item.used_objects, item.bucket_count) == (64, 2, 1)
+        assert item.max_buckets is None
+    for item in result[:2]:
+        assert (item.quota_max_size_bytes, item.quota_max_objects) == (1024, 20)
+        assert item.rgw_user_uids == ["member"]
+        assert item.rgw_topics == ["notification"]
+    assert result[2].quota_max_objects is None
+    assert result[2].rgw_user_uids is None
+    assert result[2].rgw_topics is None
+
+    assert account_read_clients == [
+        (("https://first.example.test", "RUNTIME-first"), "usage", "rgw-alpha-admin", "tenant-a", True),
+        (("https://first.example.test", "AKIA-ADMIN"), "quota", "RGW-alpha"),
+        (("https://first.example.test", "AKIA-ADMIN"), "account", "RGW-alpha"),
+        (("https://first.example.test", "AKIA-ADMIN"), "topics", "RGW-alpha"),
+        (("https://first.example.test", "RUNTIME-first"), "usage", "rgw-beta-admin", None, True),
+        (("https://first.example.test", "AKIA-ADMIN"), "quota", "RGW-beta"),
+        (("https://first.example.test", "AKIA-ADMIN"), "account", "RGW-beta"),
+        (("https://first.example.test", "AKIA-ADMIN"), "topics", "RGW-beta"),
+        (("https://second.example.test", "RUNTIME-second"), "usage", "rgw-gamma-admin", "tenant-c", True),
+    ]
+
+    account_read_clients.clear()
+    paginated = service.list_accounts_page(S3AccountListingRequest(
+        page=1, page_size=10, include_quota=True, include_rgw_details=False,
+    ))
+    assert not db_session.in_transaction()
+    assert paginated.total == 3
+    assert all(item.used_bytes is None and item.rgw_user_uids is None for item in paginated.items)
+    assert account_read_clients == [
+        (("https://first.example.test", "AKIA-ADMIN"), "quota", "RGW-alpha"),
+        (("https://first.example.test", "AKIA-ADMIN"), "quota", "RGW-beta"),
+    ]
+
+
+@pytest.mark.parametrize("admin_enabled", [True, False])
+def test_account_detail_and_update_read_rgw_outside_transaction(
+    db_session, account_read_clients, admin_enabled,
+):
+    endpoint_id = _seed_account_read_endpoint(db_session, name="detail", admin_enabled=admin_enabled)
+    account_id = _seed_account(db_session, endpoint_id, rgw_account_id="RGW-detail", rgw_tenant="tenant").id
+    service = S3AccountQueryService(db_session)
+    result = service.get_account_detail(account_id, include_usage=True)
+    assert not db_session.in_transaction()
+    assert (result.used_bytes, result.used_objects, result.bucket_count) == (64, 2, 1)
+    assert (result.quota_max_size_bytes, result.quota_max_objects) == (1024, 20)
+    runtime = ("https://detail.example.test", "RUNTIME-detail")
+    admin = ("https://detail.example.test", "AKIA-ADMIN")
+    expected = [(runtime, "usage", "rgw-detail-admin", "tenant", True)]
+    if admin_enabled:
+        assert (result.max_buckets, result.max_users, result.max_roles, result.max_groups) == (5, 6, 7, 8)
+        assert result.rgw_user_uids == ["member"]
+        assert result.rgw_topics == ["notification"]
+        expected += [(admin, "account", "RGW-detail"), (admin, "account", "RGW-detail"), (admin, "topics", "RGW-detail")]
+    else:
+        assert result.max_buckets is None
+        assert result.rgw_user_uids is None
+        assert result.rgw_topics is None
+        expected.append((runtime, "quota", "RGW-detail"))
+    assert account_read_clients == expected
+
+    account_read_clients.clear()
+    updated = S3AccountUpdateService(db_session).update_account(
+        account_id, S3AccountUpdate(description="new description"),
+    )
+    assert not db_session.in_transaction()
+    assert updated.description == "new description"
+    assert updated.quota_max_objects == 20
+    assert updated.used_bytes is None
+    assert updated.rgw_user_uids is None
+    assert updated.rgw_topics is None
+    assert updated.max_buckets == (5 if admin_enabled else None)
+    assert account_read_clients == [
+        (admin, "account", "RGW-detail") if admin_enabled else (runtime, "quota", "RGW-detail"),
+    ]
+
+
+@pytest.mark.parametrize("flushed", [True, False])
+def test_account_query_rejects_pending_caller_changes(db_session, account_read_clients, flushed):
+    endpoint_id = _seed_account_read_endpoint(db_session, name="dirty")
+    account = _seed_account(db_session, endpoint_id)
+    account_id = account.id
+    account.description = "pending"
+    if flushed:
+        db_session.flush()
+
+    service = S3AccountQueryService(db_session)
+    with pytest.raises(RuntimeError, match="clean caller session"):
+        service.get_account_detail(account_id)
+    assert account.description == "pending"
+    assert db_session.in_transaction()
+    assert account_read_clients == []
+    db_session.rollback()
 
 
 def test_update_account_explicit_null_clears_email(db_session, monkeypatch):

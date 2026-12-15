@@ -12,7 +12,6 @@ from app.services.feature_policy_service import (
     apply_resource_feature_overrides,
     validate_subject_feature_overrides,
 )
-from app.services.mappers.s3_account import s3_account_from_db
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.portal_role_sync import (
     PortalRoleMap,
@@ -25,6 +24,7 @@ from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, req
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_account_associations_service import S3AccountAssociationsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
+from app.services.s3_account_query_service import S3AccountQueryService
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.s3_account_rgw_settings_service import (
@@ -32,7 +32,6 @@ from app.services.s3_account_rgw_settings_service import (
     ACCOUNT_QUOTA_FIELDS,
     S3AccountRgwSettingsService,
 )
-from app.services.s3_execution_context import S3ExecutionContext
 from app.services.tags_service import TagsService
 from app.utils.storage_endpoint_features import resolve_feature_flags
 
@@ -58,6 +57,10 @@ class S3AccountUpdateService:
         self.metrics = metrics or S3AccountMetricsService()
         self.associations = associations or S3AccountAssociationsService(db)
         self.tags = tags or TagsService(db)
+        self.query = S3AccountQueryService(
+            db, repository=self.repository, rgw_context=self.rgw_context,
+            metrics=self.metrics, associations=self.associations, tags=self.tags,
+        )
 
     def update_account(
         self,
@@ -97,7 +100,7 @@ class S3AccountUpdateService:
         finish_portal_role_changes(self.db, before=portal_roles_before, after=portal_roles_after)
         PersonalKeyService(self.db).finish(retire)
         self.db.refresh(account)
-        return self._serialize_updated_account(account)
+        return self.query.get_account_detail(account_id, include_rgw_details=False)
 
     def _persist_update(
         self,
@@ -194,43 +197,3 @@ class S3AccountUpdateService:
             self.associations.set_user_links(account, payload.user_links)
         if payload.group_links is not None:
             self.associations.set_group_links(account, payload.group_links)
-
-    def _serialize_updated_account(self, account: S3Account) -> S3AccountSchema:
-        user_links = self.associations.load_user_links([account.id]).get(
-            account.id,
-            [],
-        )
-        group_links = self.associations.load_group_links([account.id]).get(
-            account.id,
-            [],
-        )
-        endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
-        admin = self.rgw_context.admin_for_account(account, allow_missing=True)
-        context = S3ExecutionContext.from_account(account)
-        max_buckets = max_users = max_roles = max_groups = None
-        if admin is None:
-            quota_max_size_bytes, quota_max_objects = self.metrics.get_quota_bytes(context)
-        else:
-            (
-                quota_max_size_bytes,
-                quota_max_objects,
-                max_buckets,
-                max_users,
-                max_roles,
-                max_groups,
-            ) = self.metrics.get_limits(context, admin)
-
-        return s3_account_from_db(
-            account,
-            quota_max_size_bytes=quota_max_size_bytes,
-            quota_max_objects=quota_max_objects,
-            max_buckets=max_buckets,
-            max_users=max_users,
-            max_roles=max_roles,
-            max_groups=max_groups,
-            user_links=user_links,
-            group_links=group_links,
-            storage_endpoint=endpoint,
-            storage_endpoint_capabilities=self.rgw_context.endpoint_capabilities(endpoint),
-            tags=self.tags.get_tags(account),
-        )

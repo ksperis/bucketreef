@@ -11,7 +11,6 @@ from app.db import S3Account, UiGroup, UiGroupS3Account, User, UserS3Account
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, UserRole
 from app.core.domain_errors import CompensationFailureError
 from app.routers.admin import s3_accounts as s3_accounts_router
-from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.tags_service import TagsService
 from tests.s3_account_factory import make_s3_account
@@ -161,17 +160,18 @@ def test_admin_accounts_page_enriches_only_selected_rows(client, db_session, mon
     _seed_account(db_session, name="page-b", rgw_account_id="RGW-PAGE-B")
     _seed_account(db_session, name="page-c", rgw_account_id="RGW-PAGE-C")
     enriched_account_ids: list[int] = []
+    quota_account_ids: list[str] = []
+
+    class FakeAdmin:
+        def get_account_quota(self, rgw_account_id):
+            quota_account_ids.append(rgw_account_id)
+            return None, None
 
     def fake_admin_for_account(self, account, allow_missing=False):
         enriched_account_ids.append(account.id)
-        return object()
+        return FakeAdmin()
 
     monkeypatch.setattr(S3AccountRgwContextService, "admin_for_account", fake_admin_for_account)
-    monkeypatch.setattr(
-        S3AccountMetricsService,
-        "get_quota_bytes",
-        lambda self, account, admin=None: (None, None),
-    )
 
     response = client.get(
         "/api/admin/accounts",
@@ -180,6 +180,7 @@ def test_admin_accounts_page_enriches_only_selected_rows(client, db_session, mon
     assert response.status_code == 200, response.text
     assert len(response.json()["items"]) == 1
     assert len(enriched_account_ids) == 1
+    assert quota_account_ids == [response.json()["items"][0]["rgw_account_id"]]
 
 
 def test_admin_accounts_list_is_sorted_case_insensitive(client, db_session):
