@@ -286,6 +286,10 @@ local UID, tenant, interface key and Admin Ops client before ending the read
 transaction. Remote identity and stored-key ownership checks for mutations run
 outside that transaction. Key operations reject pending local changes and leave
 metadata, audit and managed private-access checkpoints to their callers.
+Key creation uses the verified user response as the baseline for selecting a
+new key and rejects responses containing only existing or incomplete credentials.
+Managed personal-key reissue and retirement reuse the same verified RGW user
+read to identify existing keys.
 
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant

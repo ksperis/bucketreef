@@ -7,6 +7,7 @@ from app.models.s3_user import S3UserAccessKey, S3UserGeneratedKey
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.utils.rgw_payloads import require_rgw_user_identity
 
 
@@ -62,23 +63,12 @@ class S3UserAccessKeyService:
         context: S3ExecutionContext,
         admin: RGWAdminClient,
     ) -> S3UserGeneratedKey:
-        uid, tenant, _interface_access_key = self._identity(context)
-        existing_access_keys: set[str] = set()
         try:
-            before_payload = admin.get_user(
-                uid,
-                tenant=tenant or None,
-                allow_not_found=True,
-            )
-            if before_payload and not before_payload.get("not_found"):
-                existing_access_keys = RgwUserKeyParser.access_key_ids(
-                    admin.extract_keys(before_payload)
-                )
+            uid, tenant, before_payload = S3UserRgwContextService.verified_user(context, admin)
         except RGWAdminError as exc:
             raise ValueError(f"Unable to verify RGW user before key creation: {exc}") from exc
+        existing_access_keys = RgwUserKeyParser.access_key_ids(admin.extract_keys(before_payload))
         try:
-            if before_payload:
-                require_rgw_user_identity(before_payload, uid, tenant)
             response = admin.create_access_key(
                 uid,
                 tenant=tenant or None,

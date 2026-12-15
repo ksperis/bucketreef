@@ -107,3 +107,12 @@ def test_to_generated_key_rejects_incomplete_payloads(entries, message):
             entries,
             existing_access_keys=set(),
         )
+
+
+@pytest.mark.parametrize("entries", [
+    [{"access_key": "EXISTING", "secret_key": "OLD-SECRET"}],
+    [{"access_key": "EXISTING", "secret_key": "OLD-SECRET"}, {"access_key": "INCOMPLETE"}],
+])
+def test_to_generated_key_never_returns_existing_secret(entries):
+    with pytest.raises(ValueError, match="did not return (a new access key|full access credentials)"):
+        RgwUserKeyParser.to_generated_key(entries, existing_access_keys={"EXISTING"})

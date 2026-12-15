@@ -18,6 +18,7 @@ from app.services.effective_access_loader import EffectiveAccessLoader
 from app.services.managed_private_access_audit_service import ManagedPrivateAccessAuditService
 from app.services.managed_private_access_errors import ManagedPrivateAccessConflict, ManagedPrivateAccessError
 from app.services.managed_private_access_iam_service import ManagedPrivateAccessIAMService
+from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -142,17 +143,14 @@ class PersonalKeyService:
         rgw = S3UserRgwContextService(self.db)
         admin = rgw.admin_for_context(context)
         self.db.rollback()
-        rgw.verified_user_tenant(context, admin)
         keys = S3UserAccessKeyService()
-        existing = {key.access_key_id for key in keys.list_keys(context, admin)}
         if retire:
+            _, _, remote = rgw.verified_user(context, admin)
+            existing = RgwUserKeyParser.access_key_ids(admin.extract_keys(remote))
             if retire in existing:
                 keys.delete_key(context, admin, retire)
             return None
-        key = keys.create_key(context, admin)
-        if key.access_key_id in existing or key.access_key_id == context.access_key:
-            raise ManagedPrivateAccessError("RGW did not return a new personal key")
-        return key
+        return keys.create_key(context, admin)
 
     def retry_pending(self) -> None:
         ids = self.db.scalars(select(ManagedPrivateAccess.id).where(

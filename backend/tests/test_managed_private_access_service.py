@@ -711,10 +711,14 @@ def test_personal_rgw_user_key_preserves_technical_and_foreign_keys(db_session, 
     _disable_capability_probe(monkeypatch)
     keys = ["TECHNICAL", "FOREIGN"]
     issued = iter(["FIRST", "SECOND"])
+    reads = []
 
     class Admin:
         def get_user(self, uid, *, tenant, allow_not_found):
+            assert not db_session.in_transaction()
             assert (uid, tenant) == ("storage", "customer01")
+            if allow_not_found:
+                reads.append(uid)
             return {"user_id": uid, "tenant": tenant, "keys": [
                 {"access_key": key, "secret_key": key + "-SECRET"} for key in keys
             ]}
@@ -734,13 +738,18 @@ def test_personal_rgw_user_key_preserves_technical_and_foreign_keys(db_session, 
     monkeypatch.setattr(S3UserRgwContextService, "admin_for_context", lambda *_: Admin())
     service = ManagedPrivateAccessService(db_session)
     assert service.browser_credentials(user, resource) == ("FIRST", "FIRST-SECRET")
+    assert reads == ["storage"]
     update = S3UserUpdateService(db_session)
+    reads.clear()
     update.update_user(resource.id, S3UserUpdate(user_links=[]))
+    assert reads == ["storage"]
     assert keys == ["TECHNICAL", "FOREIGN"]
     update.update_user(resource.id, S3UserUpdate(user_links=[dict(
         user_id=user.id, manager_access=False, allow_manager_browser_data_access=False, browser_mode="personal_key",
     )]))
+    reads.clear()
     assert service.browser_credentials(user, resource) == ("SECOND", "SECOND-SECRET")
+    assert reads == ["storage"]
     assert keys == ["TECHNICAL", "FOREIGN", "SECOND"]
 
 

@@ -80,8 +80,6 @@ class S3UserKeyManagementService:
         context.storage_endpoint = None
         context.source_s3_user = None
         self.db.rollback()
-        if mutation:
-            self.rgw_context.verified_user_tenant(context, admin)
         return context, admin
 
     def list_keys(self, user_id: int) -> list[S3UserAccessKey]:
@@ -99,8 +97,10 @@ class S3UserKeyManagementService:
         active: bool,
     ) -> S3UserAccessKey:
         context, admin = self._prepare_key_operation(user_id, mutation=True)
+        self.rgw_context.verified_user(context, admin)
         return self.access_keys.set_key_status(context, admin, access_key, active)
 
     def delete_key(self, user_id: int, access_key: str) -> None:
         context, admin = self._prepare_key_operation(user_id, mutation=True)
+        self.rgw_context.verified_user(context, admin)
         self.access_keys.delete_key(context, admin, access_key)

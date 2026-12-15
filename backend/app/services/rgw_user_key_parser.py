@@ -177,10 +177,9 @@ class RgwUserKeyParser:
                 chosen_entry = entry
                 break
         if chosen_entry is None:
-            chosen_entry = next(
-                (entry for entry in entries if cls._secret_key(entry)),
-                entries[0],
-            )
+            if all(cls._access_key(entry) in existing_access_keys for entry in entries):
+                raise ValueError("RGW did not return a new access key")
+            raise ValueError("RGW did not return full access credentials")
 
         access_key = cls._access_key(chosen_entry)
         secret_key = cls._secret_key(chosen_entry)

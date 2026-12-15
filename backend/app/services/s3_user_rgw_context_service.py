@@ -75,7 +75,3 @@ class S3UserRgwContextService:
         ):
             raise ValueError("RGW user no longer owns its stored access key")
         return uid, tenant, remote
-
-    def verified_user_tenant(self, context: S3ExecutionContext, admin: RGWAdminClient) -> str:
-        _, tenant, _ = self.verified_user(context, admin)
-        return tenant

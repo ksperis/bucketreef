@@ -2502,7 +2502,9 @@ def test_remote_key_mutations_do_not_commit_database_session(db_session, monkeyp
         monkeypatch.setattr(fake, method, outside_transaction(method))
 
     assert key_service.list_keys(created.id)
+    calls.clear()
     generated = key_service.create_access_key_entry(created.id)
+    assert calls == ["get_user", "create_access_key"]
     updated = key_service.set_key_status(created.id, generated.access_key_id, False)
     key_service.delete_key(created.id, generated.access_key_id)
 
@@ -2510,6 +2512,19 @@ def test_remote_key_mutations_do_not_commit_database_session(db_session, monkeyp
     assert generated.access_key_id in fake.deleted_keys
     assert not db_session.in_transaction()
     assert set(calls) == {"get_user", "create_access_key", "set_access_key_status", "delete_access_key"}
+
+
+def test_key_creation_rejects_existing_credentials(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    users = _build_service(db_session, monkeypatch, fake)
+    created = users.create_user(S3UserCreate(
+        name="Existing keys", uid="existing-keys", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    monkeypatch.setattr(fake, "create_access_key", lambda uid, tenant=None: fake.get_user(uid, tenant=tenant))
+
+    with pytest.raises(ValueError, match="did not return a new access key"):
+        S3UserKeyManagementService(db_session).create_access_key_entry(created.id)
 
 
 @pytest.mark.parametrize("flushed", [False, True])
