@@ -5,15 +5,18 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from sqlalchemy.orm import Session
 
 from app.db import ManagerAccessKeyMetadata, S3Account, S3User, StorageEndpoint
 from app.core.domain_enums import StorageProvider
+from app.models.access_key_metadata import AccessKeyMetadataInput
 from app.models.iam import AccessKey
 from app.services import access_key_expiration_service
 from app.services.access_key_expiration_service import (
     AccessKeyExpirationService,
     RetryableExpirationError,
 )
+from app.services.access_key_metadata_service import AccessKeyMetadataService
 from app.utils.time import utcnow
 from tests.db_transaction_test_utils import (
     fail_next_sqlite_statement_with_busy_snapshot,
@@ -133,6 +136,93 @@ def _patch_s3_user_keys(monkeypatch, fake: _FakeRGWAdmin) -> None:
         "admin_for_endpoint",
         staticmethod(lambda _endpoint: fake),
     )
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_changed_expiration_after_selection_is_not_claimed(db_session, monkeypatch, cancel):
+    endpoint = _endpoint(db_session)
+    s3_user = _s3_user(db_session, endpoint)
+    row = _due_s3_user_row(db_session, s3_user)
+    user_id = s3_user.id
+    new_expiry = None if cancel else utcnow() + timedelta(days=1)
+    fake = _FakeRGWAdmin(db_session)
+    _patch_s3_user_keys(monkeypatch, fake)
+    _patch_audit(monkeypatch)
+    service = AccessKeyExpirationService(db_session)
+    process = service._process
+
+    def change_before_claim(revision, due_at):
+        with Session(bind=db_session.get_bind()) as concurrent_db:
+            AccessKeyMetadataService(concurrent_db).set_s3_user_metadata(
+                user_id, "AK-SECONDARY", AccessKeyMetadataInput(name="keep", expires_at=new_expiry)
+            )
+        return process(revision, due_at)
+
+    monkeypatch.setattr(service, "_process", change_before_claim)
+
+    result = service.run_due()
+
+    db_session.refresh(row)
+    assert result.processed == 0
+    assert row.expires_at == new_expiry
+    assert row.expiration_state == (None if cancel else "scheduled")
+    assert row.expiration_last_attempt_at is None
+    assert fake.calls == []
+    assert not _FakeAuditService.calls
+
+
+@pytest.mark.parametrize("provider_outcome", ["active", "missing", "failure", "changed_after_update"])
+def test_changed_expiration_during_provider_call_preserves_new_schedule(db_session, monkeypatch, provider_outcome):
+    endpoint = _endpoint(db_session)
+    s3_user = _s3_user(db_session, endpoint)
+    row = _due_s3_user_row(db_session, s3_user)
+    user_id = s3_user.id
+    new_expiry = utcnow() + timedelta(days=1)
+
+    def postpone():
+        assert not db_session.in_transaction()
+        with Session(bind=db_session.get_bind()) as concurrent_db:
+            AccessKeyMetadataService(concurrent_db).set_s3_user_metadata(
+                user_id, "AK-SECONDARY", AccessKeyMetadataInput(expires_at=new_expiry)
+            )
+
+    class RescheduledRGWAdmin(_FakeRGWAdmin):
+        def get_user(self, uid, *, tenant, allow_not_found):
+            if provider_outcome != "changed_after_update" and not self.calls:
+                postpone()
+            return super().get_user(uid, tenant=tenant, allow_not_found=allow_not_found)
+
+        def set_access_key_status(self, uid, access_key, active, *, tenant):
+            super().set_access_key_status(uid, access_key, active, tenant=tenant)
+            postpone()
+
+    fake = RescheduledRGWAdmin(
+        db_session,
+        missing=provider_outcome == "missing",
+        failure=ValueError("temporary provider outage") if provider_outcome == "failure" else None,
+    )
+    _patch_s3_user_keys(monkeypatch, fake)
+    _patch_audit(monkeypatch)
+
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    assert result.processed == 0
+    assert result.enforced == result.retried == result.blocked == result.missing == 0
+    assert row.expires_at == new_expiry
+    assert row.expiration_state == "scheduled"
+    assert row.expiration_last_attempt_at is None
+    assert row.expiration_enforced_at is None
+    assert row.expiration_last_error is None
+    assert not _FakeAuditService.calls
+    if provider_outcome == "changed_after_update":
+        assert fake.calls == [
+            ("get", "expiration-user"),
+            ("set", "expiration-user", "AK-SECONDARY", False),
+            ("get", "expiration-user"),
+        ]
+    else:
+        assert fake.calls == [("get", "expiration-user")]
 
 
 def test_due_rgw_user_key_is_disabled_even_after_resource_opt_out(db_session, monkeypatch):
@@ -338,11 +428,12 @@ def test_s3_user_provider_must_confirm_key_is_inactive(db_session, monkeypatch):
     fake = UnconfirmedRGWAdmin(db_session, active=True)
     _patch_s3_user_keys(monkeypatch, fake)
 
-    with pytest.raises(
-        RetryableExpirationError,
-        match="did not confirm the RGW access key as inactive",
-    ):
-        AccessKeyExpirationService(db_session)._process_s3_user(row.id, s3_user.id)
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    assert result.retried == 1
+    assert row.expiration_state == "retrying"
+    assert "did not confirm the RGW access key as inactive" in row.expiration_last_error
 
 
 def test_failure_state_commit_failure_restores_session(db_session, monkeypatch):
@@ -459,6 +550,52 @@ def test_due_iam_key_is_disabled_and_confirmed(db_session, monkeypatch):
     ]
 
 
+def test_renamed_iam_principal_during_provider_read_is_not_disabled(db_session, monkeypatch):
+    endpoint = _endpoint(db_session)
+    account = S3Account(
+        name="expiration-account-renamed",
+        rgw_account_id="80000000000000005",
+        rgw_user_uid="80000000000000005-admin",
+        rgw_access_key="AK-ROOT",
+        rgw_secret_key="SK-ROOT",
+        storage_endpoint_id=endpoint.id,
+    )
+    db_session.add(account)
+    db_session.flush()
+    account_id = account.id
+    row = ManagerAccessKeyMetadata(
+        account_id=account_id,
+        principal_name="alice",
+        access_key_id="AK-IAM",
+        expires_at=utcnow() - timedelta(minutes=1),
+        expiration_state="scheduled",
+    )
+    db_session.add(row)
+    db_session.commit()
+
+    class RenamedIamService(_FakeIamService):
+        def list_access_keys(self, user_name):
+            assert not db_session.in_transaction()
+            with Session(bind=db_session.get_bind()) as concurrent_db:
+                AccessKeyMetadataService(concurrent_db).rename_iam_principal_metadata(account_id, "alice", "bob")
+            return super().list_access_keys(user_name)
+
+    fake = RenamedIamService()
+    monkeypatch.setattr(access_key_expiration_service, "resolve_iam_client_options", lambda _context: ("https://iam.example.test", None, True))
+    monkeypatch.setattr(access_key_expiration_service, "RGWIAMService", lambda *_args, **_kwargs: fake)
+    _patch_audit(monkeypatch)
+
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    assert result.processed == 0
+    assert row.principal_name == "bob"
+    assert row.expiration_state == "scheduled"
+    assert row.expiration_enforced_at is None
+    assert fake.calls == [("list", "alice")]
+    assert not _FakeAuditService.calls
+
+
 def test_missing_iam_provider_key_removes_stale_local_record(db_session, monkeypatch):
     endpoint = _endpoint(db_session)
     account = S3Account(
@@ -546,6 +683,7 @@ def test_iam_provider_must_confirm_key_is_inactive(db_session, monkeypatch):
             fake,
             principal_name="alice",
             access_key_id="AK-IAM",
+            before_update=lambda: None,
         )
 
     fake = UnconfirmedIamService()

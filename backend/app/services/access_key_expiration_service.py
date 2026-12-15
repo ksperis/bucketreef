@@ -2,9 +2,12 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -32,6 +35,24 @@ class RetryableExpirationError(RuntimeError):
     """Expected operational failure that should be retried by the scheduler."""
 
 
+class StaleExpirationAttempt(RuntimeError):
+    """The selected metadata changed since the scheduler read it."""
+
+
+@dataclass(frozen=True)
+class _ExpirationRevision:
+    row_id: int
+    created_at: datetime
+    updated_at: datetime
+
+    def predicates(self) -> tuple:
+        return (
+            ManagerAccessKeyMetadata.id == self.row_id,
+            ManagerAccessKeyMetadata.created_at == self.created_at,
+            ManagerAccessKeyMetadata.updated_at == self.updated_at,
+        )
+
+
 class AccessKeyExpirationService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -42,92 +63,108 @@ class AccessKeyExpirationService:
         rows = self.db.execute(
             select(
                 ManagerAccessKeyMetadata.id,
-                ManagerAccessKeyMetadata.account_id,
-                ManagerAccessKeyMetadata.s3_user_id,
+                ManagerAccessKeyMetadata.created_at,
+                ManagerAccessKeyMetadata.updated_at,
             )
-            .where(
-                ManagerAccessKeyMetadata.expires_at.is_not(None),
-                ManagerAccessKeyMetadata.expires_at <= now,
-                or_(
-                    ManagerAccessKeyMetadata.expiration_state.is_(None),
-                    ManagerAccessKeyMetadata.expiration_state.in_(["scheduled", "retrying"]),
-                ),
-            )
+            .where(*self._due_predicates(now))
             .order_by(ManagerAccessKeyMetadata.expires_at.asc(), ManagerAccessKeyMetadata.id.asc())
             .limit(500)
         ).all()
         counts = {"processed": 0, "enforced": 0, "retried": 0, "blocked": 0, "missing": 0}
-        for row_id, account_id, s3_user_id in rows:
-            counts["processed"] += 1
-            outcome = self._process(
-                int(row_id),
-                account_id=account_id,
-                s3_user_id=s3_user_id,
-            )
-            counts[outcome] += 1
+        self.db.rollback()
+        for row_id, created_at, updated_at in rows:
+            outcome = self._process(_ExpirationRevision(row_id, created_at, updated_at), now)
+            if outcome is not None:
+                counts["processed"] += 1
+                counts[outcome] += 1
         return AccessKeyExpirationRunResult(status="ok", **counts)
+
+    @staticmethod
+    def _due_predicates(now: datetime) -> tuple:
+        return (
+            ManagerAccessKeyMetadata.expires_at <= now,
+            or_(
+                ManagerAccessKeyMetadata.expiration_state.is_(None),
+                ManagerAccessKeyMetadata.expiration_state.in_(["scheduled", "retrying"]),
+            ),
+        )
 
     def _process(
         self,
-        row_id: int,
-        *,
-        account_id: int | None,
-        s3_user_id: int | None,
-    ) -> str:
+        revision: _ExpirationRevision,
+        due_at: datetime,
+    ) -> str | None:
         attempt_at = utcnow()
 
         def mark_attempt(write_db: Session) -> bool:
             result = write_db.execute(
                 update(ManagerAccessKeyMetadata)
-                .where(ManagerAccessKeyMetadata.id == row_id)
+                .where(*revision.predicates(), *self._due_predicates(due_at))
                 .values(
                     expiration_last_attempt_at=attempt_at,
                     expiration_last_error=None,
+                    updated_at=attempt_at,
                 )
             )
             return result.rowcount == 1
 
         if not run_replayable_db_unit(self.db, mark_attempt):
-            return "missing"
+            return None
+        revision = replace(revision, updated_at=attempt_at)
         try:
-            if account_id is not None:
-                return self._process_iam(row_id, int(account_id))
-            if s3_user_id is not None:
-                return self._process_s3_user(row_id, int(s3_user_id))
+            row = self.db.scalar(
+                select(ManagerAccessKeyMetadata)
+                .where(*revision.predicates())
+                .execution_options(populate_existing=True)
+            )
+            if row is None:
+                raise StaleExpirationAttempt
+            if row.account_id is not None:
+                return self._process_iam(revision, row)
+            if row.s3_user_id is not None:
+                return self._process_s3_user(revision, row)
             raise PermanentExpirationError("Access-key expiration has no valid resource scope")
+        except StaleExpirationAttempt:
+            self.db.rollback()
+            return None
         except PermanentExpirationError as exc:
-            self._mark_failure(row_id, exc, state="blocked")
-            return "blocked"
+            return "blocked" if self._mark_failure(revision, exc, state="blocked") else None
         except Exception as exc:  # noqa: BLE001 - each due key must be retried independently
-            self._mark_failure(row_id, exc, state="retrying")
-            return "retried"
+            return "retried" if self._mark_failure(revision, exc, state="retrying") else None
 
-    def _process_iam(self, row_id: int, account_id: int) -> str:
-        row = self.db.get(ManagerAccessKeyMetadata, row_id)
+    def _require_current_attempt(self, revision: _ExpirationRevision) -> None:
+        try:
+            current = self.db.scalar(select(ManagerAccessKeyMetadata.id).where(*revision.predicates()))
+        finally:
+            self.db.rollback()
+        if current is None:
+            raise StaleExpirationAttempt
+
+    def _process_iam(self, revision: _ExpirationRevision, row: ManagerAccessKeyMetadata) -> str | None:
+        account_id = row.account_id
         account = self.db.get(S3Account, account_id)
-        if row is None:
-            return "missing"
         if account is None:
-            return self._remove_missing(row_id)
+            return self._remove_missing(revision)
         principal_name = self._validated_iam_principal(row, account)
         if ManagedPrivateAccessQueryService(self.db).managed_iam_user("account", account_id, principal_name) is not None:
             raise PermanentExpirationError("BucketReef managed IAM access keys cannot be expired")
         context, iam = self._iam_service_for_account(account)
         access_key_id = row.access_key_id
         self.db.rollback()
+        self._require_current_attempt(revision)
         if not self._ensure_iam_key_inactive(
             iam,
             principal_name=principal_name,
             access_key_id=access_key_id,
+            before_update=lambda: self._require_current_attempt(revision),
         ):
-            return self._remove_missing(row_id)
-        self._mark_enforced(
-            row_id,
+            return self._remove_missing(revision)
+        return self._mark_enforced(
+            revision,
             entity_type="iam_user",
             entity_id=principal_name,
             execution_context=context,
         )
-        return "enforced"
 
     def _validated_iam_principal(
         self,
@@ -194,6 +231,7 @@ class AccessKeyExpirationService:
         *,
         principal_name: str,
         access_key_id: str,
+        before_update: Callable[[], None],
     ) -> bool:
         remote = cls._find_iam_access_key(
             iam,
@@ -205,6 +243,7 @@ class AccessKeyExpirationService:
         if cls._iam_key_is_inactive(remote):
             return True
 
+        before_update()
         iam.update_access_key_status(principal_name, access_key_id, "Inactive")
         remote = cls._find_iam_access_key(
             iam,
@@ -219,13 +258,11 @@ class AccessKeyExpirationService:
             )
         return True
 
-    def _process_s3_user(self, row_id: int, s3_user_id: int) -> str:
-        row = self.db.get(ManagerAccessKeyMetadata, row_id)
+    def _process_s3_user(self, revision: _ExpirationRevision, row: ManagerAccessKeyMetadata) -> str | None:
+        s3_user_id = row.s3_user_id
         s3_user = self.db.get(S3User, s3_user_id)
-        if row is None:
-            return "missing"
         if s3_user is None:
-            return self._remove_missing(row_id)
+            return self._remove_missing(revision)
         endpoint = s3_user.storage_endpoint
         if endpoint is None or endpoint.provider != StorageProvider.CEPH.value:
             raise PermanentExpirationError("Individual access-key expiration is supported only for Ceph RGW users")
@@ -240,43 +277,51 @@ class AccessKeyExpirationService:
         self.db.expunge(s3_user)
         self.db.expunge(endpoint)
         self.db.rollback()
-        remote = access_keys.ensure_key_inactive(execution_context, admin, access_key_id)
+        self._require_current_attempt(revision)
+        remote = access_keys.ensure_key_inactive(
+            execution_context,
+            admin,
+            access_key_id,
+            before_update=lambda: self._require_current_attempt(revision),
+        )
         if remote is None:
-            return self._remove_missing(row_id)
+            return self._remove_missing(revision)
         if remote.is_active:
             raise RetryableExpirationError(
                 "Provider did not confirm the RGW access key as inactive"
             )
-        self._mark_enforced(
-            row_id,
+        return self._mark_enforced(
+            revision,
             entity_type="s3_user",
             entity_id=str(s3_user_id),
             execution_context=execution_context,
         )
-        return "enforced"
 
     def _mark_enforced(
         self,
-        row_id: int,
+        revision: _ExpirationRevision,
         *,
         entity_type: str,
         entity_id: str,
         execution_context: S3ExecutionContext,
-    ) -> None:
+    ) -> str | None:
         enforced_at = utcnow()
 
         def persist(write_db: Session) -> str | None:
-            row = write_db.get(ManagerAccessKeyMetadata, row_id)
-            if row is None:
-                return None
-            row.expiration_state = "enforced"
-            row.expiration_enforced_at = enforced_at
-            row.expiration_last_error = None
-            return row.access_key_id
+            return write_db.scalar(
+                update(ManagerAccessKeyMetadata)
+                .where(*revision.predicates())
+                .values(
+                    expiration_state="enforced",
+                    expiration_enforced_at=enforced_at,
+                    expiration_last_error=None,
+                )
+                .returning(ManagerAccessKeyMetadata.access_key_id)
+            )
 
         access_key_id = run_replayable_db_unit(self.db, persist)
         if access_key_id is None:
-            return
+            return None
         AuditService(self.db).record_action(
             user=None,
             scope="manager",
@@ -288,34 +333,36 @@ class AccessKeyExpirationService:
             user_email="scheduler@bucketreef.internal",
             user_role="system",
         )
+        return "enforced"
 
     def _mark_failure(
         self,
-        row_id: int,
+        revision: _ExpirationRevision,
         exc: Exception,
         *,
         state: Literal["retrying", "blocked"],
-    ) -> None:
+    ) -> bool:
         self.db.rollback()
         attempted_at = utcnow()
         persisted_error = sanitize_persisted_error(exc)
 
-        def persist(write_db: Session) -> None:
-            row = write_db.get(ManagerAccessKeyMetadata, row_id)
-            if row is None:
-                return
-            row.expiration_state = state
-            row.expiration_last_attempt_at = attempted_at
-            row.expiration_last_error = persisted_error
+        def persist(write_db: Session) -> bool:
+            result = write_db.execute(
+                update(ManagerAccessKeyMetadata)
+                .where(*revision.predicates())
+                .values(
+                    expiration_state=state,
+                    expiration_last_attempt_at=attempted_at,
+                    expiration_last_error=persisted_error,
+                )
+            )
+            return result.rowcount == 1
 
-        run_replayable_db_unit(self.db, persist)
+        return run_replayable_db_unit(self.db, persist)
 
-    def _remove_missing(self, row_id: int) -> str:
-        def persist(write_db: Session) -> None:
-            row = write_db.get(ManagerAccessKeyMetadata, row_id)
-            if row is None:
-                return
-            write_db.delete(row)
+    def _remove_missing(self, revision: _ExpirationRevision) -> str | None:
+        def persist(write_db: Session) -> bool:
+            result = write_db.execute(delete(ManagerAccessKeyMetadata).where(*revision.predicates()))
+            return result.rowcount == 1
 
-        run_replayable_db_unit(self.db, persist)
-        return "missing"
+        return "missing" if run_replayable_db_unit(self.db, persist) else None

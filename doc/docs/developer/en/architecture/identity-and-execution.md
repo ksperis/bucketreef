@@ -296,6 +296,13 @@ treats an already absent key as success only after verifying the source user.
 Scheduled expiration uses one verified user read to identify an absent or
 inactive key and to prepare any required status change. After a status change,
 the remote key service verifies the user and reads the resulting key status.
+For both RGW User and IAM keys, the scheduler claims only the selected due
+metadata revision. It checks that revision again before provider operations
+and immediately before a required remote status change. Success, failure and
+missing-key cleanup are persisted only if the claimed revision still exists.
+Superseded attempts are excluded from the run's processed and outcome counts.
+A concurrent metadata change after a provider mutation has started cannot
+undo that mutation, but the result cannot overwrite the newer local metadata.
 
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant

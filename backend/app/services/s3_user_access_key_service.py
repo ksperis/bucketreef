@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from app.core.domain_errors import S3AccessKeyNotFoundError, S3UserNotFoundError
@@ -114,6 +115,8 @@ class S3UserAccessKeyService:
         context: S3ExecutionContext,
         admin: RGWAdminClient,
         access_key: str,
+        *,
+        before_update: Callable[[], None],
     ) -> S3UserAccessKey | None:
         """Disable an existing key after verifying the user, or report its absence."""
         _, _, interface_access_key = self._identity(context)
@@ -126,6 +129,7 @@ class S3UserAccessKeyService:
         key = self._find_key(admin, remote, normalized, interface_access_key)
         if key is None or not key.is_active:
             return key
+        before_update()
         return self._update_verified_key_status(context, admin, normalized, False)
 
     @classmethod
