@@ -10,7 +10,11 @@ from app.core.domain_errors import BucketConfigValidationError, ResourceConflict
 from app.services.bucket_quota_service import BucketQuotaOperationError
 from app.services.s3_client import S3OperationError
 from app.services.s3_deletion import BucketNotEmptyError
-from app.utils.http_errors import raise_bad_gateway_from_runtime, raise_bad_request_from_value_error
+from app.utils.http_errors import (
+    raise_bad_gateway_from_runtime,
+    raise_bad_request_from_value_error,
+    raise_http_exception_from_exception,
+)
 
 _T = TypeVar("_T")
 
@@ -19,7 +23,7 @@ def run_bucket_config_action(action: Callable[..., _T], /, **kwargs: Any) -> _T:
     try:
         return action(**kwargs)
     except ResourceConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise_http_exception_from_exception(status.HTTP_409_CONFLICT, exc)
     except BucketConfigValidationError as exc:
         raise_bad_request_from_value_error(exc)
     except (S3OperationError, BucketQuotaOperationError) as exc:

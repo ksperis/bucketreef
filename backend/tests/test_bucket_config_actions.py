@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.core.domain_errors import BucketConfigValidationError
+from app.core.domain_errors import BucketConfigValidationError, ResourceConflictError
 from app.models.bucket import (
     BucketCors,
     BucketObjectLock,
@@ -140,6 +140,17 @@ def test_bucket_config_action_maps_domain_validation_error_to_bad_request():
 
     assert exc_info.value.status_code == 400
     assert exc_info.value.detail == "invalid configuration"
+
+
+def test_bucket_config_action_sanitizes_domain_conflict_detail():
+    def reject() -> None:
+        raise ResourceConflictError("resource is busy token=example-value")
+
+    with pytest.raises(HTTPException) as exc_info:
+        run_bucket_config_action(reject)
+
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail == "resource is busy token=<redacted>"
 
 
 @pytest.mark.parametrize(

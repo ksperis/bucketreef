@@ -130,6 +130,8 @@ def test_update_user_replaces_account_links_atomically(client: TestClient, db_se
     assert payload["account_links"] == [
         {
             "account_id": second_account.id,
+            "name": second_account.name,
+            "rgw_account_id": second_account.rgw_account_id,
             "manager_role": "account_administrator",
             "portal_role": None,
             "allow_manager_browser_data_access": True,
@@ -281,6 +283,8 @@ def test_create_user_applies_initial_account_links_in_same_request(
     assert response.json()["account_links"] == [
         {
             "account_id": account.id,
+            "name": account.name,
+            "rgw_account_id": account.rgw_account_id,
             "manager_role": "account_administrator",
             "portal_role": None,
             "allow_manager_browser_data_access": True,
