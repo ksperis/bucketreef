@@ -240,27 +240,13 @@ class AccessKeyExpirationService:
         self.db.expunge(s3_user)
         self.db.expunge(endpoint)
         self.db.rollback()
-        remote = next(
-            (
-                key
-                for key in access_keys.list_keys(execution_context, admin)
-                if key.access_key_id == access_key_id
-            ),
-            None,
-        )
+        remote = access_keys.ensure_key_inactive(execution_context, admin, access_key_id)
         if remote is None:
             return self._remove_missing(row_id)
         if remote.is_active:
-            remote = access_keys.set_key_status(
-                execution_context,
-                admin,
-                access_key_id,
-                False,
+            raise RetryableExpirationError(
+                "Provider did not confirm the RGW access key as inactive"
             )
-            if remote.is_active:
-                raise RetryableExpirationError(
-                    "Provider did not confirm the RGW access key as inactive"
-                )
         self._mark_enforced(
             row_id,
             entity_type="s3_user",

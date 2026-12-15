@@ -9,13 +9,11 @@ import pytest
 from app.db import ManagerAccessKeyMetadata, S3Account, S3User, StorageEndpoint
 from app.core.domain_enums import StorageProvider
 from app.models.iam import AccessKey
-from app.models.s3_user import S3UserAccessKey
 from app.services import access_key_expiration_service
 from app.services.access_key_expiration_service import (
     AccessKeyExpirationService,
     RetryableExpirationError,
 )
-from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.time import utcnow
 from tests.db_transaction_test_utils import (
     fail_next_sqlite_statement_with_busy_snapshot,
@@ -33,7 +31,7 @@ class _FakeAuditService:
         type(self).calls.append(kwargs)
 
 
-class _FakeS3UserAccessKeyService:
+class _FakeRGWAdmin:
     def __init__(self, db, *, active: bool = True, missing: bool = False, failure: Exception | None = None) -> None:
         self.db = db
         self.active = active
@@ -41,38 +39,35 @@ class _FakeS3UserAccessKeyService:
         self.failure = failure
         self.calls: list[tuple] = []
 
-    def list_keys(self, context: S3ExecutionContext, _admin) -> list[S3UserAccessKey]:
+    def get_user(self, uid: str, *, tenant, allow_not_found) -> dict:
         assert self.db.in_transaction() is False
-        self.calls.append(("list", context.s3_user_id))
+        assert uid == "expiration-user"
+        assert tenant is None
+        assert allow_not_found
+        self.calls.append(("get", uid))
         if self.failure is not None:
             raise self.failure
-        if self.missing:
-            return []
-        return [
-            S3UserAccessKey(
-                access_key_id="AK-SECONDARY",
-                status="enabled" if self.active else "disabled",
-                is_ui_managed=False,
-                is_active=self.active,
-            )
-        ]
+        keys = [{"access_key": "AK-INTERFACE", "status": "enabled"}]
+        if not self.missing:
+            keys.append({"access_key": "AK-SECONDARY", "status": "enabled" if self.active else "disabled"})
+        return {"uid": uid, "keys": keys}
 
-    def set_key_status(
+    @staticmethod
+    def extract_keys(payload: dict) -> list[dict]:
+        return payload["keys"]
+
+    def set_access_key_status(
         self,
-        context: S3ExecutionContext,
-        _admin,
+        uid: str,
         access_key: str,
         active: bool,
-    ) -> S3UserAccessKey:
+        *,
+        tenant,
+    ) -> None:
         assert self.db.in_transaction() is False
-        self.calls.append(("set", context.s3_user_id, access_key, active))
+        assert tenant is None
+        self.calls.append(("set", uid, access_key, active))
         self.active = active
-        return S3UserAccessKey(
-            access_key_id=access_key,
-            status="enabled" if active else "disabled",
-            is_ui_managed=False,
-            is_active=active,
-        )
 
 
 class _FakeIamService:
@@ -132,16 +127,11 @@ def _patch_audit(monkeypatch) -> None:
     monkeypatch.setattr(access_key_expiration_service, "AuditService", _FakeAuditService)
 
 
-def _patch_s3_user_keys(monkeypatch, fake: _FakeS3UserAccessKeyService) -> None:
-    monkeypatch.setattr(
-        access_key_expiration_service,
-        "S3UserAccessKeyService",
-        lambda: fake,
-    )
+def _patch_s3_user_keys(monkeypatch, fake: _FakeRGWAdmin) -> None:
     monkeypatch.setattr(
         access_key_expiration_service.S3UserRgwContextService,
         "admin_for_endpoint",
-        staticmethod(lambda _endpoint: object()),
+        staticmethod(lambda _endpoint: fake),
     )
 
 
@@ -149,7 +139,7 @@ def test_due_rgw_user_key_is_disabled_even_after_resource_opt_out(db_session, mo
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(db_session, active=True)
+    fake = _FakeRGWAdmin(db_session, active=True)
     _patch_s3_user_keys(monkeypatch, fake)
     _patch_audit(monkeypatch)
 
@@ -160,15 +150,17 @@ def test_due_rgw_user_key_is_disabled_even_after_resource_opt_out(db_session, mo
     assert row.expiration_state == "enforced"
     assert row.expiration_enforced_at is not None
     assert fake.calls == [
-        ("list", s3_user.id),
-        ("set", s3_user.id, "AK-SECONDARY", False),
+        ("get", "expiration-user"),
+        ("set", "expiration-user", "AK-SECONDARY", False),
+        ("get", "expiration-user"),
     ]
     audit_context = _FakeAuditService.calls[0]["execution_context"]
     assert audit_context.context_kind == "s3_user"
     assert audit_context.context_id == f"s3u-{s3_user.id}"
 
 
-def test_due_rgw_key_is_not_disabled_when_interface_key_ownership_has_changed(db_session, monkeypatch):
+@pytest.mark.parametrize("secondary_status", ["enabled", "disabled", None])
+def test_due_rgw_key_retries_when_interface_key_ownership_has_changed(db_session, monkeypatch, secondary_status):
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
@@ -179,7 +171,8 @@ def test_due_rgw_key_is_not_disabled_when_interface_key_ownership_has_changed(db
             assert not db_session.in_transaction()
             assert uid == "expiration-user"
             calls.append(uid)
-            return {"uid": uid, "keys": [{"access_key": "AK-SECONDARY", "status": "enabled"}]}
+            keys = [] if secondary_status is None else [{"access_key": "AK-SECONDARY", "status": secondary_status}]
+            return {"uid": uid, "keys": keys}
 
         def extract_keys(self, payload):
             return payload["keys"]
@@ -201,7 +194,38 @@ def test_due_rgw_key_is_not_disabled_when_interface_key_ownership_has_changed(db
     assert row.expiration_state == "retrying"
     assert row.expiration_enforced_at is None
     assert "no longer owns its stored access key" in row.expiration_last_error
-    assert calls == ["expiration-user", "expiration-user"]
+    assert calls == ["expiration-user"]
+    assert not _FakeAuditService.calls
+
+
+def test_due_rgw_key_retries_when_ownership_changes_after_status_update(db_session, monkeypatch):
+    endpoint = _endpoint(db_session)
+    s3_user = _s3_user(db_session, endpoint)
+    row = _due_s3_user_row(db_session, s3_user)
+
+    class ChangedOwnerRGWAdmin(_FakeRGWAdmin):
+        def get_user(self, uid, *, tenant, allow_not_found):
+            payload = super().get_user(uid, tenant=tenant, allow_not_found=allow_not_found)
+            if not self.active:
+                payload["keys"] = [key for key in payload["keys"] if key["access_key"] != "AK-INTERFACE"]
+            return payload
+
+    fake = ChangedOwnerRGWAdmin(db_session)
+    _patch_s3_user_keys(monkeypatch, fake)
+    _patch_audit(monkeypatch)
+
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    assert result.retried == 1
+    assert row.expiration_state == "retrying"
+    assert row.expiration_enforced_at is None
+    assert "no longer owns its stored access key" in row.expiration_last_error
+    assert fake.calls == [
+        ("get", "expiration-user"),
+        ("set", "expiration-user", "AK-SECONDARY", False),
+        ("get", "expiration-user"),
+    ]
     assert not _FakeAuditService.calls
 
 
@@ -212,7 +236,7 @@ def test_enforced_persistence_retries_sqlite_busy_without_repeating_provider_cal
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(db_session, active=True)
+    fake = _FakeRGWAdmin(db_session, active=True)
     _patch_s3_user_keys(monkeypatch, fake)
     _patch_audit(monkeypatch)
 
@@ -227,8 +251,9 @@ def test_enforced_persistence_retries_sqlite_busy_without_repeating_provider_cal
     assert row.expiration_state == "enforced"
     assert len(statements) == 2
     assert fake.calls == [
-        ("list", s3_user.id),
-        ("set", s3_user.id, "AK-SECONDARY", False),
+        ("get", "expiration-user"),
+        ("set", "expiration-user", "AK-SECONDARY", False),
+        ("get", "expiration-user"),
     ]
 
 
@@ -236,7 +261,7 @@ def test_attempt_commit_failure_rolls_back_before_provider_call(db_session, monk
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(db_session, active=True)
+    fake = _FakeRGWAdmin(db_session, active=True)
     _patch_s3_user_keys(monkeypatch, fake)
 
     with fail_next_transaction_commit(db_session):
@@ -255,7 +280,7 @@ def test_already_inactive_key_is_idempotently_enforced(db_session, monkeypatch):
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(db_session, active=False)
+    fake = _FakeRGWAdmin(db_session, active=False)
     _patch_s3_user_keys(monkeypatch, fake)
     _patch_audit(monkeypatch)
 
@@ -264,14 +289,14 @@ def test_already_inactive_key_is_idempotently_enforced(db_session, monkeypatch):
     db_session.refresh(row)
     assert result.enforced == 1
     assert row.expiration_state == "enforced"
-    assert fake.calls == [("list", s3_user.id)]
+    assert fake.calls == [("get", "expiration-user")]
 
 
 def test_provider_failure_is_retried_without_marking_key_expired(db_session, monkeypatch):
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(db_session, failure=ValueError("temporary provider outage"))
+    fake = _FakeRGWAdmin(db_session, failure=ValueError("temporary provider outage"))
     _patch_s3_user_keys(monkeypatch, fake)
     _patch_audit(monkeypatch)
 
@@ -305,24 +330,12 @@ def test_s3_user_provider_must_confirm_key_is_inactive(db_session, monkeypatch):
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
 
-    class UnconfirmedS3UserAccessKeyService(_FakeS3UserAccessKeyService):
-        def set_key_status(
-            self,
-            context: S3ExecutionContext,
-            _admin,
-            access_key: str,
-            active: bool,
-        ) -> S3UserAccessKey:
-            assert self.db.in_transaction() is False
-            self.calls.append(("set", context.s3_user_id, access_key, active))
-            return S3UserAccessKey(
-                access_key_id=access_key,
-                status="enabled",
-                is_ui_managed=False,
-                is_active=True,
-            )
+    class UnconfirmedRGWAdmin(_FakeRGWAdmin):
+        def set_access_key_status(self, uid, access_key, active, *, tenant):
+            assert not self.db.in_transaction()
+            self.calls.append(("set", uid, access_key, active))
 
-    fake = UnconfirmedS3UserAccessKeyService(db_session, active=True)
+    fake = UnconfirmedRGWAdmin(db_session, active=True)
     _patch_s3_user_keys(monkeypatch, fake)
 
     with pytest.raises(
@@ -336,14 +349,14 @@ def test_failure_state_commit_failure_restores_session(db_session, monkeypatch):
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(db_session, failure=ValueError("temporary provider outage"))
+    fake = _FakeRGWAdmin(db_session, failure=ValueError("temporary provider outage"))
     _patch_s3_user_keys(monkeypatch, fake)
 
     with fail_next_transaction_commit(db_session, occurrence=2):
         with pytest.raises(RuntimeError, match="commit failed"):
             AccessKeyExpirationService(db_session).run_due()
 
-    assert fake.calls == [("list", s3_user.id)]
+    assert fake.calls == [("get", "expiration-user")]
     db_session.expire_all()
     persisted = db_session.get(ManagerAccessKeyMetadata, row.id)
     assert persisted is not None
@@ -356,7 +369,7 @@ def test_provider_failure_persists_only_sanitized_error_details(db_session, monk
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
-    fake = _FakeS3UserAccessKeyService(
+    fake = _FakeRGWAdmin(
         db_session,
         failure=ValueError("secret_key=TOPSECRET endpoint=https://private.example.test/admin"),
     )
@@ -377,7 +390,7 @@ def test_interface_key_is_blocked_without_provider_mutation(db_session, monkeypa
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user, access_key_id="AK-INTERFACE")
-    fake = _FakeS3UserAccessKeyService(db_session, active=True)
+    fake = _FakeRGWAdmin(db_session, active=True)
     _patch_s3_user_keys(monkeypatch, fake)
     _patch_audit(monkeypatch)
 
@@ -395,7 +408,7 @@ def test_missing_provider_key_removes_stale_local_record(db_session, monkeypatch
     s3_user = _s3_user(db_session, endpoint)
     row = _due_s3_user_row(db_session, s3_user)
     row_id = row.id
-    fake = _FakeS3UserAccessKeyService(db_session, missing=True)
+    fake = _FakeRGWAdmin(db_session, missing=True)
     _patch_s3_user_keys(monkeypatch, fake)
     _patch_audit(monkeypatch)
 
@@ -403,6 +416,8 @@ def test_missing_provider_key_removes_stale_local_record(db_session, monkeypatch
 
     assert result.missing == 1
     assert db_session.get(ManagerAccessKeyMetadata, row_id) is None
+    assert fake.calls == [("get", "expiration-user")]
+    assert not _FakeAuditService.calls
 
 
 def test_due_iam_key_is_disabled_and_confirmed(db_session, monkeypatch):

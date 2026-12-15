@@ -293,6 +293,9 @@ read to identify existing keys.
 The remote key service enforces identity and stored-key ownership for every
 mutation, including scheduled expiration. Managed personal-key retirement
 treats an already absent key as success only after verifying the source user.
+Scheduled expiration uses one verified user read to identify an absent or
+inactive key and to prepare any required status change. After a status change,
+the remote key service verifies the user and reads the resulting key status.
 
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant

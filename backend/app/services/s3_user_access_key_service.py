@@ -2,6 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from typing import Any
+
 from app.core.domain_errors import S3AccessKeyNotFoundError, S3UserNotFoundError
 from app.models.s3_user import S3UserAccessKey, S3UserGeneratedKey
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
@@ -53,8 +55,16 @@ class S3UserAccessKeyService:
         if not user_info or user_info.get("not_found"):
             raise S3UserNotFoundError("RGW user not found")
         require_rgw_user_identity(user_info, uid, tenant)
+        return self._parse_keys(admin, user_info, interface_access_key)
+
+    @staticmethod
+    def _parse_keys(
+        admin: RGWAdminClient,
+        remote: dict[str, Any],
+        interface_access_key: str,
+    ) -> list[S3UserAccessKey]:
         return RgwUserKeyParser.to_access_keys(
-            admin.extract_keys(user_info),
+            admin.extract_keys(remote),
             ui_managed_access_key=interface_access_key,
         )
 
@@ -90,17 +100,63 @@ class S3UserAccessKeyService:
         access_key: str,
         active: bool,
     ) -> S3UserAccessKey:
-        uid, tenant, interface_access_key = self._identity(context)
+        _, _, interface_access_key = self._identity(context)
         normalized = self._mutable_access_key(
             access_key,
             interface_access_key=interface_access_key,
             action="disable",
         )
         S3UserRgwContextService.verified_user(context, admin)
+        return self._update_verified_key_status(context, admin, normalized, active)
+
+    def ensure_key_inactive(
+        self,
+        context: S3ExecutionContext,
+        admin: RGWAdminClient,
+        access_key: str,
+    ) -> S3UserAccessKey | None:
+        """Disable an existing key after verifying the user, or report its absence."""
+        _, _, interface_access_key = self._identity(context)
+        normalized = self._mutable_access_key(
+            access_key,
+            interface_access_key=interface_access_key,
+            action="disable",
+        )
+        _, _, remote = S3UserRgwContextService.verified_user(context, admin)
+        key = self._find_key(admin, remote, normalized, interface_access_key)
+        if key is None or not key.is_active:
+            return key
+        return self._update_verified_key_status(context, admin, normalized, False)
+
+    @classmethod
+    def _find_key(
+        cls,
+        admin: RGWAdminClient,
+        remote: dict[str, Any],
+        access_key: str,
+        interface_access_key: str,
+    ) -> S3UserAccessKey | None:
+        return next(
+            (
+                key
+                for key in cls._parse_keys(admin, remote, interface_access_key)
+                if key.access_key_id == access_key
+            ),
+            None,
+        )
+
+    def _update_verified_key_status(
+        self,
+        context: S3ExecutionContext,
+        admin: RGWAdminClient,
+        access_key: str,
+        active: bool,
+    ) -> S3UserAccessKey:
+        uid, tenant, interface_access_key = self._identity(context)
         try:
             admin.set_access_key_status(
                 uid,
-                normalized,
+                access_key,
                 active,
                 tenant=tenant or None,
             )
@@ -108,10 +164,11 @@ class S3UserAccessKeyService:
             if exc.status_code == 404:
                 raise S3AccessKeyNotFoundError("Access key not found") from exc
             raise ValueError(f"Unable to update access key status: {exc}") from exc
-        for key in self.list_keys(context, admin):
-            if key.access_key_id == normalized:
-                return key
-        raise S3AccessKeyNotFoundError("Access key not found after status update")
+        _, _, remote = S3UserRgwContextService.verified_user(context, admin)
+        key = self._find_key(admin, remote, access_key, interface_access_key)
+        if key is None:
+            raise S3AccessKeyNotFoundError("Access key not found after status update")
+        return key
 
     def delete_key(
         self,
