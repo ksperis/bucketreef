@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { demoApi, openDemo } from "./helpers";
+import demoVersion from "../../demo-data-version.json" with { type: "json" };
 
 test("demo removes saved Manager Browser association grants from version 10 data", async ({ page }) => {
   await openDemo(page, "/admin?demoPersona=admin");
@@ -62,7 +63,7 @@ test("demo removes saved Manager Browser association grants from version 10 data
     };
   }));
 
-  expect(saved.version).toBe(11);
+  expect(saved.version).toBe(demoVersion.demoDataVersion);
   expect(saved.grants.length).toBeGreaterThan(0);
   expect(saved.grants.every(granted => granted === false)).toBe(true);
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);

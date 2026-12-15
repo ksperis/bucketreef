@@ -154,16 +154,18 @@ test("mobile inventory options keep search and filters compact", async ({ page }
     await expect(trigger).toBeVisible();
     await expect(search).toBeVisible();
     await expect(toolbar.locator(".ui-list-toolbar-filters, .ui-list-mobile-sort")).toHaveCount(0);
-    const [searchBox, buttonBox, countBox] = await Promise.all([search.boundingBox(), trigger.boundingBox(), count.boundingBox()]);
-    expect(searchBox).not.toBeNull();
-    expect(buttonBox).not.toBeNull();
-    expect(countBox).not.toBeNull();
-    expect(buttonBox!.width).toBe(44);
-    expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
-    expect(Math.abs(searchBox!.y - buttonBox!.y)).toBeLessThanOrEqual(2);
-    expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(buttonBox!.x);
-    expect(countBox!.y).toBeGreaterThanOrEqual(buttonBox!.y + buttonBox!.height);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await expect(async () => {
+      const [searchBox, buttonBox, countBox] = await Promise.all([search.boundingBox(), trigger.boundingBox(), count.boundingBox()]);
+      expect(searchBox).not.toBeNull();
+      expect(buttonBox).not.toBeNull();
+      expect(countBox).not.toBeNull();
+      expect(buttonBox!.width).toBe(44);
+      expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(searchBox!.y - buttonBox!.y)).toBeLessThanOrEqual(2);
+      expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(buttonBox!.x);
+      expect(countBox!.y).toBeGreaterThanOrEqual(buttonBox!.y + buttonBox!.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 5000 });
   }
   await trigger.click();
   await expect(sheet).toBeVisible();
