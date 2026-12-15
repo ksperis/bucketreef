@@ -855,6 +855,8 @@ def test_create_migration_clamps_requested_parallelism_to_admin_max(db_session):
         migration = service.create_migration(payload, user)
 
     assert migration.parallelism_max == 10
+    created_event = next(event for event in migration.events if event.message == "Migration created.")
+    assert created_event.event_metadata["parallelism_max"] == 10
 
 
 def test_update_draft_migration_replaces_configuration_and_resets_precheck(db_session, monkeypatch):
@@ -873,6 +875,7 @@ def test_update_draft_migration_replaces_configuration_and_resets_precheck(db_se
             target_context_id=str(target.id),
             mode="pre_sync",
             copy_bucket_settings=True,
+            strong_integrity_check=True,
             lock_target_writes=True,
             auto_grant_source_read_for_copy=False,
             buckets=[
@@ -939,7 +942,19 @@ def test_update_draft_migration_replaces_configuration_and_resets_precheck(db_se
     assert all(item.error_message is None for item in by_source.values())
     assert all(item.source_snapshot is None for item in by_source.values())
     assert all(item.execution_strategy is None for item in by_source.values())
-    assert any(event.message == "Migration configuration updated." for event in updated.events)
+    event = next(event for event in updated.events if event.message == "Migration configuration updated.")
+    assert event.event_metadata == {
+        "source_context_id": updated.source_context_id,
+        "target_context_id": updated.target_context_id,
+        "mode": updated.mode,
+        "copy_bucket_settings": updated.copy_bucket_settings,
+        "strong_integrity_check": updated.strong_integrity_check,
+        "lock_target_writes": updated.lock_target_writes,
+        "use_same_endpoint_copy": updated.use_same_endpoint_copy,
+        "auto_grant_source_read_for_copy": updated.auto_grant_source_read_for_copy,
+        "parallelism_max": updated.parallelism_max,
+        "items": len(updated.items),
+    }
 
 
 def test_update_draft_migration_retries_sqlite_busy(db_session):

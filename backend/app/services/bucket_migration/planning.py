@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TypedDict
 
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.db import BucketMigration, BucketMigrationItem, User
 from app.models.bucket_migration import (
     BucketMigrationCreateRequest,
     BucketMigrationDraftRequest,
+    BucketMigrationMode,
     BucketMigrationUpdateRequest,
 )
 from app.utils.resource_names import validate_s3_bucket_name
@@ -25,12 +27,25 @@ from .precheck_reporting import build_diagnostic
 from .workflow import FINAL_STATUSES, preparation_is_current, require_action
 
 
+class _DraftMigrationValues(TypedDict):
+    source_context_id: str
+    target_context_id: str
+    mode: BucketMigrationMode
+    copy_bucket_settings: bool
+    strong_integrity_check: bool
+    lock_target_writes: bool
+    use_same_endpoint_copy: bool
+    auto_grant_source_read_for_copy: bool
+    parallelism_max: int
+
+
 @dataclass(frozen=True)
 class _DraftMigrationConfiguration:
     mappings: list[tuple[str, str]]
-    use_same_endpoint_copy: bool
-    auto_grant_source_read_for_copy: bool
-    parallelism: int
+    values: _DraftMigrationValues
+
+    def event_metadata(self) -> dict[str, object]:
+        return {**self.values, "items": len(self.mappings)}
 
 
 class BucketMigrationPlanningMixin:
@@ -167,28 +182,18 @@ class BucketMigrationPlanningMixin:
         )
         return _DraftMigrationConfiguration(
             mappings=mappings,
-            use_same_endpoint_copy=use_same_endpoint_copy,
-            auto_grant_source_read_for_copy=auto_grant_source_read_for_copy,
-            parallelism=max(1, min(requested_parallelism, int(limits.parallelism_max))),
+            values={
+                "source_context_id": payload.source_context_id,
+                "target_context_id": payload.target_context_id,
+                "mode": payload.mode,
+                "copy_bucket_settings": payload.copy_bucket_settings,
+                "strong_integrity_check": payload.strong_integrity_check,
+                "lock_target_writes": payload.lock_target_writes,
+                "use_same_endpoint_copy": use_same_endpoint_copy,
+                "auto_grant_source_read_for_copy": auto_grant_source_read_for_copy,
+                "parallelism_max": max(1, min(requested_parallelism, int(limits.parallelism_max))),
+            },
         )
-
-    @staticmethod
-    def _configuration_event_metadata(
-        payload: BucketMigrationDraftRequest,
-        configuration: _DraftMigrationConfiguration,
-    ) -> dict[str, object]:
-        return {
-            "source_context_id": payload.source_context_id,
-            "target_context_id": payload.target_context_id,
-            "mode": payload.mode,
-            "copy_bucket_settings": payload.copy_bucket_settings,
-            "strong_integrity_check": payload.strong_integrity_check,
-            "lock_target_writes": payload.lock_target_writes,
-            "use_same_endpoint_copy": configuration.use_same_endpoint_copy,
-            "auto_grant_source_read_for_copy": configuration.auto_grant_source_read_for_copy,
-            "parallelism_max": configuration.parallelism,
-            "items": len(configuration.mappings),
-        }
 
     @staticmethod
     def _build_draft_item(
@@ -276,7 +281,7 @@ class BucketMigrationPlanningMixin:
         configuration = self._resolve_draft_configuration(payload)
         created_by_user_id = int(user.id)
         execution_auth_session_id = self._execution_auth_session_id
-        event_metadata = self._configuration_event_metadata(payload, configuration)
+        event_metadata = configuration.event_metadata()
         timestamp = utcnow()
 
         def persist_once(write_db: Session) -> int:
@@ -285,20 +290,12 @@ class BucketMigrationPlanningMixin:
                 replay_timestamp=timestamp,
             ):
                 migration = BucketMigration(
+                    **configuration.values,
                     execution_auth_session_id=execution_auth_session_id,
                     created_by_user_id=created_by_user_id,
-                    source_context_id=payload.source_context_id,
-                    target_context_id=payload.target_context_id,
-                    mode=payload.mode,
-                    copy_bucket_settings=payload.copy_bucket_settings,
-                    strong_integrity_check=payload.strong_integrity_check,
-                    lock_target_writes=payload.lock_target_writes,
-                    use_same_endpoint_copy=configuration.use_same_endpoint_copy,
-                    auto_grant_source_read_for_copy=configuration.auto_grant_source_read_for_copy,
                     status="draft",
                     precheck_report=None,
                     precheck_checked_at=None,
-                    parallelism_max=configuration.parallelism,
                     created_at=timestamp,
                     updated_at=timestamp,
                 )
@@ -343,20 +340,9 @@ class BucketMigrationPlanningMixin:
             )
         configuration = self._resolve_draft_configuration(payload)
         timestamp = utcnow()
-        event_metadata = self._configuration_event_metadata(payload, configuration)
+        event_metadata = configuration.event_metadata()
 
         def mutate(current: BucketMigration) -> None:
-            current.source_context_id = payload.source_context_id
-            current.target_context_id = payload.target_context_id
-            current.mode = payload.mode
-            current.copy_bucket_settings = payload.copy_bucket_settings
-            current.strong_integrity_check = payload.strong_integrity_check
-            current.lock_target_writes = payload.lock_target_writes
-            current.use_same_endpoint_copy = configuration.use_same_endpoint_copy
-            current.auto_grant_source_read_for_copy = (
-                configuration.auto_grant_source_read_for_copy
-            )
-            current.parallelism_max = configuration.parallelism
             current.status = "draft"
             current.worker_lease_owner = None
             current.worker_lease_until = None
@@ -380,6 +366,7 @@ class BucketMigrationPlanningMixin:
         return self._persist_transition_command(
             expected,
             values={
+                **configuration.values,
                 "configuration_revision": expected.configuration_revision + 1,
                 "preparation_status": "stale",
             },
