@@ -77,21 +77,19 @@ export default function AdminAccountUiAccess({
 }: Props) {
   const { text } = useAdminI18n();
   const [activeKind, setActiveKind] = useState<PrincipalKind | null>(null);
-  const [selected, setSelected] = useState<number[]>([]);
-  const [selectedPrincipals, setSelectedPrincipals] = useState<Record<number, Principal>>({});
+  const [selected, setSelected] = useState<Map<number, Principal>>(() => new Map());
   const [choices, setChoices] = useState<Record<number, AccountAccessGrant>>({});
   const [advancedDirty, setAdvancedDirty] = useState(false);
   const userCatalog = usePaginatedOptions(loadUsers, { enabled: activeKind === "users" });
   const groupCatalog = usePaginatedOptions(loadGroups, { enabled: activeKind === "groups" });
 
   useEffect(() => {
-    onPendingChange(selected.length > 0 || advancedDirty);
+    onPendingChange(selected.size > 0 || advancedDirty);
     return () => onPendingChange(false);
-  }, [advancedDirty, onPendingChange, selected.length]);
+  }, [advancedDirty, onPendingChange, selected.size]);
 
   const clearPending = () => {
-    setSelected([]);
-    setSelectedPrincipals({});
+    setSelected(new Map());
     setChoices({});
   };
   const closePicker = () => {
@@ -155,13 +153,12 @@ export default function AdminAccountUiAccess({
     ];
   }, [disabled, groupLinks, onGroupLinksChange, onUserLinksChange, text, userLinks]);
 
-  const kindLinks = activeKind === "users" ? userLinks : groupLinks;
-  const linkedIds = new Set(kindLinks.map((link) => activeKind === "users"
-    ? (link as AccountUserLink).user_id
-    : (link as AccountGroupLink).group_id));
+  const linkedIds = new Set(activeKind === "users"
+    ? userLinks.map((link) => link.user_id)
+    : groupLinks.map((link) => link.group_id));
   const catalog = activeKind === "users" ? userCatalog : groupCatalog;
   const available = activeKind ? catalog.items.filter((principal) => !linkedIds.has(principal.id)) : [];
-  const invalidPending = selected.some((id) => !hasAccountAccessRole(access(id)));
+  const invalidPending = Array.from(selected.keys()).some((id) => !hasAccountAccessRole(access(id)));
 
   const picker = activeKind ? (
     <AdminAssociationPickerPanel
@@ -175,7 +172,7 @@ export default function AdminAccountUiAccess({
       loadingLabel={text(activeKind === "users" ? "Loading UI users..." : "Loading UI groups...")}
       availableCount={available.length}
       maxVisibleOptions={catalog.pageSize}
-      selectedCount={selected.length}
+      selectedCount={selected.size}
       pagination={{
         page: catalog.page,
         pageSize: catalog.pageSize,
@@ -185,10 +182,8 @@ export default function AdminAccountUiAccess({
       }}
       onCancel={closePicker}
       onAdd={() => {
-        if (!selected.length || invalidPending) return;
-        const added = selected
-          .map((id) => selectedPrincipals[id])
-          .filter((principal): principal is Principal => Boolean(principal) && !linkedIds.has(principal.id));
+        if (!selected.size || invalidPending) return;
+        const added = Array.from(selected.values()).filter((principal) => !linkedIds.has(principal.id));
         if (activeKind === "users") {
           onUserLinksChange([
             ...userLinks,
@@ -222,7 +217,7 @@ export default function AdminAccountUiAccess({
         }
         closePicker();
       }}
-      addDisabled={disabled || catalog.loading || Boolean(catalog.error) || !selected.length || invalidPending}
+      addDisabled={disabled || catalog.loading || Boolean(catalog.error) || !selected.size || invalidPending}
     >
       {!catalog.loading && !catalog.error ? (
         <AdminAssociationAccessPickerTable
@@ -231,19 +226,15 @@ export default function AdminAccountUiAccess({
           options={available.map((principal) => ({
             id: principal.id,
             label: principal.label,
-            selected: selected.includes(principal.id),
+            selected: selected.has(principal.id),
             access: access(principal.id),
           }))}
           onToggle={(id) => {
             const principal = available.find((item) => item.id === id);
-            const wasSelected = selected.includes(id);
-            setSelected((current) => current.includes(id)
-              ? current.filter((selectedId) => selectedId !== id)
-              : [...current, id]);
-            setSelectedPrincipals((current) => {
-              const next = { ...current };
-              if (wasSelected) delete next[id];
-              else if (principal) next[id] = principal;
+            setSelected((current) => {
+              const next = new Map(current);
+              if (next.has(id)) next.delete(id);
+              else if (principal) next.set(id, principal);
               return next;
             });
           }}

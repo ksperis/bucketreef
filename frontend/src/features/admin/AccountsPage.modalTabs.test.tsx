@@ -748,6 +748,51 @@ describe("AccountsPage modal tabs", () => {
     );
   });
 
+  it("retains selected UI users and their roles across picker pages", async () => {
+    portalEnabled = true;
+    listUserOptionsMock.mockImplementation(async ({ page = 1, page_size = 25 } = {}) => ({
+      items: page === 1
+        ? [{ id: 7, email: "ui7@example.com", full_name: "First User" }]
+        : [{ id: 8, email: "ui8@example.com", full_name: "Second User" }],
+      total: 26,
+      page,
+      page_size,
+      has_next: page === 1,
+    }));
+    renderPage();
+    await screen.findByText("acc-1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    fireEvent.click(await screen.findByRole("tab", { name: "User access" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add UI users" }));
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ui7@example.com" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Manager role for ui7@example.com" }), {
+      target: { value: "account_administrator" },
+    });
+    const picker = within(screen.getByRole("group", { name: "User access" }));
+    fireEvent.click(picker.getByRole("button", { name: "Next" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ui8@example.com" }));
+    expect(screen.getByRole("button", { name: "Add selected" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Portal role for ui8@example.com" }), {
+      target: { value: "portal_user" },
+    });
+    fireEvent.click(picker.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("checkbox", { name: "ui7@example.com" })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Manager role for ui7@example.com" })).toHaveValue("account_administrator");
+    fireEvent.click(screen.getByRole("button", { name: "Add selected" }));
+
+    expect(screen.getByText("First User")).toBeInTheDocument();
+    expect(screen.getByText("Second User")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateS3AccountMock).toHaveBeenCalled());
+    expect(updateS3AccountMock.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({
+      user_links: [
+        expect.objectContaining({ user_id: 7, manager_role: "account_administrator", portal_role: null }),
+        expect.objectContaining({ user_id: 8, manager_role: null, portal_role: "portal_user" }),
+      ],
+    }));
+  });
+
   it("links each account to its filtered access review", async () => {
     renderPage();
     expect(await screen.findByRole("link", { name: "Review access" })).toHaveAttribute(
