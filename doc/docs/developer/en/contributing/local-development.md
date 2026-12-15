@@ -1,19 +1,5 @@
 # Local Development
 
-## VS Code Run and Debug
-
-The repository includes a VS Code `Run and Debug` profile in
-`/.vscode/launch.json`.
-
-Available profiles:
-
-- `Backend: FastAPI`: starts the API on `http://localhost:8000`
-- `Frontend: Vite`: starts the UI on `http://localhost:5173`
-- `Full stack: backend + frontend`: launches both together
-
-The frontend dev server proxies `/api` to `http://localhost:8000`, so the
-backend and frontend profiles work together without extra frontend changes.
-
 ## Prerequisites
 
 Install dependencies first:
@@ -49,9 +35,10 @@ docker compose exec backend python -m app.scripts.issue_first_admin_bootstrap
 The root Compose builds local sources. The standalone `bucketreef-quickstart`
 command downloads release images and cannot validate unpublished checkout changes.
 
-## Equivalent terminal commands
+## Start the development servers
 
-If you prefer not to use VS Code launch profiles, the matching commands are:
+Run the backend and frontend in separate terminals. The frontend dev server
+proxies `/api` to `http://localhost:8000`.
 
 Backend:
 

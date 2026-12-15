@@ -60,7 +60,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 .idea/
-.vscode/*
-!.vscode/launch.json
+.vscode/
 backend/app.db-shm
 backend/app.db-wal
