@@ -47,11 +47,14 @@ from app.services.manager_iam_support import (
     annotate_managed_user,
     attach_iam_policy,
     create_iam_user,
+    delete_iam_access_key,
+    delete_iam_user,
     load_iam_user_details,
     load_inline_policies,
     managed_iam_principal,
     managed_iam_principals,
     save_inline_policy,
+    update_iam_access_key_status,
     update_iam_user,
     validate_iam_user_create,
 )
@@ -59,13 +62,9 @@ from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
 from app.services.managed_private_access_sources import iam_source_reference
-from app.services.rgw_iam import RGWIAMError, RGWIAMService
+from app.services.rgw_iam import RGWIAMError
 
 router = APIRouter(prefix="/manager/iam/users", tags=["manager-iam-users"])
-
-
-def _ensure_unmanaged_user(db: Session, context: S3ExecutionContext, user_name: str, *, allow_personal_access: bool = False) -> None:
-    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=allow_personal_access)
 
 
 @router.get("/page", response_model=IAMUserPage)
@@ -191,10 +190,10 @@ def delete_user(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
-    _ensure_unmanaged_user(db, context, user_name)
+    ensure_unmanaged_iam_user(db, context, user_name)
     service = get_iam_service_for_context(context)
     try:
-        service.delete_user(user_name)
+        delete_iam_user(service, user_name)
         if context.id is not None:
             AccessKeyMetadataService(db).delete_iam_principal_metadata(context.id, user_name)
         audit_service.record_action(
@@ -253,7 +252,7 @@ def create_access_key(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> AccessKey:
-    _ensure_unmanaged_user(db, context, user_name)
+    ensure_unmanaged_iam_user(db, context, user_name)
     metadata_service = AccessKeyMetadataService(db)
     if payload is not None and payload.model_fields_set:
         if context.id is None:
@@ -297,7 +296,7 @@ def update_access_key_metadata(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> AccessKeyMetadata:
-    _ensure_unmanaged_user(db, context, user_name)
+    ensure_unmanaged_iam_user(db, context, user_name)
     metadata_service = AccessKeyMetadataService(db)
     if context.id is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access-key details are not available for this context")
@@ -341,7 +340,7 @@ def update_access_key_status(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> AccessKey:
-    _ensure_unmanaged_user(db, context, user_name)
+    ensure_unmanaged_iam_user(db, context, user_name)
     if payload.active and context.id is not None and AccessKeyMetadataService(db).expiration_due(
         account_id=context.id,
         principal_name=user_name,
@@ -354,11 +353,7 @@ def update_access_key_status(
     service = get_iam_service_for_context(context)
     status_value = "Active" if payload.active else "Inactive"
     try:
-        service.update_access_key_status(user_name, access_key_id, status_value)
-        updated = next(
-            (key for key in service.list_access_keys(user_name) if key.access_key_id == access_key_id),
-            None,
-        )
+        updated = update_iam_access_key_status(service, user_name, access_key_id, status_value)
         audit_service.record_action(
             user=current_user,
             scope="manager",
@@ -368,9 +363,7 @@ def update_access_key_status(
             execution_context=context,
             metadata={"access_key_id": access_key_id, "active": payload.active},
         )
-        if updated:
-            return updated
-        return AccessKey(access_key_id=access_key_id, status=status_value)
+        return updated
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     except RGWIAMError as exc:
@@ -386,10 +379,10 @@ def delete_access_key(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
-    _ensure_unmanaged_user(db, context, user_name)
+    ensure_unmanaged_iam_user(db, context, user_name)
     service = get_iam_service_for_context(context)
     try:
-        service.delete_access_key(user_name, access_key_id)
+        delete_iam_access_key(service, user_name, access_key_id)
         if context.id is not None:
             AccessKeyMetadataService(db).delete_iam_metadata(context.id, user_name, access_key_id)
         audit_service.record_action(
@@ -433,7 +426,7 @@ def put_user_inline_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> InlinePolicy:
-    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
+    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=True)
     validate_inline_policy_request(payload.name, "user", context)
     validate_inline_policy_request(policy_name, "user", context, loc=("path", "policy_name"))
     ensure_inline_policy_name(payload, policy_name)
@@ -465,7 +458,7 @@ def delete_user_inline_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
-    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
+    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     run_audited_iam_mutation(
         mutation=lambda: service.delete_user_inline_policy(user_name, policy_name),
@@ -498,7 +491,7 @@ def attach_user_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> Policy:
-    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
+    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     return run_audited_iam_mutation(
         mutation=lambda: attach_iam_policy(
@@ -526,7 +519,7 @@ def detach_user_policy(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> None:
-    _ensure_unmanaged_user(db, context, user_name, allow_personal_access=True)
+    ensure_unmanaged_iam_user(db, context, user_name, allow_personal_access=True)
     service = get_iam_service_for_context(context)
     run_audited_iam_mutation(
         mutation=lambda: service.detach_user_policy(user_name, policy_arn),

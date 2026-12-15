@@ -1944,6 +1944,12 @@ key metadata, even if an accompanying path change cannot be confirmed. Audit
 entries record only the confirmed requested changes. Reload the identity before
 retrying a partially applied update.
 
+Manager IAM key status changes now require a matching status in the provider's
+key inventory. Deleting a user or access key also requires confirmation that the
+resource is absent before local metadata is removed. An unconfirmed operation
+returns an upstream error and preserves the local metadata. A provider-confirmed
+missing user or key remains an idempotent deletion.
+
 Deploy the backend and bundled frontend together. No database migration is
 required.
 

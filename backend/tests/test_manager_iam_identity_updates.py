@@ -548,7 +548,7 @@ def test_create_access_key_compensates_remote_key_when_metadata_persistence_fail
         def set_iam_metadata(self, *_args, **_kwargs):
             raise RuntimeError("metadata persistence failed")
 
-    monkeypatch.setattr(iam_users, "_ensure_unmanaged_user", lambda *_args: None)
+    monkeypatch.setattr(iam_users, "ensure_unmanaged_iam_user", lambda *_args: None)
     monkeypatch.setattr(iam_users, "iam_source_reference", lambda _context: None)
     monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
     monkeypatch.setattr(iam_users, "AccessKeyMetadataService", _FailingMetadata)
@@ -820,6 +820,93 @@ def test_identity_noop_avoids_mutation_and_reload():
     result.require_confirmed()
     assert result.identity is existing
     assert not result.name_updated and not result.path_updated
+
+
+@pytest.mark.parametrize("observed_status", ["Inactive", "Active", None, "missing"])
+def test_iam_access_key_status_requires_provider_confirmation(monkeypatch, observed_status):
+    audit = _Audit()
+    calls = []
+    keys = [AccessKey(access_key_id="other", status="Inactive")]
+    if observed_status != "missing":
+        keys.append(AccessKey(access_key_id="target", status=observed_status))
+    service = SimpleNamespace(
+        update_access_key_status=lambda *args: calls.append(args),
+        list_access_keys=lambda _name: keys,
+    )
+    monkeypatch.setattr(iam_users, "ensure_unmanaged_iam_user", lambda *_args: None)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+    if observed_status == "Inactive":
+        result = iam_users.update_access_key_status(
+            "alice", "target", AccessKeyStatusChange(active=False), context=_context(),
+            current_user=object(), audit_service=audit, db=object(),
+        )
+        assert result is keys[-1]
+        assert audit.calls[0]["metadata"] == {"access_key_id": "target", "active": False}
+    else:
+        with pytest.raises(HTTPException) as exc_info:
+            iam_users.update_access_key_status(
+                "alice", "target", AccessKeyStatusChange(active=False), context=_context(),
+                current_user=object(), audit_service=audit, db=object(),
+            )
+        assert exc_info.value.status_code == 502
+        assert "could not be confirmed" in exc_info.value.detail
+        assert not audit.calls
+    assert calls == [("alice", "target", "Inactive")]
+
+
+@pytest.mark.parametrize("kind", ["user", "key"])
+@pytest.mark.parametrize("observed", ["removed", "present", "missing_user", "denied"])
+def test_iam_deletion_preserves_metadata_until_provider_confirmation(monkeypatch, kind, observed):
+    audit = _Audit()
+    calls = []
+    metadata_calls = []
+
+    def provider_error(code):
+        cause = ClientError({"Error": {"Code": code, "Message": code}}, "ReadIdentity")
+        raise RGWIAMError("Unable to reload identity") from cause
+
+    def get_user(_name):
+        if observed == "denied":
+            provider_error("AccessDenied")
+        return IAMUser(name="alice") if observed == "present" else None
+
+    def list_keys(_name):
+        if observed == "denied":
+            provider_error("AccessDenied")
+        if observed == "missing_user":
+            provider_error("NoSuchEntity")
+        keys = [AccessKey(access_key_id="other", status="Active")]
+        if observed == "present":
+            keys.append(AccessKey(access_key_id="target", status="Active"))
+        return keys
+
+    service = SimpleNamespace(
+        delete_user=lambda *args: calls.append(args),
+        delete_access_key=lambda *args: calls.append(args),
+        get_user=get_user,
+        list_access_keys=list_keys,
+    )
+    metadata = SimpleNamespace(
+        delete_iam_principal_metadata=lambda *args: metadata_calls.append(args),
+        delete_iam_metadata=lambda *args: metadata_calls.append(args),
+    )
+    monkeypatch.setattr(iam_users, "ensure_unmanaged_iam_user", lambda *_args: None)
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _context: service)
+    monkeypatch.setattr(iam_users, "AccessKeyMetadataService", lambda _db: metadata)
+    route = iam_users.delete_user if kind == "user" else iam_users.delete_access_key
+    args = ("alice",) if kind == "user" else ("alice", "target")
+    kwargs = dict(context=_context(), current_user=object(), audit_service=audit, db=object())
+    if observed in {"removed", "missing_user"}:
+        route(*args, **kwargs)
+        assert metadata_calls == [(7, *args)]
+        assert len(audit.calls) == 1
+    else:
+        with pytest.raises(HTTPException) as exc_info:
+            route(*args, **kwargs)
+        assert exc_info.value.status_code == 502
+        assert metadata_calls == []
+        assert audit.calls == []
+    assert calls == [args]
 
 
 def test_update_user_blocks_bucketreef_managed_identity(monkeypatch):
