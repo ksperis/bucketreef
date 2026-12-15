@@ -66,7 +66,8 @@ def run_db_unit_with_sqlite_retry(
             time.sleep(delay)
 
 
-def _has_pending_changes(db: Session) -> bool:
+def has_pending_db_changes(db: Session) -> bool:
+    """Detect uncommitted ORM changes, including changes already flushed."""
     if db.new or db.deleted:
         return True
     if any(db.is_modified(row, include_collections=True) for row in db.dirty):
@@ -108,7 +109,7 @@ def acquire_sqlite_write_transaction(
     if db.get_bind().dialect.name != "sqlite":
         return None
 
-    if _has_pending_changes(db):
+    if has_pending_db_changes(db):
         raise RuntimeError(
             "SQLite write-intent acquisition requires a clean caller session"
         )
@@ -164,7 +165,7 @@ def run_replayable_db_unit(
             db.rollback()
             raise
 
-    if _has_pending_changes(db):
+    if has_pending_db_changes(db):
         raise RuntimeError(
             "Replayable SQLite units require a clean caller session before opening "
             "an isolated write transaction"

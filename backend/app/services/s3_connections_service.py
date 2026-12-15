@@ -10,7 +10,11 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.db_transactions import acquire_sqlite_write_transaction
+from app.core.db_transactions import (
+    acquire_sqlite_write_transaction,
+    has_pending_db_changes,
+    run_replayable_db_unit,
+)
 from app.core.domain_errors import S3ConnectionConflictError, StorageEndpointNotFoundError
 from app.db.s3_connection import S3Connection as DBS3Connection
 from app.db.storage_endpoint import StorageEndpoint
@@ -122,18 +126,13 @@ class S3ConnectionsService:
     def _write_transaction(
         self,
         *,
-        commit: bool,
         name_conflict_key: tuple[int, str, bool, int | None] | None = None,
     ) -> Iterator[None]:
         try:
-            if commit:
-                self._acquire_sqlite_write_transaction()
+            self._acquire_sqlite_write_transaction()
             yield
-            if commit:
-                self.db.commit()
+            self.db.commit()
         except IntegrityError as exc:
-            if not commit:
-                raise
             self.db.rollback()
             if name_conflict_key is not None and self._connection_name_exists(
                 *name_conflict_key
@@ -143,8 +142,7 @@ class S3ConnectionsService:
                 ) from exc
             raise
         except Exception:
-            if commit:
-                self.db.rollback()
+            self.db.rollback()
             raise
 
     def _acquire_sqlite_write_transaction(self) -> None:
@@ -160,7 +158,7 @@ class S3ConnectionsService:
         created_by_user_id: int,
         payload: S3ConnectionAdminCreate,
     ) -> DBS3Connection:
-        row = self._new_connection_row(
+        plan = self._prepare_create(
             created_by_user_id,
             payload,
             enforce_manual_endpoint_policy=False,
@@ -168,8 +166,7 @@ class S3ConnectionsService:
             access_manager=True,
             access_browser=False,
         )
-        self._persist_created_connection(row, payload.tags, commit=True)
-        return row
+        return self._commit_prepared_create(plan)
 
     def update_admin_shared(
         self,
@@ -186,7 +183,6 @@ class S3ConnectionsService:
         if name_conflict_key is not None:
             self._ensure_connection_name_available(*name_conflict_key)
         with self._write_transaction(
-            commit=True,
             name_conflict_key=name_conflict_key,
         ):
             endpoint_changed = self._apply_admin_shared_values(
@@ -266,21 +262,9 @@ class S3ConnectionsService:
         row.rgw_tenant = None
         row.rgw_account_id = None
 
-    def create(self, user_id: int, payload: S3ConnectionCreate, *, commit: bool = True) -> S3Connection:
-        access_manager, access_browser = self._resolve_access_flags(
-            access_manager=payload.access_manager,
-            access_browser=payload.access_browser,
-        )
-        row = self._new_connection_row(
-            user_id,
-            payload,
-            enforce_manual_endpoint_policy=True,
-            is_shared=False,
-            access_manager=access_manager,
-            access_browser=access_browser,
-        )
-        self._persist_created_connection(row, payload.tags, commit=commit)
-        return self.queries.serialize(row)
+    def create(self, user_id: int, payload: S3ConnectionCreate) -> S3Connection:
+        plan = self.prepare_private_create(user_id, payload)
+        return self.queries.serialize(self._commit_prepared_create(plan))
 
     def prepare_private_create(
         self,
@@ -296,15 +280,38 @@ class S3ConnectionsService:
             access_manager=payload.access_manager,
             access_browser=payload.access_browser,
         )
-        values = self._new_connection_values(
+        return self._prepare_create(
             user_id,
             payload,
             enforce_manual_endpoint_policy=enforce_manual_endpoint_policy,
             is_shared=False,
             access_manager=access_manager,
             access_browser=access_browser,
+            expected_managed_endpoint_url=expected_managed_endpoint_url,
         )
-        self._ensure_connection_name_available(user_id, payload.name, False)
+
+    def _prepare_create(
+        self,
+        user_id: int,
+        payload: S3ConnectionCreationPayload,
+        *,
+        enforce_manual_endpoint_policy: bool,
+        is_shared: bool,
+        access_manager: bool,
+        access_browser: bool,
+        expected_managed_endpoint_url: str | None = None,
+    ) -> S3ConnectionCreatePlan:
+        if has_pending_db_changes(self.db):
+            raise RuntimeError("Connection creation preparation requires a clean caller session")
+        values = self._new_connection_values(
+            user_id,
+            payload,
+            enforce_manual_endpoint_policy=enforce_manual_endpoint_policy,
+            is_shared=is_shared,
+            access_manager=access_manager,
+            access_browser=access_browser,
+        )
+        self._ensure_connection_name_available(user_id, payload.name, is_shared)
         probe = DBS3Connection(
             **values,
             capabilities=dict(DEFAULT_S3_CONNECTION_CAPABILITIES),
@@ -350,38 +357,28 @@ class S3ConnectionsService:
                 or resolve_connection_iam_options(row) != plan.iam_options
             ):
                 raise ValueError("Storage endpoint configuration changed; retry connection creation")
-        self._persist_created_connection(
-            row,
-            list(plan.tags),
-            commit=False,
-            refresh_capabilities=False,
-        )
+        self.ensure_prepared_create_name_available(plan)
+        self.db.add(row)
+        self.db.flush()
+        self.tags.replace_connection_tags(row, list(plan.tags))
+        self.db.flush()
         return int(row.id)
+
+    def _commit_prepared_create(self, plan: S3ConnectionCreatePlan) -> DBS3Connection:
+        def persist(write_db: Session) -> int:
+            scoped = self if write_db is self.db else S3ConnectionsService(write_db)
+            return scoped.persist_prepared_create(plan)
+
+        try:
+            connection_id = run_replayable_db_unit(self.db, persist)
+        except IntegrityError:
+            self.ensure_prepared_create_name_available(plan)
+            raise
+        return self.queries.get_record(connection_id)
 
     def ensure_prepared_create_name_available(self, plan: S3ConnectionCreatePlan) -> None:
         self._ensure_connection_name_available(
             plan.values["created_by_user_id"], plan.values["name"], plan.values["is_shared"],
-        )
-
-    def _new_connection_row(
-        self,
-        created_by_user_id: int,
-        payload: S3ConnectionCreationPayload,
-        *,
-        enforce_manual_endpoint_policy: bool,
-        is_shared: bool,
-        access_manager: bool,
-        access_browser: bool,
-    ) -> DBS3Connection:
-        return DBS3Connection(
-            **self._new_connection_values(
-                created_by_user_id,
-                payload,
-                enforce_manual_endpoint_policy=enforce_manual_endpoint_policy,
-                is_shared=is_shared,
-                access_manager=access_manager,
-                access_browser=access_browser,
-            )
         )
 
     def _new_connection_values(
@@ -420,30 +417,6 @@ class S3ConnectionsService:
             created_at=utcnow(),
             updated_at=utcnow(),
         )
-
-    def _persist_created_connection(
-        self,
-        row: DBS3Connection,
-        tags: object,
-        *,
-        commit: bool,
-        refresh_capabilities: bool = True,
-    ) -> None:
-        conflict_key = (row.created_by_user_id, row.name, row.is_shared)
-        with self._write_transaction(
-            commit=commit,
-            name_conflict_key=(*conflict_key, None),
-        ):
-            self._ensure_connection_name_available(*conflict_key)
-            self.db.add(row)
-            self.db.flush()
-            self.tags.replace_connection_tags(row, tags)
-            if refresh_capabilities:
-                self._refresh_detected_capabilities(row)
-            if not commit:
-                self.db.flush()
-        if commit:
-            self.db.refresh(row)
 
     def _ensure_connection_name_available(
         self,
@@ -510,7 +483,6 @@ class S3ConnectionsService:
         if name_conflict_key is not None:
             self._ensure_connection_name_available(*name_conflict_key)
         with self._write_transaction(
-            commit=True,
             name_conflict_key=name_conflict_key,
         ):
             should_probe_iam = self._apply_private_update(
@@ -700,7 +672,7 @@ class S3ConnectionsService:
         except ValueError as exc:
             raise S3ConnectionConflictError(str(exc)) from exc
         domain_kind, _owner_user_id = self.tags.resolve_connection_domain(row)
-        with self._write_transaction(commit=True):
+        with self._write_transaction():
             purge.purge_execution_context_data(context_id)
             self.db.delete(row)
             self.db.flush()
@@ -718,7 +690,7 @@ class S3ConnectionsService:
 
     def touch_usage(self, row: DBS3Connection) -> None:
         now = utcnow()
-        with self._write_transaction(commit=True):
+        with self._write_transaction():
             self.db.execute(
                 update(DBS3Connection)
                 .where(DBS3Connection.id == row.id)

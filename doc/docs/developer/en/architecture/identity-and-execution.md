@@ -41,13 +41,14 @@ target invalidates the previous executor instead of redirecting it. Missing
 OpenStack credentials must never be replaced with administrative or ambient
 credentials.
 
-Importing an OpenStack EC2 credential into an owned private S3 connection uses
-the same preparation and persistence path as onboarding. The IAM capability
-probe uses a snapshot of the selected endpoint options outside any database
-transaction. The local write revalidates the UI and OpenStack sessions, cloud
-admission, target association and managed endpoint configuration before storing
-the encrypted credential. A replay of the database write never repeats the
-remote probe.
+Manual private and administrative shared S3 connection creation, onboarding,
+and OpenStack EC2 credential imports use the same preparation and persistence
+path. The IAM capability probe uses a snapshot of the selected endpoint options
+outside any database transaction. The local write revalidates the managed
+endpoint configuration before storing the encrypted credential. OpenStack
+imports also revalidate the UI and OpenStack sessions, cloud admission and
+target association. A replay of the database write never repeats the remote
+probe.
 
 - Use a dedicated IAM identity or owned private S3 connection for individual
   data-plane attribution. Shared Account root and RGW User key access in

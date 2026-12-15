@@ -67,8 +67,8 @@ def contract_client(db_session):
 def test_private_connections_api_does_not_expose_iam_capable(monkeypatch, contract_client):
     client, _, _ = contract_client
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
-        lambda connection: True,
+        "app.services.s3_connection_capabilities_service.probe_iam_list_users",
+        lambda *_args, **_kwargs: True,
     )
     monkeypatch.setattr(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
@@ -118,8 +118,8 @@ def test_private_connection_create_rejects_unknown_managed_endpoint(
 def test_connection_create_duplicate_names_return_conflict(monkeypatch, contract_client):
     client, _, _ = contract_client
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
-        lambda connection: False,
+        "app.services.s3_connection_capabilities_service.probe_iam_list_users",
+        lambda *_args, **_kwargs: False,
     )
     monkeypatch.setattr(
         "app.services.s3_connection_endpoint_planner.validate_user_supplied_s3_endpoint",
@@ -270,8 +270,8 @@ def test_connection_update_duplicate_names_return_conflict(contract_client):
 def test_admin_connections_api_does_not_expose_iam_capable(monkeypatch, contract_client):
     client, _, _ = contract_client
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
-        lambda connection: True,
+        "app.services.s3_connection_capabilities_service.probe_iam_list_users",
+        lambda *_args, **_kwargs: True,
     )
 
     response = client.post(
@@ -322,8 +322,8 @@ def test_connections_api_rejects_legacy_rgw_user_uid_syntax(
 def test_admin_connections_api_supports_is_active_update(monkeypatch, contract_client):
     client, _, _ = contract_client
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
-        lambda connection: True,
+        "app.services.s3_connection_capabilities_service.probe_iam_list_users",
+        lambda *_args, **_kwargs: True,
     )
 
     create_response = client.post(
@@ -352,8 +352,8 @@ def test_admin_connections_api_updates_metadata_and_credentials_atomically(
 ):
     client, db_session, _ = contract_client
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
-        lambda connection: True,
+        "app.services.s3_connection_capabilities_service.probe_iam_list_users",
+        lambda *_args, **_kwargs: True,
     )
 
     create_response = client.post(
@@ -423,8 +423,8 @@ def test_admin_connections_api_requires_explicit_managed_endpoint_detachment(
 ):
     client, db_session, _ = contract_client
     monkeypatch.setattr(
-        "app.services.s3_connection_capabilities_service.probe_connection_can_manage_iam",
-        lambda _connection: True,
+        "app.services.s3_connection_capabilities_service.probe_iam_list_users",
+        lambda *_args, **_kwargs: True,
     )
     endpoint = StorageEndpoint(
         name="Contract managed endpoint",

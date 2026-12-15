@@ -37,9 +37,11 @@ from app.services.s3_connections_service import (
     S3_CONNECTION_NAME_CONFLICT_ERROR,
     S3ConnectionsService,
 )
+from app.services.tags_service import TagsService
 from tests.db_transaction_test_utils import fail_next_sqlite_statement_with_busy_snapshot
 from tests.feature_policy_fixtures import enable_manager_features
 from tests.s3_connection_factory import custom_endpoint_fields
+from tests.storage_endpoint_features import persisted_endpoint_features
 
 
 def _user(db_session, email: str) -> User:
@@ -56,6 +58,7 @@ def _endpoint(db_session) -> StorageEndpoint:
         endpoint_url="https://s3-endpoint.example.test",
         region="eu-west-1",
         provider=StorageProvider.OTHER.value,
+        features=persisted_endpoint_features(provider=StorageProvider.OTHER, region="eu-west-1"),
         verify_tls=False,
         is_default=False,
         is_editable=True,
@@ -300,9 +303,8 @@ def test_create_connection_custom_endpoint_and_storage_endpoint_paths(db_session
     )
 
     monkeypatch.setattr(
-        service,
-        "_refresh_detected_capabilities",
-        lambda row: setattr(row, "capabilities", {"can_manage_iam": True}),
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *_: True,
     )
 
     custom = service.create(
@@ -359,8 +361,9 @@ def test_create_connection_rolls_back_service_owned_transaction_on_failure(
     user = _user(db_session, "creator-rollback@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
     monkeypatch.setattr(
-        service.tags,
+        TagsService,
         "replace_connection_tags",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("tag write failed")),
     )
@@ -391,8 +394,9 @@ def test_create_admin_shared_rolls_back_service_owned_transaction_on_failure(
     user = _user(db_session, "admin-rollback@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
     monkeypatch.setattr(
-        service.tags,
+        TagsService,
         "replace_connection_tags",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("tag write failed")),
     )
@@ -421,7 +425,7 @@ def test_create_private_duplicate_name_raises_typed_conflict_without_rolling_bac
     user = _user(db_session, "duplicate-private@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda row: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
     payload = S3ConnectionCreate(
         name="duplicate-private",
         storage_endpoint_id=endpoint.id,
@@ -430,11 +434,12 @@ def test_create_private_duplicate_name_raises_typed_conflict_without_rolling_bac
         access_manager=False,
         access_browser=True,
     )
+    plan = service.prepare_private_create(user.id, payload)
     service.create(user.id, payload)
 
     user.full_name = "Outer transaction remains usable"
     with pytest.raises(S3ConnectionConflictError, match=S3_CONNECTION_NAME_CONFLICT_ERROR):
-        service.create(user.id, payload, commit=False)
+        service.persist_prepared_create(plan)
 
     db_session.commit()
     db_session.refresh(user)
@@ -449,7 +454,7 @@ def test_create_admin_shared_duplicate_name_raises_typed_conflict_across_creator
     second_admin = _user(db_session, "duplicate-shared-second@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", lambda row: None)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", lambda *_: False)
     payload = S3ConnectionAdminCreate(
         name="duplicate-shared",
         storage_endpoint_id=endpoint.id,
@@ -635,39 +640,106 @@ def test_touch_usage_retries_sqlite_write_intent_before_update(db_session):
     assert row.last_used_at is not None
 
 
-def test_create_retries_sqlite_write_intent_without_replaying_capability_probe(
+@pytest.mark.parametrize("is_shared", [False, True])
+@pytest.mark.parametrize("flush", [False, True])
+def test_create_preserves_pending_caller_changes(db_session, monkeypatch, is_shared, flush):
+    user = _user(db_session, "create-pending@example.test")
+    user_id = user.id
+    user.email = "create-pending-updated@example.test"
+    if flush:
+        db_session.flush()
+    service = S3ConnectionsService(db_session)
+
+    def unexpected_probe(*_):
+        pytest.fail("Connection creation must not probe with pending caller changes")
+
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", unexpected_probe)
+    values = dict(
+        name="create-pending",
+        endpoint_url="https://create-pending.example.test",
+        access_key_id="CREATE-PENDING-AK",
+        secret_access_key="CREATE-PENDING-SK",
+    )
+    with pytest.raises(RuntimeError, match="requires a clean caller session"):
+        if is_shared:
+            service.create_admin_shared(user_id, S3ConnectionAdminCreate(**values))
+        else:
+            service.create(user_id, S3ConnectionCreate(**values, access_manager=True, access_browser=False))
+
+    assert user.email == "create-pending-updated@example.test"
+    db_session.commit()
+    db_session.refresh(user)
+    assert user.email == "create-pending-updated@example.test"
+
+
+@pytest.mark.parametrize("is_shared", [False, True])
+def test_create_retries_sqlite_insert_without_replaying_capability_probe(
     db_session,
     monkeypatch,
+    is_shared,
 ):
     user = _user(db_session, "create-busy@example.test")
     endpoint = _endpoint(db_session)
     service = S3ConnectionsService(db_session)
     probes = {"count": 0}
 
-    def probe(_row):
+    def probe(*_):
+        assert not db_session.in_transaction()
         probes["count"] += 1
+        return True
 
-    monkeypatch.setattr(service, "_refresh_detected_capabilities", probe)
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+
+    values = dict(
+        name="create-busy",
+        storage_endpoint_id=endpoint.id,
+        access_key_id="CREATE-BUSY-AK",
+        secret_access_key="CREATE-BUSY-SK",
+    )
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
-        "UPDATE s3_connections SET id = id WHERE 0",
+        "INSERT INTO s3_connections",
     ) as matching_statements:
-        created = service.create(
-            user.id,
-            S3ConnectionCreate(
-                name="create-busy",
-                storage_endpoint_id=endpoint.id,
-                access_key_id="CREATE-BUSY-AK",
-                secret_access_key="CREATE-BUSY-SK",
-                access_manager=True,
-                access_browser=False,
-            ),
-        )
+        if is_shared:
+            created = service.create_admin_shared(user.id, S3ConnectionAdminCreate(**values))
+        else:
+            created = service.create(user.id, S3ConnectionCreate(**values, access_manager=True, access_browser=False))
 
     assert len(matching_statements) == 2
     assert probes["count"] == 1
     assert created.name == "create-busy"
+    assert created.capabilities["can_manage_iam"] is True
+    assert created.is_shared is is_shared
+
+
+@pytest.mark.parametrize("is_shared", [False, True])
+def test_create_rejects_managed_endpoint_drift_during_probe(db_session, monkeypatch, is_shared):
+    user = _user(db_session, "create-endpoint-drift@example.test")
+    endpoint = _endpoint(db_session)
+    service = S3ConnectionsService(db_session)
+
+    def probe(*_):
+        assert not db_session.in_transaction()
+        endpoint.verify_tls = True
+        db_session.commit()
+        return True
+
+    monkeypatch.setattr("app.services.s3_connections_service.probe_connection_iam_options", probe)
+    values = dict(
+        name="create-drift",
+        storage_endpoint_id=endpoint.id,
+        access_key_id="CREATE-DRIFT-AK",
+        secret_access_key="CREATE-DRIFT-SK",
+    )
+    with pytest.raises(ValueError, match="Storage endpoint configuration changed"):
+        if is_shared:
+            service.create_admin_shared(user.id, S3ConnectionAdminCreate(**values))
+        else:
+            service.create(user.id, S3ConnectionCreate(**values, access_manager=True, access_browser=False))
+
+    assert db_session.scalar(select(S3Connection).where(S3Connection.name == values["name"])) is None
+    assert endpoint.verify_tls is True
 
 
 def test_touch_usage_best_effort_ignores_database_errors(db_session, monkeypatch):
@@ -717,9 +789,8 @@ def test_create_and_update_connection_normalize_tags(db_session, monkeypatch):
     )
 
     monkeypatch.setattr(
-        service,
-        "_refresh_detected_capabilities",
-        lambda row: setattr(row, "capabilities", {"can_manage_iam": False}),
+        "app.services.s3_connections_service.probe_connection_iam_options",
+        lambda *_: False,
     )
 
     created = service.create(
