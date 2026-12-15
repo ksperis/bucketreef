@@ -5,20 +5,14 @@
 import type { S3UserMembership } from "../../api/users";
 import { defaultAccountAccessGrant, hasAccountAccessRole } from "../../api/accountAccess";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
-import { ListActions, ListActionButton } from "../../components/list/ListControls";
-import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings";
+import { ListActionButton } from "../../components/list/ListControls";
+import { buildAccountAssociationRow } from "./AdminAccountAssociationRow";
 import {
   AdminAssociationAccessPickerTable,
   AdminAssociationCheckboxPicker,
   AdminAssociationPickerPanel,
   resetAdminAssociationPicker,
 } from "./AdminAssociationPicker";
-import {
-  AccountAccessRoleValidationMessage,
-  BrowserAccountRoleSelect,
-  ManagerAccountRoleSelect,
-  PortalAccountRoleSelect,
-} from "./AccountAccessRoleSelectors";
 import type { AdminRgwUserAccessAssociationsState } from "./AdminRgwUserAccessAssociationsPanel";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
 import type { AdminAccountAssociationsState } from "./AdminAccountAssociationsPanel";
@@ -67,83 +61,20 @@ export default function UserAssociationsTabs({
   const accountRows: AdminUnifiedAssociationRow[] = accountsEnabled
     ? accounts.selected.map((entry) => {
         const label = accounts.optionsById.get(entry.id)?.name ?? text("accountById", { id: entry.id });
-        const accessErrorId = `admin-account-access-${entry.id}-error`;
-        const invalid = !hasAccountAccessRole(entry);
-        return {
+        return buildAccountAssociationRow({
           key: `account-${entry.id}`,
-          resource: (
-            <>
-              {label}
-              <AccountAccessRoleValidationMessage id={accessErrorId} value={entry} />
-            </>
-          ),
-          type: text("rgwAccount"),
-          manager: showManagerRole ? (
-            <ManagerAccountRoleSelect
-              label={label}
-              value={entry}
-              onChange={(value) =>
-                accounts.setSelected((current) =>
-                  current.map((item) => item.id === entry.id ? { ...item, ...value } : item),
-                )
-              }
-              showLabel={false}
-              invalid={invalid}
-              describedBy={invalid ? accessErrorId : undefined}
-              fieldClassName="w-full md:w-48"
-            />
-          ) : null,
-          portal: showPortalRole ? (
-            <PortalAccountRoleSelect
-              label={label}
-              value={entry}
-              onChange={(value) =>
-                accounts.setSelected((current) =>
-                  current.map((item) => item.id === entry.id ? { ...item, ...value } : item),
-                )
-              }
-              showLabel={false}
-              invalid={invalid}
-              describedBy={invalid ? accessErrorId : undefined}
-              fieldClassName="w-full md:w-44"
-            />
-          ) : null,
-          browser: <BrowserAccountRoleSelect
-            label={label}
-            value={entry}
-            invalid={invalid}
-            describedBy={invalid ? accessErrorId : undefined}
-            onChange={(value) => accounts.setSelected((current) =>
-              current.map((item) => item.id === entry.id ? { ...item, ...value } : item))}
-          />,
-          actions: (
-            <ListActions>
-              {showManagerRole && entry.manager_role ? (
-                <AdminAssociationAdvancedSettings
-                  targetLabel={label}
-                  associationKind="account"
-                  allowManagerBrowserDataAccess={Boolean(entry.allow_manager_browser_data_access)}
-                  onApply={(allowed) =>
-                    accounts.setSelected((current) =>
-                      current.map((item) => item.id === entry.id
-                        ? { ...item, allow_manager_browser_data_access: allowed }
-                        : item),
-                    )
-                  }
-                />
-              ) : null}
-              <ListActionButton
-                type="button"
-                variant="danger"
-                onClick={() =>
-                  accounts.setSelected((current) => current.filter((item) => item.id !== entry.id))
-                }
-              >
-                {text("remove")}
-              </ListActionButton>
-            </ListActions>
-          ),
-        };
+          label,
+          resource: label,
+          errorId: `admin-account-access-${entry.id}-error`,
+          typeLabel: text("rgwAccount"),
+          grant: entry,
+          update: (grant) => accounts.setSelected((current) =>
+            current.map((item) => item.id === entry.id ? { ...item, ...grant } : item)),
+          remove: () => accounts.setSelected((current) => current.filter((item) => item.id !== entry.id)),
+          removeLabel: text("remove"),
+          showManagerRole,
+          showPortalRole,
+        });
       })
     : [];
 

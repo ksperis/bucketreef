@@ -8,20 +8,13 @@ import {
 } from "../../api/accountAccess";
 import { listGroupOptions } from "../../api/groups";
 import { listUserOptions } from "../../api/users";
-import { ListActionButton, ListActions } from "../../components/list/ListControls";
 import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import type { PaginatedResponse } from "../../api/types";
-import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings";
+import { buildAccountAssociationRow } from "./AdminAccountAssociationRow";
 import {
   AdminAssociationAccessPickerTable,
   AdminAssociationPickerPanel,
 } from "./AdminAssociationPicker";
-import {
-  AccountAccessRoleValidationMessage,
-  BrowserAccountRoleSelect,
-  ManagerAccountRoleSelect,
-  PortalAccountRoleSelect,
-} from "./AccountAccessRoleSelectors";
 import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
 import AdminPrincipalIdentity, { type AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
 import { useAdminI18n } from "./adminI18n";
@@ -112,150 +105,52 @@ export default function AdminAccountUiAccess({
   const access = (id: number) => choices[id] ?? defaultAccountAccessGrant();
 
   const rows = useMemo<AdminUnifiedAssociationRow[]>(() => {
-    const changeUserAccess = (target: AccountUserLink, grant: AccountAccessGrant) =>
-      onUserLinksChange(userLinks.map((link) => link.user_id === target.user_id ? { ...link, ...grant } : link));
-    const changeGroupAccess = (target: AccountGroupLink, grant: AccountAccessGrant) =>
-      onGroupLinksChange(groupLinks.map((link) => link.group_id === target.group_id ? { ...link, ...grant } : link));
-
-    const buildManagerAccess = (
-      label: string,
-      link: AccountUserLink | AccountGroupLink,
-      errorId: string,
-      onChange: (grant: AccountAccessGrant) => void,
-    ) => (
-      <ManagerAccountRoleSelect
-        label={label}
-        value={link}
-        onChange={onChange}
-        showLabel={false}
-        invalid={!hasAccountAccessRole(link)}
-        describedBy={!hasAccountAccessRole(link) ? errorId : undefined}
-        fieldClassName="w-full md:w-48"
-      />
-    );
-    const buildPortalAccess = (
-      label: string,
-      link: AccountUserLink | AccountGroupLink,
-      errorId: string,
-      onChange: (grant: AccountAccessGrant) => void,
-    ) => (
-      <PortalAccountRoleSelect
-        label={label}
-        value={link}
-        onChange={onChange}
-        showLabel={false}
-        invalid={!hasAccountAccessRole(link)}
-        describedBy={!hasAccountAccessRole(link) ? errorId : undefined}
-        fieldClassName="w-full md:w-44"
-      />
-    );
-
     return [
-      ...userLinks.map((link): AdminUnifiedAssociationRow => {
+      ...userLinks.map((link) => {
         const label = link.user_email || `User #${link.user_id}`;
-        const errorId = `account-ui-user-${link.user_id}-access-error`;
-        return {
+        return buildAccountAssociationRow({
           key: `user-${link.user_id}`,
-          resource: (
-            <>
-              <AdminPrincipalIdentity principal={{
-                kind: "user",
-                email: link.user_email,
-                fullName: link.user_full_name,
-                avatar: link.user_avatar,
-                fallback: label,
-              }} />
-              <AccountAccessRoleValidationMessage id={errorId} value={link} />
-            </>
-          ),
-          type: text("UI User"),
-          manager: buildManagerAccess(label, link, errorId, (grant) => changeUserAccess(link, grant)),
-          portal: buildPortalAccess(label, link, errorId, (grant) => changeUserAccess(link, grant)),
-          browser: (
-            <BrowserAccountRoleSelect
-              label={label}
-              value={link}
-              onChange={(grant) => changeUserAccess(link, grant)}
-              invalid={!hasAccountAccessRole(link)}
-              describedBy={!hasAccountAccessRole(link) ? errorId : undefined}
-            />
-          ),
-          actions: (
-            <ListActions>
-              {link.manager_role ? (
-                <AdminAssociationAdvancedSettings
-                  targetLabel={label}
-                  associationKind="account"
-                  allowManagerBrowserDataAccess={link.allow_manager_browser_data_access}
-                  disabled={disabled}
-                  onDirtyChange={setAdvancedDirty}
-                  onApply={(allowed) => changeUserAccess(link, { ...link, allow_manager_browser_data_access: allowed })}
-                />
-              ) : null}
-              <ListActionButton
-                type="button"
-                variant="danger"
-                disabled={disabled}
-                onClick={() => onUserLinksChange(userLinks.filter((item) => item.user_id !== link.user_id))}
-              >
-                {text("Remove")}
-              </ListActionButton>
-            </ListActions>
-          ),
-        };
+          label,
+          resource: <AdminPrincipalIdentity principal={{
+            kind: "user",
+            email: link.user_email,
+            fullName: link.user_full_name,
+            avatar: link.user_avatar,
+            fallback: label,
+          }} />,
+          errorId: `account-ui-user-${link.user_id}-access-error`,
+          typeLabel: text("UI User"),
+          grant: link,
+          update: (grant) => onUserLinksChange(userLinks.map((item) =>
+            item.user_id === link.user_id ? { ...item, ...grant } : item)),
+          remove: () => onUserLinksChange(userLinks.filter((item) => item.user_id !== link.user_id)),
+          removeLabel: text("Remove"),
+          disabled,
+          onAdvancedDirtyChange: setAdvancedDirty,
+        });
       }),
-      ...groupLinks.map((link): AdminUnifiedAssociationRow => {
+      ...groupLinks.map((link) => {
         const label = link.group_name || `Group #${link.group_id}`;
-        const errorId = `account-ui-group-${link.group_id}-access-error`;
-        return {
+        return buildAccountAssociationRow({
           key: `group-${link.group_id}`,
-          resource: (
-            <>
-              <AdminPrincipalIdentity principal={{
-                kind: "group",
-                name: link.group_name,
-                description: link.group_description,
-                avatar: link.group_avatar,
-                fallback: label,
-              }} />
-              <AccountAccessRoleValidationMessage id={errorId} value={link} />
-            </>
-          ),
-          type: text("UI Group"),
-          manager: buildManagerAccess(label, link, errorId, (grant) => changeGroupAccess(link, grant)),
-          portal: buildPortalAccess(label, link, errorId, (grant) => changeGroupAccess(link, grant)),
-          browser: (
-            <BrowserAccountRoleSelect
-              label={label}
-              value={link}
-              onChange={(grant) => changeGroupAccess(link, grant)}
-              invalid={!hasAccountAccessRole(link)}
-              describedBy={!hasAccountAccessRole(link) ? errorId : undefined}
-            />
-          ),
-          actions: (
-            <ListActions>
-              {link.manager_role ? (
-                <AdminAssociationAdvancedSettings
-                  targetLabel={label}
-                  associationKind="account"
-                  allowManagerBrowserDataAccess={link.allow_manager_browser_data_access}
-                  disabled={disabled}
-                  onDirtyChange={setAdvancedDirty}
-                  onApply={(allowed) => changeGroupAccess(link, { ...link, allow_manager_browser_data_access: allowed })}
-                />
-              ) : null}
-              <ListActionButton
-                type="button"
-                variant="danger"
-                disabled={disabled}
-                onClick={() => onGroupLinksChange(groupLinks.filter((item) => item.group_id !== link.group_id))}
-              >
-                {text("Remove")}
-              </ListActionButton>
-            </ListActions>
-          ),
-        };
+          label,
+          resource: <AdminPrincipalIdentity principal={{
+            kind: "group",
+            name: link.group_name,
+            description: link.group_description,
+            avatar: link.group_avatar,
+            fallback: label,
+          }} />,
+          errorId: `account-ui-group-${link.group_id}-access-error`,
+          typeLabel: text("UI Group"),
+          grant: link,
+          update: (grant) => onGroupLinksChange(groupLinks.map((item) =>
+            item.group_id === link.group_id ? { ...item, ...grant } : item)),
+          remove: () => onGroupLinksChange(groupLinks.filter((item) => item.group_id !== link.group_id)),
+          removeLabel: text("Remove"),
+          disabled,
+          onAdvancedDirtyChange: setAdvancedDirty,
+        });
       }),
     ];
   }, [disabled, groupLinks, onGroupLinksChange, onUserLinksChange, text, userLinks]);
