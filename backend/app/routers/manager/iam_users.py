@@ -244,29 +244,24 @@ def list_access_keys(
             )
         source = iam_source_reference(context)
         if source is not None:
-            managed = {
-                row.access_key_id: row
-                for row in ManagedPrivateAccessQueryService(db).managed_resources_for_source(*source)
-                if row.iam_username == user_name and row.access_key_id
-            }
-            for key in keys:
-                provisioning = managed.get(key.access_key_id)
-                if provisioning is not None:
-                    key.is_private_access_managed = True
-                    key.managed_connection_id = provisioning.s3_connection_id
-                    key.management_source = "private_access" if source[0] == "account" else "private_connection"
-                    key.management_owner = owner_label(provisioning)
+            ManagedPrivateAccessQueryService(db).annotate_managed_keys(keys, *source, iam_username=user_name)
+        other_keys = [key for key in keys if not key.is_private_access_managed]
+        if not other_keys:
+            return keys
         principal_source = managed_iam_user_source(db, context, user_name)
-        for key in keys:
-            if not key.is_private_access_managed and principal_source is not None:
-                if principal_source[0] == "portal":
-                    key.management_source = "portal"
-                    key.management_owner = (portal_iam_owner(db, context, user_name, access_key_id=key.access_key_id)
-                                            or portal_iam_owner(db, context, user_name))
-                elif principal_source[0] in {"private_connection", "private_access"} and source is not None:
-                    key.management_source = principal_source[0]
-                    row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, user_name)
-                    key.management_owner = owner_label(row) if row is not None else None
+        if principal_source is not None and principal_source[0] == "portal":
+            owner = portal_iam_owner(db, context, user_name)
+            for key in other_keys:
+                key.management_source = "portal"
+                key.management_owner = portal_iam_owner(
+                    db, context, user_name, access_key_id=key.access_key_id,
+                ) or owner
+        elif principal_source is not None and principal_source[0] in {"private_connection", "private_access"} and source is not None:
+            row = ManagedPrivateAccessQueryService(db).managed_iam_user(*source, user_name)
+            owner = owner_label(row) if row is not None else None
+            for key in other_keys:
+                key.management_source = principal_source[0]
+                key.management_owner = owner
         return keys
     except RGWIAMError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)

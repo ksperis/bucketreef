@@ -501,6 +501,26 @@ def test_manager_personal_iam_key_deletion_is_protected(db_session, personal_iam
     assert db_session.scalar(sa.select(UserS3Account)).browser_mode == "personal_iam"
 
 
+def test_manager_personal_iam_key_list_distinguishes_direct_key_and_principal(db_session, personal_iam, monkeypatch):
+    from app.routers.manager import iam_users
+
+    user, account, access = _browser_account(db_session)
+    context = S3ExecutionContext.from_account(account)
+    service = SimpleNamespace(list_access_keys=lambda _: [
+        AccessKey(access_key_id=access.access_key_id),
+        AccessKey(access_key_id="AK-ADDITIONAL"),
+        AccessKey(access_key_id="AK-ADDITIONAL-2"),
+    ])
+    monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _: service)
+
+    keys = iam_users.list_access_keys(access.iam_username, context, user, db_session)
+
+    assert [key.is_private_access_managed for key in keys] == [True, False, False]
+    assert [key.managed_connection_id for key in keys] == [access.s3_connection_id, None, None]
+    assert [key.management_source for key in keys] == ["private_access"] * 3
+    assert [key.management_owner for key in keys] == [user.full_name or user.email] * 3
+
+
 def test_manager_personal_user_identity_and_status_are_protected(db_session, personal_iam, monkeypatch):
     from fastapi import HTTPException
     from app.models.access_key_metadata import AccessKeyStatusChange

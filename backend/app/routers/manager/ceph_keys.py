@@ -20,7 +20,6 @@ from app.services.access_key_metadata_service import AccessKeyMetadataService
 from app.services.s3_user_key_management_service import S3UserKeyManagementService
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
-    owner_label,
 )
 from app.utils.http_errors import raise_http_error_from_value_error, raise_http_exception_from_exception
 
@@ -61,21 +60,7 @@ def list_ceph_access_keys(
             metadata_service.s3_user_metadata(source_id),
             include_labels=metadata_service.availability_for_context(context).metadata,
         )
-        managed = {
-            row.access_key_id: row
-            for row in ManagedPrivateAccessQueryService(db).managed_resources_for_source(
-                "s3_user",
-                source_id,
-            )
-            if row.access_key_id
-        }
-        for key in keys:
-            provisioning = managed.get(key.access_key_id)
-            if provisioning is not None:
-                key.is_private_access_managed = True
-                key.managed_connection_id = provisioning.s3_connection_id
-                key.management_source = "private_access"
-                key.management_owner = owner_label(provisioning)
+        ManagedPrivateAccessQueryService(db).annotate_managed_keys(keys, "s3_user", source_id)
         return keys
     except ValueError as exc:
         raise_http_error_from_value_error(exc)

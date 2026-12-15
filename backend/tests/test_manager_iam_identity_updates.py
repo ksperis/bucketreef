@@ -633,7 +633,7 @@ def test_manager_cannot_claim_a_tracked_personal_iam_name(monkeypatch):
     assert exc_info.value.status_code == 409
 
 
-def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_session):
+def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_session, monkeypatch):
     account = make_s3_account(db_session, id=7, name="manager-iam-protection")
     db_session.add(account)
     db_session.flush()
@@ -702,6 +702,20 @@ def test_external_portal_iam_identity_is_managed_until_revocation_completes(db_s
         _context(),
         revoked_username,
     ) is None
+
+    for username, key_id, owner in (
+        (active_username, "AKIA-ACTIVE", "active@example.test"),
+        (pending_username, "AKIA-PENDING", "pending@example.test"),
+        (revoked_username, "AKIA-REVOKED", None),
+    ):
+        service = SimpleNamespace(list_access_keys=lambda _: [
+            AccessKey(access_key_id=key_id), AccessKey(access_key_id="AK-ADDITIONAL"),
+        ])
+        monkeypatch.setattr(iam_users, "get_iam_service_for_context", lambda _: service)
+        keys = iam_users.list_access_keys(username, _context(), object(), db_session)
+        assert [key.is_private_access_managed for key in keys] == [False, False]
+        assert [key.management_source for key in keys] == ["portal" if owner else None] * 2
+        assert [key.management_owner for key in keys] == [owner, owner]
 
 
 def test_pending_portal_iam_revocation_reserves_identity_until_cleanup(db_session, monkeypatch):
