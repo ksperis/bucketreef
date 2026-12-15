@@ -1,5 +1,5 @@
 import { DEFAULT_MANAGER_FEATURE_POLICIES, DEFAULT_PROJECT_COLLECTION_POLICIES, DEFAULT_PROJECT_FEATURE_POLICIES } from "../../api/featurePolicies";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -20,15 +20,6 @@ const mocks = vi.hoisted(() => ({
     portal: true,
     browser: true,
   } as RuntimeSurfaces,
-  sessionUser: null as Record<string, unknown> | null,
-}));
-
-vi.mock("../../auth/SessionProvider", () => ({
-  useSession: () => ({
-    authenticated: Boolean(mocks.sessionUser),
-    loading: false,
-    user: mocks.sessionUser,
-  }),
 }));
 
 vi.mock("../GeneralSettingsContext", () => ({
@@ -193,7 +184,6 @@ function storePortalAdminUser() {
         accountLink(101, "account_administrator", "portal_manager"),
       ]),
   };
-  mocks.sessionUser = user;
   setSessionUserCache(user as SessionUser);
 }
 
@@ -205,7 +195,6 @@ function storePlainAdminUser() {
       authType: "password",
       effective_access: effectiveAccess(),
   };
-  mocks.sessionUser = user;
   setSessionUserCache(user as SessionUser);
 }
 
@@ -332,6 +321,24 @@ describe("useWorkspaceSwitcherModel Portal workspace", () => {
     expect(readStoredUser()?.effective_access?.account_links[0]?.portal_role).toBe(
       "portal_manager",
     );
+    expect(mocks.fetchCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not replace newer session rights with an outstanding user refresh", async () => {
+    const initialUser = readStoredUser()!;
+    let resolveUser!: (user: SessionUser) => void;
+    mocks.fetchCurrentUser.mockReturnValueOnce(new Promise<SessionUser>((resolve) => {
+      resolveUser = resolve;
+    }));
+    renderSwitcherModel("/admin");
+    await waitFor(() => expect(mocks.fetchCurrentUser).toHaveBeenCalledTimes(1));
+
+    const revokedUser = { ...initialUser, effective_access: effectiveAccess() };
+    act(() => setSessionUserCache(revokedUser));
+    await act(async () => resolveUser(initialUser));
+
+    expect(readStoredUser()).toBe(revokedUser);
+    expect(mocks.fetchCurrentUser).toHaveBeenCalledTimes(1);
   });
 
   it("shows only workspaces backed by an authorized execution context", async () => {
@@ -348,7 +355,6 @@ describe("useWorkspaceSwitcherModel Portal workspace", () => {
           accountLink(101, null, "portal_user"),
         ], true),
     };
-    mocks.sessionUser = portalOnlyUser;
     mocks.fetchCurrentUser.mockResolvedValue(portalOnlyUser);
     setSessionUserCache(portalOnlyUser as SessionUser);
     mocks.getWorkspaceAccess.mockResolvedValue({

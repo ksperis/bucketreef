@@ -2,12 +2,12 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser, CurrentSessionResponse } from "../api/auth";
 import { ApiError } from "../api/client";
 import { buildEffectiveUserAccess, buildManagerToolAccess } from "../test/effectiveAccess";
-import { readStoredUser } from "../utils/workspaces";
+import { getManagerToolAccess, readStoredUser, setSessionUserCache } from "../utils/workspaces";
 import { fetchCurrentSession } from "../api/auth";
 import { SessionProvider, shouldBootstrapSession, useSession } from "./SessionProvider";
 import { SESSION_ENDED_STORAGE_KEY } from "./sessionEvents";
@@ -89,6 +89,33 @@ function AuthenticationState() {
     {bootstrapError ? <span>Service unavailable</span> : null}
     <button onClick={() => { void refresh(); }}>Retry session</button></>;
 }
+
+function MigrationAccessState() {
+  const { authenticated, user } = useSession();
+  return <span>{authenticated && getManagerToolAccess(user)?.bucket_migration ? "Migration allowed" : "Migration denied"}</span>;
+}
+
+it("updates effective Manager tool rights in the active session when the user cache changes", async () => {
+  const initialUser = testUser(42, "manager@example.test", "ui_user");
+  vi.mocked(fetchCurrentSession).mockReset().mockResolvedValueOnce(currentSession(initialUser));
+  window.history.replaceState({}, "", "/manager/migrations");
+  render(<SessionProvider><AuthenticationState /><MigrationAccessState /></SessionProvider>);
+  await screen.findByText("authenticated");
+  expect(screen.getByText("Migration denied")).toBeInTheDocument();
+
+  act(() => setSessionUserCache({
+    ...readStoredUser(),
+    effective_access: buildEffectiveUserAccess({ manager_tool_access: { bucket_migration: true } }),
+  }));
+  expect(screen.getByText("Migration allowed")).toBeInTheDocument();
+
+  act(() => setSessionUserCache({
+    ...readStoredUser(),
+    effective_access: buildEffectiveUserAccess(),
+  }));
+  expect(screen.getByText("Migration denied")).toBeInTheDocument();
+  expect(fetchCurrentSession).toHaveBeenCalledTimes(1);
+});
 
 describe("SessionProvider OIDC bootstrap", () => {
   beforeEach(() => {

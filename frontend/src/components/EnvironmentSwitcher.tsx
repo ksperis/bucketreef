@@ -15,7 +15,6 @@ import { useSession } from "../auth/SessionProvider";
 import {
   WORKSPACE_STORAGE_KEY,
   isAdminLikeRole,
-  type SessionUser,
   type WorkspaceContextAvailability,
   type WorkspaceId,
   readStoredUser,
@@ -35,7 +34,6 @@ export type WorkspaceSwitcherModel = {
 export function useWorkspaceSwitcherModel(): WorkspaceSwitcherModel | null {
   const navigate = useNavigate();
   const location = useLocation();
-  const [user, setUser] = useState<SessionUser | null>(() => readStoredUser());
   const [resolvedContextAvailability, setResolvedContextAvailability] = useState<{
     userKey: string | null;
     availability: WorkspaceContextAvailability;
@@ -44,18 +42,23 @@ export function useWorkspaceSwitcherModel(): WorkspaceSwitcherModel | null {
     availability: { manager: false, browser: false, portal: false },
   });
   const { generalSettings, runtimeSurfaces } = useGeneralSettings();
-  const { authenticated, user: sessionUser } = useSession();
+  const { authenticated, user, session } = useSession();
+  const sessionId = session?.auth_session.id;
+  const userId = user?.id;
+  const userEmail = user?.email;
+  const authType = user?.authType;
   const workspaceAccessAvailable = runtimeSurfaces.manager || runtimeSurfaces.portal || runtimeSurfaces.browser;
 
   useEffect(() => {
-    if (!authenticated) return;
+    if (!authenticated || authType === "s3_session") return;
     let cancelled = false;
+    const requestUser = readStoredUser();
     fetchCurrentUser()
       .then((currentUser) => {
-        if (cancelled) return;
-        const mergedUser = { ...(sessionUser ?? {}), ...currentUser } as SessionUser;
-        setSessionUserCache(mergedUser);
-        setUser(mergedUser);
+        // A refresh started before a newer session update must not overwrite it.
+        if (cancelled || !requestUser || readStoredUser() !== requestUser) return;
+        if (userId != null && currentUser.id !== userId) return;
+        setSessionUserCache({ ...requestUser, ...currentUser });
       })
       .catch(() => {
         // Auth failures are handled by the API client; keep the stored user until then.
@@ -63,7 +66,7 @@ export function useWorkspaceSwitcherModel(): WorkspaceSwitcherModel | null {
     return () => {
       cancelled = true;
     };
-  }, [authenticated, sessionUser]);
+  }, [authenticated, sessionId, userId, userEmail, authType]);
 
   const requiresContextResolution =
     user?.authType !== "s3_session" &&

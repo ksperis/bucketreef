@@ -2,11 +2,11 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchCurrentSession, type AuthenticationResponse, type CurrentSessionResponse } from "../api/auth";
 import { clearSessionClientStorage, removeClientStorage, CLIENT_STORAGE_KEYS } from "../utils/clientStorage";
 import type { SessionUser } from "../utils/workspaces";
-import { readStoredUser, setSessionUserCache } from "../utils/workspaces";
+import { readStoredUser, setSessionUserCache, subscribeSessionUser } from "../utils/workspaces";
 import { isApiError } from "../api/client";
 import {
   isSessionEndedStorageEvent,
@@ -49,14 +49,14 @@ function sessionUserFromResponse(response: CurrentSessionResponse): SessionUser 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<CurrentSessionResponse | null>(null);
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const cachedUser = useSyncExternalStore(subscribeSessionUser, readStoredUser);
+  const user = session ? cachedUser : null;
   const [bootstrapError, setBootstrapError] = useState<unknown>(null);
 
   const clear = useCallback(() => {
     clearSessionClientStorage();
     setSessionUserCache(null);
     setSession(null);
-    setUser(null);
     setBootstrapError(null);
   }, []);
 
@@ -67,7 +67,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const current = await fetchCurrentSession();
       const nextUser = sessionUserFromResponse(current);
       setSession(current);
-      setUser(nextUser);
       setSessionUserCache(nextUser);
       return current;
     } catch (error) {
@@ -94,7 +93,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         capabilities: response.session.capabilities,
       };
     }
-    setUser(nextUser);
     setSessionUserCache(nextUser);
     removeClientStorage(CLIENT_STORAGE_KEYS.s3SessionEndpoint);
     setLoading(false);
@@ -137,8 +135,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 export function useSession(): SessionContextValue {
   const context = useContext(SessionContext);
+  const cachedUser = useSyncExternalStore(subscribeSessionUser, readStoredUser);
   if (context) return context;
-  const user = readStoredUser();
+  const user = cachedUser;
   return {
     loading: false,
     authenticated: Boolean(user),

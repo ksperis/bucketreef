@@ -141,9 +141,6 @@ export function RequirePortalAccess() {
   const { authenticated, user: authenticatedUser } = useSession();
   const sessionIdentity = authenticatedUser?.id ?? authenticatedUser?.email;
   const authenticatedPortalAccess = hasPortalWorkspaceAccess(authenticatedUser);
-  const [refreshedUser, setRefreshedUser] = useState<{ identity: typeof sessionIdentity; user: SessionUser } | null>(null);
-  const sessionUser = authenticatedPortalAccess ? authenticatedUser
-    : refreshedUser?.identity === sessionIdentity ? refreshedUser?.user : authenticatedUser;
   const [refreshError, setRefreshError] = useState<unknown>(null);
   const [refreshAttempt, setRefreshAttempt] = useState(0);
   const [refreshingSession, setRefreshingSession] = useState(() => {
@@ -159,14 +156,14 @@ export function RequirePortalAccess() {
     if (loading || !generalSettings.portal_enabled || authenticatedPortalAccess) return;
     if (typeof window === "undefined" || !authenticated) return;
     let cancelled = false;
+    const requestUser = readStoredUser();
     setRefreshingSession(true);
     setRefreshError(null);
     fetchCurrentUser()
       .then((currentUser) => {
-        if (cancelled) return;
-        const mergedUser = { ...(readStoredUser() ?? {}), ...currentUser } as SessionUser;
-        setSessionUserCache(mergedUser);
-        setRefreshedUser({ identity: sessionIdentity, user: mergedUser });
+        if (cancelled || !requestUser || readStoredUser() !== requestUser) return;
+        if (requestUser.id != null && currentUser.id !== requestUser.id) return;
+        setSessionUserCache({ ...requestUser, ...currentUser });
       })
       .catch((error) => {
         if (!cancelled) setRefreshError(error);
@@ -186,16 +183,13 @@ export function RequirePortalAccess() {
     return <FeatureDisabledPage feature="Portal" />;
   }
   if (refreshError) return <ErrorState error={refreshError} onRetry={() => setRefreshAttempt((attempt) => attempt + 1)} />;
-  if (hasPortalWorkspaceAccess(sessionUser ?? null)) {
+  if (authenticatedPortalAccess) {
     return <Outlet />;
   }
   if (refreshingSession) {
     return <RouteFallback />;
   }
-  if (!hasPortalWorkspaceAccess(sessionUser ?? null)) {
-    return unauthorizedRoute();
-  }
-  return <Outlet />;
+  return unauthorizedRoute();
 }
 
 export function RequireCephAdminFeature() {

@@ -22,10 +22,8 @@ import {
   TOPBAR_CONTEXT_SELECTOR_ESTIMATED_LABEL_WIDTH,
   TOPBAR_CONTEXT_SELECTOR_WIDTH_CLASS,
 } from "../../components/topbarControlWidths";
-import {
-  getManagerToolAccess,
-  readStoredUser,
-} from "../../utils/workspaces";
+import { getManagerToolAccess } from "../../utils/workspaces";
+import { useSession } from "../../auth/SessionProvider";
 import {
   MANAGER_PAGE_CONTRACTS,
   type WorkspacePageContract,
@@ -74,7 +72,7 @@ function ManagerShell() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selected = contexts.find((a) => a.id === selectedContextId);
-  const storedUser = readStoredUser();
+  const { user: storedUser } = useSession();
   const userCapabilities = (storedUser?.capabilities as SessionCapabilities | undefined) ?? null;
   const contextCapabilities = (selected?.capabilities as Partial<SessionCapabilities> | undefined) ?? null;
   const capabilities: SessionCapabilities = {

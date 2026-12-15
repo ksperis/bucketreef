@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router-dom";
+import { createMemoryRouter, MemoryRouter, Route, Routes, RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SidebarSection } from "../../components/Sidebar";
@@ -17,6 +17,7 @@ import { setSessionUserCache, type SessionUser } from "../../utils/workspaces";
 import { DEFAULT_MANAGER_FEATURE_POLICIES } from "../../api/featurePolicies";
 import type { ManagerToolAccess } from "../../api/users";
 import { buildEffectiveUserAccess } from "../../test/effectiveAccess";
+import { RequireManagerMigrationFeature } from "../../routerGuards";
 
 const useExecutionContextMock = vi.fn();
 const useGeneralSettingsMock = vi.fn();
@@ -429,6 +430,46 @@ describe("ManagerLayout", () => {
       ["Migration", "migration"],
     ]);
     expect(new Set(toolsSection?.links.map((link) => link.iconName)).size).toBe(toolsSection?.links.length ?? 0);
+  });
+
+  it("keeps Migration navigation and its route guard synchronized when rights change", () => {
+    setStoredManagerUser();
+    useExecutionContextMock.mockReturnValue(buildContext());
+    useGeneralSettingsMock.mockReturnValue({
+      loading: false,
+      generalSettings: buildGeneralSettings({
+        manager_feature_policies: {
+          ...DEFAULT_MANAGER_FEATURE_POLICIES,
+          bucket_migration: "targeted",
+        },
+      }),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/manager/migrations?ctx=s3u-1"]}>
+        <Routes>
+          <Route element={<ManagerLayout />}>
+            <Route element={<RequireManagerMigrationFeature />}>
+              <Route path="/manager/migrations" element={<h1>Bucket migration</h1>} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const migrationLink = () => capturedNavSections.flatMap((section) => section.links)
+      .find((link) => link.to === "/manager/migrations");
+    expect(migrationLink()).toBeUndefined();
+    expect(screen.getByRole("heading", { name: "This passage is reserved." })).toBeInTheDocument();
+
+    act(() => setStoredManagerUser({ managerToolAccess: { ...DEFAULT_MANAGER_TOOL_ACCESS, bucket_migration: true } }));
+    expect(migrationLink()?.label).toBe("Migration");
+    expect(screen.getByRole("heading", { name: "Bucket migration" })).toBeInTheDocument();
+
+    act(() => setStoredManagerUser());
+    expect(migrationLink()).toBeUndefined();
+    expect(screen.getByRole("heading", { name: "This passage is reserved." })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bucket migration" })).not.toBeInTheDocument();
   });
 
   it("does not expose a dedicated Usage stats tool link", () => {

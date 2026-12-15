@@ -116,6 +116,12 @@ export function readStoredUser(): SessionUser | null {
   return sessionUserCache;
 }
 
+export function subscribeSessionUser(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(SESSION_USER_UPDATED_EVENT, listener);
+  return () => window.removeEventListener(SESSION_USER_UPDATED_EVENT, listener);
+}
+
 export function setSessionUserCache(user: SessionUser | null): void {
   sessionUserCache = user;
   if (typeof window !== "undefined") {
