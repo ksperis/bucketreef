@@ -97,18 +97,25 @@ class AccessKeyMetadataService:
                 raise ValueError("Access-key expiration must be in the future")
 
     @staticmethod
+    def _metadata_values(
+        row: ManagerAccessKeyMetadata, *, include_labels: bool = True,
+    ) -> dict[str, object]:
+        values = {
+            "expires_at": row.expires_at,
+            "expiration_state": row.expiration_state,
+            "expiration_enforced_at": row.expiration_enforced_at,
+            "expiration_last_attempt_at": row.expiration_last_attempt_at,
+            "expiration_last_error": row.expiration_last_error,
+        }
+        if include_labels:
+            values.update(name=row.name, notes=row.notes)
+        return values
+
+    @staticmethod
     def to_api(row: ManagerAccessKeyMetadata | None) -> AccessKeyMetadata:
         if row is None:
             return AccessKeyMetadata()
-        return AccessKeyMetadata(
-            name=row.name,
-            notes=row.notes,
-            expires_at=row.expires_at,
-            expiration_state=row.expiration_state,
-            expiration_enforced_at=row.expiration_enforced_at,
-            expiration_last_attempt_at=row.expiration_last_attempt_at,
-            expiration_last_error=row.expiration_last_error,
-        )
+        return AccessKeyMetadata(**AccessKeyMetadataService._metadata_values(row))
 
     @staticmethod
     def _iam_predicates(account_id: int, principal_name: str):
@@ -314,11 +321,7 @@ class AccessKeyMetadataService:
         for key in keys:
             row = metadata.get(key.access_key_id)
             if row is not None:
-                if include_labels:
-                    key.name = row.name
-                    key.notes = row.notes
-                key.expires_at = row.expires_at
-                key.expiration_state = row.expiration_state
-                key.expiration_enforced_at = row.expiration_enforced_at
-                key.expiration_last_attempt_at = row.expiration_last_attempt_at
-                key.expiration_last_error = row.expiration_last_error
+                for field, value in AccessKeyMetadataService._metadata_values(
+                    row, include_labels=include_labels,
+                ).items():
+                    setattr(key, field, value)

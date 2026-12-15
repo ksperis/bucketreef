@@ -17,7 +17,7 @@ from app.core.domain_enums import StorageProvider
 from app.models.access_key_metadata import AccessKeyMetadataInput
 from app.models.feature_policy import FeaturePolicy, ManagerFeaturePolicies
 from app.models.iam import AccessKey
-from app.models.s3_user import S3UserGeneratedKey
+from app.models.s3_user import S3UserAccessKey, S3UserGeneratedKey
 from app.services import access_key_metadata_service
 from app.services.access_key_metadata_service import AccessKeyMetadataService
 from app.services.s3_execution_context import S3ExecutionContext
@@ -228,25 +228,40 @@ def test_rename_iam_principal_metadata_retries_sqlite_busy(db_session):
     assert service.iam_metadata(account.id, "alice-renamed")["AK-BUSY-RENAME"].name == "retry-rename"
 
 
-def test_apply_metadata_supports_generated_s3_user_key():
-    expires_at = utcnow() + timedelta(hours=1)
-    key = S3UserGeneratedKey(access_key_id="AK-GENERATED", secret_access_key="SK-GENERATED")
+@pytest.mark.parametrize("key_type,extra_fields", [
+    (AccessKey, {"secret_access_key": "SK-GENERATED", "status": "Active"}),
+    (S3UserAccessKey, {"status": "Active", "is_ui_managed": True}),
+    (S3UserGeneratedKey, {"secret_access_key": "SK-GENERATED"}),
+])
+@pytest.mark.parametrize("include_labels", [True, False])
+def test_access_key_metadata_projection(key_type, extra_fields, include_labels):
+    now = utcnow()
+    key = key_type(access_key_id="AK-GENERATED", **extra_fields)
+    unlisted_key = key_type(access_key_id="AK-UNLISTED", **extra_fields)
+    unlisted_before = unlisted_key.model_dump()
     row = SimpleNamespace(
         name="worker",
         notes="Generated key",
-        expires_at=expires_at,
-        expiration_state="scheduled",
-        expiration_enforced_at=None,
-        expiration_last_attempt_at=None,
+        expires_at=now - timedelta(hours=1),
+        expiration_state="enforced",
+        expiration_enforced_at=now,
+        expiration_last_attempt_at=now,
         expiration_last_error=None,
     )
 
-    AccessKeyMetadataService.apply_metadata([key], {key.access_key_id: row})
+    AccessKeyMetadataService.apply_metadata(
+        [key, unlisted_key], {key.access_key_id: row}, include_labels=include_labels,
+    )
 
-    assert key.name == "worker"
-    assert key.notes == "Generated key"
-    assert key.expires_at == expires_at
-    assert key.expiration_state == "scheduled"
+    expected = AccessKeyMetadataService.to_api(row).model_dump()
+    assert expected == vars(row)
+    if not include_labels:
+        expected.update(name=None, notes=None)
+    assert key.model_dump(include=set(expected)) == expected
+    assert key.access_key_id == "AK-GENERATED"
+    assert key.model_dump(include=set(extra_fields)) == extra_fields
+    assert unlisted_key.model_dump() == unlisted_before
+    assert all(value is None for value in AccessKeyMetadataService.to_api(None).model_dump().values())
 
 
 def test_s3_user_metadata_round_trip_and_delete(db_session):
