@@ -281,6 +281,12 @@ identity. Detail exposes quotas only on request and counts buckets with the
 stored user credentials when requested. Post-rotation reads quotas using Admin
 Ops. Each read retains its endpoint and tenant scope.
 
+Managed RGW User key listing, creation, status changes and deletion capture the
+local UID, tenant, interface key and Admin Ops client before ending the read
+transaction. Remote identity and stored-key ownership checks for mutations run
+outside that transaction. Key operations reject pending local changes and leave
+metadata, audit and managed private-access checkpoints to their callers.
+
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant
 and UID, and ownership of the stored access key. All requested rollback values

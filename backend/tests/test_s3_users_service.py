@@ -2486,12 +2486,60 @@ def test_remote_key_mutations_do_not_commit_database_session(db_session, monkeyp
         lambda: pytest.fail("remote-only key operations must not commit the database"),
     )
 
+    calls = []
+
+    def outside_transaction(method_name):
+        original = getattr(fake, method_name)
+
+        def checked(*args, **kwargs):
+            assert not db_session.in_transaction()
+            calls.append(method_name)
+            return original(*args, **kwargs)
+
+        return checked
+
+    for method in ("get_user", "create_access_key", "set_access_key_status", "delete_access_key"):
+        monkeypatch.setattr(fake, method, outside_transaction(method))
+
+    assert key_service.list_keys(created.id)
     generated = key_service.create_access_key_entry(created.id)
     updated = key_service.set_key_status(created.id, generated.access_key_id, False)
     key_service.delete_key(created.id, generated.access_key_id)
 
     assert updated.is_active is False
     assert generated.access_key_id in fake.deleted_keys
+    assert not db_session.in_transaction()
+    assert set(calls) == {"get_user", "create_access_key", "set_access_key_status", "delete_access_key"}
+
+
+@pytest.mark.parametrize("flushed", [False, True])
+def test_key_operations_reject_pending_caller_changes(db_session, monkeypatch, flushed):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    user_service = _build_service(db_session, monkeypatch, fake)
+    keys = S3UserKeyManagementService(db_session)
+    created = user_service.create_user(S3UserCreate(
+        name="Clean session", uid="clean-session", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    row = db_session.get(S3User, created.id)
+    row.name = "Pending change"
+    if flushed:
+        db_session.flush()
+    monkeypatch.setattr(fake, "get_user", lambda *args, **kwargs: pytest.fail("unexpected RGW request"))
+
+    for operation in (
+        lambda: keys.list_keys(created.id),
+        lambda: keys.create_access_key_entry(created.id),
+        lambda: keys.set_key_status(created.id, "extra", False),
+        lambda: keys.delete_key(created.id, "extra"),
+    ):
+        with pytest.raises(RuntimeError, match="clean caller session"):
+            operation()
+        assert row.name == "Pending change"
+        assert db_session.in_transaction()
+
+    db_session.rollback()
+    assert db_session.get(S3User, created.id).name == "Clean session"
 
 
 def test_delete_user_with_delete_rgw_checks_buckets_then_deletes(db_session, monkeypatch):

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.core.db_transactions import has_pending_db_changes
 from app.db import User
 from app.models.s3_user import S3User as S3UserSchema, S3UserAccessKey, S3UserGeneratedKey
 from app.services.durable_key_rotation_service import DurableKeyRotationService
-from app.services.rgw_admin import RGWAdminError
+from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_associations_service import S3UserAssociationsService
@@ -64,18 +65,31 @@ class S3UserKeyManagementService:
 
         return self.query.get_rotated_user(user_id)
 
-    def list_keys(self, user_id: int) -> list[S3UserAccessKey]:
+    def _prepare_key_operation(
+        self, user_id: int, *, mutation: bool,
+    ) -> tuple[S3ExecutionContext, RGWAdminClient]:
+        if has_pending_db_changes(self.db):
+            raise RuntimeError("S3 user key operations require a clean caller session")
         s3_user = self.repository.get(user_id)
+        if mutation:
+            self.repository.ensure_not_pending_deletion(user_id)
         context = S3ExecutionContext.from_s3_user(s3_user)
         admin = self.rgw_context.admin_for_context(context)
+        # Key operations use only the captured UID, tenant and interface key.
+        context.secret_key = None
+        context.storage_endpoint = None
+        context.source_s3_user = None
+        self.db.rollback()
+        if mutation:
+            self.rgw_context.verified_user_tenant(context, admin)
+        return context, admin
+
+    def list_keys(self, user_id: int) -> list[S3UserAccessKey]:
+        context, admin = self._prepare_key_operation(user_id, mutation=False)
         return self.access_keys.list_keys(context, admin)
 
     def create_access_key_entry(self, user_id: int) -> S3UserGeneratedKey:
-        s3_user = self.repository.get(user_id)
-        self.repository.ensure_not_pending_deletion(user_id)
-        context = S3ExecutionContext.from_s3_user(s3_user)
-        admin = self.rgw_context.admin_for_context(context)
-        self.rgw_context.verified_user_tenant(context, admin)
+        context, admin = self._prepare_key_operation(user_id, mutation=True)
         return self.access_keys.create_key(context, admin)
 
     def set_key_status(
@@ -84,17 +98,9 @@ class S3UserKeyManagementService:
         access_key: str,
         active: bool,
     ) -> S3UserAccessKey:
-        s3_user = self.repository.get(user_id)
-        self.repository.ensure_not_pending_deletion(user_id)
-        context = S3ExecutionContext.from_s3_user(s3_user)
-        admin = self.rgw_context.admin_for_context(context)
-        self.rgw_context.verified_user_tenant(context, admin)
+        context, admin = self._prepare_key_operation(user_id, mutation=True)
         return self.access_keys.set_key_status(context, admin, access_key, active)
 
     def delete_key(self, user_id: int, access_key: str) -> None:
-        s3_user = self.repository.get(user_id)
-        self.repository.ensure_not_pending_deletion(user_id)
-        context = S3ExecutionContext.from_s3_user(s3_user)
-        admin = self.rgw_context.admin_for_context(context)
-        self.rgw_context.verified_user_tenant(context, admin)
+        context, admin = self._prepare_key_operation(user_id, mutation=True)
         self.access_keys.delete_key(context, admin, access_key)
