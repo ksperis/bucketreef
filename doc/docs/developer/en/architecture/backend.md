@@ -244,6 +244,10 @@ Preparation, transfer and recovery share the worker lease rules. A worker can
 renew its lease and save checkpoints while it owns an unexpired lease. A new
 worker can claim the job when that lease expires. Preparation saves its final
 report and releases the lease in one transaction.
+Before each bucket check, the worker verifies its lease and creator access in
+a read-only database unit. A completed check saves the plan and report together.
+New temporary changes are authorized in the same transaction that records their
+restoration intent.
 Source and target execution identities remain governed by effective context access.
 
 Temporary policy changes and probe buckets have durable restoration records before

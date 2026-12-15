@@ -5,11 +5,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 from contextlib import nullcontext
+from functools import partial
 from typing import Callable
 
 from botocore.exceptions import BotoCoreError, ClientError
+from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
+from app.core.db_transactions import run_replayable_db_unit
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import BucketMigration, BucketMigrationItem
 from app.services.managed_resource_naming import (
@@ -68,71 +71,50 @@ class BucketMigrationPreparationMixin:
             bind_request_session=True,
         )
 
-    def _build_preparation_checkpoint(
+    def _assert_current_preparation(self, migration: BucketMigration, revision: int) -> None:
+        if (
+            migration.id != self._workflow_migration_id
+            or migration.status != "draft"
+            or migration.preparation_status != "checking"
+            or migration.configuration_revision != revision
+        ):
+            raise WorkerLeaseLostError("Preparation configuration or state changed during checks")
+        self._assert_migration_creator_access(migration)
+
+    def _check_preparation_access(self, migration_id: int, revision: int) -> None:
+        def check_once(read_db: Session) -> None:
+            with self._using_db_session(read_db):
+                self._assert_workflow_lease()
+                current = read_db.get(BucketMigration, migration_id, populate_existing=True)
+                if current is None:
+                    raise WorkerLeaseLostError("The draft disappeared during preparation")
+                self._assert_current_preparation(current, revision)
+
+        run_replayable_db_unit(self.db, check_once)
+
+    def _persist_preparation_item_plan(
         self,
-        *,
         migration_id: int,
         revision: int,
-    ) -> Callable[[dict | None], None]:
-        def checkpoint(
-            report: dict | None = None,
-            *,
-            item_plan: dict | None = None,
-        ) -> None:
-            report_snapshot = deepcopy(report) if report is not None else None
-            item_plan_snapshot = deepcopy(item_plan) if item_plan is not None else None
-            checkpoint_at = utcnow()
+        report: dict,
+        item_plan: dict,
+    ) -> None:
+        report_snapshot, plan = deepcopy((report, item_plan))
+        checkpoint_at = utcnow()
 
-            def validate(current: BucketMigration) -> None:
-                if current.configuration_revision != revision:
-                    raise WorkerLeaseLostError("Preparation configuration changed during checks")
-                self._assert_migration_creator_access(current)
+        def persist_once(current: BucketMigration, item: BucketMigrationItem) -> None:
+            self._assert_current_preparation(current, revision)
+            if item.migration_id != migration_id:
+                raise WorkerLeaseLostError("Preparation item no longer belongs to this migration")
+            item.source_count = plan["source_count"]
+            item.target_count = plan["target_count"]
+            item.source_snapshot = plan["source_snapshot"]
+            item.execution_strategy = plan["execution_strategy"]
+            item.updated_at = plan["updated_at"]
+            current.precheck_report = report_snapshot
+            current.updated_at = checkpoint_at
 
-            def update_progress(current: BucketMigration) -> None:
-                if report_snapshot is not None:
-                    current.precheck_report = deepcopy(report_snapshot)
-                current.updated_at = checkpoint_at
-
-            if item_plan_snapshot is None:
-                def persist_migration(current: BucketMigration) -> None:
-                    validate(current)
-                    update_progress(current)
-
-                self._persist_migration_checkpoint(
-                    migration_id,
-                    persist_migration,
-                )
-                return
-
-            item_id = int(item_plan_snapshot["item_id"])
-
-            def persist_item_plan(
-                current: BucketMigration,
-                current_item: BucketMigrationItem,
-            ) -> None:
-                validate(current)
-                if int(current_item.migration_id) != migration_id:
-                    raise WorkerLeaseLostError(
-                        "Preparation item no longer belongs to this migration"
-                    )
-                current_item.source_count = item_plan_snapshot.get("source_count")
-                current_item.target_count = item_plan_snapshot.get("target_count")
-                current_item.source_snapshot = deepcopy(
-                    item_plan_snapshot.get("source_snapshot")
-                )
-                current_item.execution_strategy = item_plan_snapshot.get(
-                    "execution_strategy"
-                )
-                current_item.updated_at = item_plan_snapshot["updated_at"]
-                update_progress(current)
-
-            self._persist_item_checkpoint(
-                migration_id,
-                item_id,
-                persist_item_plan,
-            )
-
-        return checkpoint
+        self._persist_item_checkpoint(migration_id, int(plan["item_id"]), persist_once)
 
     def run_precheck(
         self,
@@ -152,34 +134,26 @@ class BucketMigrationPreparationMixin:
         checked_at = utcnow()
 
         def persist_checking(current: BucketMigration) -> None:
-            if current.configuration_revision != revision:
-                raise WorkerLeaseLostError("Preparation configuration changed before checks started")
-            self._assert_migration_creator_access(current)
             current.preparation_status = "checking"
+            self._assert_current_preparation(current, revision)
             current.preparation_active_checks = active_checks
             current.updated_at = checked_at
 
-        self._preparation_checkpoint = None
+        self._preparation_revision = revision
         try:
             migration = self._persist_migration_checkpoint(
                 migration_id,
                 persist_checking,
             )
-            checkpoint = self._build_preparation_checkpoint(
-                migration_id=migration_id,
-                revision=revision,
-            )
-            self._preparation_checkpoint = checkpoint
-            checkpoint()
+            check_access = partial(self._check_preparation_access, migration_id, revision)
+            check_access()
             self._recover_preparation_effects(migration)
             report = self._precheck_planner.run(
-                migration, checked_at=checked_at, on_progress=checkpoint
+                migration,
+                checked_at=checked_at,
+                check_access=check_access,
+                save_item_plan=partial(self._persist_preparation_item_plan, migration_id, revision),
             )
-            checkpoint()
-            if any(item.preparation_effects for item in migration.items):
-                raise RuntimeError(
-                    "Temporary changes could not be restored. Restore access before checking again."
-                )
             migration = self._complete_precheck_report(
                 migration,
                 report,
@@ -198,7 +172,7 @@ class BucketMigrationPreparationMixin:
                 revision=revision,
             )
         finally:
-            self._preparation_checkpoint = None
+            self._preparation_revision = None
             self._preparation_item = None
             self._workflow_migration_id = None
             self._workflow_worker_id = None
@@ -213,29 +187,27 @@ class BucketMigrationPreparationMixin:
         active_checks: bool,
     ):
         migration_id = int(migration.id)
-        report_snapshot = deepcopy(report)
-        blocking_errors = count_diagnostics(report_diagnostics(report_snapshot)).blocking_errors
+        report_value = deepcopy(report)
+        blocking_errors = count_diagnostics(report_diagnostics(report_value)).blocking_errors
         completed_at = utcnow()
+        if blocking_errors:
+            report_status = "failed"
+            preparation_status = "blocked"
+        else:
+            report_status = "passed" if active_checks else "pending"
+            preparation_status = "ready" if active_checks else "unverified"
+        report_value.update(
+            configuration_revision=revision, active_checks=active_checks, status=report_status,
+        )
 
         def complete_once(current: BucketMigration) -> None:
-            if current.configuration_revision != revision:
-                raise WorkerLeaseLostError(
-                    "Preparation configuration changed before completion"
+            self._assert_current_preparation(current, revision)
+            if any(item.preparation_effects for item in current.items):
+                raise RuntimeError(
+                    "Temporary changes could not be restored. Restore access before checking again."
                 )
-            report_value = deepcopy(report_snapshot)
-            report_value["configuration_revision"] = revision
-            report_value["active_checks"] = active_checks
-            report_value["status"] = (
-                "failed"
-                if blocking_errors
-                else "passed" if active_checks else "pending"
-            )
             current.precheck_report = report_value
-            current.preparation_status = (
-                "blocked"
-                if blocking_errors
-                else "ready" if active_checks else "unverified"
-            )
+            current.preparation_status = preparation_status
             current.precheck_checked_at = completed_at
             current.error_message = None
             current.worker_lease_owner = None
@@ -302,13 +274,12 @@ class BucketMigrationPreparationMixin:
         return self._persist_migration_checkpoint(migration_id, record_once)
 
     def _journal_preparation_effect(self, item, name: str, payload: dict) -> None:
-        self._assert_workflow_lease()
-        checkpoint = self._preparation_checkpoint
-        if checkpoint:
-            checkpoint()
+        revision = self._preparation_revision
         payload_snapshot = deepcopy(payload)
 
-        def add_effect(effects: dict) -> None:
+        def add_effect(migration: BucketMigration, effects: dict) -> None:
+            if revision is not None:
+                self._assert_current_preparation(migration, revision)
             if name in effects:
                 raise RuntimeError(
                     "An earlier temporary change needs restoration before another test"
@@ -318,7 +289,7 @@ class BucketMigrationPreparationMixin:
         self._update_preparation_effects(item, add_effect)
 
     def _confirm_probe_bucket_creation(self, item, probe: str) -> None:
-        def confirm(effects: dict) -> None:
+        def confirm(_migration: BucketMigration, effects: dict) -> None:
             effect = effects.get("probe_bucket")
             if not effect or effect["bucket"] != probe:
                 raise WorkerLeaseLostError("The temporary destination recovery record changed during creation")
@@ -327,24 +298,24 @@ class BucketMigrationPreparationMixin:
         self._update_preparation_effects(item, confirm)
 
     def _clear_preparation_effect(self, item, name: str) -> None:
-        def clear(effects: dict) -> None:
+        def clear(_migration: BucketMigration, effects: dict) -> None:
             effects.pop(name, None)
 
         self._update_preparation_effects(item, clear)
 
-    def _update_preparation_effects(self, item, update_effects: Callable[[dict], None]) -> None:
+    def _update_preparation_effects(self, item, update_effects: Callable[[BucketMigration, dict], None]) -> None:
         item_id = int(item.id)
         migration_id = int(item.migration_id)
         updated_at = utcnow()
 
         def update_once(
-            _migration: BucketMigration,
+            migration: BucketMigration,
             current: BucketMigrationItem,
         ) -> None:
             if int(current.migration_id) != migration_id:
                 raise WorkerLeaseLostError("Preparation item no longer belongs to this migration")
             effects = dict(current.preparation_effects or {})
-            update_effects(effects)
+            update_effects(migration, effects)
             current.preparation_effects = effects or None
             current.updated_at = updated_at
 

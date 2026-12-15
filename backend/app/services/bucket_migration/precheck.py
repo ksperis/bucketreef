@@ -342,7 +342,12 @@ class BucketMigrationPrecheckPlanner:
         }
 
     def run(
-        self, migration: Any, *, checked_at: Any, on_progress=None
+        self,
+        migration: Any,
+        *,
+        checked_at: Any,
+        check_access: Callable[[], None],
+        save_item_plan: Callable[[dict, dict], None],
     ) -> dict[str, Any]:
         report = create_precheck_report(checked_at=checked_at)
         source_ctx, target_ctx, context_entries = self._resolve_contexts(
@@ -362,8 +367,7 @@ class BucketMigrationPrecheckPlanner:
         )
 
         for item in sorted(migration.items, key=lambda entry: entry.id):
-            if on_progress:
-                on_progress(report)
+            check_access()
             self._service._preparation_item = item
             item_report, item_plan = self._plan_item(
                 source_ctx,
@@ -375,8 +379,7 @@ class BucketMigrationPrecheckPlanner:
                 same_endpoint_copy_enabled=same_endpoint_copy_enabled,
             )
             report["items"].append(item_report)
-            if on_progress:
-                on_progress(report, item_plan=item_plan)
+            save_item_plan(report, item_plan)
 
         report["unsupported_features"] = sorted({
             str(setting)

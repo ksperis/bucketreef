@@ -49,7 +49,7 @@ class BucketMigrationService(
         self._inspector = BucketMigrationInspector(self)
         self._precheck_planner = BucketMigrationPrecheckPlanner(self, self._inspector)
         self._preparation_active_checks = False
-        self._preparation_checkpoint = None
+        self._preparation_revision: int | None = None
         self._preparation_item = None
         self._execution_item = None
         self._workflow_migration_id = None

@@ -172,6 +172,29 @@ def test_check_is_queued_persisted_and_never_starts(prepared, db_session):
     assert not available_actions(detail)["start"]["enabled"]
 
 
+def test_preparation_writes_progress_once_per_checked_bucket(prepared, db_session):
+    service, migration, _ = prepared
+    migration_id = migration.id
+    migration.items.append(BucketMigrationItem(source_bucket="second-source", target_bucket="second-target"))
+    db_session.commit()
+    statements = []
+
+    def observe_update(_connection, _cursor, statement, _params, _context, _executemany):
+        if statement.startswith("UPDATE bucket_migrations SET"):
+            statements.append(statement)
+
+    engine = db_session.get_bind()
+    sa.event.listen(engine, "before_cursor_execute", observe_update)
+    try:
+        checked = service.run_precheck(migration_id, active_checks=False)
+    finally:
+        sa.event.remove(engine, "before_cursor_execute", observe_update)
+
+    assert checked.preparation_status == "unverified"
+    assert len(checked.precheck_report["items"]) == 2
+    assert len(statements) == 4  # Start, one result per bucket, completion.
+
+
 def test_preparation_lease_claim_and_completion_retry_sqlite_busy_snapshot(
     prepared, db_session
 ):
@@ -912,14 +935,22 @@ def test_precheck_progress_tracks_the_saved_report(prepared, resuming):
         (stored, counts), = service.list_migrations()
         return bucket_migration_to_list_item(stored, counts).preparation_completed_items
 
-    def run_planner(_migration, *, checked_at, on_progress):
+    def run_planner(current, *, checked_at, check_access, save_item_plan):
+        check_access()
         progress_counts.append(list_count())
         report = {
             "checked_at": checked_at.isoformat(),
             "checks": [],
             "items": [{"bucket": "source-bucket", "checks": []}],
         }
-        on_progress(report)
+        save_item_plan(report, service._precheck_planner._build_item_plan(
+            item_id=current.items[0].id,
+            checked_at=checked_at,
+            source_object_count=None,
+            target_object_count=None,
+            source_profile=None,
+            strategy="current_only",
+        ))
         progress_counts.append(list_count())
         return report
 
@@ -935,9 +966,10 @@ def test_precheck_progress_tracks_the_saved_report(prepared, resuming):
 def test_interrupted_preparation_counts_diagnostics_from_the_saved_checkpoint(prepared):
     service, migration, _ = prepared
 
-    def interrupt_planning(current, *, checked_at, on_progress):
+    def interrupt_planning(current, *, checked_at, check_access, save_item_plan):
+        check_access()
         item = current.items[0]
-        on_progress({
+        report = {
             "checked_at": checked_at.isoformat(),
             "checks": [],
             "items": [{
@@ -954,7 +986,15 @@ def test_interrupted_preparation_counts_diagnostics_from_the_saved_checkpoint(pr
                                      scope="target_bucket", message="Destination unavailable"),
                 ],
             }],
-        })
+        }
+        save_item_plan(report, service._precheck_planner._build_item_plan(
+            item_id=item.id,
+            checked_at=checked_at,
+            source_object_count=None,
+            target_object_count=None,
+            source_profile=None,
+            strategy="current_only",
+        ))
         raise RuntimeError("Planning interrupted")
 
     service._precheck_planner.run = interrupt_planning
@@ -969,6 +1009,38 @@ def test_interrupted_preparation_counts_diagnostics_from_the_saved_checkpoint(pr
     assert [entry.code for entry in detail.precheck_report.checks] == ["preparation_interrupted"]
 
 
+def test_preparation_rechecks_access_before_recording_a_temporary_change(prepared):
+    service, migration, _ = prepared
+    migration_id = migration.id
+    source = service._resolve_context(migration.source_context_id)
+    target = service._resolve_context(migration.target_context_id)
+    allowed_contexts = {migration.source_context_id, migration.target_context_id}
+    service._creator_allowed_context_ids = Mock(side_effect=lambda _migration: set(allowed_contexts))
+    service._buckets.create_bucket = Mock(side_effect=RuntimeError("Probe creation should be blocked"))
+    service._buckets.delete_bucket = Mock()
+    original_persist = service._persist_item_checkpoint
+
+    def revoke_before_journaling(migration_id, item_id, mutate):
+        allowed_contexts.clear()
+        return original_persist(migration_id, item_id, mutate)
+
+    def prepare_probe(current, *, checked_at, check_access, save_item_plan):
+        check_access()
+        BucketMigrationService._precheck_destination(
+            service, current, current.items[0], source, target, strategy="current_only",
+        )
+
+    service._persist_item_checkpoint = revoke_before_journaling
+    service._precheck_planner.run = prepare_probe
+
+    stored = service.run_precheck(migration_id, active_checks=True)
+
+    assert stored.preparation_status == "blocked"
+    assert "access has been revoked" in stored.error_message
+    assert stored.items[0].preparation_effects is None
+    service._buckets.create_bucket.assert_not_called()
+
+
 def test_precheck_item_plan_checkpoint_retries_without_replaying_planner(
     prepared,
     db_session,
@@ -976,7 +1048,7 @@ def test_precheck_item_plan_checkpoint_retries_without_replaying_planner(
     service, migration, _ = prepared
     planner_calls = 0
 
-    def run_planner(_migration, *, checked_at, on_progress):
+    def run_planner(_migration, *, checked_at, check_access, save_item_plan):
         nonlocal planner_calls
         planner_calls += 1
         report = {
@@ -984,9 +1056,9 @@ def test_precheck_item_plan_checkpoint_retries_without_replaying_planner(
             "checks": [],
             "items": [{"bucket": "source-bucket", "checks": []}],
         }
-        on_progress(
+        save_item_plan(
             report,
-            item_plan={
+            {
                 "item_id": migration.items[0].id,
                 "source_count": 12,
                 "target_count": 3,
