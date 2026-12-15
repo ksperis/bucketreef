@@ -17,13 +17,12 @@ from app.core.domain_enums import StorageProvider
 from app.models.access_key_metadata import AccessKeyExpirationRunResult
 from app.models.iam import AccessKey
 from app.services.audit_service import AuditService
-from app.services.rgw_iam import RGWIAMService
+from app.services.rgw_iam import RGWIAMService, get_iam_service_for_execution_context
 from app.services.personal_key_service import PersonalKeyService
 from app.services.managed_private_access_query_service import ManagedPrivateAccessQueryService
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
-from app.services.s3_client_options import resolve_iam_client_options
 from app.utils.time import utcnow
 
 
@@ -182,19 +181,11 @@ class AccessKeyExpirationService:
             access_key=account.rgw_access_key,
             secret_key=account.rgw_secret_key,
         )
-        access_key, secret_key = context.effective_rgw_credentials()
-        if not access_key or not secret_key:
+        iam = get_iam_service_for_execution_context(context)
+        if iam is None:
             raise RetryableExpirationError(
                 "RGW Account credentials are unavailable for expiration enforcement"
             )
-        iam_endpoint, region, verify_tls = resolve_iam_client_options(context)
-        iam = RGWIAMService(
-            access_key,
-            secret_key,
-            endpoint=iam_endpoint,
-            region=region,
-            verify_tls=verify_tls,
-        )
         return context, iam
 
     @staticmethod

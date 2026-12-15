@@ -11,12 +11,13 @@ from app.db import ManagerAccessKeyMetadata, S3Account, S3User, StorageEndpoint
 from app.core.domain_enums import StorageProvider
 from app.models.access_key_metadata import AccessKeyMetadataInput
 from app.models.iam import AccessKey
-from app.services import access_key_expiration_service
+from app.services import access_key_expiration_service, rgw_iam
 from app.services.access_key_expiration_service import (
     AccessKeyExpirationService,
     RetryableExpirationError,
 )
 from app.services.access_key_metadata_service import AccessKeyMetadataService
+from app.utils.storage_endpoint_features import normalize_features
 from app.utils.time import utcnow
 from tests.db_transaction_test_utils import (
     fail_next_sqlite_statement_with_busy_snapshot,
@@ -92,6 +93,7 @@ def _endpoint(db_session) -> StorageEndpoint:
         name="expiration-endpoint",
         endpoint_url="https://expiration.example.test",
         provider=StorageProvider.CEPH.value,
+        features=normalize_features(StorageProvider.CEPH, {"iam": {"enabled": True}}),
     )
     db_session.add(endpoint)
     db_session.flush()
@@ -415,6 +417,38 @@ def test_missing_account_credentials_are_typed_as_retryable():
         AccessKeyExpirationService._iam_service_for_account(account)
 
 
+def test_expiration_uses_account_credentials_and_iam_client_options(db_session, monkeypatch):
+    endpoint = _endpoint(db_session)
+    endpoint.region = "test-region"
+    endpoint.verify_tls = False
+    account = S3Account(
+        name="expiration-account-client-options",
+        rgw_account_id="80000000000000010",
+        rgw_user_uid="80000000000000010-admin",
+        rgw_access_key="AK-ROOT",
+        rgw_secret_key="SK-ROOT",
+        storage_endpoint=endpoint,
+    )
+    db_session.add(account)
+    db_session.flush()
+    fake = _FakeIamService()
+
+    def build_iam(access_key, secret_key, *, endpoint, region, verify_tls):
+        assert (access_key, secret_key) == ("AK-ROOT", "SK-ROOT")
+        assert endpoint == "https://expiration.example.test"
+        assert region == "test-region"
+        assert verify_tls is False
+        return fake
+
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", build_iam)
+
+    context, iam = AccessKeyExpirationService._iam_service_for_account(account)
+
+    assert context.context_kind == "account"
+    assert context.id == account.id
+    assert iam is fake
+
+
 def test_s3_user_provider_must_confirm_key_is_inactive(db_session, monkeypatch):
     endpoint = _endpoint(db_session)
     s3_user = _s3_user(db_session, endpoint)
@@ -534,8 +568,7 @@ def test_due_iam_key_is_disabled_and_confirmed(db_session, monkeypatch):
     db_session.add(row)
     db_session.commit()
     fake = _FakeIamService()
-    monkeypatch.setattr(access_key_expiration_service, "resolve_iam_client_options", lambda _context: ("https://iam.example.test", None, True))
-    monkeypatch.setattr(access_key_expiration_service, "RGWIAMService", lambda *_args, **_kwargs: fake)
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", lambda *_args, **_kwargs: fake)
     _patch_audit(monkeypatch)
 
     result = AccessKeyExpirationService(db_session).run_due()
@@ -581,8 +614,7 @@ def test_renamed_iam_principal_during_provider_read_is_not_disabled(db_session, 
             return super().list_access_keys(user_name)
 
     fake = RenamedIamService()
-    monkeypatch.setattr(access_key_expiration_service, "resolve_iam_client_options", lambda _context: ("https://iam.example.test", None, True))
-    monkeypatch.setattr(access_key_expiration_service, "RGWIAMService", lambda *_args, **_kwargs: fake)
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", lambda *_args, **_kwargs: fake)
     _patch_audit(monkeypatch)
 
     result = AccessKeyExpirationService(db_session).run_due()
@@ -625,16 +657,7 @@ def test_missing_iam_provider_key_removes_stale_local_record(db_session, monkeyp
             return []
 
     fake = MissingIamService()
-    monkeypatch.setattr(
-        access_key_expiration_service,
-        "resolve_iam_client_options",
-        lambda _context: ("https://iam.example.test", None, True),
-    )
-    monkeypatch.setattr(
-        access_key_expiration_service,
-        "RGWIAMService",
-        lambda *_args, **_kwargs: fake,
-    )
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", lambda *_args, **_kwargs: fake)
 
     result = AccessKeyExpirationService(db_session).run_due()
 
@@ -687,16 +710,7 @@ def test_iam_provider_must_confirm_key_is_inactive(db_session, monkeypatch):
         )
 
     fake = UnconfirmedIamService()
-    monkeypatch.setattr(
-        access_key_expiration_service,
-        "resolve_iam_client_options",
-        lambda _context: ("https://iam.example.test", None, True),
-    )
-    monkeypatch.setattr(
-        access_key_expiration_service,
-        "RGWIAMService",
-        lambda *_args, **_kwargs: fake,
-    )
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", lambda *_args, **_kwargs: fake)
 
     result = AccessKeyExpirationService(db_session).run_due()
 
