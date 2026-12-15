@@ -248,6 +248,11 @@ A failed restoration is reported explicitly without skipping the remaining
 restorations. Post-commit synchronization and serialization are outside this
 scope and cannot undo an already committed update.
 
+Managed RGW User settings capture the requested quota and bucket limit from a
+single Admin Ops user response after checking `users_write`, the exact tenant
+and UID, and ownership of the stored access key. All requested rollback values
+must be present before any remote mutation is attempted.
+
 Ceph Admin bucket linking requires the resolved target's RGW account ID or
 user UID and tenant to match the selected target; missing or contradictory
 identifiers block the mutation. Link and unlink send the source bucket with an

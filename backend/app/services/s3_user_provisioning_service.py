@@ -18,9 +18,9 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_metrics_service import S3UserMetricsService
-from app.services.s3_user_quota_service import S3UserQuotaService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
+from app.services.s3_user_rgw_settings_service import S3UserRgwSettingsService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.services.tags_service import TagsService
 from app.utils.rgw_payloads import split_rgw_tenant_uid
@@ -46,14 +46,14 @@ class S3UserProvisioningService:
         *,
         repository: S3UserRepository | None = None,
         rgw_context: S3UserRgwContextService | None = None,
-        quota: S3UserQuotaService | None = None,
+        rgw_settings: S3UserRgwSettingsService | None = None,
         metrics: S3UserMetricsService | None = None,
         tags: TagsService | None = None,
     ) -> None:
         self.db = db
         self.repository = repository or S3UserRepository(db)
         self.rgw_context = rgw_context or S3UserRgwContextService(db)
-        self.quota = quota or S3UserQuotaService(self.rgw_context)
+        self.rgw_settings = rgw_settings or S3UserRgwSettingsService(self.rgw_context)
         self.metrics = metrics or S3UserMetricsService()
         self.tags = tags or TagsService(db)
 
@@ -204,7 +204,7 @@ class S3UserProvisioningService:
                 storage_endpoint_id=endpoint.id,
                 storage_endpoint=endpoint,
             )
-            self.quota.update(
+            self.rgw_settings.set_initial_quota(
                 context,
                 payload.quota_max_size_bytes,
                 payload.quota_max_objects,

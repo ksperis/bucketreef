@@ -9,9 +9,9 @@ from app.models.s3_account import S3AccountUpdate
 from app.models.s3_user import S3UserUpdate
 from app.services.s3_account_limits_service import S3AccountLimitsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
-from app.services.s3_user_limits_service import S3UserLimitsService
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
+from app.services.s3_user_rgw_settings_service import S3UserRgwSettingsService
 
 
 class _FakeAdmin:
@@ -28,6 +28,7 @@ class _FakeAdmin:
         self.account_updates: list[tuple[str, dict[str, int]]] = []
         self.user_updates: list[tuple[str, str | None, int]] = []
         self.user_reads: list[tuple[str, str | None]] = []
+        self.user_quota_updates: list[tuple[str, str | None, int | None, int | None, bool]] = []
 
     def get_user_by_access_key(self, _access_key: str, allow_not_found: bool = False):
         assert allow_not_found is True
@@ -60,6 +61,10 @@ class _FakeAdmin:
         assert max_buckets is not None
         self.user_updates.append((uid, tenant, max_buckets))
         return {"uid": uid, "tenant": tenant or "", "max_buckets": max_buckets}
+
+    def set_user_quota(self, uid, *, tenant=None, max_size_bytes=None, max_objects=None, enabled=True):
+        self.user_quota_updates.append((uid, tenant, max_size_bytes, max_objects, enabled))
+        return {"ok": True}
 
 
 class _AccountRgwContext:
@@ -190,11 +195,11 @@ def test_account_limit_snapshot_rejects_conflicting_account_identity():
 )
 def test_user_limit_updates_preserve_field_presence(payload: S3UserUpdate, expected: int):
     admin = _FakeAdmin(user={"max_buckets": 7})
-    service = S3UserLimitsService(_UserRgwContext(admin))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin))
     context = SimpleNamespace(rgw_user_uid="alice")
 
-    snapshot = service.capture(context)
-    service.update(snapshot, payload)
+    snapshot = service.capture(context, payload)
+    service.apply_update(snapshot, payload, lambda *_: None)
 
     assert admin.user_updates == [("alice", "team-a", expected)]
     assert admin.user_reads == [("alice", "team-a")]
@@ -202,29 +207,29 @@ def test_user_limit_updates_preserve_field_presence(payload: S3UserUpdate, expec
 
 def test_user_limit_omission_is_unchanged():
     admin = _FakeAdmin(user={"max_buckets": 7})
-    service = S3UserLimitsService(_UserRgwContext(admin))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin))
     context = SimpleNamespace(rgw_user_uid="alice")
     payload = S3UserUpdate()
 
     assert service.requested(payload) is False
-    service.update(service.capture(context), payload)
+    service.apply_update(service.capture(context, payload), payload, lambda *_: pytest.fail("unexpected restoration"))
     assert admin.user_updates == []
 
 
 def test_user_limit_update_requires_users_write():
     admin = _FakeAdmin(caps="users=read", user={"max_buckets": 7})
-    service = S3UserLimitsService(_UserRgwContext(admin))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin))
 
     with pytest.raises(ValueError, match="users_write"):
-        service.capture(SimpleNamespace(rgw_user_uid="alice"))
+        service.capture(SimpleNamespace(rgw_user_uid="alice"), S3UserUpdate(max_buckets=12))
 
 
 def test_user_limit_snapshot_rejects_missing_value():
     admin = _FakeAdmin()
-    service = S3UserLimitsService(_UserRgwContext(admin))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin))
 
     with pytest.raises(ValueError, match="max_buckets"):
-        service.capture(SimpleNamespace(rgw_user_uid="alice"))
+        service.capture(SimpleNamespace(rgw_user_uid="alice"), S3UserUpdate(max_buckets=12))
 
     assert admin.user_updates == []
 
@@ -232,29 +237,54 @@ def test_user_limit_snapshot_rejects_missing_value():
 @pytest.mark.parametrize("previous", [-1, 0, 7])
 def test_user_limit_restore_preserves_original_value(previous):
     admin = _FakeAdmin(user={"max_buckets": previous})
-    service = S3UserLimitsService(_UserRgwContext(admin))
-    snapshot = service.capture(SimpleNamespace(rgw_user_uid="alice"))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin))
+    payload = S3UserUpdate(max_buckets=12)
+    snapshot = service.capture(SimpleNamespace(rgw_user_uid="alice"), payload)
+    restorations = []
 
-    service.update(snapshot, S3UserUpdate(max_buckets=12))
-    service.restore(snapshot)
+    service.apply_update(snapshot, payload, lambda _, restore: restorations.append(restore))
+    assert len(restorations) == 1
+    restorations[0]()
 
     assert admin.user_updates == [("alice", "team-a", 12), ("alice", "team-a", previous)]
 
 
 def test_user_limit_capture_rejects_mismatched_uid_and_tenant():
     admin = _FakeAdmin(user={"uid": "bob", "tenant": "team-b", "max_buckets": 7})
-    service = S3UserLimitsService(_UserRgwContext(admin, tenant="team-a"))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin, tenant="team-a"))
 
     with pytest.raises(ValueError, match="different user identity|another tenant"):
-        service.capture(SimpleNamespace(rgw_user_uid="alice"))
+        service.capture(SimpleNamespace(rgw_user_uid="alice"), S3UserUpdate(max_buckets=12))
 
 
 def test_user_limit_capture_rejects_missing_stored_key():
     admin = _FakeAdmin(user={"max_buckets": 7, "keys": []})
-    service = S3UserLimitsService(_UserRgwContext(admin))
+    service = S3UserRgwSettingsService(_UserRgwContext(admin))
 
     with pytest.raises(ValueError, match="no longer owns its stored access key"):
-        service.capture(SimpleNamespace(rgw_user_uid="alice"))
+        service.capture(SimpleNamespace(rgw_user_uid="alice"), S3UserUpdate(max_buckets=12))
 
     assert admin.user_updates == []
     assert admin.user_reads == [("alice", "team-a")]
+
+
+def test_combined_user_settings_keep_verified_tenant_for_mutations_and_restorations():
+    admin = _FakeAdmin(user={
+        "max_buckets": 7,
+        "user_quota": {"enabled": True, "max_size": 4096, "max_objects": 20},
+    })
+    service = S3UserRgwSettingsService(_UserRgwContext(admin, tenant="team-a"))
+    payload = S3UserUpdate(max_buckets=None, quota_max_objects=25)
+    snapshot = service.capture(SimpleNamespace(rgw_user_uid="alice"), payload)
+    restorations = []
+
+    service.apply_update(snapshot, payload, lambda _, restore: restorations.append(restore))
+    for restore in reversed(restorations):
+        restore()
+
+    assert admin.user_reads == [("alice", "team-a")]
+    assert admin.user_updates == [("alice", "team-a", 0), ("alice", "team-a", 7)]
+    assert admin.user_quota_updates == [
+        ("alice", "team-a", None, 25, True),
+        ("alice", "team-a", 4096, 20, True),
+    ]

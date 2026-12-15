@@ -9,9 +9,9 @@ from app.services.s3_user_import_service import S3UserImportService
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_provisioning_service import S3UserProvisioningService
 from app.services.s3_user_query_service import S3UserQueryService
-from app.services.s3_user_quota_service import S3UserQuotaService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
+from app.services.s3_user_rgw_settings_service import S3UserRgwSettingsService
 from app.services.tags_service import TagsService
 from app.models.s3_user import (
     S3User as S3UserSchema,
@@ -25,14 +25,14 @@ class S3UsersService:
         self.associations = S3UserAssociationsService(db)
         self.metrics = S3UserMetricsService()
         self.rgw_context = S3UserRgwContextService(db)
-        self.quota = S3UserQuotaService(self.rgw_context)
+        self.rgw_settings = S3UserRgwSettingsService(self.rgw_context)
         self.repository = S3UserRepository(db)
         self.tags = TagsService(db)
         self.provisioning = S3UserProvisioningService(
             db,
             repository=self.repository,
             rgw_context=self.rgw_context,
-            quota=self.quota,
+            rgw_settings=self.rgw_settings,
             metrics=self.metrics,
             tags=self.tags,
         )

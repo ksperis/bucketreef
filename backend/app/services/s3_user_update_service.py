@@ -2,8 +2,6 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from functools import partial
-
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -18,11 +16,10 @@ from app.services.s3_execution_context import S3ExecutionContext
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_user_associations_service import S3UserAssociationsService
-from app.services.s3_user_limits_service import S3UserLimitsService
 from app.services.s3_user_query_service import S3UserQueryService
-from app.services.s3_user_quota_service import S3UserQuotaService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
+from app.services.s3_user_rgw_settings_service import S3UserRgwSettingsService
 from app.services.tags_service import TagsService
 
 
@@ -34,11 +31,9 @@ class S3UserUpdateService:
         db: Session,
         *,
         repository: S3UserRepository | None = None,
-        quota: S3UserQuotaService | None = None,
         associations: S3UserAssociationsService | None = None,
         tags: TagsService | None = None,
         query: S3UserQueryService | None = None,
-        limits: S3UserLimitsService | None = None,
     ) -> None:
         self.db = db
         self.repository = repository or S3UserRepository(db)
@@ -50,48 +45,26 @@ class S3UserUpdateService:
             associations=self.associations,
             tags=self.tags,
         )
-        rgw_context = S3UserRgwContextService(db)
-        if quota is None:
-            quota = S3UserQuotaService(rgw_context)
-        self.quota = quota
-        self.limits = limits or S3UserLimitsService(rgw_context)
+        self.rgw_settings = S3UserRgwSettingsService(S3UserRgwContextService(db))
 
     def update_user(self, user_id: int, payload: S3UserUpdate) -> S3UserSchema:
         s3_user = self.repository.get(user_id)
         self.repository.ensure_not_pending_deletion(user_id)
         self._validate_update(s3_user, payload)
 
-        quota_requested = bool(
-            {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set
-        )
-        limits_requested = self.limits.requested(payload)
-        remote_requested = quota_requested or limits_requested
-        quota_context = S3ExecutionContext.from_s3_user(s3_user) if remote_requested else None
+        remote_requested = self.rgw_settings.requested(payload)
+        settings_context = S3ExecutionContext.from_s3_user(s3_user) if remote_requested else None
         expected_identity = self._identity(s3_user) if remote_requested else None
-        if quota_context is not None:
+        if settings_context is not None:
             # Keep endpoint configuration available without reopening the read transaction.
-            if quota_context.storage_endpoint is not None:
-                self.db.expunge(quota_context.storage_endpoint)
-            quota_context.source_s3_user = None
+            if settings_context.storage_endpoint is not None:
+                self.db.expunge(settings_context.storage_endpoint)
+            settings_context.source_s3_user = None
             self.db.rollback()
-        quota_before = (
-            self.quota.capture(quota_context)
-            if quota_requested and quota_context is not None
-            else None
-        )
-        limits_before = self.limits.capture(quota_context) if limits_requested and quota_context is not None else None
+        settings_before = self.rgw_settings.capture(settings_context, payload) if settings_context is not None else None
         with compensate_failed_rgw_update(self.db, subject="user", resource_id=user_id) as register:
-            if quota_before is not None:
-                register("quota", partial(self.quota.restore, quota_before))
-                self.quota.update_captured(
-                    quota_before,
-                    payload.quota_max_size_bytes,
-                    payload.quota_max_objects,
-                    fields=payload.model_fields_set,
-                )
-            if limits_before is not None:
-                register("limits", partial(self.limits.restore, limits_before))
-                self.limits.update(limits_before, payload)
+            if settings_before is not None:
+                self.rgw_settings.apply_update(settings_before, payload, register)
 
             def persist_local_update_once(write_db: Session) -> list[int]:
                 write_service = S3UserUpdateService(write_db)

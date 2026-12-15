@@ -121,7 +121,15 @@ class FakeRGWAdmin:
         quota = payload.get("user_quota", {"enabled": enabled, "max_size": size, "max_objects": objects})
         if quota is not None:
             result["user_quota"] = dict(quota)
+        if "max_buckets" in payload:
+            result["max_buckets"] = payload["max_buckets"]
         return result
+
+    def update_user(self, uid: str, *, tenant: Optional[str] = None, max_buckets: int):
+        if tenant is not None:
+            raise RGWAdminError("tenant not supported in fake")
+        self.remote_users[uid]["max_buckets"] = max_buckets
+        return {"uid": uid, "max_buckets": max_buckets}
 
     def create_access_key(self, uid: str, tenant: Optional[str] = None, *, access_key=None, secret_key=None):
         if tenant is not None:
@@ -1775,9 +1783,11 @@ def test_update_user_rejects_local_identity_change_and_restores_quota(db_session
     assert row.rgw_access_key == "NEW-KEY"
 
 
-def test_update_user_restores_remote_limit_when_combined_service_override_commit_fails(
+@pytest.mark.parametrize("commit_fails", [False, True])
+def test_update_user_combines_verified_settings_capture_and_compensation(
     db_session,
     monkeypatch,
+    commit_fails,
 ):
     endpoint = _seed_ceph_endpoint(db_session)
     fake = FakeRGWAdmin()
@@ -1791,46 +1801,78 @@ def test_update_user_restores_remote_limit_when_combined_service_override_commit
         )
     )
 
-    class FakeLimits:
-        def __init__(self) -> None:
-            self.value = 6
-            self.updated = 0
-            self.restored = 0
+    uid = "limit-rollback"
+    fake.remote_users[uid]["max_buckets"] = 6
+    fake.quota_by_uid[uid] = (False, 4096, -1)
+    reads = []
+    mutations = []
+    get_user = fake.get_user
+    get_admin = fake.get_user_by_access_key
+    set_quota = fake.set_user_quota
+    set_limit = fake.update_user
 
-        @staticmethod
-        def requested(payload: S3UserUpdate) -> bool:
-            return "max_buckets" in payload.model_fields_set
+    def read_user(*args, **kwargs):
+        if not mutations:
+            assert not db_session.in_transaction()
+            reads.append("user")
+        return get_user(*args, **kwargs)
 
-        def capture(self, context):
-            return SimpleNamespace(uid=context.rgw_user_uid, max_buckets=self.value)
+    def read_admin(*args, **kwargs):
+        if not mutations:
+            assert not db_session.in_transaction()
+            reads.append("admin")
+        return get_admin(*args, **kwargs)
 
-        def update(self, _snapshot, payload: S3UserUpdate) -> None:
-            self.updated += 1
-            self.value = 0 if payload.max_buckets is None else payload.max_buckets
+    def write_quota(*args, **kwargs):
+        assert not db_session.in_transaction()
+        mutations.append("quota")
+        return set_quota(*args, **kwargs)
 
-        def restore(self, snapshot) -> None:
-            self.restored += 1
-            self.value = snapshot.max_buckets
+    def write_limit(*args, **kwargs):
+        assert not db_session.in_transaction()
+        mutations.append("limit")
+        return set_limit(*args, **kwargs)
 
-    limits = FakeLimits()
-
-    with fail_next_transaction_commit(db_session):
-        with pytest.raises(RuntimeError, match="commit failed"):
-            S3UserUpdateService(db_session, limits=limits).update_user(
-                created.id,
-                S3UserUpdate(
-                    allow_bucket_usage_stats=True,
-                    max_buckets=12,
-                ),
-            )
-
-    assert limits.updated == 1
-    assert limits.restored == 1
-    assert limits.value == 6
+    monkeypatch.setattr(fake, "get_user", read_user)
+    monkeypatch.setattr(fake, "get_user_by_access_key", read_admin)
+    monkeypatch.setattr(fake, "set_user_quota", write_quota)
+    monkeypatch.setattr(fake, "update_user", write_limit)
+    payload = S3UserUpdate(allow_bucket_usage_stats=True, max_buckets=12, quota_max_objects=25)
+    if commit_fails:
+        with fail_next_transaction_commit(db_session):
+            with pytest.raises(RuntimeError, match="commit failed"):
+                S3UserUpdateService(db_session).update_user(created.id, payload)
+        assert mutations == ["quota", "limit", "limit", "quota"]
+        assert fake.remote_users[uid]["max_buckets"] == 6
+        assert fake.quota_by_uid[uid] == (False, 4096, -1)
+    else:
+        updated = S3UserUpdateService(db_session).update_user(created.id, payload)
+        assert mutations == ["quota", "limit"]
+        assert updated.max_buckets == 12
+        assert updated.quota_max_objects == 25
+        assert fake.remote_users[uid]["max_buckets"] == 12
+        assert fake.quota_by_uid[uid] == (True, -1, 25)
+    assert reads == ["admin", "user"]
     db_session.expire_all()
     record = db_session.get(S3User, created.id)
     assert record is not None
-    assert record.allow_bucket_usage_stats is None
+    assert record.allow_bucket_usage_stats is (None if commit_fails else True)
+
+
+def test_update_user_combined_settings_reject_incomplete_limit_before_quota_mutation(db_session, monkeypatch):
+    endpoint = _seed_ceph_endpoint(db_session)
+    fake = FakeRGWAdmin()
+    service = _build_service(db_session, monkeypatch, fake)
+    created = service.create_user(S3UserCreate(
+        name="Incomplete settings", uid="incomplete-settings", rgw_tenant="", storage_endpoint_id=endpoint.id,
+    ))
+    monkeypatch.setattr(fake, "set_user_quota", lambda **_: pytest.fail("must not mutate RGW"))
+    monkeypatch.setattr(fake, "update_user", lambda *_, **__: pytest.fail("must not mutate RGW"))
+
+    with pytest.raises(ValueError, match="max_buckets"):
+        S3UserUpdateService(db_session).update_user(
+            created.id, S3UserUpdate(quota_max_objects=25, max_buckets=12),
+        )
 
 
 def test_update_user_quota_failure_after_remote_mutation_restores_snapshot(
