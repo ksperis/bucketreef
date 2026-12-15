@@ -2,6 +2,46 @@ import { test, expect } from "@playwright/test";
 import { demoApi, openDemo } from "./helpers";
 import demoVersion from "../../demo-data-version.json" with { type: "json" };
 
+test("demo revokes saved Alex Martin Browser grants from version 12 data", async ({ page }) => {
+  await openDemo(page, "/admin?demoPersona=admin");
+  expect((await demoApi(page, "/admin/users/1", "PATCH", {
+    account_links: [{ account_id: 104, manager_role: null, portal_role: null, browser_mode: "personal_iam", allow_manager_browser_data_access: false }],
+    s3_user_links: [{ s3_user_id: 10100, manager_access: false, browser_mode: "personal_key", allow_manager_browser_data_access: false }],
+    browser_s3_connection_ids: [301],
+  })).status).toBe(200);
+  expect((await demoApi(page, "/admin/users/2", "PATCH", { full_name: "Saved local manager" })).status).toBe(200);
+  expect((await demoApi(page, "/me/workspace-access")).data.browser.available).toBe(true);
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("bucketreef-demo", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("demo", "readwrite");
+      const store = tx.objectStore("demo");
+      const read = store.get("state");
+      read.onsuccess = () => store.put({ ...read.result, demoDataVersion: 12 }, "state");
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+
+  for (let reload = 0; reload < 2; reload++) {
+    await page.reload();
+    await expect(page.locator("main")).toBeVisible();
+    expect((await demoApi(page, "/users/me")).data.full_name).toBe("Alex Martin");
+    expect((await demoApi(page, "/me/workspace-access")).data).toMatchObject({
+      admin: { available: true }, browser: { available: false, context_count: 0 }, default_workspace: "admin",
+    });
+    await expect(page.getByRole("button", { name: "Switch workspace", exact: true })).toHaveCount(0);
+    expect((await demoApi(page, "/me/execution-contexts?workspace=browser")).data).toEqual([]);
+    for (const context of ["104", "s3u-10100", "conn-301"]) {
+      expect((await demoApi(page, `/browser/buckets?context_id=${context}`)).status).toBe(403);
+    }
+    expect((await demoApi(page, "/admin/users/1")).data).toMatchObject({ account_links: [], s3_user_links: [], s3_connection_details: [] });
+    expect((await demoApi(page, "/admin/users/2")).data.full_name).toBe("Saved local manager");
+  }
+});
+
 test("demo removes saved Manager Browser association grants from version 10 data", async ({ page }) => {
   await openDemo(page, "/admin?demoPersona=admin");
   await page.evaluate(() => new Promise<void>((resolve, reject) => {

@@ -88,6 +88,49 @@ export function removeRedundantPrincipalStorageDetails(state: Pick<DemoState, "u
   }
 }
 
+export function revokeAdministratorBrowserGrants(
+  state: Pick<DemoState, "users" | "groups" | "accounts" | "connections">,
+): void {
+  const admin = state.users.find(user => user.id === personaIds.admin);
+  if (!admin) return;
+
+  admin.account_links = admin.account_links.flatMap(link =>
+    link.browser_mode ? (link.manager_role || link.portal_role ? [{ ...link, browser_mode: null }] : []) : [link]);
+  admin.s3_user_links = admin.s3_user_links.flatMap(link =>
+    link.browser_mode ? (link.manager_access ? [{ ...link, browser_mode: null }] : []) : [link]);
+
+  const browserGroupIds = new Set(state.accounts.flatMap(account => account.group_links
+    .filter(link => link.browser_mode).map(link => link.group_id)));
+  for (const account of state.accounts) {
+    account.user_links = account.user_links.flatMap(link => {
+      if (link.user_id !== admin.id || !link.browser_mode) return [link];
+      return link.manager_role || link.portal_role ? [{ ...link, browser_mode: null }] : [];
+    });
+  }
+  for (const connection of state.connections) {
+    if (connection.is_shared) {
+      connection.group_details.filter(link => link.browser_access).forEach(link => browserGroupIds.add(link.id));
+      connection.user_details = connection.user_details.flatMap(link => {
+        if (link.id !== admin.id || !link.browser_access) return [link];
+        return link.manager_access ? [{ ...link, browser_access: false }] : [];
+      });
+      connection.user_count = connection.user_details.length;
+    } else if (connection.created_by_user_id === admin.id) {
+      connection.access_browser = false;
+    }
+  }
+  // Grants are cumulative. Remove only Alex's membership of Browser-granting
+  // groups, keeping the group itself and its other members unchanged.
+  for (const group of state.groups) {
+    if (browserGroupIds.has(group.id) || group.s3_user_links.some(link => link.browser_mode)) {
+      group.user_details = group.user_details.filter(member => member.id !== admin.id);
+    }
+  }
+  admin.group_details = state.groups.filter(group => group.user_details.some(member => member.id === admin.id))
+    .map(group => ({ id: group.id, name: group.name }));
+  refreshConnectionDetails(state);
+}
+
 export function disableManagerBrowserAssociationGrants(
   state: Pick<DemoState, "users" | "groups" | "accounts">,
 ): void {
@@ -199,6 +242,11 @@ export async function loadState(): Promise<DemoState | null> {
       if (envelope?.demoDataVersion === 11) {
         removeRedundantPrincipalStorageDetails(envelope.state);
         envelope.demoDataVersion = 12;
+        store.put(envelope, "state");
+      }
+      if (envelope?.demoDataVersion === 12) {
+        revokeAdministratorBrowserGrants(envelope.state);
+        envelope.demoDataVersion = 13;
         store.put(envelope, "state");
       }
     };

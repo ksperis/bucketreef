@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buckets } from "./buckets";
 import { governance } from "./governance";
 import { currentUser, type DemoRequest } from "./http";
-import { updateAdministratorGrants, updateMemberGrants } from "./persistence";
+import { revokeAdministratorBrowserGrants, updateAdministratorGrants, updateMemberGrants } from "./persistence";
 import { readModels } from "./readModels";
 import { createSeed, settings, type Persona } from "./state";
 
@@ -102,6 +102,58 @@ describe("demo profile workspaces", () => {
     governance(update);
     const revoked = await readModels(request(state, "admin", "/me/workspace-access"))!.json();
     expect(revoked).toMatchObject({ ceph_admin: { available: false }, portal: { available: false }, browser: { available: false } });
+  });
+
+  it("revokes all saved Browser grants for Alex without changing other personas", async () => {
+    const state = createSeed();
+    const admin = currentUser(state, "admin");
+    expect(admin.full_name).toBe("Alex Martin");
+    const update = (path: string, body: Record<string, unknown>) => {
+      const patch = request(state, "admin", path);
+      patch.method = "PATCH";
+      patch.body = body;
+      governance(patch);
+    };
+    update("/admin/groups/203", { account_links: [{ account_id: 101, manager_role: null, portal_role: null, browser_mode: "personal_iam", allow_manager_browser_data_access: false }] });
+    update("/admin/groups/204", { s3_user_links: [{ s3_user_id: 10100, manager_access: false, browser_mode: "personal_key", allow_manager_browser_data_access: false }] });
+    update("/admin/groups/202", { browser_s3_connection_ids: [301] });
+    update("/admin/users/1", {
+      account_links: [
+        { account_id: 101, manager_role: null, portal_role: null, browser_mode: "personal_iam", allow_manager_browser_data_access: false },
+        { account_id: 104, manager_role: "account_administrator", portal_role: null, browser_mode: "personal_iam", allow_manager_browser_data_access: false },
+      ],
+      s3_user_links: [
+        { s3_user_id: 10100, manager_access: false, browser_mode: "personal_key", allow_manager_browser_data_access: false },
+        { s3_user_id: 10200, manager_access: true, browser_mode: "personal_key", allow_manager_browser_data_access: false },
+      ],
+      group_ids: [202, 203, 204, 206],
+      s3_connection_ids: [302], browser_s3_connection_ids: [301, 302],
+    });
+    const privateConnection = { ...structuredClone(state.connections.find(connection => connection.id === 303)!), id: 304, created_by_user_id: admin.id, access_manager: true };
+    state.connections.push(privateConnection);
+    const otherUsers = structuredClone(state.users.filter(user => user.id !== admin.id));
+    const otherGroupMembers = structuredClone(state.groups.map(group => group.user_details.filter(member => member.id !== admin.id)));
+    const otherAccountLinks = structuredClone(state.accounts.map(account => account.user_links.filter(link => link.user_id !== admin.id)));
+    const otherConnections = structuredClone(state.connections.filter(connection => connection.id !== 304).map(connection => connection.user_details.filter(member => member.id !== admin.id)));
+    expect(await readModels(request(state, "admin", "/me/workspace-access"))!.json()).toMatchObject({ browser: { available: true } });
+
+    revokeAdministratorBrowserGrants(state);
+
+    expect(await readModels(request(state, "admin", "/me/workspace-access"))!.json()).toMatchObject({ admin: { available: true }, browser: { available: false, context_count: 0 } });
+    expect(await readModels(request(state, "admin", "/me/execution-contexts?workspace=browser"))!.json()).toEqual([]);
+    for (const context of ["101", "104", "s3u-10100", "s3u-10200", "conn-301", "conn-302", "conn-304"]) {
+      expect(() => buckets(request(state, "admin", `/browser/buckets?context_id=${context}`))).toThrow(expect.objectContaining({ status: 403 }));
+    }
+    expect(admin.account_links).toEqual([{ account_id: 104, manager_role: "account_administrator", portal_role: null, browser_mode: null, allow_manager_browser_data_access: false }]);
+    expect(admin.s3_user_links).toEqual([{ s3_user_id: 10200, manager_access: true, browser_mode: null, allow_manager_browser_data_access: false }]);
+    expect(admin.group_details).toEqual([{ id: 206, name: "Contractors" }]);
+    expect(admin.s3_connection_details).toMatchObject([{ id: 302, manager_access: true, browser_access: false }]);
+    expect(privateConnection).toMatchObject({ access_manager: true, access_browser: false });
+    expect(state.users.filter(user => user.id !== admin.id)).toEqual(otherUsers);
+    expect(state.groups.map(group => group.user_details.filter(member => member.id !== admin.id))).toEqual(otherGroupMembers);
+    expect(state.accounts.map(account => account.user_links.filter(link => link.user_id !== admin.id))).toEqual(otherAccountLinks);
+    expect(state.connections.filter(connection => connection.id !== 304).map(connection => connection.user_details.filter(member => member.id !== admin.id))).toEqual(otherConnections);
+    expect(await readModels(request(state, "browser-user", "/me/workspace-access"))!.json()).toMatchObject({ browser: { available: true, context_count: 1 } });
   });
 
   it("preserves tool grants when unrelated Admin edits are made", async () => {
