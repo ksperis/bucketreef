@@ -9,6 +9,7 @@ from app.models.app_settings import AppSettings
 from app.models.session import SessionCapabilities
 
 from app.routers.manager import context as context_router
+from app.services import access_key_metadata_service
 from app.services.s3_execution_context import S3ExecutionContext
 
 
@@ -100,6 +101,7 @@ def test_manager_context_loads_app_settings_once(db_session, monkeypatch, actor)
         return settings
 
     monkeypatch.setattr(context_router, "load_app_settings_for_db", load_once)
+    monkeypatch.setattr(access_key_metadata_service, "load_app_settings_for_db", load_once)
 
     context_router.get_manager_context(
         context=_context("account"),

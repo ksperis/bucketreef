@@ -59,7 +59,7 @@ def list_ceph_access_keys(
         metadata_service.apply_metadata(
             keys,
             metadata_service.s3_user_metadata(source_id),
-            include_labels=metadata_service.metadata_enabled_for_context(context),
+            include_labels=metadata_service.availability_for_context(context).metadata,
         )
         managed = {
             row.access_key_id: row

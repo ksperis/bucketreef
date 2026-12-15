@@ -240,7 +240,7 @@ def list_access_keys(
             metadata_service.apply_metadata(
                 keys,
                 metadata_service.iam_metadata(context.id, user_name),
-                include_labels=metadata_service.metadata_enabled_for_context(context),
+                include_labels=metadata_service.availability_for_context(context).metadata,
             )
         source = iam_source_reference(context)
         if source is not None:

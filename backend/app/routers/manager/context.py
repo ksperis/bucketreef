@@ -303,9 +303,11 @@ def _manager_feature_availability(
     context: S3ExecutionContext,
     actor: ManagerActor,
     db: Session,
-    resolved_access: Optional[ResolvedUserAccess],
+    app_settings: AppSettings,
 ) -> _ManagerFeatureAvailability:
-    access_key_metadata = AccessKeyMetadataService(db)
+    access_keys = AccessKeyMetadataService(db).availability_for_context(
+        context, policies=app_settings.manager.feature_policies,
+    )
     is_ui_user = isinstance(actor, User)
     return _ManagerFeatureAvailability(
         bucket_quota=(
@@ -318,8 +320,8 @@ def _manager_feature_availability(
             if is_ui_user
             else False
         ),
-        access_key_metadata=access_key_metadata.metadata_enabled_for_context(context),
-        access_key_expiration=access_key_metadata.expiration_enabled_for_context(context),
+        access_key_metadata=access_keys.metadata,
+        access_key_expiration=access_keys.expiration,
     )
 
 
@@ -354,7 +356,7 @@ def get_manager_context(
         access_mode,
         connection_iam_identity,
     )
-    availability = _manager_feature_availability(context, actor, db, resolved_access)
+    availability = _manager_feature_availability(context, actor, db, app_settings)
     limits = _manager_limits(
         context,
         include_limits=include_limits,

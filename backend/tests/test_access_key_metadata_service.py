@@ -15,6 +15,7 @@ from tests.feature_policy_fixtures import manager_settings_fixture
 from app.db import ManagerAccessKeyMetadata, S3Account, S3User, StorageEndpoint
 from app.core.domain_enums import StorageProvider
 from app.models.access_key_metadata import AccessKeyMetadataInput
+from app.models.feature_policy import FeaturePolicy, ManagerFeaturePolicies
 from app.models.iam import AccessKey
 from app.models.s3_user import S3UserGeneratedKey
 from app.services import access_key_metadata_service
@@ -86,21 +87,21 @@ def test_access_key_metadata_requires_global_and_resource_opt_in(db_session, mon
     account.allow_access_key_metadata = True
     s3_user.allow_access_key_metadata = True
     db_session.commit()
-    assert service.metadata_enabled_for_context(account_context) is False
-    assert service.metadata_enabled_for_context(user_context) is False
+    assert service.availability_for_context(account_context).metadata is False
+    assert service.availability_for_context(user_context).metadata is False
 
     _set_global_feature(monkeypatch, True)
     account.allow_access_key_metadata = False
     s3_user.allow_access_key_metadata = False
     db_session.commit()
-    assert service.metadata_enabled_for_context(account_context) is False
-    assert service.metadata_enabled_for_context(user_context) is False
+    assert service.availability_for_context(account_context).metadata is False
+    assert service.availability_for_context(user_context).metadata is False
 
     account.allow_access_key_metadata = True
     s3_user.allow_access_key_metadata = True
     db_session.commit()
-    assert service.metadata_enabled_for_context(account_context) is True
-    assert service.metadata_enabled_for_context(user_context) is True
+    assert service.availability_for_context(account_context).metadata is True
+    assert service.availability_for_context(user_context).metadata is True
 
 
 def test_iam_metadata_round_trip_clear_and_principal_cleanup(db_session):
@@ -371,16 +372,16 @@ def test_expiration_requires_global_resource_and_scheduler_opt_in(db_session, mo
             access_key_expiration=True,
         ),
     )
-    assert service.expiration_enabled_for_context(account_context) is True
-    assert service.expiration_enabled_for_context(user_context) is True
+    assert service.availability_for_context(account_context).expiration is True
+    assert service.availability_for_context(user_context).expiration is True
 
     s3_user.allow_access_key_management = False
     db_session.commit()
-    assert service.expiration_enabled_for_context(user_context) is False
+    assert service.availability_for_context(user_context).expiration is False
 
     account.allow_access_key_expiration = False
     db_session.commit()
-    assert service.expiration_enabled_for_context(account_context) is False
+    assert service.availability_for_context(account_context).expiration is False
 
     account.allow_access_key_expiration = True
     db_session.commit()
@@ -389,7 +390,52 @@ def test_expiration_requires_global_resource_and_scheduler_opt_in(db_session, mo
         "get_settings",
         lambda: SimpleNamespace(scheduled_jobs_enabled=False),
     )
-    assert service.expiration_enabled_for_context(account_context) is False
+    assert service.availability_for_context(account_context).expiration is False
+
+
+def test_access_key_availability_resolves_independent_gates_from_one_snapshot(db_session, monkeypatch):
+    endpoint = _storage_endpoint(db_session)
+    account = _account(db_session, endpoint, enabled=True)
+    account.allow_access_key_expiration = True
+    db_session.commit()
+    context = S3ExecutionContext.from_account(account)
+    policies = ManagerFeaturePolicies(
+        access_key_metadata=FeaturePolicy.DISABLED,
+        access_key_expiration=FeaturePolicy.TARGETED,
+    )
+    monkeypatch.setattr(access_key_metadata_service, "get_settings", lambda: SimpleNamespace(scheduled_jobs_enabled=True))
+    gets = []
+    original_get = db_session.get
+
+    def get_resource(model, identifier):
+        gets.append((model, identifier))
+        return original_get(model, identifier)
+
+    def unexpected_settings_load(_db):
+        pytest.fail("Provided policy snapshot must be reused")
+
+    monkeypatch.setattr(db_session, "get", get_resource)
+    monkeypatch.setattr(access_key_metadata_service, "load_app_settings_for_db", unexpected_settings_load)
+    service = AccessKeyMetadataService(db_session)
+
+    availability = service.availability_for_context(context, policies=policies)
+
+    assert availability.metadata is False
+    assert availability.expiration is True
+    assert gets == [(S3Account, account.id)]
+
+    policies.access_key_metadata = FeaturePolicy.DEFAULT_ON
+    endpoint.provider = StorageProvider.AWS.value
+    availability = service.availability_for_context(context, policies=policies)
+    assert availability.metadata is True
+    assert availability.expiration is False
+
+    context.context_kind = "session"
+    gets.clear()
+    availability = service.availability_for_context(context, policies=policies)
+    assert availability.metadata is False
+    assert availability.expiration is False
+    assert gets == []
 
 
 def test_expiration_rejects_naive_datetime():

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Iterable, Optional
 
 from sqlalchemy import delete, select, update
@@ -13,7 +14,7 @@ from app.core.config import get_settings
 from app.core.db_transactions import run_replayable_db_unit
 from app.db import ManagerAccessKeyMetadata, S3Account, S3User
 from app.core.domain_enums import StorageProvider
-from app.models.feature_policy import FeaturePolicy, resolve_feature_policy
+from app.models.feature_policy import FeaturePolicy, ManagerFeaturePolicies, resolve_feature_policy
 from app.models.access_key_metadata import AccessKeyMetadata, AccessKeyMetadataInput
 from app.models.iam import AccessKey
 from app.models.s3_user import S3UserAccessKey, S3UserGeneratedKey
@@ -25,40 +26,53 @@ from app.utils.time import utcnow
 AccessKeyWithMetadata = AccessKey | S3UserAccessKey | S3UserGeneratedKey
 
 
+@dataclass(frozen=True)
+class AccessKeyMetadataAvailability:
+    metadata: bool = False
+    expiration: bool = False
+
+
 class AccessKeyMetadataService:
     def __init__(self, db: Session):
         self.db = db
 
-    def metadata_enabled_for_context(self, context: S3ExecutionContext) -> bool:
-        policy = load_app_settings_for_db(self.db).manager.feature_policies.access_key_metadata
-        if policy == FeaturePolicy.DISABLED:
-            return False
+    def availability_for_context(
+        self,
+        context: S3ExecutionContext,
+        *,
+        policies: ManagerFeaturePolicies | None = None,
+    ) -> AccessKeyMetadataAvailability:
+        if policies is None:
+            policies = load_app_settings_for_db(self.db).manager.feature_policies
+        metadata_possible = policies.access_key_metadata != FeaturePolicy.DISABLED
+        expiration_possible = (
+            policies.access_key_expiration != FeaturePolicy.DISABLED
+            and get_settings().scheduled_jobs_enabled
+            and context.storage_endpoint is not None
+            and context.storage_endpoint.provider == StorageProvider.CEPH.value
+        )
+        if not metadata_possible and not expiration_possible:
+            return AccessKeyMetadataAvailability()
         if context.context_kind == "account" and context.id is not None:
             resource = self.db.get(S3Account, context.id)
-            return bool(resource and resolve_feature_policy(policy, resource.allow_access_key_metadata).enabled)
-        if context.context_kind == "s3_user" and context.s3_user_id is not None:
+        elif context.context_kind == "s3_user" and context.s3_user_id is not None:
             resource = self.db.get(S3User, context.s3_user_id)
-            return bool(resource and resolve_feature_policy(policy, resource.allow_access_key_metadata).enabled)
-        return False
-
-    def expiration_enabled_for_context(self, context: S3ExecutionContext) -> bool:
-        if not get_settings().scheduled_jobs_enabled:
-            return False
-        policies = load_app_settings_for_db(self.db).manager.feature_policies
-        policy = policies.access_key_expiration
-        if policy == FeaturePolicy.DISABLED:
-            return False
-        endpoint = context.storage_endpoint
-        if endpoint is None or endpoint.provider != StorageProvider.CEPH.value:
-            return False
-        if context.context_kind == "account" and context.id is not None:
-            resource = self.db.get(S3Account, context.id)
-            return bool(resource and resolve_feature_policy(policy, resource.allow_access_key_expiration).enabled)
-        if context.context_kind == "s3_user" and context.s3_user_id is not None:
-            resource = self.db.get(S3User, context.s3_user_id)
-            return bool(resource and resolve_feature_policy(policies.ceph_s3_user_keys, resource.allow_access_key_management).enabled
-                        and resolve_feature_policy(policy, resource.allow_access_key_expiration).enabled)
-        return False
+        else:
+            return AccessKeyMetadataAvailability()
+        if resource is None:
+            return AccessKeyMetadataAvailability()
+        if isinstance(resource, S3User) and expiration_possible:
+            expiration_possible = resolve_feature_policy(
+                policies.ceph_s3_user_keys, resource.allow_access_key_management,
+            ).enabled
+        return AccessKeyMetadataAvailability(
+            metadata=metadata_possible and resolve_feature_policy(
+                policies.access_key_metadata, resource.allow_access_key_metadata,
+            ).enabled,
+            expiration=expiration_possible and resolve_feature_policy(
+                policies.access_key_expiration, resource.allow_access_key_expiration,
+            ).enabled,
+        )
 
     @staticmethod
     def metadata_requested(payload: AccessKeyMetadataInput) -> bool:
@@ -69,10 +83,15 @@ class AccessKeyMetadataService:
         return "expires_at" in payload.model_fields_set
 
     def validate_payload(self, context: S3ExecutionContext, payload: AccessKeyMetadataInput) -> None:
-        if self.metadata_requested(payload) and not self.metadata_enabled_for_context(context):
+        metadata_requested = self.metadata_requested(payload)
+        expiration_requested = self.expiration_requested(payload)
+        if not metadata_requested and not expiration_requested:
+            return
+        availability = self.availability_for_context(context)
+        if metadata_requested and not availability.metadata:
             raise PermissionError("Access-key names and notes are not enabled for this Manager context")
-        if self.expiration_requested(payload):
-            if not self.expiration_enabled_for_context(context):
+        if expiration_requested:
+            if not availability.expiration:
                 raise PermissionError("Access-key expiration is not enabled for this Manager context")
             if payload.expires_at is not None and payload.expires_at <= utcnow():
                 raise ValueError("Access-key expiration must be in the future")
