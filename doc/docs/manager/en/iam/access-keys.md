@@ -126,10 +126,12 @@ credentials.
     key automatically.
 
 !!! note
-    BucketReef interface keys and keys owned by personal access cannot
-    receive an expiration from this inventory because their lifecycle is owned
-    by their dedicated BucketReef workflows. Previously scheduled expirations
-    for protected personal keys are blocked when the scheduler encounters them.
+    BucketReef interface keys, keys owned by personal access and keys of
+    Portal-managed IAM identities cannot receive an expiration from this
+    inventory because their lifecycle is owned by their dedicated BucketReef
+    workflows. Previously scheduled expirations for protected keys are blocked
+    when the scheduler encounters them, including IAM identities awaiting
+    Portal revocation.
     Existing disabled or missing keys are not automatically repaired.
 
 ## Related pages

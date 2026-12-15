@@ -20,6 +20,7 @@ from app.services.audit_service import AuditService
 from app.services.rgw_iam import RGWIAMService, get_iam_service_for_execution_context
 from app.services.personal_key_service import PersonalKeyService
 from app.services.managed_private_access_query_service import ManagedPrivateAccessQueryService
+from app.services.manager_iam_support import managed_iam_principal
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_access_key_service import S3UserAccessKeyService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
@@ -128,13 +129,21 @@ class AccessKeyExpirationService:
         except Exception as exc:  # noqa: BLE001 - each due key must be retried independently
             return "retried" if self._mark_failure(revision, exc, state="retrying") else None
 
-    def _require_current_attempt(self, revision: _ExpirationRevision) -> None:
+    def _require_current_attempt(
+        self, revision: _ExpirationRevision, *, validate: Callable[[], None] | None = None,
+    ) -> None:
         try:
             current = self.db.scalar(select(ManagerAccessKeyMetadata.id).where(*revision.predicates()))
+            if current is None:
+                raise StaleExpirationAttempt
+            if validate is not None:
+                validate()
         finally:
             self.db.rollback()
-        if current is None:
-            raise StaleExpirationAttempt
+
+    def _require_unmanaged_iam_principal(self, context: S3ExecutionContext, principal_name: str) -> None:
+        if managed_iam_principal(self.db, context, principal_name) is not None:
+            raise PermanentExpirationError("BucketReef managed IAM access keys cannot be expired")
 
     def _process_iam(self, revision: _ExpirationRevision, row: ManagerAccessKeyMetadata) -> str | None:
         account_id = row.account_id
@@ -142,17 +151,23 @@ class AccessKeyExpirationService:
         if account is None:
             return self._remove_missing(revision)
         principal_name = self._validated_iam_principal(row, account)
-        if ManagedPrivateAccessQueryService(self.db).managed_iam_user("account", account_id, principal_name) is not None:
-            raise PermanentExpirationError("BucketReef managed IAM access keys cannot be expired")
-        context, iam = self._iam_service_for_account(account)
+        context = S3ExecutionContext.from_account_root_credentials(account)
+        self._require_unmanaged_iam_principal(context, principal_name)
+        iam = self._iam_service_for_context(context)
         access_key_id = row.access_key_id
         self.db.rollback()
-        self._require_current_attempt(revision)
+
+        def validate_attempt() -> None:
+            self._require_current_attempt(
+                revision, validate=lambda: self._require_unmanaged_iam_principal(context, principal_name),
+            )
+
+        validate_attempt()
         if not self._ensure_iam_key_inactive(
             iam,
             principal_name=principal_name,
             access_key_id=access_key_id,
-            before_update=lambda: self._require_current_attempt(revision),
+            before_update=validate_attempt,
         ):
             return self._remove_missing(revision)
         return self._mark_enforced(
@@ -175,14 +190,13 @@ class AccessKeyExpirationService:
         return row.principal_name
 
     @staticmethod
-    def _iam_service_for_account(account: S3Account) -> tuple[S3ExecutionContext, RGWIAMService]:
-        context = S3ExecutionContext.from_account_root_credentials(account)
+    def _iam_service_for_context(context: S3ExecutionContext) -> RGWIAMService:
         iam = get_iam_service_for_execution_context(context)
         if iam is None:
             raise RetryableExpirationError(
                 "RGW Account credentials are unavailable for expiration enforcement"
             )
-        return context, iam
+        return iam
 
     @staticmethod
     def _find_iam_access_key(

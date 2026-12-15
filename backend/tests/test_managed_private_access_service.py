@@ -556,7 +556,7 @@ def test_browser_iam_scheduled_expiration_is_blocked(db_session, personal_iam, m
     )
     db_session.add(row)
     db_session.commit()
-    monkeypatch.setattr(AccessKeyExpirationService, "_iam_service_for_account", lambda *_: pytest.fail("IAM must not be called"))
+    monkeypatch.setattr(AccessKeyExpirationService, "_iam_service_for_context", lambda *_: pytest.fail("IAM must not be called"))
     result = AccessKeyExpirationService(db_session).run_due()
     db_session.refresh(row)
     assert result.blocked == 1 and row.expiration_state == "blocked"

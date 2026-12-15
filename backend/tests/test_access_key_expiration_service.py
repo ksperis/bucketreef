@@ -7,7 +7,10 @@ from datetime import timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from app.db import ManagerAccessKeyMetadata, S3Account, S3User, StorageEndpoint
+from app.db import (
+    AccountIAMUser, ManagedPrivateAccess, ManagerAccessKeyMetadata, PortalExternalAccessCredential,
+    PortalIAMRevocation, PortalStorageSpaceMetadata, S3Account, S3User, StorageEndpoint, User,
+)
 from app.core.domain_enums import StorageProvider
 from app.models.access_key_metadata import AccessKeyMetadataInput
 from app.models.iam import AccessKey
@@ -17,6 +20,7 @@ from app.services.access_key_expiration_service import (
     RetryableExpirationError,
 )
 from app.services.access_key_metadata_service import AccessKeyMetadataService
+from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.storage_endpoint_features import normalize_features
 from app.utils.time import utcnow
 from tests.db_transaction_test_utils import (
@@ -414,7 +418,7 @@ def test_missing_account_credentials_are_typed_as_retryable():
         RetryableExpirationError,
         match="credentials are unavailable",
     ):
-        AccessKeyExpirationService._iam_service_for_account(account)
+        AccessKeyExpirationService._iam_service_for_context(S3ExecutionContext.from_account_root_credentials(account))
 
 
 def test_expiration_uses_account_credentials_and_iam_client_options(db_session, monkeypatch):
@@ -442,7 +446,8 @@ def test_expiration_uses_account_credentials_and_iam_client_options(db_session, 
 
     monkeypatch.setattr(rgw_iam, "RGWIAMService", build_iam)
 
-    context, iam = AccessKeyExpirationService._iam_service_for_account(account)
+    context = S3ExecutionContext.from_account_root_credentials(account)
+    iam = AccessKeyExpirationService._iam_service_for_context(context)
 
     assert context.context_kind == "account"
     assert context.id == account.id
@@ -581,6 +586,103 @@ def test_due_iam_key_is_disabled_and_confirmed(db_session, monkeypatch):
         ("set", "alice", "AK-IAM", "Inactive"),
         ("list", "alice"),
     ]
+
+
+def _due_iam_row(db_session):
+    endpoint = _endpoint(db_session)
+    account = S3Account(
+        name="expiration-account-protected",
+        rgw_account_id="80000000000000006",
+        rgw_user_uid="80000000000000006-admin",
+        rgw_access_key="AK-ROOT",
+        rgw_secret_key="SK-ROOT",
+        storage_endpoint_id=endpoint.id,
+    )
+    db_session.add(account)
+    db_session.flush()
+    row = ManagerAccessKeyMetadata(
+        account_id=account.id, principal_name="alice", access_key_id="AK-IAM",
+        expires_at=utcnow() - timedelta(minutes=1), expiration_state="scheduled",
+    )
+    db_session.add(row)
+    db_session.commit()
+    return row
+
+
+def _add_managed_iam_source(db, account_id, source):
+    if source == "revocation":
+        db.add(PortalIAMRevocation(account_id=account_id, user_id=999999, iam_user_id="alice-id", iam_username="alice"))
+    elif source in {"external", "external_pending", "external_revoked"}:
+        space = PortalStorageSpaceMetadata(account_id=account_id, bucket_name="space", visibility="shared")
+        db.add(space)
+        db.flush()
+        db.add(PortalExternalAccessCredential(
+            account_id=account_id, storage_space_metadata_id=space.id, bucket_name="space",
+            external_email="alice@example.test", permission="read_only", iam_username="alice", access_key_id="AK-IAM",
+            status={"external": "Active", "external_pending": "RevocationPending", "external_revoked": "Inactive"}[source],
+            revoked_at=utcnow() if source == "external_revoked" else None,
+        ))
+    else:
+        owner = User(email="alice@example.test", hashed_password="x", role="ui_user", is_active=True)
+        db.add(owner)
+        db.flush()
+        if source == "private":
+            db.add(ManagedPrivateAccess(
+                owner_user_id=owner.id, source_context_type="account", source_context_id=account_id,
+                remote_principal_type="iam_user", remote_principal_identifier="alice", iam_username="alice",
+                access_key_id="AK-IAM", state="active",
+            ))
+        else:
+            assert source == "portal"
+            db.add(AccountIAMUser(account_id=account_id, user_id=owner.id, iam_user_id="alice-id", iam_username="alice"))
+    db.commit()
+
+
+@pytest.mark.parametrize("source", ["private", "portal", "external", "external_pending", "revocation", "external_revoked"])
+def test_due_iam_key_respects_managed_principal_protection(db_session, monkeypatch, source):
+    row = _due_iam_row(db_session)
+    _add_managed_iam_source(db_session, row.account_id, source)
+    fake = _FakeIamService()
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", lambda *_args, **_kwargs: fake)
+    _patch_audit(monkeypatch)
+
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    if source == "external_revoked":
+        assert result.enforced == 1
+        assert row.expiration_state == "enforced"
+        assert fake.status == "Inactive"
+    else:
+        assert result.blocked == 1
+        assert row.expiration_state == "blocked"
+        assert row.expiration_last_error == "BucketReef managed IAM access keys cannot be expired"
+        assert fake.calls == []
+        assert not _FakeAuditService.calls
+
+
+def test_due_iam_key_is_not_disabled_if_principal_becomes_managed_during_read(db_session, monkeypatch):
+    row = _due_iam_row(db_session)
+    account_id = row.account_id
+
+    class NewlyManagedIamService(_FakeIamService):
+        def list_access_keys(self, user_name):
+            assert not db_session.in_transaction()
+            with Session(bind=db_session.get_bind()) as concurrent_db:
+                _add_managed_iam_source(concurrent_db, account_id, "revocation")
+            return super().list_access_keys(user_name)
+
+    fake = NewlyManagedIamService()
+    monkeypatch.setattr(rgw_iam, "RGWIAMService", lambda *_args, **_kwargs: fake)
+    _patch_audit(monkeypatch)
+
+    result = AccessKeyExpirationService(db_session).run_due()
+
+    db_session.refresh(row)
+    assert result.blocked == 1
+    assert row.expiration_state == "blocked"
+    assert fake.calls == [("list", "alice")]
+    assert not _FakeAuditService.calls
 
 
 def test_renamed_iam_principal_during_provider_read_is_not_disabled(db_session, monkeypatch):

@@ -59,7 +59,7 @@ def test_queries_include_all_active_lifecycle_states(db_session, state):
 
     queries = ManagedPrivateAccessQueryService(db_session)
 
-    assert queries.managed_iam_user("account", 41, "managed-user") == provisioning
+    assert queries.managed_iam_users("account", 41, {"managed-user", "unknown"}) == {"managed-user": provisioning}
     assert queries.managed_key("account", 41, "AK-MANAGED") == provisioning
     key = AccessKey(access_key_id="AK-MANAGED")
     queries.annotate_managed_keys([key], "account", 41, iam_username="managed-user")
@@ -78,7 +78,7 @@ def test_queries_exclude_failed_provisioning(db_session):
 
     queries = ManagedPrivateAccessQueryService(db_session)
 
-    assert queries.managed_iam_user("account", 41, "managed-user") is None
+    assert queries.managed_iam_users("account", 41, {"managed-user"}) == {}
     assert queries.managed_key("account", 41, "AK-MANAGED") is None
     key = AccessKey(access_key_id="AK-MANAGED")
     queries.annotate_managed_keys([key], "account", 41, iam_username="managed-user")
@@ -104,7 +104,11 @@ def test_queries_scope_results_to_source_and_owner(db_session):
 
     queries = ManagedPrivateAccessQueryService(db_session)
 
-    assert queries.managed_iam_user("s3_user", 7, "managed-user") == target
+    assert queries.managed_iam_users("s3_user", 7, {"managed-user", "other-user"}) == {
+        "managed-user": target, "other-user": other,
+    }
+    assert queries.managed_iam_users("account", 7, {"managed-user", "other-user"}) == {}
+    assert queries.managed_iam_users("s3_user", 7, set()) == {}
     assert queries.managed_key("s3_user", 7, "AK-MANAGED") == target
     keys = [S3UserAccessKey(access_key_id=key_id) for key_id in ("AK-MANAGED", "AK-OTHER", "AK-UNMANAGED")]
     queries.annotate_managed_keys(keys, "s3_user", 7)

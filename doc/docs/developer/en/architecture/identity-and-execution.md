@@ -300,6 +300,9 @@ For both RGW User and IAM keys, the scheduler claims only the selected due
 metadata revision. It checks that revision again before provider operations
 and immediately before a required remote status change. Success, failure and
 missing-key cleanup are persisted only if the claimed revision still exists.
+For IAM keys, the scheduler also uses the Manager's managed-principal
+resolution before provider operations and again before a status change, so
+Portal and personal-access workflows retain ownership of their keys.
 The database requires a canonical expiration state for every expiration date.
 Only scheduled and retrying expirations are eligible for enforcement.
 Superseded attempts are excluded from the run's processed and outcome counts.

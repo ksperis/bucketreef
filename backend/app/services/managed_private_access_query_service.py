@@ -33,18 +33,6 @@ class ManagedPrivateAccessQueryService:
             ManagedPrivateAccess.state.in_(MANAGED_PRIVATE_ACCESS_ACTIVE_STATES),
         )
 
-    def managed_iam_user(
-        self,
-        source_kind: str,
-        source_id: int,
-        username: str,
-    ) -> ManagedPrivateAccess | None:
-        return self.db.scalar(
-            self._active_source_statement(source_kind, source_id)
-            .where(ManagedPrivateAccess.iam_username == username)
-            .limit(1)
-        )
-
     def managed_iam_users(
         self, source_kind: str, source_id: int, usernames: set[str],
     ) -> dict[str, ManagedPrivateAccess]:
