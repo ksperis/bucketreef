@@ -2,11 +2,52 @@
 # Licensed under the Apache License, Version 2.0
 from types import SimpleNamespace
 
+from app.db import S3Account
+from app.services.access_context_contracts import AccountCapabilities
 from app.services.s3_execution_context import (
     ResolvedS3BucketTarget,
     S3ExecutionContext,
     build_ceph_admin_s3_context,
 )
+
+
+def test_account_context_selects_root_credentials_only_explicitly() -> None:
+    account = S3Account(
+        id=42,
+        name="account-a",
+        rgw_account_id="RGWACCOUNT",
+        rgw_user_uid="root-user",
+        rgw_tenant="tenant",
+        rgw_access_key="ROOT-AK",
+        rgw_secret_key="ROOT-SK",
+        storage_endpoint_id=3,
+    )
+    capabilities = AccountCapabilities(can_manage_iam=True)
+
+    root = S3ExecutionContext.from_account_root_credentials(
+        account, manager_capabilities=capabilities,
+    )
+    metadata = S3ExecutionContext.from_account(account)
+    personal = S3ExecutionContext.from_account(
+        account, context_kind="portal_account", access_key="PERSONAL-AK", secret_key="PERSONAL-SK",
+    )
+
+    assert root.effective_rgw_credentials() == ("ROOT-AK", "ROOT-SK")
+    assert root.manager_capabilities is capabilities
+    assert root.context_kind == "account"
+    assert root.source_account is account
+    assert root.storage_endpoint_id == 3
+    assert metadata.effective_rgw_credentials() == (None, None)
+    assert personal.context_kind == "portal_account"
+    assert personal.effective_rgw_credentials() == ("PERSONAL-AK", "PERSONAL-SK")
+
+
+def test_account_root_context_preserves_missing_credentials() -> None:
+    account = S3Account(id=42, name="account-a", rgw_access_key="ROOT-AK")
+
+    context = S3ExecutionContext.from_account_root_credentials(account)
+
+    assert context.effective_rgw_credentials() == ("ROOT-AK", None)
 
 
 def test_resolved_bucket_target_from_context_preserves_execution_identity() -> None:

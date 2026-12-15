@@ -54,7 +54,7 @@ class ManagedPrivateAccessIAMService:
             account = self.db.get(S3Account, provisioning.source_context_id)
             if account is None:
                 raise ManagedPrivateAccessError("Source account not found")
-            return self.for_context(self._account_context(account))
+            return self.for_context(S3ExecutionContext.from_account_root_credentials(account))
 
         if provisioning.source_context_type != "connection":
             raise ManagedPrivateAccessError("Invalid IAM source context")
@@ -77,7 +77,7 @@ class ManagedPrivateAccessIAMService:
             account = self.db.get(S3Account, provisioning.source_context_id)
             if account is None:
                 raise ManagedPrivateAccessError("Source account not found")
-            return self.for_context(self._account_context(account))
+            return self.for_context(S3ExecutionContext.from_account_root_credentials(account))
 
         if provisioning.source_context_type != "connection":
             raise ManagedPrivateAccessError("Invalid IAM source context")
@@ -86,12 +86,3 @@ class ManagedPrivateAccessIAMService:
             raise ManagedPrivateAccessError("Source connection not found")
 
         return self.for_context(S3ExecutionContext.from_connection(connection))
-
-    @staticmethod
-    def _account_context(account: S3Account) -> S3ExecutionContext:
-        access_key, secret_key = account.effective_rgw_credentials()
-        return S3ExecutionContext.from_account(
-            account,
-            access_key=access_key,
-            secret_key=secret_key,
-        )

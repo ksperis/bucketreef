@@ -409,17 +409,12 @@ class S3AccountDeletionService:
             )
 
     def _verified_bucket_count(self, account: S3Account) -> int:
-        access_key, secret_key = account.effective_rgw_credentials()
-        execution_context = S3ExecutionContext.from_account(
-            account,
-            access_key=access_key,
-            secret_key=secret_key,
-        )
+        execution_context = S3ExecutionContext.from_account_root_credentials(account)
         _, _, admin_bucket_count = self.metrics.get_usage(execution_context)
         if admin_bucket_count is not None and admin_bucket_count > 0:
             return admin_bucket_count
 
-        if not access_key or not secret_key:
+        if not (execution_context.access_key and execution_context.secret_key):
             if admin_bucket_count is None:
                 raise ValueError(
                     "Unable to verify bucket existence; cannot delete the RGW account."

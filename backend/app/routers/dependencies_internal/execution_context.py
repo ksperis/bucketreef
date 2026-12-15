@@ -330,18 +330,15 @@ def _resolve_account_execution_context(
     if metadata_only:
         return S3ExecutionContext.from_account(account, manager_capabilities=capabilities)
 
-    access_key, secret_key = account.effective_rgw_credentials()
-    if not access_key or not secret_key:
+    context = S3ExecutionContext.from_account_root_credentials(
+        account, manager_capabilities=capabilities,
+    )
+    if not (context.access_key and context.secret_key):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Admin credentials are not configured for this account",
         )
-    return S3ExecutionContext.from_account(
-        account,
-        access_key=access_key,
-        secret_key=secret_key,
-        manager_capabilities=capabilities,
-    )
+    return context
 
 
 def _resolve_standalone_browser_account(
@@ -357,17 +354,22 @@ def _resolve_standalone_browser_account(
             db, user, account, effective.account_link_for(account_id),
             request=request, metadata_only=metadata_only, standalone=True,
         )
-    context = S3ExecutionContext.from_account(
-        account, manager_capabilities=AccountCapabilities(can_manage_buckets=True),
-    )
+    capabilities = AccountCapabilities(can_manage_buckets=True)
+    if metadata_only:
+        context = S3ExecutionContext.from_account(account, manager_capabilities=capabilities)
+    elif mode == "personal_iam":
+        access_key, secret_key = _browser_managed_credentials(db, user, account)
+        context = S3ExecutionContext.from_account(
+            account, access_key=access_key, secret_key=secret_key,
+            manager_capabilities=capabilities,
+        )
+    else:
+        context = S3ExecutionContext.from_account_root_credentials(
+            account, manager_capabilities=capabilities,
+        )
     context.browser_mode = mode
-    if not metadata_only:
-        if mode == "personal_iam":
-            context.access_key, context.secret_key = _browser_managed_credentials(db, user, account)
-        else:
-            context.access_key, context.secret_key = account.effective_rgw_credentials()
-        if not (context.access_key and context.secret_key):
-            raise HTTPException(status_code=503, detail="Browser credentials are unavailable")
+    if not metadata_only and not (context.access_key and context.secret_key):
+        raise HTTPException(status_code=503, detail="Browser credentials are unavailable")
     return context
 
 

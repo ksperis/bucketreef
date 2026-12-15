@@ -94,6 +94,22 @@ class S3ExecutionContext:
         )
 
     @classmethod
+    def from_account_root_credentials(
+        cls,
+        account: S3Account,
+        *,
+        manager_capabilities: Optional[AccountCapabilities] = None,
+    ) -> S3ExecutionContext:
+        """Select account root credentials explicitly after caller authorization."""
+        access_key, secret_key = account.effective_rgw_credentials()
+        return cls.from_account(
+            account,
+            access_key=access_key,
+            secret_key=secret_key,
+            manager_capabilities=manager_capabilities,
+        )
+
+    @classmethod
     def from_connection(
         cls,
         connection: S3Connection,

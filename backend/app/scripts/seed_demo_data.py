@@ -563,11 +563,7 @@ def _ensure_seed_bucket(
                 endpoint=endpoint,
             )
         else:
-            context = S3ExecutionContext.from_account(
-                account,
-                access_key=account.rgw_access_key,
-                secret_key=account.rgw_secret_key,
-            )
+            context = S3ExecutionContext.from_account_root_credentials(account)
             buckets_service.create_bucket(bucket_plan.name, context)
         logger.info("  created bucket %s", bucket_plan.name)
         return True
@@ -598,12 +594,7 @@ def _populate_seed_bucket(
                 )
             else:
                 if account_client is None:
-                    access_key, secret_key = account.effective_rgw_credentials()
-                    context = S3ExecutionContext.from_account(
-                        account,
-                        access_key=access_key,
-                        secret_key=secret_key,
-                    )
+                    context = S3ExecutionContext.from_account_root_credentials(account)
                     account_client = s3_client.get_s3_client(
                         request_profile="long_running",
                         **s3_execution_request_kwargs(

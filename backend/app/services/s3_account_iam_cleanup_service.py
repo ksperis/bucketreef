@@ -48,10 +48,7 @@ class S3AccountIamCleanupService:
 
     @staticmethod
     def _iam_for_account(account: S3Account) -> RGWIAMService:
-        access_key, secret_key = account.effective_rgw_credentials()
-        context = S3ExecutionContext.from_account(
-            account, access_key=access_key, secret_key=secret_key,
-        )
+        context = S3ExecutionContext.from_account_root_credentials(account)
         try:
             iam = get_iam_service_for_execution_context(context)
         except (BotoCoreError, RGWIAMError, ValueError) as exc:

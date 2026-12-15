@@ -91,9 +91,4 @@ class BucketMigrationExecutionContextMixin:
         ).first()
         if not account:
             raise S3AccountNotFoundError("S3 account not found")
-        access_key, secret_key = account.effective_rgw_credentials()
-        return S3ExecutionContext.from_account(
-            account,
-            access_key=access_key,
-            secret_key=secret_key,
-        )
+        return S3ExecutionContext.from_account_root_credentials(account)

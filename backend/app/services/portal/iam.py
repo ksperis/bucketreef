@@ -40,10 +40,7 @@ class PortalIamMixin:
     def _get_iam_service(
         self, account: S3Account, *, reconcile_existing: bool = False,
     ) -> RGWIAMService:
-        access_key, secret_key = account.effective_rgw_credentials()
-        context = S3ExecutionContext.from_account(
-            account, access_key=access_key, secret_key=secret_key,
-        )
+        context = S3ExecutionContext.from_account_root_credentials(account)
         # Existing identities still need remote policy reconciliation and
         # revocation when the endpoint's interactive IAM feature is disabled.
         service = get_iam_service_for_execution_context(

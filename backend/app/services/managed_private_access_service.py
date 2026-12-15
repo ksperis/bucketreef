@@ -58,6 +58,7 @@ from app.services.managed_private_access_state_service import (
 )
 from app.services.managed_private_access_sources import ManagedPrivateAccessSource
 from app.services.personal_key_service import PersonalKeyService
+from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.time import utcnow
 
 
@@ -230,7 +231,7 @@ class ManagedPrivateAccessService:
         connection_name = f"Browser · {resource.name[:210]} ({kind} {resource.id})"
         if isinstance(resource, S3Account):
             source: ManagedPrivateAccessSource = self.iam_sources.account_source(user.id, resource)
-            iam = self.iam.for_context(self.iam._account_context(resource))
+            iam = self.iam.for_context(S3ExecutionContext.from_account_root_credentials(resource))
             bucket_arn = f"arn:aws:s3::{resource.rgw_tenant or ''}:*"
             payload = ManagedIAMPrivateAccessRequest(
                 connection_name=connection_name,
