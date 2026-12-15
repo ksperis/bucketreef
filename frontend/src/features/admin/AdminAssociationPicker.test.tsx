@@ -2,7 +2,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { AdminAssociationAccessPickerTable, AdminAssociationCheckboxOptions, AdminAssociationLinkedTable, AdminAssociationPickerPanel, AdminAssociationSectionHeader, AdminAssociationTabs } from "./AdminAssociationPicker";
+import { AdminAssociationAccessPickerTable, AdminAssociationCheckboxOptions, AdminAssociationCheckboxPicker, AdminAssociationLinkedTable, AdminAssociationPickerPanel, AdminAssociationSectionHeader, AdminAssociationTabs } from "./AdminAssociationPicker";
 
 vi.mock("../../components/GeneralSettingsContext", () => ({
   useGeneralSettings: () => ({
@@ -195,5 +195,42 @@ describe("AdminAssociationPicker", () => {
     expect(screen.getByRole("checkbox", { name: "Operators" })).toHaveClass("h-4", "w-4");
     await user.click(screen.getByRole("checkbox", { name: "Readers" }));
     expect(onToggle).toHaveBeenCalledWith(2);
+  });
+
+  it("submits selected IDs and resets the shared checkbox picker on add or cancel", async () => {
+    const user = userEvent.setup();
+    const options = [{ id: 1, label: "Operators" }, { id: 2, label: "Readers" }];
+    const state = {
+      available: options,
+      visible: options,
+      search: "",
+      setSearch: vi.fn(),
+      loading: false,
+      showPanel: true,
+      setShowPanel: vi.fn(),
+      selections: [] as number[],
+      setSelections: vi.fn(),
+      toggleSelection: vi.fn(),
+    };
+    const onAdd = vi.fn();
+    const props = { title: "Add groups", loadingLabel: "Loading groups...", maxVisibleOptions: 10, onAdd };
+    const { rerender } = render(<AdminAssociationCheckboxPicker {...props} state={state} />);
+
+    expect(screen.getByRole("button", { name: "Add selected" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Readers" }));
+    expect(state.toggleSelection).toHaveBeenCalledWith(2);
+
+    rerender(<AdminAssociationCheckboxPicker {...props} state={{ ...state, selections: [2] }} />);
+    await user.click(screen.getByRole("button", { name: "Add selected" }));
+    expect(onAdd).toHaveBeenCalledWith([2]);
+    expect(state.setShowPanel).toHaveBeenCalledWith(false);
+    expect(state.setSelections).toHaveBeenCalledWith([]);
+    expect(state.setSearch).toHaveBeenCalledWith("");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(state.setShowPanel).toHaveBeenCalledTimes(2);
+    expect(state.setSelections).toHaveBeenCalledTimes(2);
+    expect(state.setSearch).toHaveBeenCalledTimes(2);
   });
 });

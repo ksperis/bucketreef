@@ -7,11 +7,9 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
 import { ListActions, ListActionButton } from "../../components/list/ListControls";
 import {
-  AdminAssociationCheckboxOptions,
-  AdminAssociationPickerPanel,
+  AdminAssociationCheckboxPicker,
   AdminAssociationSectionHeader,
   adminAssociationTableContainerClass,
-  resetAdminAssociationPicker,
   type AdminAssociationPickerState,
 } from "./AdminAssociationPicker";
 import type { AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
@@ -101,36 +99,16 @@ export default function AdminSimpleIdAssociationsPanel({
         />
       ) : null}
       {state.showPanel ? (
-        <AdminAssociationPickerPanel
+        <AdminAssociationCheckboxPicker
+          state={state}
           title={pickerTitle}
           hint={searchHint}
-          search={state.search}
-          onSearchChange={state.setSearch}
           searchAriaLabel={searchAriaLabel}
-          loading={state.loading}
-          availableCount={state.available.length}
           maxVisibleOptions={maxVisibleOptions}
-          selectedCount={state.selections.length}
           loadingLabel={loadingMessage}
           emptyLabel={pickerEmptyMessage}
-          pagination={state.pagination}
-          addDisabled={state.selections.length === 0}
-          onCancel={() => resetAdminAssociationPicker(state)}
-          onAdd={() => {
-            if (state.selections.length === 0) return;
-            state.setSelected((current) =>
-              normalizeSelection([...current, ...state.selections]),
-            );
-            resetAdminAssociationPicker(state);
-          }}
-        >
-          <AdminAssociationCheckboxOptions
-            options={state.visible}
-            selectedIds={state.selections}
-            onToggle={state.toggleSelection}
-            getLabel={(option) => option.label}
-          />
-        </AdminAssociationPickerPanel>
+          onAdd={(ids) => state.setSelected((current) => normalizeSelection([...current, ...ids]))}
+        />
       ) : null}
       <DataTableShell
         columns={columns}

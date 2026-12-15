@@ -1,8 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { ListActionButton } from "../../components/list/ListControls";
 import {
-  AdminAssociationCheckboxOptions,
-  AdminAssociationPickerPanel,
+  AdminAssociationCheckboxPicker,
   resetAdminAssociationPicker,
 } from "./AdminAssociationPicker";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
@@ -71,33 +70,15 @@ export default function AdminSimpleUiAccess({
     };
   });
   const renderPicker = (state: AdminSimpleIdAssociationsState, kind: "users" | "groups") => (
-    <AdminAssociationPickerPanel
+    <AdminAssociationCheckboxPicker
+      state={state}
       title={text(kind === "users" ? "Add UI users" : "Add UI groups")}
       hint={text(kind === "users" ? "(filter by email)" : "(filter by name)")}
-      search={state.search}
-      onSearchChange={state.setSearch}
       searchAriaLabel={text(kind === "users" ? "Search UI users" : "Search UI groups")}
-      loading={state.loading}
-      availableCount={state.available.length}
       maxVisibleOptions={maxVisibleOptions}
-      selectedCount={state.selections.length}
       loadingLabel={text(kind === "users" ? "Loading UI users..." : "Loading UI groups...")}
-      pagination={state.pagination}
-      addDisabled={state.selections.length === 0}
-      onCancel={() => resetAdminAssociationPicker(state)}
-      onAdd={() => {
-        if (!state.selections.length) return;
-        state.setSelected((current) => normalizeSelection([...current, ...state.selections]));
-        resetAdminAssociationPicker(state);
-      }}
-    >
-      <AdminAssociationCheckboxOptions
-        options={state.visible}
-        selectedIds={state.selections}
-        onToggle={state.toggleSelection}
-        getLabel={(option) => option.label}
-      />
-    </AdminAssociationPickerPanel>
+      onAdd={(ids) => state.setSelected((current) => normalizeSelection([...current, ...ids]))}
+    />
   );
   const rows = [...makeRows(users, "users"), ...makeRows(groups, "groups")];
   return (

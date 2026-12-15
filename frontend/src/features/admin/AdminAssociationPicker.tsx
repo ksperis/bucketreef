@@ -425,6 +425,46 @@ type AdminAssociationPickerPanelProps = {
   };
 };
 
+type AdminAssociationCheckboxPickerProps = Pick<
+  AdminAssociationPickerPanelProps,
+  "title" | "hint" | "loadingLabel" | "searchAriaLabel" | "emptyLabel" | "maxVisibleOptions"
+> & {
+  state: AdminAssociationPickerState;
+  onAdd: (ids: number[]) => void;
+};
+
+export function AdminAssociationCheckboxPicker({
+  state,
+  onAdd,
+  ...labels
+}: AdminAssociationCheckboxPickerProps) {
+  return (
+    <AdminAssociationPickerPanel
+      {...labels}
+      search={state.search}
+      onSearchChange={state.setSearch}
+      loading={state.loading}
+      availableCount={state.available.length}
+      selectedCount={state.selections.length}
+      pagination={state.pagination}
+      addDisabled={state.selections.length === 0}
+      onCancel={() => resetAdminAssociationPicker(state)}
+      onAdd={() => {
+        if (!state.selections.length) return;
+        onAdd(state.selections);
+        resetAdminAssociationPicker(state);
+      }}
+    >
+      <AdminAssociationCheckboxOptions
+        options={state.visible}
+        selectedIds={state.selections}
+        onToggle={state.toggleSelection}
+        getLabel={(option) => option.label}
+      />
+    </AdminAssociationPickerPanel>
+  );
+}
+
 export function AdminAssociationPickerPanel({
   title,
   hint,

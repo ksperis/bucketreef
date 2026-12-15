@@ -9,7 +9,7 @@ import { ListActions, ListActionButton } from "../../components/list/ListControl
 import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings";
 import {
   AdminAssociationAccessPickerTable,
-  AdminAssociationCheckboxOptions,
+  AdminAssociationCheckboxPicker,
   AdminAssociationPickerPanel,
   resetAdminAssociationPicker,
 } from "./AdminAssociationPicker";
@@ -283,93 +283,41 @@ export default function UserAssociationsTabs({
     );
   } else if (s3UsersEnabled && s3Users.showPanel) {
     picker = (
-      <AdminAssociationPickerPanel
+      <AdminAssociationCheckboxPicker
+        state={s3Users}
         title={text("addRgwUsers")}
         hint={text("searchByName")}
-        search={s3Users.search}
-        onSearchChange={s3Users.setSearch}
-        loading={s3Users.loading}
-        availableCount={s3Users.available.length}
         maxVisibleOptions={maxVisibleOptions}
-        selectedCount={s3Users.selections.length}
         loadingLabel={text("loadingUsers")}
-        pagination={s3Users.pagination}
-        addDisabled={s3Users.selections.length === 0}
-        onCancel={() => resetAdminAssociationPicker(s3Users)}
-        onAdd={() => {
-          if (!s3Users.selections.length) return;
+        onAdd={(ids) => {
           s3Users.setSelected((current) => [
             ...current,
-            ...s3Users.selections.map(s3Users.adapter.createLink),
+            ...ids.map(s3Users.adapter.createLink),
           ]);
-          resetAdminAssociationPicker(s3Users);
         }}
-      >
-        <AdminAssociationCheckboxOptions
-          options={s3Users.visible}
-          selectedIds={s3Users.selections}
-          onToggle={s3Users.toggleSelection}
-          getLabel={(option) => option.label}
-        />
-      </AdminAssociationPickerPanel>
+      />
     );
   } else if (connectionsEnabled && connections.showPanel) {
     picker = (
-      <AdminAssociationPickerPanel
+      <AdminAssociationCheckboxPicker
+        state={connections}
         title={text("addS3Connections")}
         hint={text("sharedConnectionsOnly")}
-        search={connections.search}
-        onSearchChange={connections.setSearch}
-        loading={connections.loading}
-        availableCount={connections.available.length}
         maxVisibleOptions={maxVisibleOptions}
-        selectedCount={connections.selections.length}
         loadingLabel={text("loadingConnections")}
-        pagination={connections.pagination}
-        addDisabled={connections.selections.length === 0}
-        onCancel={() => resetAdminAssociationPicker(connections)}
-        onAdd={() => {
-          if (!connections.selections.length) return;
-          connections.setSelected((current) => [...new Set([...current, ...connections.selections])]);
-          resetAdminAssociationPicker(connections);
-        }}
-      >
-        <AdminAssociationCheckboxOptions
-          options={connections.visible}
-          selectedIds={connections.selections}
-          onToggle={connections.toggleSelection}
-          getLabel={(option) => option.label}
-        />
-      </AdminAssociationPickerPanel>
+        onAdd={(ids) => connections.setSelected((current) => [...new Set([...current, ...ids])])}
+      />
     );
   } else if (openstack?.showPanel) {
     picker = (
-      <AdminAssociationPickerPanel
+      <AdminAssociationCheckboxPicker
+        state={openstack}
         title={text("addOpenStackClouds")}
         hint={text("searchByName")}
-        search={openstack.search}
-        onSearchChange={openstack.setSearch}
-        loading={openstack.loading}
-        availableCount={openstack.available.length}
         maxVisibleOptions={maxVisibleOptions}
-        selectedCount={openstack.selections.length}
         loadingLabel={text("loadingOpenStackClouds")}
-        pagination={openstack.pagination}
-        addDisabled={openstack.selections.length === 0}
-        onCancel={() => resetAdminAssociationPicker(openstack)}
-        onAdd={() => {
-          if (!openstack.selections.length) return;
-          openstack.setSelected((current) => [...new Set([...current, ...openstack.selections])]);
-          resetAdminAssociationPicker(openstack);
-        }}
-      >
-        <AdminAssociationCheckboxOptions
-          options={openstack.visible}
-          selectedIds={openstack.selections}
-          onToggle={openstack.toggleSelection}
-          getLabel={(option) => option.label}
-        />
-      </AdminAssociationPickerPanel>
+        onAdd={(ids) => openstack.setSelected((current) => [...new Set([...current, ...ids])])}
+      />
     );
   }
 
