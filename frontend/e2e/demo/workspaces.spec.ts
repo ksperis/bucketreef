@@ -70,10 +70,17 @@ test("demo removes saved Manager Browser association grants from version 10 data
 });
 
 test("demo disables the embedded Manager Browser surface and direct route", async ({ page }) => {
-  await openDemo(page, "/manager?demoPersona=manager");
+  await openDemo(page, "/manager?demoPersona=manager&ctx=104");
   await expect(page.locator('a[href^="/manager/browser"]')).toHaveCount(0);
+  expect((await demoApi(page, "/manager/buckets?context_id=104")).status).toBe(200);
+  expect((await demoApi(page, "/me/execution-contexts?workspace=browser")).data).toEqual([]);
+  expect((await demoApi(page, "/browser/buckets?context_id=104")).status).toBe(403);
+  const embeddedStatus = await page.evaluate(async () => (await fetch("/api/browser/buckets?context_id=104", {
+    headers: { "X-S3-Workspace": "manager-browser" },
+  })).status);
+  expect(embeddedStatus).toBe(403);
 
-  await page.goto("/manager/browser?ctx=101");
+  await page.goto("/manager/browser?ctx=104");
   await expect(page.getByText(/The Browser feature is disabled/)).toBeVisible();
   expect(await page.evaluate(() => window.__bucketreefDemo.failures)).toEqual([]);
 });

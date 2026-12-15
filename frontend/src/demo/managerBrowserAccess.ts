@@ -1,6 +1,6 @@
 import type { FeaturePolicy } from "../api/featurePolicies";
 import type { S3Account } from "../api/accounts";
-import { resolveDemoAccountGrant } from "./http";
+import { resolveDemoAccountGrant } from "./accountGrants";
 import { demoS3UserResources, type DemoS3UserResource } from "./s3Users";
 import { demoGroupsForUser, settings, type DemoGroup, type DemoState, type DemoUser } from "./state";
 

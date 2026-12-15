@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { buckets } from "./buckets";
 import { objectListing, objects } from "./objects";
-import { createSeed, newBucket, putObject } from "./state";
+import { createSeed, newBucket, putObject, settings } from "./state";
 import { currentUser, type DemoRequest } from "./http";
 
 function fixture() {
@@ -50,12 +50,19 @@ describe("demo Browser evolutions", () => {
     demoRequest.user = currentUser(state, "manager");
     demoRequest.request = new Request(demoRequest.url, { headers: { "X-S3-Workspace": "manager-browser" } });
 
-    const response = await objects(demoRequest);
+    state.accounts[0].user_links.find(link => link.user_id === demoRequest.user.id)!.allow_manager_browser_data_access = true;
+    const previous = settings.general.browser_manager_enabled;
+    settings.general.browser_manager_enabled = true;
+    try {
+      const response = await objects(demoRequest);
 
-    expect(await response!.json()).toMatchObject({
-      method: "PUT",
-      headers: { "Content-Type": "text/plain", "X-S3-Workspace": "manager-browser" },
-    });
+      expect(await response!.json()).toMatchObject({
+        method: "PUT",
+        headers: { "Content-Type": "text/plain", "X-S3-Workspace": "manager-browser" },
+      });
+    } finally {
+      settings.general.browser_manager_enabled = previous;
+    }
   });
 });
 

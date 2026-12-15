@@ -4,7 +4,7 @@ import { governance } from "./governance";
 import { currentUser, type DemoRequest } from "./http";
 import { updateAdministratorGrants, updateMemberGrants } from "./persistence";
 import { readModels } from "./readModels";
-import { createSeed, type Persona } from "./state";
+import { createSeed, settings, type Persona } from "./state";
 
 function request(
   state: ReturnType<typeof createSeed>,
@@ -25,6 +25,31 @@ function request(
 }
 
 describe("demo profile workspaces", () => {
+  it("keeps Sam Martin's Alpine Analytics Manager access without granting Browser access", async () => {
+    const state = createSeed();
+    const manager = request(state, "manager", "/manager/buckets?context_id=104");
+    expect(manager.user.full_name).toBe("Sam Martin");
+    expect(buckets(manager)?.status).toBe(200);
+    const standalone = request(state, "manager", "/browser/buckets?context_id=104");
+    expect(() => buckets(standalone)).toThrow(expect.objectContaining({ status: 403 }));
+
+    const embedded = request(state, "manager", "/browser/buckets?context_id=104");
+    embedded.request = new Request(embedded.url, { headers: { "X-S3-Workspace": "manager-browser" } });
+    expect(() => buckets(embedded)).toThrow(expect.objectContaining({ status: 403 }));
+
+    const previous = settings.general.browser_manager_enabled;
+    const grant = state.accounts.find(account => account.id === 104)!.user_links.find(link => link.user_id === manager.user.id)!;
+    try {
+      settings.general.browser_manager_enabled = true;
+      expect(() => buckets(embedded)).toThrow(expect.objectContaining({ status: 403 }));
+      grant.allow_manager_browser_data_access = true;
+      expect(buckets(embedded)?.status).toBe(200);
+      settings.general.browser_manager_enabled = false;
+      expect(() => buckets(embedded)).toThrow(expect.objectContaining({ status: 403 }));
+    } finally {
+      settings.general.browser_manager_enabled = previous;
+    }
+  });
   it.each([
     ["admin", ["admin"], "admin"],
     ["manager", ["manager"], "manager"],

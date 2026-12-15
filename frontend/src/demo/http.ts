@@ -4,6 +4,10 @@ import type { S3Account } from "../api/accounts";
 import type { AccountBrowserMode, S3UserBrowserMode } from "../api/accountAccess";
 import type { DemoSpace } from "./state";
 import { demoS3UserBuckets } from "./s3Users";
+import { resolveDemoAccountGrant } from "./accountGrants";
+import { resolveDemoAccountManagerBrowserAccess } from "./managerBrowserAccess";
+
+export { resolveDemoAccountGrant } from "./accountGrants";
 
 export type DemoRequest = { state: DemoState; url: URL; path: string; method: string; body: Record<string, unknown>; request: Request; formData?: FormData; persona: Persona; user: DemoUser };
 export class DemoError extends Error {
@@ -27,23 +31,6 @@ export function textField(body: Record<string, unknown>, key: string): string {
   const value = body[key];
   if (typeof value !== "string" || !value.trim()) throw new DemoError(422, `${key} is required`);
   return value.trim();
-}
-export function resolveDemoAccountGrant(state: DemoState, account: S3Account, userId: number) {
-  const direct = account.user_links.find(link => link.user_id === userId);
-  const inherited = account.group_links.flatMap(link => {
-    const group = state.groups.find(candidate => candidate.id === link.group_id && candidate.user_details?.some(user => user.id === userId));
-    return group ? [{ kind: "group" as const, group, link }] : [];
-  });
-  const sources = [
-    ...(direct ? [{ kind: "direct" as const, link: direct }] : []),
-    ...inherited,
-  ];
-  const grants = sources.map(source => source.link);
-  return {
-    manager_role: grants.some(l => l.manager_role === "account_administrator") ? "account_administrator" as const : null,
-    portal_role: grants.some(l => l.portal_role === "portal_manager") ? "portal_manager" as const : grants.some(l => l.portal_role === "portal_user") ? "portal_user" as const : null,
-    sources,
-  };
 }
 export function accountGrant(c: DemoRequest, account: S3Account, userId = c.user.id) {
   const { manager_role, portal_role } = resolveDemoAccountGrant(c.state, account, userId);
@@ -90,7 +77,8 @@ export function scopedAccount(c: DemoRequest) {
 export function scopedBrowserAccount(c: DemoRequest) {
   const raw = browserContextId(c);
   const surface = c.request.headers.get("X-S3-Workspace");
-  if (!settings.general.browser_enabled || (!surface && !settings.general.browser_root_enabled)) {
+  if (!settings.general.browser_enabled || (!surface && !settings.general.browser_root_enabled)
+    || (surface === "manager-browser" && !settings.general.browser_manager_enabled)) {
     throw new DemoError(403, "Browser is disabled");
   }
   if (raw.startsWith("conn-")) {
@@ -116,7 +104,7 @@ export function scopedBrowserAccount(c: DemoRequest) {
   }
   const account = required(c.state.accounts.find((item) => item.id === Number(raw)));
   const grant = accountGrant(c, account);
-  const allowed = surface === "manager-browser" ? grant.manager_role
+  const allowed = surface === "manager-browser" ? resolveDemoAccountManagerBrowserAccess(c.state, account, c.user).allowed
     : surface === "portal" ? settings.general.portal_enabled && settings.general.browser_portal_enabled && grant.portal_role
     : demoBrowserAccountMode(c.state, c.user, account);
   if (!allowed) throw new DemoError(403, "This account is unavailable in this Browser workspace");
