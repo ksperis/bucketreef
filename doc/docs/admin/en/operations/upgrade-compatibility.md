@@ -1,5 +1,13 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Manager IAM read errors
+
+All IAM read routes now use the same upstream error classification. Storage
+permission denials return HTTP 403, conflicts HTTP 409, unsupported operations
+HTTP 501, unavailable endpoints HTTP 503 and timeouts HTTP 504. Other unclassified upstream failures
+continue to return HTTP 502. The frontend already handles these responses.
+Successful responses, IAM mutations and database schema are unchanged.
+
 ## Manager IAM group membership and policy protections
 
 Deploy the matching frontend and backend together. Group member responses now

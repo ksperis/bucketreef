@@ -241,7 +241,7 @@ def list_access_keys(
                 key.management_owner = principal.key_owners.get(key.access_key_id) or principal.owner
         return keys
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.post("/{user_name}/keys", response_model=AccessKey, status_code=status.HTTP_201_CREATED)

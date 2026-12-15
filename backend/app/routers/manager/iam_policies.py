@@ -17,6 +17,7 @@ from app.services.audit_service import AuditService
 from app.services.rgw_iam import RGWIAMError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.http_errors import (
+    raise_bad_gateway_from_runtime,
     raise_bad_request_from_value_error,
     raise_http_exception_from_exception,
 )
@@ -39,7 +40,7 @@ def list_policies_page(
         )
         return IAMPolicyPage(items=policies, next_marker=next_marker)
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.get("/{policy_arn}", response_model=Policy)

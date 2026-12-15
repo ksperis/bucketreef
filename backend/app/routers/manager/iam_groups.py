@@ -213,7 +213,7 @@ def list_group_users(
         managed = managed_iam_principals(db, context, {user.name for user in users})
         return [annotate_managed_user(user, managed.get(user.name)) for user in users]
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.post("/{group_name}/users", response_model=IAMUser, status_code=status.HTTP_201_CREATED)

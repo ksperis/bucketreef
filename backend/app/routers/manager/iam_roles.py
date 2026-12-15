@@ -21,6 +21,7 @@ from app.routers.dependencies import (
     require_iam_capable_manager,
 )
 from app.utils.http_errors import (
+    raise_bad_gateway_from_runtime,
     raise_http_error_from_value_error,
     raise_http_exception_from_exception,
 )
@@ -75,7 +76,7 @@ def list_roles_page(
                 role.inline_policies = inline or None
         return IAMRolePage(items=roles, next_marker=next_marker)
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.post("", response_model=IAMRole, status_code=status.HTTP_201_CREATED)
@@ -118,7 +119,7 @@ def get_role(
     try:
         role = service.get_role(role_name)
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
     return role
@@ -182,7 +183,7 @@ def list_role_tags(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
         return service.list_role_tags(role_name)
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.put("/{role_name}/tags", response_model=list[IAMTag])

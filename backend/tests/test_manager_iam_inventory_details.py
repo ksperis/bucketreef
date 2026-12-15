@@ -1,7 +1,14 @@
+from types import SimpleNamespace
+
+import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
+from fastapi import HTTPException
+
 from app.main import app
-from app.models.iam import IAMDetailedPageRequest, IAMGroup, IAMRole, IAMUser
+from app.models.iam import IAMDetailedPageRequest, IAMGroup, IAMPageRequest, IAMRole, IAMUser
 from app.models.policy import Policy
-from app.routers.manager import iam_groups, iam_roles
+from app.routers.manager import iam_groups, iam_policies, iam_roles, iam_users
+from app.services.rgw_iam import RGWIAMError
 
 
 class _GroupInventoryService:
@@ -168,3 +175,48 @@ def test_manager_iam_page_routes_share_flat_query_contract() -> None:
     ):
         assert "get" not in paths[path]
         assert "post" in paths[path]
+
+
+@pytest.mark.parametrize(
+    "module, route_name, provider_method, route_kwargs",
+    [
+        (iam_users, "list_access_keys", "list_access_keys", {"user_name": "alice", "db": None}),
+        (iam_groups, "list_group_users", "list_group_users", {"group_name": "operators", "db": None}),
+        (iam_roles, "list_roles_page", "list_roles_page", {"query": IAMDetailedPageRequest()}),
+        (iam_roles, "get_role", "get_role", {"role_name": "reader"}),
+        (iam_roles, "list_role_tags", "list_role_tags", {"role_name": "reader"}),
+        (iam_policies, "list_policies_page", "list_policies_page", {"query": IAMPageRequest()}),
+    ],
+)
+@pytest.mark.parametrize(
+    "upstream_error, expected_status",
+    [
+        (ClientError({"Error": {"Code": "AccessDenied"}}, "IAM"), 403),
+        (ClientError({"Error": {"Code": "PreconditionFailed"}}, "IAM"), 409),
+        (ClientError({"Error": {"Code": "NotImplemented"}}, "IAM"), 501),
+        (EndpointConnectionError(endpoint_url="https://storage.example.test"), 503),
+        (ReadTimeoutError(endpoint_url="https://storage.example.test"), 504),
+        (None, 502),
+    ],
+)
+def test_iam_reads_preserve_provider_failure_classification(
+    monkeypatch, module, route_name, provider_method, route_kwargs, upstream_error, expected_status,
+):
+    def fail(*args, **kwargs):
+        raise RGWIAMError("IAM operation failed") from upstream_error
+
+    service = SimpleNamespace(get_role=lambda _name: IAMRole(name="reader"))
+    setattr(service, provider_method, fail)
+    monkeypatch.setattr(module, "get_iam_service_for_context", lambda _context: service)
+
+    with pytest.raises(HTTPException) as exc_info:
+        getattr(module, route_name)(context=object(), _=object(), **route_kwargs)
+
+    assert exc_info.value.status_code == expected_status
+    if expected_status == 501:
+        assert exc_info.value.detail == {
+            "code": "feature_not_implemented",
+            "message": "IAM operation failed",
+        }
+    else:
+        assert exc_info.value.detail == "IAM operation failed"
