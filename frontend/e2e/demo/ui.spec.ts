@@ -390,6 +390,33 @@ test("compact inventory row clicks open the same default workflow at mobile and 
   }
 });
 
+test("Ceph Admin account and user overviews place identity above quota cards", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const entity of ["accounts", "users"]) {
+      await open(page, `/ceph-admin/${entity}?ep=11`);
+      await page.locator("main table.compact-mobile-list td[data-mobile-primary]").first().click();
+      const drawer = page.getByRole(width === 390 ? "dialog" : "complementary").filter({ has: page.getByRole("tab", { name: "Overview" }) });
+      const panel = drawer.getByRole("tabpanel");
+      const identity = panel.locator("dl").filter({ has: page.getByText("Email", { exact: true }) });
+      const buckets = panel.getByText("Buckets", { exact: true });
+      const quota = panel.getByText(entity === "accounts" ? "Users" : "Storage quota", { exact: true });
+      await expect(identity).toBeVisible();
+      await expect(buckets).toBeVisible();
+      await expect(quota).toBeVisible();
+      const bounds = (await identity.boundingBox())!;
+      expect(bounds.y + bounds.height).toBeLessThan((await buckets.boundingBox())!.y);
+      expect(bounds.y + bounds.height).toBeLessThan((await quota.boundingBox())!.y);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 test("compact inventory row clicks respect unavailable default actions", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await open(page, "/admin/users?demoPersona=ceph-admin");

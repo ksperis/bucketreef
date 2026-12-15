@@ -225,26 +225,6 @@ export default function CephAdminAccountEditModal({
       {detailError && <PageBanner tone="error">{detailError}</PageBanner>}
       {detail && (
         <>
-          <div className="grid gap-3 md:grid-cols-2">
-            <UsageTile
-              label={surfaceText("Buckets")}
-              used={detail.bucket_count ?? null}
-              quota={detail.max_buckets ?? null}
-              formatter={formatNumber}
-              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
-              unitHint={surfaceText("buckets")}
-              emptyHint={surfaceText("No bucket limit defined.")}
-            />
-            <UsageTile
-              label={surfaceText("Users")}
-              used={detail.user_count ?? null}
-              quota={detail.max_users ?? null}
-              formatter={formatNumber}
-              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
-              unitHint={surfaceText("users")}
-              emptyHint={surfaceText("No user limit defined.")}
-            />
-          </div>
           <div className={cx(uiPanelMutedClass, "px-4 py-3")}>
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
@@ -270,6 +250,26 @@ export default function CephAdminAccountEditModal({
                 </dd>
               </div>
             </dl>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <UsageTile
+              label={surfaceText("Buckets")}
+              used={detail.bucket_count ?? null}
+              quota={detail.max_buckets ?? null}
+              formatter={formatNumber}
+              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
+              unitHint={surfaceText("buckets")}
+              emptyHint={surfaceText("No bucket limit defined.")}
+            />
+            <UsageTile
+              label={surfaceText("Users")}
+              used={detail.user_count ?? null}
+              quota={detail.max_users ?? null}
+              formatter={formatNumber}
+              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
+              unitHint={surfaceText("users")}
+              emptyHint={surfaceText("No user limit defined.")}
+            />
           </div>
         </>
       )}

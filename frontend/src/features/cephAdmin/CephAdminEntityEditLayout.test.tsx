@@ -101,6 +101,8 @@ describe("Ceph Admin entity editor layout", () => {
     expect(screen.getByText("RGW account settings")).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: "Account configuration sections" })).toBeInTheDocument();
     expect(screen.getByRole("tabpanel")).toHaveTextContent("Analytics");
+    expect(screen.getByText("analytics@example.com").compareDocumentPosition(screen.getByText("Buckets", { exact: true }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText("analytics@example.com").compareDocumentPosition(screen.getByText("Users", { exact: true }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(container.querySelector(".workflow-page > .rounded-lg.border")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Configuration" }));
@@ -126,6 +128,8 @@ describe("Ceph Admin entity editor layout", () => {
     expect(screen.getByText("RGW user settings")).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: "User configuration sections" })).toBeInTheDocument();
     expect(screen.getByRole("tabpanel")).toHaveTextContent("Analytics");
+    expect(screen.getByText("analytics-user@example.com").compareDocumentPosition(screen.getByText("Buckets", { exact: true }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText("analytics-user@example.com").compareDocumentPosition(screen.getByText("Storage quota", { exact: true }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(container.querySelector(".workflow-page > .rounded-lg.border")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Ceph Admin" }));
