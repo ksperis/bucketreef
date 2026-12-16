@@ -8,6 +8,7 @@ Current release dates come from the changelog; reconstructed historical dates re
 
 | Version | Date | Notes | Publications |
 | --- | --- | --- | --- |
+| [0.4.0](#release-0-4-0) | 2026-12-16 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.0) |
 | [0.3.3](#release-0-3-3) | 2026-11-21 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.3.3) |
 | [0.3.2](#release-0-3-2) | 2026-11-13 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.3.2) |
 | [0.3.1](#release-0-3-1) | 2026-11-11 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.3.1) |
@@ -43,6 +44,41 @@ Current release dates come from the changelog; reconstructed historical dates re
 | [0.1.2](#release-0-1-2) | 2026-01-09 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.2) |
 | [0.1.1](#release-0-1-1) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.1) |
 | [0.1.0](#release-0-1-0) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.0) |
+
+## 0.4.0 {#release-0-4-0}
+
+[GitHub release](https://github.com/ksperis/bucketreef/releases/tag/v0.4.0)
+
+Compare v0.3.3 → v0.4.0: [GitHub](https://github.com/ksperis/bucketreef/compare/v0.3.3...v0.4.0)
+
+
+### Added
+
+- Grant access to standalone Browser independently of Manager and Portal. Administrators can select the permitted mode for eligible RGW Accounts and RGW Users, grant Browser access on shared S3 Connections, and inspect direct and inherited grants in the access audit.
+- Display Portal Storage Space names alongside their bucket names in Manager and identify Portal-managed resources in the interface.
+
+### Changed
+
+- Manage personal Browser access on the associated RGW resource. Profile lists independent private S3 connections and retained connections that still need lifecycle management. Former Manager self-service provisioning is removed.
+- Improve desktop and mobile layouts across workspaces, simplify navigation when only one workspace is available, and distinguish advanced Browser features from standalone Browser access in Admin.
+- Report RGW quotas and storage limits in bytes across the coordinated application APIs. Derive bucket usage distributions and migration counters from their saved measurements and progress records.
+- Improve static demo workspace isolation, Browser and RGW workflows, and storage usage views. Publish the tested demo artifact through the protected release pipeline.
+
+### Fixed
+
+- Protect Portal-managed storage spaces and access-log buckets from Manager deletion, purge and migration, preserve Portal-owned bucket settings while permitting complementary configuration, and identify managed resources in the interface. Existing migrations involving newly managed buckets may need manual policy reconciliation.
+- Preserve Browser favorites across access migrations and keep Portal access scoped to the project's current role and Storage Space grants. Retry failed Portal bucket-policy updates during subsequent credential resolution.
+- Protect managed IAM identities, groups and keys from conflicting Manager operations. Verify IAM mutations before reporting success, classify upstream failures consistently, and handle RGW deployments that reject policy catalogue pagination.
+- Revalidate bucket migration configuration and worker ownership before persisting progress. Preserve destination policy locks on resume and verify probe bucket creation before cleanup.
+- Show “Enable Browser in Manager” in the Admin onboarding preview when the configuration enables it. Require working Admin Ops credentials for supervision onboarding.
+
+### Upgrade notes
+
+- Back up the database and retain the matching encryption keys. Stop older application instances and migration workers, apply Alembic migrations through `0292_access_key_expiration_state`, and deploy the matching backend, frontend and scheduler together. Restore the pre-upgrade backup and matching keys to return to v0.3.3.
+- Remove the obsolete `portal.feature_policies.browser_access` and per-project `browser_access_enabled` settings from maintained configuration templates. Revision `0276_standalone_browser_access` migrates eligible access to independent Browser grants.
+- Revision `0286_remove_manager_private_provisioning` preserves eligible managed identities and favorite targets, and converts eligible former self-service connections to standard private connections. Review retained managed accesses and the ownership of converted connections after upgrading.
+- Check existing Portal Storage Space bucket policies before reopening Portal and Browser. Reconcile stale BucketReef statements using the documented procedure, then verify access with an authorized user. The database migration leaves existing remote policies in place.
+- Review older bucket migrations with unconfirmed probe buckets or projects that now manage the affected buckets through Portal. Follow the [upgrade and compatibility notes](https://docs.bucketreef.ksperis.com/admin/en/operations/upgrade-compatibility/) for recovery and the detailed migration effects.
 
 ## 0.3.3 {#release-0-3-3}
 
