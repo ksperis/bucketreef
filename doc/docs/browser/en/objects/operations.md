@@ -28,11 +28,11 @@ Select the execution context before choosing a bucket. The same bucket name may 
      the right side of the stable context bar so the list does not move. The
      mobile bottom bar exposes the essential actions without horizontal
      scrolling. Use `More` for every secondary action.
-   - With Technical S3 tools, use `More > Columns` to choose which object columns are visible. The default column set stays unchanged until you customize it.
+   - In the Advanced profile, use `More > Columns` to choose which object columns are visible. The default column set stays unchanged until you customize it.
    - Drag a column separator in the objects table header to resize `Name` and visible object columns. Double-click a separator to restore that column default width.
    - On `/browser`, use `More > Folders panel` to enable Folders. Object details open
      in one contextual drawer that is independent from row selection.
-   - With Technical S3 tools, **Details** on a folder and **Path details** for
+   - In the Advanced profile, **Details** on a folder and **Path details** for
      the current context open the same drawer shell with the effective bucket
      and S3 prefix. An on-demand recursive count reports the current objects and,
      when relevant, versions and delete markers without changing the listing.
@@ -74,14 +74,15 @@ delete workflow through the completed entry in **Operations overview**.
   for the root Browser only. The default is a compact view with Folders hidden,
   suitable
   for small windows and dense object lists.
-- With Technical S3 tools, object columns available from `More > Columns` include base listing columns such as `Size`, `Modified`, `Storage class`, and `ETag`, plus lazy detail columns such as `Content-Type`, `Tags`, `Metadata`, `Cache-Control`, `Expires`, and `Restore status`.
+- In the Advanced profile, object columns available from `More > Columns` include base listing columns such as `Size`, `Modified`, `Storage class`, and `ETag`, plus lazy detail columns such as `Content-Type`, `Tags`, `Metadata`, `Cache-Control`, `Expires`, and `Restore status`.
 - Custom column widths are stored locally in the current browser.
 - `Reset columns` restores both the default visible columns and the default widths.
 - Only base listing columns are sortable. Lazy detail columns are display-only and load on demand for visible rows.
 - Actions can be disabled for the current state. For example, `Copy URL` is disabled when SSE-C is active, and deleted items must be restored from versions before direct download or delete operations.
-- Standard includes normal file operations and read-only properties. Advanced
-  adds technical S3 tools, editable properties, bulk and cross-context
-  operations, multipart supervision, and path details. **Bucket settings**
+- Standard includes normal file operations and read-only properties. The
+  **Advanced features** grant in Admin enables the Advanced profile, which adds
+  versions, editable properties, bulk and cross-context operations, multipart
+  supervision, and path details. **Bucket settings**
   in standalone Advanced Browser can edit native S3 configuration using the
   selected private Browser connection or S3 session, subject to its S3 IAM
   permissions. Standard and Portal cannot edit bucket settings in Browser.

@@ -270,7 +270,7 @@ describe("Admin principal editor navigation", () => {
         "Mass management workspaces", "Manager", "RGW multisite", "Browser", "Connections",
       ]);
       const labels = [editor.name === "UI User" ? "Allow access to /storage-ops" : "Allow group access to /storage-ops",
-        "Bucket compare", "Enable technical S3 tools", "Allow manual private connection creation"];
+        "Bucket compare", "Enable advanced features", "Allow manual private connection creation"];
       for (const label of labels) fireEvent.click(screen.getByRole("switch", { name: label }));
       fireEvent.click(screen.getByRole("tab", {
         name: editor.name === "UI User" ? "Profile and preferences" : "General",

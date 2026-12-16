@@ -185,13 +185,13 @@ export function BrowserAccessSection({
       title={adminText("Browser")}
       description={adminText(description)}
       items={[{
-        title: adminText("Technical S3 tools"),
+        title: adminText("Advanced features"),
         description: adminText("Adds versions, metadata, batch operations, and bucket maintenance tools to /browser. Display density (rows and action toolbar) and optional panels remain personal choices for every Browser user."),
         checked,
         inherited,
         effectiveAccessPresentation,
         onChange,
-        ariaLabel: adminText("Enable technical S3 tools"),
+        ariaLabel: adminText("Enable advanced features"),
       }]}
     />
   );

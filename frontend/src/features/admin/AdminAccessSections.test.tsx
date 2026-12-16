@@ -53,9 +53,9 @@ describe("access section localization", () => {
     expect(screen.getByText("Activé")).toBeVisible();
     expect(screen.getByText("Plateforme")).toBeVisible();
     expect(screen.getByText("Autorisation directe")).toBeVisible();
-    expect(screen.getByText("Outils S3 techniques")).toBeVisible();
-    expect(screen.getByRole("switch", { name: "Activer les outils S3 techniques" })).toBeInTheDocument();
-    expect(screen.queryByText("Technical S3 tools")).not.toBeInTheDocument();
+    expect(screen.getByText("Fonctionnalités avancées")).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Activer les fonctionnalités avancées" })).toBeInTheDocument();
+    expect(screen.queryByText("Advanced features")).not.toBeInTheDocument();
   });
 });
 

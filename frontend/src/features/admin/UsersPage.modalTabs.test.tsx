@@ -1458,7 +1458,7 @@ describe("UsersPage modal tabs", () => {
       "Ceph Admin access",
       "Storage Ops access",
       "Switch RGW multisite endpoints",
-      "Technical S3 tools",
+      "Advanced features",
       "Create manual private connections",
     ]) {
       const row = screen.getByText(title).closest(".settings-item-compact") as HTMLElement;
@@ -1584,7 +1584,7 @@ describe("UsersPage modal tabs", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Platform access" }));
     expect(screen.getByText("Browser options.")).toBeInTheDocument();
-    const advancedToggle = screen.getByRole("switch", { name: "Enable technical S3 tools" });
+    const advancedToggle = screen.getByRole("switch", { name: "Enable advanced features" });
     expect(advancedToggle).not.toBeChecked();
     fireEvent.click(advancedToggle);
     fireEvent.click(screen.getByRole("button", { name: "Create" }));

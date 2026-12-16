@@ -575,7 +575,7 @@ describe("GroupsPage", () => {
     expect(screen.getByRole("switch", { name: "Allow group access to /storage-ops" })).not.toBeChecked();
     expect(screen.getByText("Browser options.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Connections" })).toBeInTheDocument();
-    const browserAdvancedToggle = screen.getByRole("switch", { name: "Enable technical S3 tools" });
+    const browserAdvancedToggle = screen.getByRole("switch", { name: "Enable advanced features" });
     expect(browserAdvancedToggle).not.toBeChecked();
     fireEvent.click(browserAdvancedToggle);
 
