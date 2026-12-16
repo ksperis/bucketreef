@@ -244,6 +244,7 @@ export const onboardingCopy = {
 export const onboardingActions: Record<string, ReturnType<typeof l>> = {
   browser_enabled: l("Enable Browser", "Activer Browser", "Browser aktivieren", "启用 Browser"),
   browser_root_enabled: l("Enable standalone Browser", "Activer Browser autonome", "Eigenständigen Browser aktivieren", "启用独立 Browser"),
+  browser_manager_enabled: l("Enable Browser in Manager", "Activer Browser dans Manager", "Browser in Manager aktivieren", "在 Manager 中启用 Browser"),
   browser_portal_enabled: l("Enable file access in Portal", "Activer l’accès aux fichiers dans Portal", "Dateizugriff im Portal aktivieren", "启用 Portal 文件访问"),
   manager_enabled: l("Enable Manager", "Activer Manager", "Manager aktivieren", "启用 Manager"),
   portal_enabled: l("Enable Portal", "Activer Portal", "Portal aktivieren", "启用 Portal"),

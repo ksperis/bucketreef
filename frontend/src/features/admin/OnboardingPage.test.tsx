@@ -116,7 +116,10 @@ function previewFor(draft: OnboardingDraft): OnboardingPreview {
   ) {
     blockers.push("selection_required");
   }
-  if (draft.manager) changes.push("grant_manager_access");
+  if (draft.manager) {
+    features.push("browser_manager_enabled");
+    changes.push("grant_manager_access");
+  }
   if (draft.portal) changes.push("grant_portal_access", "prepare_portal_identity");
   if (draft.private_connection) changes.push("create_private_connection");
   if (draft.ceph_admin) changes.push("grant_ceph_admin_access");
@@ -751,6 +754,7 @@ describe("simplified onboarding", () => {
     await continueWhenReady();
 
     const applyButton = await screen.findByRole("button", { name: "Apply configuration" });
+    expect(await screen.findByText("Enable Browser in Manager")).toBeInTheDocument();
     await waitFor(() => expect(applyButton).toBeEnabled());
     fireEvent.click(applyButton);
 
