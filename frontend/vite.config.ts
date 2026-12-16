@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
           revision, pipelineId: Number(env.CI_PIPELINE_ID) || 0,
           demoDataVersion: JSON.parse(readFileSync("demo-data-version.json", "utf8")).demoDataVersion,
         }) });
-        this.emitFile({ type: "asset", fileName: "_headers", source: `/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'\n` });
+        this.emitFile({ type: "asset", fileName: "_headers", source: `/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com/beacon.min.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'\n` });
         this.emitFile({ type: "asset", fileName: "robots.txt", source: "User-agent: *\nDisallow: /\n" });
       },
     } satisfies import("vite").Plugin] : [])],

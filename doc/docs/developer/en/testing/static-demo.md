@@ -156,6 +156,8 @@ The Cloudflare Pages project is `bucketreef-demo`, with production branch `main`
 Only static assets are uploaded. Pages' SPA fallback handles deep-link reloads;
 do not add a top-level `404.html`. Generated `_headers` forbid indexing,
 external business connections, forms leaving the page, plugins and embedding.
+The demo policy allows the Cloudflare Web Analytics script that Pages injects.
+The script sends measurements to the demo's own origin.
 No Cloudflare Worker or Pages Function is deployed.
 
 GitLab uses protected, masked/hidden `CLOUDFLARE_API_TOKEN` and protected
