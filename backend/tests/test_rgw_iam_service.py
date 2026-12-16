@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 import pytest
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import BotoCoreError, ClientError, EndpointConnectionError, ReadTimeoutError
 
 from app.core.domain_errors import CompensationFailureError
 from app.services import rgw_iam
@@ -773,6 +773,127 @@ def test_policy_fallbacks_and_create_policy_not_supported(monkeypatch):
 
     fake.raise_on["delete_policy"] = _client_error("NoSuchEntity", "DeletePolicy")
     service.delete_policy("arn:missing")
+
+
+@pytest.mark.parametrize("error", [
+    _client_error("AccessDenied", "ListPolicies", status_code=403),
+    _client_error("AccessDenied", "ListPolicies", status_code=405),
+    _client_error("InternalFailure", "ListPolicies", status_code=500),
+    _client_error("InternalFailure", "ListPolicies", status_code=501),
+    _client_error("NotImplemented", "ListPolicies", status_code=403),
+    EndpointConnectionError(endpoint_url="https://storage.example.test"),
+    ReadTimeoutError(endpoint_url="https://storage.example.test"),
+])
+def test_policy_listing_does_not_hide_provider_failures(monkeypatch, error):
+    service, fake = _service(monkeypatch)
+    fake.raise_on["list_policies"] = error
+
+    for read in (service.list_policies, service.list_policies_page):
+        with pytest.raises(rgw_iam.RGWIAMError, match="Unable to list IAM policies") as exc_info:
+            read()
+        assert exc_info.value.__cause__ is error
+
+
+@pytest.mark.parametrize("error", [
+    _client_error("MethodNotAllowed", "ListPolicies", status_code=405),
+    _client_error("NotImplemented", "ListPolicies", status_code=501),
+    _client_error("XNotImplemented", "ListPolicies", status_code=501),
+    _client_error("405", "ListPolicies", status_code=405),
+    _client_error("501", "ListPolicies", status_code=501),
+])
+def test_builtin_policy_catalogue_paginates_and_filters(monkeypatch, error):
+    service, fake = _service(monkeypatch)
+    fake.raise_on["list_policies"] = error
+    expected = service.list_policies()
+    items = []
+    marker = None
+    for _ in range(3):
+        page, marker = service.list_policies_page(marker=marker, max_items=2)
+        items.extend(page)
+    assert items == expected
+    assert marker is None
+    assert all("Marker" not in kwargs for operation, kwargs in fake.calls if operation == "list_policies")
+
+    first, marker = service.list_policies_page(max_items=1, search="READONLY")
+    second, marker = service.list_policies_page(marker=marker, max_items=2, search="READONLY")
+    assert first + second == [policy for policy in expected if "ReadOnly" in policy.name]
+    assert marker is None
+
+
+def test_builtin_policy_cursor_rechecks_provider_and_rejects_catalogue_changes(monkeypatch):
+    service, fake = _service(monkeypatch)
+    fake.raise_on["list_policies"] = _client_error("NotImplemented", "ListPolicies", status_code=501)
+    _, marker = service.list_policies_page(max_items=1)
+    assert marker is not None
+
+    fake.raise_on["list_policies"] = _client_error("AccessDenied", "ListPolicies", status_code=403)
+    with pytest.raises(rgw_iam.RGWIAMError, match="Unable to list IAM policies"):
+        service.list_policies_page(marker=marker)
+
+    fake.raise_on.pop("list_policies")
+    with pytest.raises(rgw_iam.RGWIAMPaginationError, match="catalogue changed"):
+        service.list_policies_page(marker=marker)
+
+
+def test_remote_policy_cursor_does_not_switch_to_builtin_catalogue(monkeypatch):
+    service, fake = _service(monkeypatch)
+    fake.raise_on["list_policies"] = _client_error("NotImplemented", "ListPolicies", status_code=501)
+    with pytest.raises(rgw_iam.RGWIAMError, match="Unable to list IAM policies"):
+        service.list_policies_page(marker="remote-marker")
+
+
+def test_policy_catalogue_keeps_native_pagination(monkeypatch):
+    service, fake = _service(monkeypatch)
+
+    def list_policies(**kwargs):
+        if kwargs.get("Marker") == "next":
+            return {"Policies": [{"PolicyName": "second", "Arn": "arn:second"}]}
+        return {
+            "Policies": [{"PolicyName": "first", "Arn": "arn:first"}],
+            "IsTruncated": True,
+            "Marker": "next",
+        }
+
+    monkeypatch.setattr(fake, "list_policies", list_policies)
+    first, marker = service.list_policies_page(max_items=1)
+    assert [policy.name for policy in first] == ["first"]
+    assert marker == "next"
+    second, marker = service.list_policies_page(marker=marker, max_items=1)
+    assert [policy.name for policy in second] == ["second"]
+    assert marker is None
+    assert service.list_policies() == first + second
+
+
+def test_policy_catalogue_does_not_fall_back_after_native_first_page(monkeypatch):
+    service, fake = _service(monkeypatch)
+    error = _client_error("NotImplemented", "ListPolicies", status_code=501)
+
+    def list_policies(**kwargs):
+        if "Marker" in kwargs:
+            raise error
+        return {
+            "Policies": [{"PolicyName": "first", "Arn": "arn:first"}],
+            "IsTruncated": True,
+            "Marker": "next",
+        }
+
+    monkeypatch.setattr(fake, "list_policies", list_policies)
+    for read in (
+        service.list_policies,
+        lambda: service.list_policies_page(max_items=2),
+        lambda: service.list_policies_page(search="READONLY"),
+    ):
+        with pytest.raises(rgw_iam.RGWIAMError, match="Unable to list IAM policies") as exc_info:
+            read()
+        assert exc_info.value.__cause__ is error
+
+
+@pytest.mark.parametrize("marker", ["builtin-policy:", "builtin-policy:0", "builtin-policy:6", "builtin-policy:-1"])
+def test_builtin_policy_catalogue_rejects_invalid_cursor(monkeypatch, marker):
+    service, fake = _service(monkeypatch)
+    fake.raise_on["list_policies"] = _client_error("NotImplemented", "ListPolicies", status_code=501)
+    with pytest.raises(rgw_iam.RGWIAMPaginationError, match="Invalid built-in IAM policy pagination marker"):
+        service.list_policies_page(marker=marker)
 
 
 def test_policy_document_normalization(monkeypatch):

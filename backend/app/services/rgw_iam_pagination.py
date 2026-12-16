@@ -3,13 +3,37 @@
 from collections.abc import Callable
 from typing import Any
 
+from botocore.exceptions import ClientError
+
 from app.services.rgw_iam_errors import RGWIAMPaginationError
 
 
 IAMPageMatcher = Callable[[dict, str], bool]
+IAMInitialErrorHandler = Callable[[ClientError], None]
 
 
-def list_iam_all(client: Any, operation_name: str, result_key: str, **kwargs) -> list[Any]:
+def _request_page(
+    client: Any,
+    operation_name: str,
+    request: dict,
+    on_initial_error: IAMInitialErrorHandler | None,
+) -> dict:
+    try:
+        return getattr(client, operation_name)(**request)
+    except ClientError as exc:
+        if on_initial_error is not None and "Marker" not in request:
+            on_initial_error(exc)
+        raise
+
+
+def list_iam_all(
+    client: Any,
+    operation_name: str,
+    result_key: str,
+    *,
+    on_initial_error: IAMInitialErrorHandler | None = None,
+    **kwargs,
+) -> list[Any]:
     items: list[Any] = []
     marker: str | None = None
     seen_markers: set[str] = set()
@@ -17,7 +41,7 @@ def list_iam_all(client: Any, operation_name: str, result_key: str, **kwargs) ->
         request = dict(kwargs)
         if marker is not None:
             request["Marker"] = marker
-        response = getattr(client, operation_name)(**request)
+        response = _request_page(client, operation_name, request, on_initial_error)
         items.extend(response.get(result_key, []) or [])
         if not response.get("IsTruncated"):
             return items
@@ -40,6 +64,7 @@ def list_iam_page(
     search: str | None = None,
     matcher: IAMPageMatcher | None = None,
     max_requests: int = 20,
+    on_initial_error: IAMInitialErrorHandler | None = None,
     **kwargs,
 ) -> tuple[list[Any], str | None]:
     """Return a bounded IAM page without materializing the full RGW catalog."""
@@ -53,7 +78,7 @@ def list_iam_page(
         request["MaxItems"] = max(1, max_items - len(items))
         if current_marker:
             request["Marker"] = current_marker
-        response = getattr(client, operation_name)(**request)
+        response = _request_page(client, operation_name, request, on_initial_error if marker is None else None)
         request_count += 1
         page_items = response.get(result_key, []) or []
         if needle and matcher is not None:

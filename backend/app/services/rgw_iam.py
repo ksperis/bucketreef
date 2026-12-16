@@ -9,7 +9,7 @@ from app.models.iam import AccessKey, IAMGroup, IAMRole, IAMTag, IAMUser
 from app.models.policy import Policy
 from app.core.config import get_settings
 from app.services.aws_client_config import build_aws_config
-from app.services.rgw_iam_errors import RGWIAMCompensationError, RGWIAMError, RGWIAMGroupAlreadyExistsError
+from app.services.rgw_iam_errors import RGWIAMCompensationError, RGWIAMError, RGWIAMGroupAlreadyExistsError, RGWIAMPaginationError
 from app.services.rgw_iam_pagination import iam_matches_fields, list_iam_all, list_iam_page
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.aws_errors import aws_error_code
@@ -20,6 +20,24 @@ settings = get_settings()
 
 def _is_no_such_entity(exc: ClientError) -> bool:
     return aws_error_code(exc) == "NoSuchEntity"
+
+
+class _PolicyCatalogueUnavailable(Exception):
+    """The provider does not implement the initial ListPolicies request."""
+
+
+def _raise_if_policy_catalogue_unsupported(exc: ClientError) -> None:
+    code = aws_error_code(exc)
+    status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    if status in {401, 403}:
+        return
+    if code in {"MethodNotAllowed", "NotImplemented", "XNotImplemented"} or (
+        status in {405, 501} and code in {"", str(status)}
+    ):
+        raise _PolicyCatalogueUnavailable() from exc
+
+
+_BUILTIN_POLICY_MARKER_PREFIX = "builtin-policy:"
 
 
 def _role_name_from_data(data: dict, fallback: Optional[str] = None) -> Optional[str]:
@@ -724,11 +742,16 @@ class RGWIAMService:
 
     def list_policies(self) -> List[Policy]:
         try:
-            policies = list_iam_all(self.client, "list_policies", "Policies", Scope="Local")
+            policies = list_iam_all(
+                self.client, "list_policies", "Policies",
+                on_initial_error=_raise_if_policy_catalogue_unsupported, Scope="Local",
+            )
             return [self._policy_from_data(p) for p in policies]
-        except (BotoCoreError, ClientError):
-            # Ceph RGW Squid/Quincy may not implement ListPolicies; fall back to known managed set
+        except _PolicyCatalogueUnavailable:
+            # Ceph RGW may not implement ListPolicies for its built-in managed policies.
             return self._default_policies.copy()
+        except (BotoCoreError, ClientError) as exc:
+            raise RGWIAMError(f"Unable to list IAM policies: {exc}") from exc
 
     def list_policies_page(
         self,
@@ -737,7 +760,15 @@ class RGWIAMService:
         max_items: int = 25,
         search: str | None = None,
     ) -> tuple[list[Policy], str | None]:
+        builtin_marker = marker is not None and marker.startswith(_BUILTIN_POLICY_MARKER_PREFIX)
         try:
+            if builtin_marker:
+                try:
+                    self.client.list_policies(Scope="Local", MaxItems=1)
+                except ClientError as exc:
+                    _raise_if_policy_catalogue_unsupported(exc)
+                    raise
+                raise RGWIAMPaginationError("IAM policy catalogue changed; restart pagination")
             rows, next_marker = list_iam_page(
                 self.client,
                 "list_policies",
@@ -746,17 +777,32 @@ class RGWIAMService:
                 max_items=max_items,
                 search=search,
                 matcher=lambda row, needle: iam_matches_fields(row, needle, "PolicyName", "Arn", "Path"),
+                on_initial_error=_raise_if_policy_catalogue_unsupported,
                 Scope="Local",
             )
-            return [self._policy_from_data(row) for row in rows], next_marker
-        except (BotoCoreError, ClientError):
-            needle = (search or "").strip().lower()
-            policies = [
-                policy
-                for policy in self._default_policies
-                if not needle or needle in policy.name.lower() or needle in policy.arn.lower()
-            ]
-            return policies[:max_items], None
+        except _PolicyCatalogueUnavailable:
+            return self._list_builtin_policies_page(marker=marker, max_items=max_items, search=search)
+        except (BotoCoreError, ClientError) as exc:
+            raise RGWIAMError(f"Unable to list IAM policies: {exc}") from exc
+        return [self._policy_from_data(row) for row in rows], next_marker
+
+    def _list_builtin_policies_page(
+        self, *, marker: str | None, max_items: int, search: str | None,
+    ) -> tuple[list[Policy], str | None]:
+        needle = (search or "").strip().lower()
+        policies = [
+            policy for policy in self._default_policies
+            if not needle or needle in policy.name.lower() or needle in policy.arn.lower()
+        ]
+        offset = 0
+        if marker is not None:
+            offset_text = marker.removeprefix(_BUILTIN_POLICY_MARKER_PREFIX)
+            if offset_text not in {str(index) for index in range(1, len(policies))}:
+                raise RGWIAMPaginationError("Invalid built-in IAM policy pagination marker")
+            offset = int(offset_text)
+        end = offset + max_items
+        next_marker = f"{_BUILTIN_POLICY_MARKER_PREFIX}{end}" if end < len(policies) else None
+        return policies[offset:end], next_marker
 
     def get_policy(self, policy_arn: str, include_document: bool = False) -> Optional[Policy]:
         try:

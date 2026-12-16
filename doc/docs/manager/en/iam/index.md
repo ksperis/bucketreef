@@ -106,6 +106,11 @@ Check endpoint IAM capability, Manager access, and the selected execution contex
     attach an existing managed policy or use inline policies on users, groups,
     and roles.
 
+    If the endpoint does not implement the initial `ListPolicies` request,
+    Manager displays the known Ceph built-in policies with search and
+    pagination. Other provider failures, including denied access and failed
+    continuation requests, are reported as errors.
+
 !!! note
     IAM paths must be `/` or start and end with `/`, and are limited to 512
     characters. User and group names keep the native IAM naming rules already
