@@ -67,7 +67,11 @@ the Admin Ops identity signing that request to have `buckets=write`.
 `accounts=write` authorizes account-level quota operations, but it does not
 authorize an individual bucket quota update.
 
-For evaluation and normal operation, create the recommended Admin Ops identity:
+The `accounts` capability requires **Ceph Squid 19.2.3 or later** on both the RGW
+daemons serving the endpoint and the `radosgw-admin` CLI. See the
+[Ceph Squid 19.2.3 release notes](https://docs.ceph.com/en/latest/releases/squid/#v19-2-3-squid).
+
+Create the recommended Admin Ops identity for evaluation and normal operation.
 
 ```bash
 radosgw-admin user create --uid="bkr-admin" --display-name="BucketReef Admin Ops" \

@@ -339,6 +339,7 @@ describe("simplified onboarding", () => {
       screen.getAllByText("Show the Ceph RGW command to create this identity"),
     ).toHaveLength(3);
     expect(screen.queryByText("Advanced: restrict Admin Ops permissions")).not.toBeInTheDocument();
+    expect(screen.getByText(/accounts capability requires Ceph Squid 19\.2\.3 or later/)).toBeVisible();
     expect(screen.getByText(/users=read,write;accounts=read,write/)).toBeInTheDocument();
     expect(screen.queryByText(/buckets=write/)).not.toBeInTheDocument();
     expect(screen.getByText(/identities required by selected workflows are created and functionally validated/)).toBeInTheDocument();
@@ -558,6 +559,7 @@ describe("simplified onboarding", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /^Ceph Admin/ }));
     await continueWhenReady();
     expect(screen.queryByLabelText("Admin Ops access key")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ceph Squid 19\.2\.3/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Runtime access key")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Supervision Ops access key")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Identity management" })).not.toBeInTheDocument();

@@ -72,9 +72,11 @@ passkey policy. Secure the Admin identity separately before production:
    a private S3 connection for Browser + Manager, monitoring/metrics, and/or
    Ceph Admin. Ceph-specific choices remain available for a Ceph RGW endpoint
    even when its management credentials have not been configured yet.
-3. **Provide credentials.** Use the recommended Admin Ops command with
-   `users=read,write;accounts=read,write` for provisioning, account/user quotas and
-   managed service identities. Individual bucket quota changes additionally require
+3. **Provide credentials.** Use the [recommended Admin Ops command](../storage/backends/ceph-rgw.md#admin-ops-capability-for-manager-bucket-quotas)
+   with `users=read,write;accounts=read,write` for provisioning, account/user quotas
+   and managed service identities. The `accounts` capability requires **Ceph Squid
+   19.2.3 or later** on both the RGW server and the `radosgw-admin` CLI.
+   Individual bucket quota changes additionally require
    `buckets=write` and stay unavailable unless that optional capability is granted.
    Manager/Portal require Runtime; monitoring requires Supervision. Managed mode
    creates only the identities needed by the selected workflows. External mode

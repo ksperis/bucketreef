@@ -722,6 +722,7 @@ export default function OnboardingPage() {
                     stored={storedAdminCredentials}
                     command={ADMIN_OPS_FULL_COMMAND}
                     commandHelp={t(copy.rgwCommandHelp)}
+                    extraHelp={t(copy.adminOpsAccountsPrerequisite)}
                     storedLabel={t(copy.storedCredentials)}
                     onAccessChange={(value) => changeCredential("adminAccessKey", value)}
                     onSecretChange={(value) => changeCredential("adminSecretKey", value)}

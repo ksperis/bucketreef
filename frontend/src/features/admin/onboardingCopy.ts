@@ -150,6 +150,12 @@ export const onboardingCopy = {
     "Ceph-RGW-Befehl zum Erstellen dieser Identität anzeigen",
     "显示用于创建此身份的 Ceph RGW 命令",
   ),
+  adminOpsAccountsPrerequisite: l(
+    "The accounts capability requires Ceph Squid 19.2.3 or later on both the RGW server and the radosgw-admin CLI.",
+    "La capacité accounts exige Ceph Squid 19.2.3 ou une version ultérieure pour le serveur RGW et l’outil radosgw-admin.",
+    "Die Capability accounts setzt sowohl für den RGW-Server als auch für radosgw-admin Ceph Squid 19.2.3 oder neuer voraus.",
+    "RGW 服务端和 radosgw-admin 命令行工具均需使用 Ceph Squid 19.2.3 或更高版本才能支持 accounts 管理权限。",
+  ),
   adminAccessKey: l("Admin Ops access key", "Clé d’accès Admin Ops", "Admin-Ops-Zugriffsschlüssel", "Admin Ops 访问密钥"),
   adminSecretKey: l("Admin Ops secret key", "Clé secrète Admin Ops", "Admin-Ops-Geheimschlüssel", "Admin Ops 密钥"),
   supervisionCredentials: l("Supervision Ops credentials", "Clés Supervision Ops", "Supervision-Ops-Zugangsdaten", "Supervision Ops 凭据"),
