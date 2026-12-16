@@ -9,7 +9,7 @@ from app.models.iam import AccessKey, IAMGroup, IAMRole, IAMTag, IAMUser
 from app.models.policy import Policy
 from app.core.config import get_settings
 from app.services.aws_client_config import build_aws_config
-from app.services.rgw_iam_errors import RGWIAMError, RGWIAMGroupAlreadyExistsError
+from app.services.rgw_iam_errors import RGWIAMCompensationError, RGWIAMError, RGWIAMGroupAlreadyExistsError
 from app.services.rgw_iam_pagination import iam_matches_fields, list_iam_all, list_iam_page
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.aws_errors import aws_error_code
@@ -313,7 +313,7 @@ class RGWIAMService:
                 try:
                     self.delete_user(name)
                 except RGWIAMError as rollback_exc:
-                    raise RGWIAMError(
+                    raise RGWIAMCompensationError(
                         f"{exc}; Unable to roll back created IAM user {name}: {rollback_exc}"
                     ) from exc
                 raise

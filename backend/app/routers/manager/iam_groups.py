@@ -169,7 +169,7 @@ def create_group(
         )
         return result
     except RGWIAMError as exc:
-        raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.delete("/{group_name}", status_code=status.HTTP_204_NO_CONTENT)

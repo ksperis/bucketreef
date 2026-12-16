@@ -520,7 +520,7 @@ def test_role_creation_reports_all_rollback_failures_and_preserves_cause():
         policies=["arn:policy/read"],
         inline_policies=[InlinePolicy(name="failed", document={})],
     )
-    with pytest.raises(RGWIAMError) as exc_info:
+    with pytest.raises(CompensationFailureError) as exc_info:
         manager_iam_support.create_iam_role(service, payload)
 
     assert str(exc_info.value) == (
@@ -530,6 +530,59 @@ def test_role_creation_reports_all_rollback_failures_and_preserves_cause():
     assert isinstance(exc_info.value.__cause__, RGWIAMError)
     assert str(exc_info.value.__cause__) == "put_role_inline_policy failed"
     assert [call[0] for call in service.calls][-2:] == ["detach_role_policy", "delete_role"]
+
+
+@pytest.mark.parametrize("entity_type", ["user", "group", "role"])
+@pytest.mark.parametrize("failure_stage, expected_status", [("create", 409), ("attach", 403), ("rollback", 502)])
+def test_iam_creation_routes_preserve_provider_status_unless_rollback_fails(
+    monkeypatch, entity_type, failure_stage, expected_status,
+):
+    class _ProviderFailureService(_CreateIdentityService):
+        def _record(self, operation, *args, **kwargs):
+            super()._record(operation, *args, **kwargs)
+            if operation == f"create_{entity_type}" and failure_stage == "create":
+                cause = ClientError(
+                    {"Error": {"Code": "EntityAlreadyExists"}, "ResponseMetadata": {"HTTPStatusCode": 409}},
+                    operation,
+                )
+                raise RGWIAMError("Identity already exists") from cause
+            if operation == f"attach_{entity_type}_policy":
+                cause = ClientError(
+                    {"Error": {"Code": "AccessDenied"}, "ResponseMetadata": {"HTTPStatusCode": 403}},
+                    operation,
+                )
+                raise RGWIAMError("Policy attachment denied") from cause
+            if operation == f"delete_{entity_type}" and failure_stage == "rollback":
+                raise RGWIAMError("Identity cleanup failed")
+
+    service = _ProviderFailureService()
+    audit = _Audit()
+    common = dict(name="research", policies=["arn:policy/read"], inline_policies=[])
+    kwargs = dict(context=_context(), current_user=object(), audit_service=audit)
+    if entity_type == "user":
+        module = iam_users
+        payload = IAMUserCreate(**common, create_key=False, groups=[])
+        monkeypatch.setattr(module, "ensure_unmanaged_iam_user", lambda *_args, **_kwargs: None)
+        kwargs["db"] = object()
+    elif entity_type == "group":
+        module = iam_groups
+        payload = IAMGroupCreate(**common)
+    else:
+        module = iam_roles
+        payload = IAMRoleCreate(**common, assume_role_policy_document=EXPLICIT_ROLE_TRUST)
+    monkeypatch.setattr(module, "get_iam_service_for_context", lambda _context: service)
+
+    with pytest.raises(HTTPException) as exc_info:
+        getattr(module, f"create_{entity_type}")(payload, **kwargs)
+
+    assert exc_info.value.status_code == expected_status
+    assert not audit.calls
+    if failure_stage == "rollback":
+        assert "Identity cleanup failed" in exc_info.value.detail
+    elif failure_stage == "attach":
+        assert service.calls[-1][0] == f"delete_{entity_type}"
+    else:
+        assert [operation for operation, _, _ in service.calls] == [f"create_{entity_type}"]
 
 
 @pytest.mark.parametrize("cleanup_fails", [False, True])

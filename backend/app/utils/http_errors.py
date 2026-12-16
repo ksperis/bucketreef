@@ -14,7 +14,7 @@ from fastapi import HTTPException, status
 from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import Timeout as RequestsTimeout
 
-from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
+from app.core.domain_errors import CompensationFailureError, ResourceConflictError, ResourceNotFoundError
 from app.core.sensitive_data import sanitize_error_detail
 from app.utils.exception_chain import iter_exception_chain
 from app.utils.s3_errors import matches_s3_error
@@ -98,6 +98,10 @@ def is_upstream_timeout(exc: Exception) -> bool:
 
 
 def _upstream_status_code(exc: Exception) -> int:
+    # A failed compensation is a workflow failure regardless of the initial
+    # provider rejection; the remote state may still contain partial changes.
+    if any(isinstance(current, CompensationFailureError) for current in iter_exception_chain(exc)):
+        return status.HTTP_502_BAD_GATEWAY
     structured_status = _structured_upstream_status_code(exc)
     if structured_status is not None:
         return structured_status

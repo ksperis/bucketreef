@@ -7,6 +7,7 @@ from datetime import datetime
 import pytest
 from botocore.exceptions import BotoCoreError, ClientError
 
+from app.core.domain_errors import CompensationFailureError
 from app.services import rgw_iam
 
 
@@ -972,9 +973,10 @@ def test_create_user_reports_access_key_and_rollback_failures(monkeypatch):
     fake.raise_on["create_access_key"] = _client_error("AccessDenied", "CreateAccessKey")
     fake.raise_on["delete_user"] = _client_error("AccessDenied", "DeleteUser")
 
-    with pytest.raises(rgw_iam.RGWIAMError) as exc_info:
+    with pytest.raises(CompensationFailureError) as exc_info:
         service.create_user("alice", create_key=True)
 
+    assert isinstance(exc_info.value, rgw_iam.RGWIAMError)
     message = str(exc_info.value)
     assert "Unable to create IAM access key" in message
     assert "Unable to roll back created IAM user alice" in message

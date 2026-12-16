@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 
 from app import main
-from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
+from app.core.domain_errors import CompensationFailureError, ResourceConflictError, ResourceNotFoundError
 from app.core.sensitive_data import sanitize_error_detail
 from app.utils.http_errors import (
     http_exception_from_exception,
@@ -123,6 +123,20 @@ def test_raise_bad_gateway_from_runtime_uses_structured_causes(cause, expected_s
         }
     else:
         assert raised.value.detail == "upstream request failed"
+
+
+@pytest.mark.parametrize("cause", [RequestsTimeout("timeout"), _StatusError(403), _StatusError(409), _StatusError(501)])
+def test_raise_bad_gateway_from_runtime_prioritizes_failed_compensation(cause):
+    compensation = CompensationFailureError("remote cleanup failed")
+    compensation.__cause__ = cause
+    wrapped = RuntimeError("workflow failed; remote cleanup failed")
+    wrapped.__cause__ = compensation
+
+    with pytest.raises(HTTPException) as raised:
+        raise_bad_gateway_from_runtime(wrapped)
+
+    assert raised.value.status_code == 502
+    assert raised.value.detail == "workflow failed; remote cleanup failed"
 
 
 def test_raise_bad_gateway_from_runtime_does_not_treat_generic_405_as_unsupported():
