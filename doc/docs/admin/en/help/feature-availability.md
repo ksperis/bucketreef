@@ -15,6 +15,10 @@ BucketReef evaluates several independent layers:
 
 A visible UI action does not override the storage-side decision.
 
+When you have access to several workspaces, use the workspace selector in the
+top bar to switch between them. With a single workspace, its name appears below
+**BucketReef** in the expanded sidebar and in the mobile navigation menu.
+
 ## Feature policies
 
 Admin **Settings > Manager** and **Settings > Portal** use one selector for

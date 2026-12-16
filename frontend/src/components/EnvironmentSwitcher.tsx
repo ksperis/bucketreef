@@ -12,6 +12,7 @@ import { getWorkspaceAccess } from "../api/executionContexts";
 import { fetchCurrentUser } from "../api/users";
 import { writeClientStorage } from "../utils/clientStorage";
 import { useSession } from "../auth/SessionProvider";
+import { WORKSPACE_CONTRACTS } from "../navigation/workspacePages";
 import {
   WORKSPACE_STORAGE_KEY,
   isAdminLikeRole,
@@ -31,7 +32,10 @@ export type WorkspaceSwitcherModel = {
   onChange: (nextWorkspaceId: string) => void;
 };
 
-export function useWorkspaceSwitcherModel(): WorkspaceSwitcherModel | null {
+export function useWorkspaceNavigation(): {
+  switcher: WorkspaceSwitcherModel | null;
+  singleWorkspaceLabel: string | null;
+} {
   const navigate = useNavigate();
   const location = useLocation();
   const [resolvedContextAvailability, setResolvedContextAvailability] = useState<{
@@ -135,7 +139,10 @@ export function useWorkspaceSwitcherModel(): WorkspaceSwitcherModel | null {
   }, [currentWorkspaceId]);
 
   if (environments.length <= 1 || !current) {
-    return null;
+    return {
+      switcher: null,
+      singleWorkspaceLabel: environments.length === 1 ? WORKSPACE_CONTRACTS[environments[0].id].label : null,
+    };
   }
 
   const options: TopbarDropdownOption[] = environments.map((env) => ({
@@ -153,10 +160,13 @@ export function useWorkspaceSwitcherModel(): WorkspaceSwitcherModel | null {
   };
 
   return {
-    currentWorkspaceId: current.id,
-    currentWorkspaceLabel: current.label,
-    options,
-    onChange: handleChange,
+    switcher: {
+      currentWorkspaceId: current.id,
+      currentWorkspaceLabel: current.label,
+      options,
+      onChange: handleChange,
+    },
+    singleWorkspaceLabel: null,
   };
 }
 

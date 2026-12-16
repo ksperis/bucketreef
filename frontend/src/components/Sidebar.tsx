@@ -77,6 +77,7 @@ export type SidebarBodyRenderArgs = {
 
 type SidebarProps = {
   title?: string;
+  workspaceLabel?: string;
   sections?: SidebarSection[];
   links?: SidebarLink[];
   headerAction?: ReactNode;
@@ -168,6 +169,7 @@ function CompactSidebarHint({
 
 export default function Sidebar({
   title = PRODUCT_NAME,
+  workspaceLabel,
   sections,
   links = [],
   headerAction,
@@ -338,7 +340,7 @@ export default function Sidebar({
 
   return (
     <aside className={rootClassName} style={rootStyle} data-sidebar-variant={variant}>
-      <div className={`relative flex h-14 shrink-0 items-center ${compact ? "justify-center px-2" : "gap-3 px-4"}`}>
+      <div className={`relative flex h-14 shrink-0 items-center ${compact ? "justify-center px-2" : "gap-2 pl-4 pr-3"}`}>
         {compact && variant === "desktop" && onCollapseToggle ? (
           <button
             type="button"
@@ -358,7 +360,18 @@ export default function Sidebar({
         ) : (
           <>
             <BrandMark className="h-9 w-9" />
-            {!compact && <span className="truncate text-[14px] font-semibold leading-none text-[var(--shell-text)]">{PRODUCT_NAME}</span>}
+            {!compact && (
+              <div className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold leading-none text-[var(--shell-text)]">
+                  {PRODUCT_NAME}
+                </span>
+                {workspaceLabel && (
+                  <span className="shell-muted-text mt-1 block truncate text-[11px] leading-4">
+                    {workspaceLabel}
+                  </span>
+                )}
+              </div>
+            )}
             {variant === "desktop" && onCollapseToggle ? (
               <button
                 type="button"

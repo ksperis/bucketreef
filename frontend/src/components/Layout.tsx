@@ -14,7 +14,7 @@ import { resolveDocumentationUrl } from "../navigation/documentation";
 import { useGeneralSettings } from "./GeneralSettingsContext";
 import { resolveWorkspaceProfilePath } from "../navigation/workspacePages";
 import { useShellI18n } from "./shellMessages";
-import { useWorkspaceSwitcherModel } from "./EnvironmentSwitcher";
+import { useWorkspaceNavigation } from "./EnvironmentSwitcher";
 import Topbar from "./Topbar";
 import type { TopbarControlDescriptor } from "./topbarControlsLayout";
 import UiDrawer from "./ui/UiDrawer";
@@ -84,7 +84,7 @@ export default function Layout({
   );
   const shouldShowSidebar = !hideSidebar;
   const userEmail = getUserEmail();
-  const workspaceSwitcher = useWorkspaceSwitcherModel();
+  const { switcher: workspaceSwitcher, singleWorkspaceLabel } = useWorkspaceNavigation();
   const logout = () => {
     void logoutRequest().catch((err) => {
       console.warn("Unable to revoke refresh session", err);
@@ -147,6 +147,7 @@ export default function Layout({
       {shouldShowSidebar && (
         <Sidebar
           title={sidebarTitle}
+          workspaceLabel={singleWorkspaceLabel ?? undefined}
           sections={navSections}
           links={navLinks}
           headerAction={sidebarAction}
@@ -168,7 +169,7 @@ export default function Layout({
             showMobileMenuButton={shouldShowSidebar}
             mobileMenuOpen={mobileSidebarOpen}
             onMobileMenuToggle={() => setMobileSidebarOpen((open) => !open)}
-            showWorkspaceSwitcher
+            showWorkspaceSwitcher={singleWorkspaceLabel === null}
             workspaceSwitcher={workspaceSwitcher}
             profilePath={resolveWorkspaceProfilePath(location.pathname)}
           />
@@ -191,6 +192,7 @@ export default function Layout({
                 <Sidebar
                   variant="mobile"
                   title={sidebarTitle}
+                  workspaceLabel={singleWorkspaceLabel ?? undefined}
                   sections={navSections}
                   links={navLinks}
                   headerAction={sidebarAction}

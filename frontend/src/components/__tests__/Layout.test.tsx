@@ -8,6 +8,7 @@ import { CLIENT_STORAGE_KEYS } from "../../utils/clientStorage";
 
 const mocks = vi.hoisted(() => ({
   documentationBaseUrl: "https://docs.bucketreef.ksperis.com",
+  singleWorkspaceLabel: null as string | null,
   workspaceSwitcherModel: null as {
     currentWorkspaceId: string;
     currentWorkspaceLabel: string;
@@ -27,8 +28,10 @@ vi.mock("../../api/auth", () => ({
 }));
 
 vi.mock("../EnvironmentSwitcher", () => ({
-  useWorkspaceSwitcherModel: () => mocks.workspaceSwitcherModel,
-  workspaceIconById: () => null,
+  useWorkspaceNavigation: () => ({
+    switcher: mocks.workspaceSwitcherModel,
+    singleWorkspaceLabel: mocks.singleWorkspaceLabel,
+  }),
 }));
 
 vi.mock("../Header", () => ({
@@ -124,6 +127,7 @@ describe("Layout", () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     mocks.documentationBaseUrl = "https://docs.bucketreef.ksperis.com";
+    mocks.singleWorkspaceLabel = null;
     mocks.workspaceSwitcherModel = null;
   });
 
@@ -286,6 +290,23 @@ describe("Layout", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("shows a single workspace under the brand in expanded desktop and mobile navigation", () => {
+    mocks.singleWorkspaceLabel = "Manager";
+    const { container } = renderLayout();
+    const desktopSidebar = getDesktopSidebar(container);
+    const desktopBrand = within(desktopSidebar).getByText("BucketReef");
+
+    expect(desktopBrand.nextElementSibling).toHaveTextContent("Manager");
+    expect(screen.getByTestId("layout-topbar")).toHaveAttribute("data-show-workspace-switcher", "false");
+
+    fireEvent.click(within(desktopSidebar).getByRole("button", { name: "Collapse sidebar" }));
+    expect(within(desktopSidebar).queryByText("Manager")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    const mobileBrand = within(getMobileSidebar(container)).getByText("BucketReef");
+    expect(mobileBrand.nextElementSibling).toHaveTextContent("Manager");
+  });
+
   it("keeps the workspace switcher in the topbar when the sidebar is visible", () => {
     const onWorkspaceChange = vi.fn();
     mocks.workspaceSwitcherModel = {
@@ -302,6 +323,7 @@ describe("Layout", () => {
     const desktopSidebar = getDesktopSidebar(container);
 
     expect(screen.getByTestId("layout-topbar")).toHaveAttribute("data-show-workspace-switcher", "true");
+    expect(within(desktopSidebar).queryByText("Manager")).not.toBeInTheDocument();
     expect(within(desktopSidebar).queryByRole("button", { name: "Switch workspace" })).not.toBeInTheDocument();
   });
 

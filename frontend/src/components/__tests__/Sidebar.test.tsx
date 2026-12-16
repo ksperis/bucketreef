@@ -194,7 +194,7 @@ describe("Sidebar", () => {
     const sidebar = container.querySelector('[data-sidebar-variant="desktop"]') as HTMLElement;
     expect(sidebar).toHaveStyle({ width: `${SIDEBAR_DEFAULT_WIDTH}px` });
     expect(screen.getByText("BucketReef")).toBeInTheDocument();
-    expect(screen.getByText("BucketReef").parentElement?.querySelector("img")).toHaveAttribute(
+    expect(sidebar.firstElementChild?.querySelector("img")).toHaveAttribute(
       "src",
       "/brand/bucketreef-mark-256.png",
     );
@@ -219,12 +219,11 @@ describe("Sidebar", () => {
       </MemoryRouter>
     );
 
+    const sidebar = container.querySelector('[data-sidebar-variant="desktop"]');
     const collapseButton = screen.getByRole("button", { name: "Collapse sidebar" });
     expect(screen.getByRole("navigation", { name: "BucketReef navigation" })).toHaveClass("pb-3");
-    expect(screen.getByText("BucketReef").parentElement).toContainElement(collapseButton);
-    expect(container.querySelector('[data-sidebar-variant="desktop"]')?.lastElementChild).toContainElement(
-      screen.getByRole("link", { name: "Profile" }),
-    );
+    expect(sidebar?.firstElementChild).toContainElement(collapseButton);
+    expect(sidebar?.lastElementChild).toContainElement(screen.getByRole("link", { name: "Profile" }));
     fireEvent.click(collapseButton);
     expect(onCollapseToggle).toHaveBeenCalledTimes(1);
   });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { GeneralSettings, RuntimeSurfaces } from "../../api/appSettings";
 import type { EffectiveUserAccess } from "../../api/users";
-import { useWorkspaceSwitcherModel } from "../EnvironmentSwitcher";
+import { useWorkspaceNavigation } from "../EnvironmentSwitcher";
 import { readStoredUser, setSessionUserCache, type SessionUser } from "../../utils/workspaces";
 
 const mocks = vi.hoisted(() => ({
@@ -135,11 +135,12 @@ function CurrentPathProbe() {
 }
 
 function WorkspaceSwitcherModelHarness() {
-  const model = useWorkspaceSwitcherModel();
+  const { switcher: model, singleWorkspaceLabel } = useWorkspaceNavigation();
   if (!model) {
     return (
       <>
         <p>No workspace switcher</p>
+        {singleWorkspaceLabel && <output aria-label="Single workspace">{singleWorkspaceLabel}</output>}
         <CurrentPathProbe />
       </>
     );
@@ -198,7 +199,7 @@ function storePlainAdminUser() {
   setSessionUserCache(user as SessionUser);
 }
 
-describe("useWorkspaceSwitcherModel Portal workspace", () => {
+describe("useWorkspaceNavigation", () => {
   beforeEach(() => {
     setSessionUserCache(null);
     mocks.generalSettings = { ...baseSettings };
@@ -298,6 +299,7 @@ describe("useWorkspaceSwitcherModel Portal workspace", () => {
     await waitFor(() => expect(mocks.fetchCurrentUser).toHaveBeenCalled());
     expect(mocks.getWorkspaceAccess).not.toHaveBeenCalled();
     expect(screen.getByText("No workspace switcher")).toBeInTheDocument();
+    expect(screen.getByLabelText("Single workspace")).toHaveTextContent("Admin");
   });
 
   it("refreshes the stored user before deciding Portal is unavailable", async () => {
@@ -373,6 +375,7 @@ describe("useWorkspaceSwitcherModel Portal workspace", () => {
       expect(mocks.getWorkspaceAccess).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByText("No workspace switcher")).toBeInTheDocument();
+    expect(screen.getByLabelText("Single workspace")).toHaveTextContent("Portal");
     expect(screen.queryByText("Storage Ops")).not.toBeInTheDocument();
     expect(screen.queryByText("Manager (admin tenant)")).not.toBeInTheDocument();
     expect(screen.queryByText("Browser (objects)")).not.toBeInTheDocument();
