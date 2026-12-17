@@ -205,7 +205,7 @@ def test_ceph_admin_account_metrics_use_ceph_admin_when_monitoring_is_disabled()
 
     result = account_profiles_router.get_rgw_account_metrics(account_id="RGW0001", ctx=ctx)
 
-    assert result.total_bytes is None
+    assert result.total_bytes == result.total_objects == 0
     assert result.bucket_count == 0
     assert rgw_admin.with_stats_calls == [True]
 
@@ -259,7 +259,7 @@ def test_ceph_admin_user_metrics_use_ceph_admin_when_monitoring_is_disabled():
 
     result = user_profiles_router.get_rgw_user_metrics(user_id="user-a", tenant=None, ctx=ctx)
 
-    assert result.total_bytes is None
+    assert result.total_bytes == result.total_objects == 0
     assert result.bucket_count == 0
     assert rgw_admin.with_stats_calls == [True]
 
@@ -316,7 +316,7 @@ def test_ceph_admin_bucket_config_routes_are_owned_by_dedicated_router() -> None
         "app.routers.ceph_admin.bucket_config_access",
         "app.routers.ceph_admin.bucket_config_rules",
     }
-    assert sum(len(router.routes) for router in feature_routers) == 37
+    assert sum(len(router.routes) for router in feature_routers) == 38
     assert all(
         route.endpoint.__module__ in feature_modules
         for router in feature_routers
@@ -328,13 +328,19 @@ def test_ceph_admin_bucket_config_routes_are_owned_by_dedicated_router() -> None
         for route in bucket_routes
         if route.endpoint.__module__ in feature_modules
     ]
-    assert len(included_config_routes) == 37
+    assert len(included_config_routes) == 38
+    assert any(
+        route.path.endswith("/{bucket_name}/metadata")
+        and route.methods == {"GET"}
+        and route.endpoint is bucket_config_core_router.get_bucket_metadata
+        for route in included_config_routes
+    )
     assert len(bucket_tools_router.router.routes) == 4
     assert all(
         route.endpoint.__module__ == "app.routers.ceph_admin.bucket_tools"
         for route in bucket_tools_router.router.routes
     )
-    assert len(bucket_routes) == 44
+    assert len(bucket_routes) == 45
 
 
 def test_ceph_admin_account_routes_have_dedicated_owners():

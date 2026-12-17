@@ -99,5 +99,5 @@ def test_ceph_admin_bucket_config_router_aggregates_every_feature_family() -> No
     )
 
     assert included_routers == feature_routers
-    assert sum(len(router.routes) for router in feature_routers) == 37
-    assert len(expected_operations) == 37
+    assert sum(len(router.routes) for router in feature_routers) == 38
+    assert len(expected_operations) == 38

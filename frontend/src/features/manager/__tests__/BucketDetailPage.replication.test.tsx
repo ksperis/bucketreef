@@ -53,6 +53,7 @@ const putBucketLifecycleMock = vi.fn();
 const listManagerObjectsMock = vi.fn<ListManagerObjects>();
 const listCephAdminBucketObjectsMock = vi.fn<ListCephAdminBucketObjects>();
 const listCephAdminBucketsMock = vi.fn();
+const getCephAdminBucketMetadataMock = vi.fn();
 const getCephAdminBucketPropertiesMock = vi.fn();
 const getCephAdminBucketVersioningMock = vi.fn();
 const getCephAdminBucketObjectLockMock = vi.fn();
@@ -119,6 +120,7 @@ vi.mock("../../../api/cephAdminBucketDetails", async () => {
   return {
     ...actual,
     listCephAdminBucketObjects: (...args: Parameters<ListCephAdminBucketObjects>) => listCephAdminBucketObjectsMock(...args),
+    getCephAdminBucketMetadata: (...args: unknown[]) => getCephAdminBucketMetadataMock(...args),
     getCephAdminBucketProperties: (...args: unknown[]) => getCephAdminBucketPropertiesMock(...args),
     getCephAdminBucketVersioning: (...args: unknown[]) => getCephAdminBucketVersioningMock(...args),
     getCephAdminBucketObjectLock: (...args: unknown[]) => getCephAdminBucketObjectLockMock(...args),
@@ -236,6 +238,7 @@ describe("BucketDetailPage replication state", () => {
       },
     });
     getBucketStatsMock.mockResolvedValue({ name: "demo-bucket", used_bytes: null, object_count: null });
+    getCephAdminBucketMetadataMock.mockResolvedValue({ creation_date: null });
     getBucketVersioningMock.mockResolvedValue({ status: "Disabled", enabled: false });
     getBucketObjectLockMock.mockResolvedValue({ enabled: false, mode: null, days: null, years: null });
     getBucketLifecycleMock.mockResolvedValue({ rules: [] });
@@ -808,7 +811,7 @@ describe("BucketDetailPage replication state", () => {
     expect(within(overviewSection as HTMLElement).queryByRole("heading", { name: "Active features" })).not.toBeInTheDocument();
     expect(within(overviewSection as HTMLElement).queryByText("Tenant")).not.toBeInTheDocument();
     expect(within(overviewSection as HTMLElement).queryByRole("heading", { name: "Bucket properties" })).not.toBeInTheDocument();
-    expect(within(overviewSection as HTMLElement).getByText("Unavailable")).toBeInTheDocument();
+    expect(await within(overviewSection as HTMLElement).findByText("Unavailable")).toBeInTheDocument();
   });
 
   it("renders feature-state cards and navigates each overview category to its configuration tab", async () => {
@@ -889,7 +892,7 @@ describe("BucketDetailPage replication state", () => {
     const detailsHeading = await screen.findByRole("heading", { name: "Bucket details" });
     const detailsSection = detailsHeading.closest("section");
     expect(detailsSection).not.toBeNull();
-    expect(within(detailsSection as HTMLElement).getByText("Tenant")).toBeInTheDocument();
+    expect(await within(detailsSection as HTMLElement).findByText("Tenant")).toBeInTheDocument();
     expect(within(detailsSection as HTMLElement).getByText("tenant-a")).toBeInTheDocument();
   });
 

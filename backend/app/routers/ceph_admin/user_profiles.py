@@ -37,7 +37,7 @@ from app.services.ceph_admin_identity_listing_cache import invalidate_users_list
 from app.services.ceph_admin_audit import record_ceph_admin_action
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_user_key_parser import RgwUserKeyParser
-from app.utils.http_errors import raise_http_exception_from_exception
+from app.utils.http_errors import raise_bad_request_from_value_error, raise_http_exception_from_exception
 from app.utils.rgw_payloads import (
     rgw_qualified_uid,
     extract_rgw_account_tenant,
@@ -230,14 +230,15 @@ def get_rgw_user_metrics(
     if not uid:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="uid is required")
     try:
+        lookup_uid = rgw_qualified_uid(uid, tenant)
+    except ValueError as exc:
+        raise_bad_request_from_value_error(exc)
+    try:
         if expected_account_id is not None:
             require_user_scope(uid, tenant, expected_account_id, ctx.rgw_admin)
-        lookup_uid = rgw_qualified_uid(uid, tenant)
         entries = read_metric_bucket_entries(ctx.rgw_admin.get_all_buckets(uid=lookup_uid, with_stats=True))
         return build_entity_metrics(entries)
     except CephAdminServiceError as exc:
         raise_ceph_admin_service_error(exc)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except RGWAdminError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
