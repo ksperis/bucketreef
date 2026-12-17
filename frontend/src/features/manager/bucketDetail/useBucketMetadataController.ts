@@ -7,6 +7,7 @@ import type { BucketDetailControllerOptions } from "./bucketDetailControllerOpti
 import { useBucketDetailsApi } from "../../shared/useBucketDetailsApi";
 import type { Bucket } from "../../../api/bucketContracts";
 import { listCephAdminBuckets } from "../../../api/cephAdminBuckets";
+import { getCephAdminBucketMetadata } from "../../../api/cephAdminBucketDetails";
 import { extractApiError } from "../../../utils/apiError";
 
 type UseBucketMetadataControllerOptions = BucketDetailControllerOptions & {
@@ -50,13 +51,16 @@ export function useBucketMetadataController({
       let nextBucket: Bucket | null;
       if (cephAdmin) {
         if (!endpointId) return;
-        const response = await listCephAdminBuckets(endpointId, {
-          page: 1,
-          page_size: 50,
-          filter: bucketName,
-          with_stats: withStats,
-          include: withStats ? ["owner_quota", "owner_quota_usage"] : undefined,
-        });
+        const [response, metadata] = await Promise.all([
+          listCephAdminBuckets(endpointId, {
+            page: 1,
+            page_size: 50,
+            filter: bucketName,
+            with_stats: withStats,
+            include: withStats ? ["owner_quota", "owner_quota_usage"] : undefined,
+          }),
+          getCephAdminBucketMetadata(endpointId, bucketName, cephAdminTenant).catch(() => null),
+        ]);
         const found =
           response.items.find(
             (candidate) =>
@@ -66,10 +70,13 @@ export function useBucketMetadataController({
         nextBucket = found
           ? {
               ...found,
+              ...(metadata?.creation_date ? { creation_date: metadata.creation_date } : {}),
               used_bytes: found.used_bytes ?? undefined,
               object_count: found.object_count ?? undefined,
             }
-          : null;
+          : metadata?.creation_date
+            ? { name: bucketName, tenant: cephAdminTenant, creation_date: metadata.creation_date }
+            : null;
       } else {
         nextBucket = await bucketDetailsApi.getBucketStats(contextId, bucketName, {
           with_stats: withStats,

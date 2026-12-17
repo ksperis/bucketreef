@@ -37,6 +37,10 @@ class ManagerBucketListItem(Bucket):
     portal_space_name: str | None = None
 
 
+class BucketCreationMetadata(ApiModel):
+    creation_date: datetime | None = None
+
+
 class BucketOption(ApiModel):
     name: str
 

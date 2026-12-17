@@ -115,6 +115,14 @@ export async function getCephAdminBucketProperties(
   return readCephAdminBucketResource<BucketProperties>(endpointId, bucketName, "properties", tenant);
 }
 
+export async function getCephAdminBucketMetadata(
+  endpointId: number,
+  bucketName: string,
+  tenant?: string | null,
+): Promise<{ creation_date: string | null }> {
+  return readCephAdminBucketResource(endpointId, bucketName, "metadata", tenant);
+}
+
 export async function getCephAdminBucketVersioning(
   endpointId: number,
   bucketName: string,

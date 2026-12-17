@@ -61,6 +61,12 @@ export function buckets(c: DemoRequest): Response | undefined {
     return undefined;
   }
   const bucket = browser ? scopedBrowserBucket(c, name) : scopedBucket(c, name, endpointId);
+  if (ceph && resource === "metadata" && method === "GET") {
+    if ((bucket.tenant || "") !== (c.url.searchParams.get("tenant") || "")) {
+      throw new DemoError(404, "Bucket not found");
+    }
+    return json({ creation_date: bucket.creation_date ?? null });
+  }
   if (browser && resource === "cors" && method === "GET") {
     const origin = c.url.searchParams.get("origin");
     const status = demoBrowserCorsStatus(bucket.config.cors, origin);

@@ -54,6 +54,10 @@ drawer provides **Previous** / **Next** navigation across the loaded rows. Close
 the drawer to return to the unchanged list with its filters, sort, page,
 selection, and scroll position preserved.
 
+The bucket **Overview** reads the creation date from RGW metadata for the selected
+bucket and tenant. If RGW cannot provide a usable date, **Created** shows
+**Unavailable**.
+
 ### Accounts
 
 The Account configuration drawer opens on **Overview** with the account name and

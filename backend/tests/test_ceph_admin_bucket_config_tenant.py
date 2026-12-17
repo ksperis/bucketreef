@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -8,10 +9,47 @@ import pytest
 from fastapi import HTTPException
 
 from app.models.bucket import BucketVersioningUpdate
-from app.routers.ceph_admin import bucket_config_common
+from app.routers.ceph_admin import bucket_config_common, bucket_config_core
 from app.routers.ceph_admin.dependencies import ceph_admin_bucket_target
 from app.services.s3_execution_client import s3_execution_bucket_request_kwargs
 from app.services.s3_execution_context import S3ExecutionContext
+
+
+@pytest.mark.parametrize("tenant", [None, "tenant_a"])
+def test_bucket_metadata_reads_creation_date_for_the_exact_rgw_target(tenant):
+    admin = Mock()
+    admin.get_bucket_info.return_value = {
+        "bucket": "bucket-a", "tenant": tenant or "",
+        "creation_time": "2026-11-05T14:44:20.123456Z", "mtime": "2026-12-01T12:00:00Z",
+    }
+    ctx = SimpleNamespace(endpoint=SimpleNamespace(id=7), rgw_admin=admin)
+
+    result = bucket_config_core.get_bucket_metadata("bucket-a", tenant=tenant, ctx=ctx)
+
+    assert result.creation_date == datetime(2026, 11, 5, 14, 44, 20, 123456, tzinfo=timezone.utc)
+    admin.get_bucket_info.assert_called_once_with("bucket-a", tenant=tenant, stats=False)
+
+
+def test_bucket_metadata_rejects_another_tenant():
+    admin = Mock()
+    admin.get_bucket_info.return_value = {"bucket": "bucket-a", "tenant": "tenant_b"}
+    ctx = SimpleNamespace(endpoint=SimpleNamespace(id=7), rgw_admin=admin)
+
+    with pytest.raises(HTTPException) as exc_info:
+        bucket_config_core.get_bucket_metadata("bucket-a", tenant="tenant_a", ctx=ctx)
+
+    assert exc_info.value.status_code == 502
+
+
+@pytest.mark.parametrize("creation_time", [None, "invalid", "2026-11-05T14:44:20"])
+def test_bucket_metadata_leaves_unusable_dates_unavailable(creation_time):
+    admin = Mock()
+    admin.get_bucket_info.return_value = {
+        "bucket": "bucket-a", "tenant": "", "creation_time": creation_time, "mtime": "2026-12-01T12:00:00Z",
+    }
+    ctx = SimpleNamespace(endpoint=SimpleNamespace(id=7), rgw_admin=admin)
+
+    assert bucket_config_core.get_bucket_metadata("bucket-a", ctx=ctx).creation_date is None
 
 
 def test_tenant_bucket_read_uses_explicit_rgw_s3_name(monkeypatch):

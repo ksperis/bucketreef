@@ -1,5 +1,11 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Ceph Admin bucket creation date
+
+Deploy the matching frontend and backend together. The bucket Overview uses a
+bucket-scoped Ceph Admin metadata request to read the RGW creation date. The
+update requires no database migration.
+
 ## Ceph Admin identity overviews
 
 Deploy the matching frontend and backend together. Account metric reads support

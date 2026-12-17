@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
+from datetime import datetime, timezone
 from typing import Literal
 
 from app.models.bucket_listing import BucketListingSummary
@@ -47,6 +48,17 @@ def resolve_bucket_owner_identity(entry: dict) -> tuple[str | None, str | None]:
     if tenant:
         return None, f"{tenant}${owner}"
     return None, owner
+
+
+def extract_bucket_creation_date(entry: dict) -> datetime | None:
+    value = entry.get("creation_time")
+    if not isinstance(value, str):
+        return None
+    try:
+        created = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return created.astimezone(timezone.utc) if created.tzinfo is not None else None
 
 
 def build_bucket_summary(entry: dict) -> BucketListingSummary | None:

@@ -6,6 +6,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.models.bucket import (
+    BucketCreationMetadata,
     BucketEncryptionConfiguration,
     BucketObjectLock,
     BucketObjectLockUpdate,
@@ -30,11 +31,34 @@ from app.services import bucket_config_actions
 from app.services.bucket_quota_service import BucketQuotaOperationError, BucketQuotaService
 from app.services.ceph_admin_bucket_listing_cache import invalidate_bucket_listing_cache
 from app.services.rgw_admin import RGWAdminError
-from app.services.rgw_bucket_metadata import resolve_bucket_owner_identity
+from app.services.rgw_bucket_metadata import (
+    extract_bucket_creation_date,
+    extract_bucket_identity,
+    resolve_bucket_owner_identity,
+)
 from app.services.s3_execution_context import build_ceph_admin_s3_context
 from app.utils.http_errors import raise_bad_gateway_from_runtime, raise_bad_request_from_value_error
 
 router = APIRouter()
+
+
+@router.get("/{bucket_name}/metadata", response_model=BucketCreationMetadata)
+def get_bucket_metadata(
+    bucket_name: str,
+    tenant: str | None = None,
+    ctx: CephAdminContext = Depends(get_ceph_admin_context),
+) -> BucketCreationMetadata:
+    target = ceph_admin_bucket_target(ctx, bucket_name, tenant)
+    try:
+        payload = ctx.rgw_admin.get_bucket_info(target.name, tenant=target.tenant or None, stats=False)
+    except RGWAdminError as exc:
+        raise_bad_gateway_from_runtime(exc)
+    if not payload:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bucket not found")
+    actual_name, actual_tenant, _ = extract_bucket_identity(payload)
+    if actual_name != target.name or (actual_tenant or "") != target.tenant:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="RGW returned a different bucket")
+    return BucketCreationMetadata(creation_date=extract_bucket_creation_date(payload))
 
 
 @router.get("/{bucket_name}/properties", response_model=BucketProperties)

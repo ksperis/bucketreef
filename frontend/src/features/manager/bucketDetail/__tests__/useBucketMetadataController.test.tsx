@@ -4,6 +4,7 @@ import { useBucketMetadataController } from "../useBucketMetadataController";
 
 const apiMocks = vi.hoisted(() => ({
   getBucketStats: vi.fn(),
+  getCephAdminBucketMetadata: vi.fn(),
   listCephAdminBuckets: vi.fn(),
 }));
 
@@ -16,6 +17,10 @@ vi.mock("../../../../api/bucketDetails", () => ({
 vi.mock("../../../../api/cephAdminBuckets", () => ({
   listCephAdminBuckets: (...args: unknown[]) =>
     apiMocks.listCephAdminBuckets(...args),
+}));
+
+vi.mock("../../../../api/cephAdminBucketDetails", () => ({
+  getCephAdminBucketMetadata: (...args: unknown[]) => apiMocks.getCephAdminBucketMetadata(...args),
 }));
 
 function renderMetadata(
@@ -37,6 +42,7 @@ function renderMetadata(
 describe("useBucketMetadataController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiMocks.getCephAdminBucketMetadata.mockResolvedValue({ creation_date: null });
   });
 
   it("loads one Manager bucket through the dedicated stats endpoint", async () => {
@@ -63,16 +69,18 @@ describe("useBucketMetadataController", () => {
   });
 
   it("loads and normalizes Ceph Admin bucket metadata", async () => {
+    apiMocks.getCephAdminBucketMetadata.mockResolvedValue({ creation_date: "2026-11-05T14:44:20Z" });
     apiMocks.listCephAdminBuckets.mockResolvedValue({
       items: [
         {
           name: "reports",
+          tenant: "tenant_a",
           object_count: null,
           used_bytes: null,
         },
       ],
     });
-    const { result } = renderMetadata({ cephAdmin: true, endpointId: 7 });
+    const { result } = renderMetadata({ cephAdmin: true, cephAdminTenant: "tenant_a", endpointId: 7 });
 
     await act(async () => result.current.refresh());
 
@@ -83,11 +91,26 @@ describe("useBucketMetadataController", () => {
       page_size: 50,
       with_stats: true,
     });
+    expect(apiMocks.getCephAdminBucketMetadata).toHaveBeenCalledWith(7, "reports", "tenant_a");
     expect(result.current.bucket).toEqual({
       name: "reports",
+      tenant: "tenant_a",
+      creation_date: "2026-11-05T14:44:20Z",
       object_count: undefined,
       used_bytes: undefined,
     });
+  });
+
+  it("keeps Ceph Admin inventory data when the creation date lookup fails", async () => {
+    apiMocks.getCephAdminBucketMetadata.mockRejectedValueOnce(new Error("Metadata unavailable"));
+    apiMocks.listCephAdminBuckets.mockResolvedValue({ items: [{ name: "reports", owner: "rgw-user" }] });
+    const { result } = renderMetadata({ cephAdmin: true, endpointId: 7 });
+
+    await act(async () => result.current.refresh());
+
+    expect(result.current.bucket).toMatchObject({ name: "reports", owner: "rgw-user" });
+    expect(result.current.bucket?.creation_date).toBeUndefined();
+    expect(result.current.error).toBeNull();
   });
 
   it("reports failures without discarding current same-context metadata", async () => {
