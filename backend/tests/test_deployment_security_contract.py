@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 
+import pytest
 import yaml
 
 
@@ -88,8 +89,9 @@ def test_frontend_proxy_streams_browser_uploads_with_explicit_limit():
     assert values["frontend"]["env"]["BROWSER_PROXY_UPLOAD_MAX_BODY_SIZE"] == "5g"
 
 
-def test_frontend_security_upgrade_cache_tracks_alpine_repository_metadata():
-    dockerfile = _read("frontend/Dockerfile")
+@pytest.mark.parametrize("filename", ["frontend/Dockerfile", "scheduler/Dockerfile"])
+def test_security_upgrade_cache_tracks_alpine_repository_metadata(filename):
+    dockerfile = _read(filename)
     runtime = re.search(r"^FROM alpine:(\d+\.\d+)(?:[.@\s]|$)", dockerfile, re.MULTILINE)
     assert runtime is not None
     before_upgrade, upgrade, _ = dockerfile.partition("RUN apk upgrade --no-cache")

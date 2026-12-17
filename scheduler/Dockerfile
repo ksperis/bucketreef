@@ -1,14 +1,21 @@
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS supercronic-build
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS supercronic-build
 ARG SUPERCRONIC_VERSION=v0.2.49
 RUN CGO_ENABLED=0 GOBIN=/out \
     go install -ldflags "-X main.Version=${SUPERCRONIC_VERSION}" \
     "github.com/aptible/supercronic@${SUPERCRONIC_VERSION}"
 
-FROM alpine:3.24.1
+FROM alpine:3.25
 
+# Invalidate the upgrade layer when either architecture receives security updates.
+ADD https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/APKINDEX.tar.gz /tmp/alpine-index/main-amd64.tar.gz
+ADD https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/APKINDEX.tar.gz /tmp/alpine-index/main-arm64.tar.gz
+ADD https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/APKINDEX.tar.gz /tmp/alpine-index/community-amd64.tar.gz
+ADD https://dl-cdn.alpinelinux.org/alpine/v3.25/community/aarch64/APKINDEX.tar.gz /tmp/alpine-index/community-arm64.tar.gz
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' tzdata 'brotli-libs>=1.2.1-r0' \
-        'busybox>=1.37.0-r32' 'ssl_client>=1.37.0-r32' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+        'busybox>=1.38.0-r2' 'busybox-binsh>=1.38.0-r2' 'ssl_client>=1.38.0-r2' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+    && rm -rf /tmp/alpine-index \
     && addgroup -g 10001 -S scheduler \
     && adduser -u 10001 -S -D -H -G scheduler scheduler
 

@@ -8,7 +8,7 @@
 
 - Simplify the Ceph Admin RGW Account and User overviews. Show bucket counts, storage usage, and quotas for the selected entity or its RGW account, and discard stale results when switching identities.
 - Show the RGW bucket creation date in the Ceph Admin Overview when the endpoint provides it.
-- Include the BusyBox security fix for CVE-2026-38754 in the frontend runtime on AMD64 and ARM64.
+- Include the BusyBox security fix for CVE-2026-38754 in the frontend and scheduler runtimes on AMD64 and ARM64. Rebuild Supercronic with Go 1.26.12 to include the latest fixes in the Go 1.26 series.
 - Use a patched Vite development server to address CVE-2026-140097.
 - Allow the static demo to send its page-view beacon to Cloudflare Web Analytics.
 
