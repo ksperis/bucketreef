@@ -8,6 +8,7 @@ Current release dates come from the changelog; reconstructed historical dates re
 
 | Version | Date | Notes | Publications |
 | --- | --- | --- | --- |
+| [0.4.1](#release-0-4-1) | 2026-12-17 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.1) |
 | [0.4.0](#release-0-4-0) | 2026-12-16 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.0) |
 | [0.3.3](#release-0-3-3) | 2026-11-21 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.3.3) |
 | [0.3.2](#release-0-3-2) | 2026-11-13 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.3.2) |
@@ -44,6 +45,24 @@ Current release dates come from the changelog; reconstructed historical dates re
 | [0.1.2](#release-0-1-2) | 2026-01-09 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.2) |
 | [0.1.1](#release-0-1-1) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.1) |
 | [0.1.0](#release-0-1-0) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.0) |
+
+## 0.4.1 {#release-0-4-1}
+
+[GitHub release](https://github.com/ksperis/bucketreef/releases/tag/v0.4.1)
+
+Compare v0.4.0 → v0.4.1: [GitHub](https://github.com/ksperis/bucketreef/compare/v0.4.0...v0.4.1)
+
+
+### Fixed
+
+- Simplify the Ceph Admin RGW Account and User overviews. Show bucket counts, storage usage, and quotas for the selected entity or its RGW account, and discard stale results when switching identities.
+- Show the RGW bucket creation date in the Ceph Admin Overview when the endpoint provides it.
+- Include the BusyBox security fix for CVE-2026-38754 in the frontend runtime on AMD64 and ARM64.
+- Allow the static demo to send its page-view beacon to Cloudflare Web Analytics.
+
+### Upgrade notes
+
+- Deploy the matching backend, frontend and scheduler together. This update adds no database migration.
 
 ## 0.4.0 {#release-0-4-0}
 

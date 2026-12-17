@@ -90,13 +90,14 @@ def test_frontend_proxy_streams_browser_uploads_with_explicit_limit():
 
 def test_frontend_security_upgrade_cache_tracks_alpine_repository_metadata():
     dockerfile = _read("frontend/Dockerfile")
-
-    main_index = "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/APKINDEX.tar.gz"
-    community_index = "https://dl-cdn.alpinelinux.org/alpine/v3.24/community/x86_64/APKINDEX.tar.gz"
-    assert main_index in dockerfile
-    assert community_index in dockerfile
-    assert dockerfile.index(main_index) < dockerfile.index("RUN apk upgrade --no-cache")
-    assert dockerfile.index(community_index) < dockerfile.index("RUN apk upgrade --no-cache")
+    runtime = re.search(r"^FROM alpine:(\d+\.\d+)(?:[.@\s]|$)", dockerfile, re.MULTILINE)
+    assert runtime is not None
+    before_upgrade, upgrade, _ = dockerfile.partition("RUN apk upgrade --no-cache")
+    assert upgrade
+    for repository in ("main", "community"):
+        for arch in ("x86_64", "aarch64"):
+            index = f"https://dl-cdn.alpinelinux.org/alpine/v{runtime[1]}/{repository}/{arch}/APKINDEX.tar.gz"
+            assert f"ADD {index} " in before_upgrade
 
 
 def test_compose_services_drop_privileges_and_keep_public_port():

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-17
+
+### Fixed
+
+- Simplify the Ceph Admin RGW Account and User overviews. Show bucket counts, storage usage, and quotas for the selected entity or its RGW account, and discard stale results when switching identities.
+- Show the RGW bucket creation date in the Ceph Admin Overview when the endpoint provides it.
+- Include the BusyBox security fix for CVE-2026-38754 in the frontend runtime on AMD64 and ARM64.
+- Allow the static demo to send its page-view beacon to Cloudflare Web Analytics.
+
+### Upgrade notes
+
+- Deploy the matching backend, frontend and scheduler together. This update adds no database migration.
+
 ## 0.4.0 - 2026-12-16
 
 ### Added
