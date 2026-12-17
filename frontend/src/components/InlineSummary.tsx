@@ -18,7 +18,7 @@ export default function InlineSummary({ label, items }: InlineSummaryProps) {
         {items.map((item) => (
           <div key={item.label} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <dt className={uiMutedTextClass}>{item.label}</dt>
-            <dd className={cx("font-medium", uiTitleTextClass)}>
+            <dd className={cx("min-w-0 font-medium [overflow-wrap:anywhere]", uiTitleTextClass)}>
               {item.tone ? (
                 <UiBadge tone={item.tone} className="px-1.5 py-px">
                   {item.value ?? "—"}

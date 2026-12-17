@@ -25,6 +25,7 @@ type DetailsDrawerShellProps = {
   tabs?: readonly PageTab[];
   tabsAriaLabel?: string;
   title: string;
+  wrapTitle?: boolean;
   width?: "default" | "wide";
 };
 
@@ -41,6 +42,7 @@ export default function DetailsDrawerShell({
   tabs = [],
   tabsAriaLabel,
   title,
+  wrapTitle = false,
   width = "default",
 }: DetailsDrawerShellProps) {
   const { t } = useI18n();
@@ -67,7 +69,7 @@ export default function DetailsDrawerShell({
             <div className="min-w-0 flex-1">
               <h2
                 id={`${idPrefix}-title`}
-                className={cx("truncate ui-subtitle", uiTitleTextClass)}
+                className={cx(wrapTitle ? "[overflow-wrap:anywhere]" : "truncate", "ui-subtitle", uiTitleTextClass)}
                 title={title}
               >
                 {title}

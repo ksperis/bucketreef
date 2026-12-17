@@ -24,12 +24,26 @@ describe("Ceph Admin metrics api", () => {
     expect(clientMock.get).toHaveBeenNthCalledWith(
       1,
       "/ceph-admin/endpoints/7/accounts/account%2Fone/metrics",
+      undefined,
     );
     expect(clientMock.get).toHaveBeenNthCalledWith(
       2,
       "/ceph-admin/endpoints/7/users/tenant%24user/metrics",
-      { params: { tenant: "tenant-a" } },
+      { params: new URLSearchParams({ tenant: "tenant-a" }) },
     );
+  });
+
+  it("requests account summaries and binds RGW user metrics to the displayed scope", async () => {
+    await getCephAdminAccountMetrics(7, "RGW01", true);
+    await getCephAdminUserMetrics(7, "member", "tenant-a", "RGW01");
+    await getCephAdminUserMetrics(7, "standalone", null, "");
+    expect(clientMock.get).toHaveBeenNthCalledWith(1, "/ceph-admin/endpoints/7/accounts/RGW01/metrics", { params: { summary: true } });
+    expect(clientMock.get).toHaveBeenNthCalledWith(2, "/ceph-admin/endpoints/7/users/member/metrics", {
+      params: new URLSearchParams({ tenant: "tenant-a", expected_account_id: "RGW01" }),
+    });
+    expect(clientMock.get).toHaveBeenNthCalledWith(3, "/ceph-admin/endpoints/7/users/standalone/metrics", {
+      params: new URLSearchParams({ expected_account_id: "" }),
+    });
   });
 
   it("uses canonical cluster storage and traffic queries", async () => {

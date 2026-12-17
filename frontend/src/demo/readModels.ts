@@ -493,7 +493,7 @@ export function readModels(c: DemoRequest): Response | undefined {
   }
 
   // Inventory is derived from the common model; the historical series is seeded once.
-  const statsPaths = /^\/(?:admin\/(?:stats\/(?:account|traffic|dashboard\/(?:storage|traffic))|usage-history(?:\/trends)?|usage-stats\/latest)|manager\/(?:stats\/(?:overview|traffic|usage-history-trends)|usage-stats\/latest|buckets\/[^/]+\/usage-stats)|portal\/(?:usage|traffic|usage-stats\/latest|storage-spaces\/[^/]+\/usage-stats)|browser\/usage-summary|ceph-admin\/endpoints\/\d+\/(?:metrics\/(?:storage|traffic)|(?:accounts|users)\/[^/]+\/metrics|usage-stats\/latest|buckets\/[^/]+\/usage-stats))$/;
+  const statsPaths = /^\/(?:admin\/(?:stats\/(?:account|traffic|dashboard\/(?:storage|traffic))|usage-history(?:\/trends)?|usage-stats\/latest)|manager\/(?:stats\/(?:overview|traffic|usage-history-trends)|usage-stats\/latest|buckets\/[^/]+\/usage-stats)|portal\/(?:usage|traffic|usage-stats\/latest|storage-spaces\/[^/]+\/usage-stats)|browser\/usage-summary|ceph-admin\/endpoints\/\d+\/(?:metrics\/(?:storage|traffic)|usage-stats\/latest|buckets\/[^/]+\/usage-stats))$/;
   if (statsPaths.test(path) || path === "/portal/usage-history-trends") {
     const account = path.startsWith("/browser/")
       ? scopedBrowserAccount(c)

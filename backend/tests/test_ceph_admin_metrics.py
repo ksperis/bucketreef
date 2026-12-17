@@ -2,11 +2,16 @@
 # Licensed under the Apache License, Version 2.0
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
 
 from app.routers.ceph_admin import metrics as metrics_router
+from app.routers.ceph_admin.account_profiles import get_rgw_account_metrics
+from app.routers.ceph_admin.user_profiles import get_rgw_user_metrics
+from app.services.ceph_admin_account_payloads import build_account_detail
+from app.services.ceph_admin_user_payloads import build_user_detail
 from app.services.traffic_service import TrafficWindow
 from tests.storage_endpoint_features import persisted_endpoint_features
 
@@ -41,6 +46,65 @@ def _build_endpoint(*, usage_enabled: bool = True, metrics_enabled: bool = True)
     )
     endpoint = SimpleNamespace(provider="ceph", region=None, features=persisted_endpoint_features(features_yaml))
     return endpoint
+
+
+def test_account_overview_reuses_inventory_and_only_counts_owned_buckets():
+    account_id = "RGW00000000000000001"
+    admin = Mock()
+    admin.get_all_buckets.return_value = {"buckets": [
+        {"bucket": "owned", "owner": account_id, "usage": {"total_bytes": 2048, "total_objects": 2}},
+        {"bucket": "other", "owner": "RGW00000000000000002", "usage": {"total_bytes": 4096}},
+    ]}
+    ctx = SimpleNamespace(endpoint=SimpleNamespace(id=4807), rgw_admin=admin)
+    summary = get_rgw_account_metrics(account_id, ctx=ctx, summary=True)
+    again = get_rgw_account_metrics(account_id, ctx=ctx, summary=True)
+    assert (summary.bucket_count, summary.total_bytes, summary.total_objects, summary.bucket_usage) == (1, 2048, 2, [])
+    assert again.total_bytes == summary.total_bytes
+    admin.get_all_buckets.assert_called_once_with(with_stats=True)
+
+
+def test_account_metrics_reject_unscoped_buckets_without_owners():
+    admin = Mock()
+    admin.get_all_buckets.return_value = {"buckets": [
+        {"bucket": "unscoped", "usage": {"total_bytes": 1024}},
+    ]}
+    with pytest.raises(HTTPException) as exc_info:
+        get_rgw_account_metrics("RGW00000000000000001", ctx=SimpleNamespace(rgw_admin=admin))
+    assert exc_info.value.status_code == 502
+
+
+def test_user_metrics_refuse_changed_account_before_listing_buckets():
+    admin = Mock()
+    admin.get_user.return_value = {"user_id": "member", "tenant": "lab", "account_id": "RGW00000000000000001"}
+    ctx = SimpleNamespace(rgw_admin=admin)
+    with pytest.raises(HTTPException) as exc_info:
+        get_rgw_user_metrics("member", tenant="lab", ctx=ctx, expected_account_id="")
+    assert exc_info.value.status_code == 409
+    admin.get_all_buckets.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("buckets", "expected_bytes"),
+    [
+        ([], 0),
+        ([{"bucket": "first", "usage": {"total_bytes": 1024}}, {"bucket": "second"}], None),
+    ],
+)
+def test_user_metrics_distinguish_empty_inventory_and_unavailable_usage(buckets, expected_bytes):
+    admin = Mock()
+    admin.get_all_buckets.return_value = {"buckets": buckets}
+    metrics = get_rgw_user_metrics("member", ctx=SimpleNamespace(rgw_admin=admin))
+    assert metrics.bucket_count == len(buckets)
+    assert metrics.total_bytes == expected_bytes
+
+
+def test_overview_detail_preserves_zero_quota_and_native_account_root():
+    quota = {"enabled": True, "max_size": 0, "max_objects": 0}
+    account = build_account_detail({"quota": quota}, account_id_fallback="RGW00000000000000001")
+    user = build_user_detail({"user_quota": quota, "type": "root"}, uid_fallback="member", tenant_fallback=None)
+    assert account.quota is not None and account.quota.max_size_bytes == 0
+    assert user.quota is not None and user.quota.max_size_bytes == 0
+    assert user.account_root is True
 
 
 def test_ceph_admin_cluster_storage_aggregates_bucket_and_owner_usage(monkeypatch: pytest.MonkeyPatch):

@@ -3,20 +3,18 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { ListActions, ListBadge, ListActionButton } from "../../components/list/ListControls";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import DataTableShell from "../../components/list/DataTableShell";
 import { resolveListTableStatus } from "../../components/list/listTableStatus";
-import { cx, uiPanelMutedClass } from "../../components/ui/styles";
+import InlineSummary from "../../components/InlineSummary";
+import { getCephAdminAccountDetail, type CephAdminRgwAccountDetail } from "../../api/cephAdminAccounts";
 import {
   CephAdminRgwUserDetail,
   UpdateCephAdminUserPayload,
   getCephAdminUserDetail,
   updateCephAdminUserConfig,
 } from "../../api/cephAdminUsers";
-import {
-  getCephAdminUserMetrics,
-  type CephAdminEntityMetrics,
-} from "../../api/cephAdminMetrics";
+import { getCephAdminUserMetrics } from "../../api/cephAdminMetrics";
 import {
   type CephAdminRgwAccessKey,
   type CephAdminRgwGeneratedAccessKey,
@@ -43,13 +41,11 @@ import {
   validateCephAdminUserLimits,
   type CephAdminUserDraft,
 } from "./cephAdminUserForm";
-import UsageTile from "../../components/UsageTile";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 
 import { extractApiError } from "../../utils/apiError";
 import { formatLocalDateTime } from "../../utils/dateTime";
 import { focusFirstInvalidField } from "../../utils/focusFirstInvalidField";
-import { formatBytes, formatNumber } from "../../utils/format";
 import { canCreateManualPrivateConnections, readStoredUser } from "../../utils/workspaces";
 import { buildCephConnectionDefaults } from "../shared/s3ConnectionFromKey";
 import CephAdminQuotaFields from "./CephAdminQuotaFields";
@@ -62,6 +58,8 @@ import DetailsDrawerNavigation, {
 } from "../shared/DetailsDrawerNavigation";
 import DetailsDrawerShell from "../shared/DetailsDrawerShell";
 import CephAdminEntityMetricsPanel from "./CephAdminEntityMetricsPanel";
+import CephAdminOverviewUsage from "./CephAdminOverviewUsage";
+import { useCephAdminDrawerMetrics } from "./useCephAdminDrawerMetrics";
 
 type Props = {
   endpointId: number;
@@ -108,9 +106,6 @@ export default function CephAdminUserEditModal({
   const [detailLoading, setDetailLoading] = useState(true);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  const [metrics, setMetrics] = useState<CephAdminEntityMetrics | null>(null);
-  const [metricsLoading, setMetricsLoading] = useState(false);
-  const [metricsError, setMetricsError] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -125,6 +120,25 @@ export default function CephAdminUserEditModal({
   const { draft, setDraft, accept, dirty } = useSettingsDraft<CephAdminUserDraft>(
     () => createEmptyCephAdminUserDraft(true)
   );
+
+  const [accountDetail, setAccountDetail] = useState<{ limits: CephAdminRgwAccountDetail | null } | null>(null);
+  const [metricsAttempt, setMetricsAttempt] = useState(0);
+  const selection = JSON.stringify([endpointId, uid, tenant, expectedAccountId]);
+  const [currentSelection, setCurrentSelection] = useState(selection);
+  if (currentSelection !== selection) {
+    setCurrentSelection(selection);
+    setDetail(null);
+    setDetailLoading(true);
+    setDetailError(null);
+    setAccountDetail(null);
+    setSaveError(null);
+    setSaveStatus(null);
+    setKeys([]);
+    setKeysError(null);
+    setKeysStatus(null);
+    setCreatedKey(null);
+    setShowAddConnectionModal(false);
+  }
 
   const refreshKeys = async () => {
     setKeysLoading(true);
@@ -144,6 +158,7 @@ export default function CephAdminUserEditModal({
     const load = async () => {
       setDetailLoading(true);
       setDetailError(null);
+      accept(createEmptyCephAdminUserDraft(true));
       try {
         const payload = await getCephAdminUserDetail(endpointId, uid, tenant, expectedAccountId);
         if (cancelled) return;
@@ -172,33 +187,28 @@ export default function CephAdminUserEditModal({
     };
   }, [accept, endpointId, uid, tenant, expectedAccountId]);
 
+  const loadMetrics = useCallback(
+    () => getCephAdminUserMetrics(endpointId, uid, tenant, detail?.account_id ?? ""),
+    [endpointId, uid, tenant, detail?.account_id],
+  );
+  const { metrics, loading: metricsLoading, error: metricsError } = useCephAdminDrawerMetrics(
+    loadMetrics, canViewMetrics && Boolean(detail), metricsAttempt,
+  );
+
+  const accountId = detail?.account_id;
   useEffect(() => {
-    if (!canViewMetrics || activeTab !== "metrics") return;
+    if (!accountId) return;
     let cancelled = false;
-    const load = async () => {
-      setMetricsLoading(true);
-      setMetricsError(null);
-      try {
-        const payload = await getCephAdminUserMetrics(endpointId, uid, tenant);
-        if (!cancelled) {
-          setMetrics(payload);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setMetricsError(extractApiError(err, "Unexpected error"));
-          setMetrics(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setMetricsLoading(false);
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTab, canViewMetrics, endpointId, uid, tenant]);
+    getCephAdminAccountDetail(endpointId, accountId).then(
+      (account) => {
+        if (!cancelled) setAccountDetail({ limits: account.account_id === accountId ? account : null });
+      },
+      () => {
+        if (!cancelled) setAccountDetail({ limits: null });
+      },
+    );
+    return () => { cancelled = true; };
+  }, [accountId, endpointId, selection]);
 
   useEffect(() => {
     if (!canViewMetrics && activeTab === "metrics") {
@@ -275,15 +285,6 @@ export default function CephAdminUserEditModal({
         accept(draft);
         setSaveStatus(surfaceText("User configuration updated."));
         onSaved?.(updated);
-        if (activeTab === "metrics") {
-          try {
-            const refreshedMetrics = await getCephAdminUserMetrics(endpointId, uid, tenant);
-            setMetrics(refreshedMetrics);
-            setMetricsError(null);
-          } catch {
-            // Metrics refresh is best effort.
-          }
-        }
       } catch (err) {
         setSaveError(extractApiError(err, surfaceText("Unexpected error")));
       } finally {
@@ -293,7 +294,7 @@ export default function CephAdminUserEditModal({
   };
   const formController = useSettingsFormController({
     dirty: !detailLoading && dirty,
-    busy: saving,
+    busy: saving || keysBusy !== null || keysLoading,
     disabled: detailLoading || !detail,
     onSubmit: submit,
     onClose,
@@ -370,59 +371,41 @@ export default function CephAdminUserEditModal({
     });
   };
 
+  const displayName = detail?.display_name?.trim();
+  const accountLimits = accountDetail?.limits;
+  const usageQuota = accountId ? accountLimits?.quota : detail?.quota;
+  const flags = [
+    detail?.admin && surfaceText("Admin"),
+    detail?.system && surfaceText("System"),
+    detail?.account_root && surfaceText("Account root"),
+  ].filter(Boolean);
   const overviewTab = (
     <section className="space-y-4">
       {detailLoading && <PageBanner tone="info">{surfaceText("Loading user details...")}</PageBanner>}
       {detailError && <PageBanner tone="error">{detailError}</PageBanner>}
       {detail && (
         <>
-          <div className={cx(uiPanelMutedClass, "px-4 py-3")}>
-            <dl className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <dt className="ui-overline-muted">{surfaceText("Account")}</dt>
-                <dd className="ui-body-strong">
-                  {detail.account_name ?? detail.account_id ?? "-"}
-                </dd>
-              </div>
-              <div>
-                <dt className="ui-overline-muted">{surfaceText("Email")}</dt>
-                <dd className="ui-body-strong">{detail.email ?? "-"}</dd>
-              </div>
-              <div>
-                <dt className="ui-overline-muted">{surfaceText("Status")}</dt>
-                <dd className="ui-body-strong">
-                  {detail.suspended ? surfaceText("Suspended") : surfaceText("Active")}
-                </dd>
-              </div>
-              <div>
-                <dt className="ui-overline-muted">{surfaceText("Flags")}</dt>
-                <dd className="ui-body-strong">
-                  {[detail.admin ? "admin" : null, detail.system ? "system" : null, detail.account_root ? "root" : null]
-                    .filter(Boolean)
-                    .join(" · ") || "none"}
-                </dd>
-              </div>
-            </dl>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <UsageTile
-              label={surfaceText("Buckets")}
-              used={metrics?.bucket_count ?? null}
-              quota={detail.max_buckets ?? null}
-              formatter={formatNumber}
-              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
-              unitHint={surfaceText("buckets")}
-              emptyHint={surfaceText("No bucket limit defined.")}
-            />
-            <UsageTile
-              label={surfaceText("Storage quota")}
-              used={metrics?.total_bytes ?? null}
-              quota={detail.quota?.max_size_bytes ?? null}
-              formatter={formatBytes}
-              quotaFormatter={formatBytes}
-              emptyHint={surfaceText("No storage quota defined.")}
-            />
-          </div>
+          <InlineSummary items={[
+            {
+              label: surfaceText("Status"),
+              value: detail.suspended == null ? surfaceText("Unknown") : detail.suspended ? surfaceText("Suspended") : surfaceText("Active"),
+              tone: detail.suspended ? "warning" : "neutral",
+            },
+            {
+              label: surfaceText("Account"),
+              value: detail.account_name ?? accountId ?? surfaceText("No account"),
+            },
+            ...(flags.length ? [{ label: surfaceText("Flags"), value: flags.join(" · ") }] : []),
+          ]} />
+          <CephAdminOverviewUsage
+            bucketCount={metrics?.bucket_count ?? accountLimits?.bucket_count}
+            maxBuckets={accountId ? accountLimits?.max_buckets : detail.max_buckets}
+            usedBytes={metrics?.total_bytes}
+            quota={usageQuota}
+            accountUsage={Boolean(accountId)}
+            limitsLoading={Boolean(accountId) && !accountDetail}
+            loading={metricsLoading}
+          />
         </>
       )}
     </section>
@@ -601,7 +584,7 @@ export default function CephAdminUserEditModal({
       error={metricsError}
       loading={metricsLoading}
       metrics={metrics}
-      quota={detail?.quota}
+      quota={usageQuota}
     />
   );
 
@@ -612,7 +595,7 @@ export default function CephAdminUserEditModal({
     ...(canViewMetrics ? [{ id: "metrics", label: surfaceText("Metrics") }] : []),
   ];
   const activeContent =
-    activeTab === "ceph"
+    detailLoading ? overviewTab : activeTab === "ceph"
       ? cephTab
       : activeTab === "s3"
         ? s3Tab
@@ -643,17 +626,21 @@ export default function CephAdminUserEditModal({
 
   return <>
     <DetailsDrawerShell
-      title={identityLabel}
+      title={displayName || identityLabel}
+      wrapTitle
       subtitle={
-        <p className="ui-caption-token-muted">
-          {surfaceText("RGW user settings")}
+        <p className="ui-caption-token-muted [overflow-wrap:anywhere]">
+          {displayName && displayName !== identityLabel ? identityLabel : surfaceText("RGW user settings")}
         </p>
       }
       actions={navigationActions}
       activeTab={activeTab}
       tabs={tabs}
       tabsAriaLabel={surfaceText("User configuration sections")}
-      onTabChange={(tab) => setActiveTab(tab as TabId)}
+      onTabChange={(tab) => {
+        if (tab === "metrics" && metricsError) setMetricsAttempt(current => current + 1);
+        setActiveTab(tab as TabId);
+      }}
       returnFocus={navigation?.returnFocus}
       onClose={formController.requestClose}
       width="wide"

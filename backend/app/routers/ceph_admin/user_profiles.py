@@ -3,7 +3,6 @@
 
 """Ceph Admin RGW user creation, profile, configuration, and metrics routes."""
 
-from datetime import datetime, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -30,6 +29,7 @@ from app.services.ceph_admin_user_access import (
     require_user_scope,
     serialize_access_keys,
 )
+from app.services.ceph_admin_entity_metrics import build_entity_metrics, read_metric_bucket_entries
 from app.services.ceph_admin_errors import CephAdminServiceError
 from app.services.ceph_admin_user_profile_service import CephAdminUserProfileMutationService
 from app.services.ceph_admin_user_payloads import build_user_detail, extract_user_fields
@@ -39,10 +39,9 @@ from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.utils.http_errors import raise_http_exception_from_exception
 from app.utils.rgw_payloads import (
-    extract_bucket_list,
+    rgw_qualified_uid,
     extract_rgw_account_tenant,
 )
-from app.utils.usage_stats import summarize_bucket_usage
 
 router = APIRouter(prefix="/ceph-admin/endpoints/{endpoint_id}/users", tags=["ceph-admin-users"])
 router.include_router(user_keys.router)
@@ -225,20 +224,20 @@ def get_rgw_user_metrics(
     user_id: str,
     tenant: Optional[str] = None,
     ctx: CephAdminContext = Depends(get_ceph_admin_context),
+    expected_account_id: Optional[str] = None,
 ) -> CephAdminEntityMetrics:
     uid = user_id.strip()
     if not uid:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="uid is required")
-    lookup_uid = f"{tenant}${uid}" if tenant else uid
     try:
-        payload = ctx.rgw_admin.get_all_buckets(uid=lookup_uid, with_stats=True)
+        if expected_account_id is not None:
+            require_user_scope(uid, tenant, expected_account_id, ctx.rgw_admin)
+        lookup_uid = rgw_qualified_uid(uid, tenant)
+        entries = read_metric_bucket_entries(ctx.rgw_admin.get_all_buckets(uid=lookup_uid, with_stats=True))
+        return build_entity_metrics(entries)
+    except CephAdminServiceError as exc:
+        raise_ceph_admin_service_error(exc)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except RGWAdminError as exc:
         raise_http_exception_from_exception(status.HTTP_502_BAD_GATEWAY, exc)
-    bucket_usage, total_bytes, total_objects, bucket_count = summarize_bucket_usage(extract_bucket_list(payload))
-    return CephAdminEntityMetrics(
-        total_bytes=total_bytes,
-        total_objects=total_objects,
-        bucket_count=bucket_count,
-        bucket_usage=bucket_usage,
-        generated_at=datetime.now(timezone.utc).replace(microsecond=0),
-    )

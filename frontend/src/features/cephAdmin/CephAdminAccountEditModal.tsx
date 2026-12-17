@@ -2,18 +2,15 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { useEffect, useState, type FormEvent } from "react";
-import { cx, uiPanelMutedClass } from "../../components/ui/styles";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import InlineSummary from "../../components/InlineSummary";
 import {
   CephAdminRgwAccountDetail,
   UpdateCephAdminAccountPayload,
   getCephAdminAccountDetail,
   updateCephAdminAccountConfig,
 } from "../../api/cephAdminAccounts";
-import {
-  getCephAdminAccountMetrics,
-  type CephAdminEntityMetrics,
-} from "../../api/cephAdminMetrics";
+import { getCephAdminAccountMetrics } from "../../api/cephAdminMetrics";
 import PageBanner from "../../components/PageBanner";
 import { SettingsButton } from "../../components/settings/SettingsControls";
 import SettingsForm from "../../components/settings/SettingsForm";
@@ -28,9 +25,7 @@ import {
   type CephAdminAccountDraft,
 } from "./cephAdminAccountForm";
 import { focusFirstInvalidField } from "../../utils/focusFirstInvalidField";
-import UsageTile from "../../components/UsageTile";
 import { extractApiError } from "../../utils/apiError";
-import { formatBytes, formatNumber } from "../../utils/format";
 import CephAdminQuotaFields from "./CephAdminQuotaFields";
 import { buildCephAdminQuotaPatch } from "./quotaPatch";
 import { parseOptionalNonNegativeInteger, parseQuotaBytes } from "./quotaForm";
@@ -41,6 +36,8 @@ import DetailsDrawerNavigation, {
 } from "../shared/DetailsDrawerNavigation";
 import DetailsDrawerShell from "../shared/DetailsDrawerShell";
 import CephAdminEntityMetricsPanel from "./CephAdminEntityMetricsPanel";
+import CephAdminOverviewUsage from "./CephAdminOverviewUsage";
+import { useCephAdminDrawerMetrics } from "./useCephAdminDrawerMetrics";
 
 type Props = {
   endpointId: number;
@@ -66,9 +63,6 @@ export default function CephAdminAccountEditModal({
   const [detail, setDetail] = useState<CephAdminRgwAccountDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<CephAdminEntityMetrics | null>(null);
-  const [metricsLoading, setMetricsLoading] = useState(false);
-  const [metricsError, setMetricsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
@@ -76,11 +70,23 @@ export default function CephAdminAccountEditModal({
     () => createEmptyCephAdminAccountDraft(true)
   );
 
+  const selection = JSON.stringify([endpointId, accountId]);
+  const [currentSelection, setCurrentSelection] = useState(selection);
+  if (currentSelection !== selection) {
+    setCurrentSelection(selection);
+    setDetail(null);
+    setDetailLoading(true);
+    setDetailError(null);
+    setSaveError(null);
+    setSaveStatus(null);
+  }
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setDetailLoading(true);
       setDetailError(null);
+      accept(createEmptyCephAdminAccountDraft(true));
       try {
         const payload = await getCephAdminAccountDetail(endpointId, accountId);
         if (cancelled) return;
@@ -103,33 +109,12 @@ export default function CephAdminAccountEditModal({
     };
   }, [accept, accountId, endpointId]);
 
-  useEffect(() => {
-    if (!canViewMetrics || activeTab !== "metrics") return;
-    let cancelled = false;
-    const load = async () => {
-      setMetricsLoading(true);
-      setMetricsError(null);
-      try {
-        const payload = await getCephAdminAccountMetrics(endpointId, accountId);
-        if (!cancelled) {
-          setMetrics(payload);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setMetricsError(extractApiError(err, "Unexpected error"));
-          setMetrics(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setMetricsLoading(false);
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTab, canViewMetrics, endpointId, accountId]);
+  const summaryMetrics = activeTab !== "metrics";
+  const loadMetrics = useCallback(
+    () => getCephAdminAccountMetrics(endpointId, accountId, summaryMetrics),
+    [endpointId, accountId, summaryMetrics],
+  );
+  const { metrics, loading: metricsLoading, error: metricsError } = useCephAdminDrawerMetrics(loadMetrics, canViewMetrics && Boolean(detail));
 
   useEffect(() => {
     if (!canViewMetrics && activeTab === "metrics") {
@@ -193,15 +178,6 @@ export default function CephAdminAccountEditModal({
         accept(draft);
         setSaveStatus(surfaceText("Account configuration updated."));
         onSaved?.(updated);
-        if (activeTab === "metrics") {
-          try {
-            const refreshedMetrics = await getCephAdminAccountMetrics(endpointId, accountId);
-            setMetrics(refreshedMetrics);
-            setMetricsError(null);
-          } catch {
-            // Metrics refresh is best effort.
-          }
-        }
       } catch (err) {
         setSaveError(extractApiError(err, surfaceText("Unexpected error")));
       } finally {
@@ -217,60 +193,21 @@ export default function CephAdminAccountEditModal({
     onClose,
   });
 
-  const overviewQuota = detail?.quota ?? null;
-
+  const displayName = detail?.account_name?.trim();
   const overviewTab = (
     <section className="space-y-4">
       {detailLoading && <PageBanner tone="info">{surfaceText("Loading account details...")}</PageBanner>}
       {detailError && <PageBanner tone="error">{detailError}</PageBanner>}
       {detail && (
         <>
-          <div className={cx(uiPanelMutedClass, "px-4 py-3")}>
-            <dl className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <dt className="ui-overline-muted">{surfaceText("Name")}</dt>
-                <dd className="ui-body-strong">{detail.account_name ?? "-"}</dd>
-              </div>
-              <div>
-                <dt className="ui-overline-muted">{surfaceText("Email")}</dt>
-                <dd className="ui-body-strong">{detail.email ?? "-"}</dd>
-              </div>
-              <div>
-                <dt className="ui-overline-muted">
-                  {surfaceText("Quota (size)")}</dt>
-                <dd className="ui-body-strong">
-                  {overviewQuota?.max_size_bytes != null ? formatBytes(overviewQuota.max_size_bytes) : "-"}
-                </dd>
-              </div>
-              <div>
-                <dt className="ui-overline-muted">
-                  {surfaceText("Quota (objects)")}</dt>
-                <dd className="ui-body-strong">
-                  {overviewQuota?.max_objects != null ? formatNumber(overviewQuota.max_objects) : "-"}
-                </dd>
-              </div>
-            </dl>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <UsageTile
-              label={surfaceText("Buckets")}
-              used={detail.bucket_count ?? null}
-              quota={detail.max_buckets ?? null}
-              formatter={formatNumber}
-              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
-              unitHint={surfaceText("buckets")}
-              emptyHint={surfaceText("No bucket limit defined.")}
-            />
-            <UsageTile
-              label={surfaceText("Users")}
-              used={detail.user_count ?? null}
-              quota={detail.max_users ?? null}
-              formatter={formatNumber}
-              quotaFormatter={(value) => (value != null ? value.toLocaleString() : "-")}
-              unitHint={surfaceText("users")}
-              emptyHint={surfaceText("No user limit defined.")}
-            />
-          </div>
+          {detail.tenant && <InlineSummary items={[{ label: surfaceText("Tenant"), value: detail.tenant }]} />}
+          <CephAdminOverviewUsage
+            bucketCount={metrics?.bucket_count ?? detail.bucket_count}
+            maxBuckets={detail.max_buckets}
+            usedBytes={metrics?.total_bytes}
+            quota={detail.quota}
+            loading={metricsLoading}
+          />
         </>
       )}
     </section>
@@ -356,7 +293,7 @@ export default function CephAdminAccountEditModal({
     ...(canViewMetrics ? [{ id: "metrics", label: surfaceText("Metrics") }] : []),
   ];
   const activeContent =
-    activeTab === "config" ? configTab : activeTab === "metrics" ? metricsTab : overviewTab;
+    detailLoading ? overviewTab : activeTab === "config" ? configTab : activeTab === "metrics" ? metricsTab : overviewTab;
   const guardedNavigation = guardDetailsDrawerNavigation(
     navigation,
     formController.requestTransition,
@@ -374,10 +311,11 @@ export default function CephAdminAccountEditModal({
 
   return <>
     <DetailsDrawerShell
-      title={accountId}
+      title={displayName || accountId}
+      wrapTitle
       subtitle={
-        <p className="ui-caption-token-muted">
-          {surfaceText("RGW account settings")}
+        <p className="ui-caption-token-muted [overflow-wrap:anywhere]">
+          {displayName && displayName !== accountId ? accountId : surfaceText("RGW account settings")}
         </p>
       }
       actions={navigationActions}

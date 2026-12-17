@@ -12,13 +12,13 @@ from typing import Callable
 from app.models.bucket_listing import BucketListingSummary
 from app.services.bucket_owner_enrichment import BucketOwnerUsage
 from app.services.ceph_admin_context import CephAdminContext
+from app.services.ceph_admin_entity_metrics import read_metric_bucket_entries
 from app.utils.cache import (
     TtlCacheEntry,
     clone_pydantic_models,
     get_or_build_single_flight_cache,
     prune_expired_lru_cache,
 )
-from app.utils.rgw_payloads import extract_bucket_list
 
 
 BUCKET_LIST_CACHE_TTL_SECONDS = 1800.0
@@ -107,7 +107,7 @@ def get_cached_rgw_bucket_entries(ctx: CephAdminContext, with_stats: bool) -> li
 
     try:
         payload = ctx.rgw_admin.get_all_buckets(with_stats=with_stats)
-        entries = extract_bucket_list(payload)
+        entries = read_metric_bucket_entries(payload)
         expires_at = monotonic() + BUCKET_LIST_CACHE_TTL_SECONDS
         with _CACHE_LOCK:
             if _RGW_BUCKET_PAYLOAD_INFLIGHT.get(endpoint_id) is in_flight:

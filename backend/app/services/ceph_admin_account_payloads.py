@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from app.models.ceph_admin import CephAdminRgwAccountDetail, CephAdminRgwQuotaConfig
 from app.services.rgw_bucket_metadata import resolve_bucket_owner_identity
+from app.services.rgw_admin import RGWAdminError
 from app.utils.normalize import normalize_optional_scalar
 from app.utils.quota_stats import (
     extract_rgw_account_bucket_quota_config,
@@ -23,7 +24,9 @@ from app.utils.rgw_payloads import (
 )
 
 
-def extract_account_bucket_list(payload: Any, account_id: str) -> list[dict]:
+def extract_account_bucket_list(
+    payload: Any, account_id: str, *, require_ownership: bool = False
+) -> list[dict]:
     """Defensively scope an RGW bucket listing to one account."""
     normalized_account_id = account_id.strip()
     entries = extract_bucket_list(payload)
@@ -46,7 +49,9 @@ def extract_account_bucket_list(payload: Any, account_id: str) -> list[dict]:
         if owner == normalized_account_id:
             matched.append(entry)
             continue
-        owner_account_id, _owner_uid = resolve_bucket_owner_identity(entry)
+        owner_account_id, owner_uid = resolve_bucket_owner_identity(entry)
+        if require_ownership and not (owner_account_id or owner_uid):
+            raise RGWAdminError("RGW returned buckets without ownership information")
         if owner_account_id == normalized_account_id:
             matched.append(entry)
 
@@ -84,6 +89,6 @@ def build_account_detail(payload: dict[str, Any], account_id_fallback: str) -> C
         max_access_keys=extract_rgw_account_limit(payload, "max_access_keys"),
         bucket_count=extract_rgw_account_bucket_count(payload),
         user_count=extract_rgw_account_user_count(payload),
-        quota=_quota_config(extract_rgw_account_quota_config(payload)),
-        bucket_quota=_quota_config(extract_rgw_account_bucket_quota_config(payload)),
+        quota=_quota_config(extract_rgw_account_quota_config(payload, preserve_zero=True)),
+        bucket_quota=_quota_config(extract_rgw_account_bucket_quota_config(payload, preserve_zero=True)),
     )

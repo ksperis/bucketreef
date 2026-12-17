@@ -373,8 +373,11 @@ test("compact inventory row clicks open the same default workflow at mobile and 
     const account = page.locator("main table.compact-mobile-list td[data-mobile-primary]").first();
     const accountId = (await account.innerText()).trim();
     await account.click();
-    const accountDrawer = page.getByRole(width === 390 ? "dialog" : "complementary", { name: accountId, exact: true });
+    const accountDrawer = page.getByRole(width === 390 ? "dialog" : "complementary").filter({
+      has: page.getByRole("tab", { name: "Overview" }),
+    });
     await expect(accountDrawer).toBeVisible();
+    await expect(accountDrawer.getByText(accountId, { exact: true })).toBeVisible();
     await expect(accountDrawer.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await accountDrawer.getByRole("tab", { name: "Configuration" }).click();
     await expect(accountDrawer.getByRole("form", { name: "RGW account configuration" })).toBeVisible();
@@ -390,7 +393,7 @@ test("compact inventory row clicks open the same default workflow at mobile and 
   }
 });
 
-test("Ceph Admin account and user overviews place identity above quota cards", async ({ page }) => {
+test("Ceph Admin account and user overviews show compact identity and scoped quota cards", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {
@@ -403,15 +406,25 @@ test("Ceph Admin account and user overviews place identity above quota cards", a
       await page.locator("main table.compact-mobile-list td[data-mobile-primary]").first().click();
       const drawer = page.getByRole(width === 390 ? "dialog" : "complementary").filter({ has: page.getByRole("tab", { name: "Overview" }) });
       const panel = drawer.getByRole("tabpanel");
-      const identity = panel.locator("dl").filter({ has: page.getByText("Email", { exact: true }) });
+      const identity = drawer.getByRole("heading", { level: 2 });
       const buckets = panel.getByText("Buckets", { exact: true });
-      const quota = panel.getByText(entity === "accounts" ? "Users" : "Storage quota", { exact: true });
+      const quota = panel.getByText("Storage quota", { exact: true });
       await expect(identity).toBeVisible();
       await expect(buckets).toBeVisible();
       await expect(quota).toBeVisible();
       const bounds = (await identity.boundingBox())!;
       expect(bounds.y + bounds.height).toBeLessThan((await buckets.boundingBox())!.y);
       expect(bounds.y + bounds.height).toBeLessThan((await quota.boundingBox())!.y);
+      if (width === 390) {
+        expect((await buckets.boundingBox())!.y).toBeLessThan((await quota.boundingBox())!.y);
+      } else {
+        expect((await buckets.boundingBox())!.y).toBe((await quota.boundingBox())!.y);
+      }
+      await expect(panel.getByText("Email", { exact: true })).toHaveCount(0);
+      await expect(panel.getByText("Usage data unavailable", { exact: true })).toHaveCount(0);
+      await expect(panel.getByRole("meter")).toHaveCount(2);
+      await expect(panel.getByText("6 buckets", { exact: true })).toBeVisible();
+      if (entity === "users") await expect(panel.getByText("Account usage", { exact: true })).toBeVisible();
     }
   }
   expect(errors).toEqual([]);

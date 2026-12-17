@@ -21,7 +21,7 @@ const detail = {
 
 async function openConfiguration(onClose = vi.fn()) {
   render(<CephAdminAccountEditModal endpointId={7} accountId={detail.account_id} canViewMetrics={false} onClose={onClose} />);
-  await screen.findByText("analytics@example.com");
+  await screen.findByRole("heading", { name: "Analytics" });
   fireEvent.click(screen.getByRole("tab", { name: "Configuration" }));
   return {
     account: within(screen.getByRole("region", { name: "Account quota" })),

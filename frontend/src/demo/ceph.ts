@@ -1,10 +1,29 @@
 import type { CephAdminRgwAccountDetail } from "../api/cephAdminAccounts";
 import type { CephAdminEndpoint, CephAdminEndpointAccess } from "../api/cephAdminEndpoints";
+import type { CephAdminEntityMetrics } from "../api/cephAdminMetrics";
 import type { CephAdminRgwUserDetail } from "../api/cephAdminUsers";
 import type { MultisiteObservation, MultisiteOverview, MultisiteTopology } from "../api/cephMultisite";
 import { governance } from "./governance";
 import { generatedKey, keyActions } from "./iam";
 import { DemoError, json, listing, required, textField, type DemoRequest } from "./http";
+import { bucketView } from "./state";
+
+function accountMetrics(c: DemoRequest, accountId: number): CephAdminEntityMetrics {
+  const bucketUsage = c.state.buckets
+    .filter(bucket => bucket.accountId === accountId)
+    .map(bucket => {
+      const { name, used_bytes, object_count } = bucketView(bucket);
+      return { name, used_bytes: used_bytes ?? null, object_count: object_count ?? null };
+    })
+    .sort((a, b) => (b.used_bytes ?? 0) - (a.used_bytes ?? 0));
+  return {
+    total_bytes: bucketUsage.reduce((sum, bucket) => sum + (bucket.used_bytes ?? 0), 0),
+    total_objects: bucketUsage.reduce((sum, bucket) => sum + (bucket.object_count ?? 0), 0),
+    bucket_count: bucketUsage.length,
+    bucket_usage: c.url.searchParams.get("summary") === "true" ? [] : bucketUsage,
+    generated_at: c.state.initializedAt,
+  };
+}
 
 function multisiteObservation<T>(
   c: DemoRequest,
@@ -130,7 +149,7 @@ export function ceph(c: DemoRequest): Response | undefined {
     };
     return json(overview);
   }
-  const match = c.path.match(/^\/ceph-admin\/endpoints\/(\d+)\/(accounts|users)(?:\/([^/]+)(?:\/(detail|config|keys)(?:\/([^/]+)(?:\/(status))?)?)?)?$/);
+  const match = c.path.match(/^\/ceph-admin\/endpoints\/(\d+)\/(accounts|users)(?:\/([^/]+)(?:\/(detail|config|keys|metrics)(?:\/([^/]+)(?:\/(status))?)?)?)?$/);
   if (!match) return undefined;
   const endpoint = required(c.state.endpoints.find(e => e.id === Number(match[1])));
   const accounts = c.state.accounts.filter(a => a.storage_endpoint_id === endpoint.id);
@@ -152,8 +171,8 @@ export function ceph(c: DemoRequest): Response | undefined {
       ...a.rgw,
       quota: {
         enabled: a.rgw?.quota?.enabled ?? true,
-        max_size_bytes: a.quota_max_size_bytes ?? 0,
-        max_objects: a.quota_max_objects ?? -1,
+        max_size_bytes: a.quota_max_size_bytes ?? null,
+        max_objects: a.quota_max_objects ?? null,
       },
     });
     const updateAccount = (account: typeof accounts[number]) => {
@@ -176,6 +195,9 @@ export function ceph(c: DemoRequest): Response | undefined {
       }
       if ("bucket_quota_enabled" in body) account.rgw = { ...account.rgw, bucket_quota: { enabled: Boolean(body.bucket_quota_enabled), max_size_bytes: Number(body.bucket_quota_max_size_bytes ?? -1), max_objects: Number(body.bucket_quota_max_objects ?? -1) } };
     };
+    if (c.method === "GET" && match[4] === "metrics") {
+      return json(accountMetrics(c, required(accounts.find(a => a.rgw_account_id === id)).id));
+    }
     if (c.method === "GET") return id && id !== "stream" ? json(view(required(accounts.find(a => a.rgw_account_id === id)))) : listing(accounts.map(a => ({
       ...view(a),
       quota_max_size_bytes: a.quota_max_size_bytes ?? 0,
@@ -248,6 +270,13 @@ export function ceph(c: DemoRequest): Response | undefined {
       return json({ detail: detail({ user, account }), generated_key: key ? { access_key: key.access_key_id, secret_key: "DEMO-ONLY-NOT-A-REAL-SECRET-DO-NOT-USE" } : null }, 201);
     }
     const selected = required(users.find(item => `${item.account.id}:${item.user.name}` === id || item.user.name === id));
+    if (c.method === "GET" && match[4] === "metrics") {
+      const expectedAccountId = c.url.searchParams.get("expected_account_id");
+      if (expectedAccountId !== null && expectedAccountId !== selected.account.rgw_account_id) {
+        throw new DemoError(409, "RGW user account has changed; refresh the user list");
+      }
+      return json(accountMetrics(c, selected.account.id));
+    }
     if (match[4] === "keys") return keyActions(c, c.state.iam[selected.account.id], selected.user.name, {
       keyId: match[5],
       responseShape: "ceph-admin",

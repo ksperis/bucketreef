@@ -100,6 +100,7 @@ def _extract_quota_config(
     payload: Optional[Dict[str, Any]],
     *,
     keys: Tuple[str, ...] = ("quota", "user_quota", "account_quota"),
+    preserve_zero: bool = False,
 ) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
     if not isinstance(payload, dict):
         return None, None, None
@@ -111,6 +112,13 @@ def _extract_quota_config(
     if enabled is False:
         return False, None, None
 
+    if preserve_zero:
+        _, size, objects = _extract_quota_state(payload, keys=keys)
+        return (
+            enabled,
+            size if size is not None and size >= 0 else None,
+            objects if objects is not None and objects >= 0 else None,
+        )
     return enabled, _quota_max_size_bytes(quota), _positive_rgw_int(quota.get("max_objects"))
 
 
@@ -124,11 +132,12 @@ def extract_quota_limits(
 
 
 def extract_rgw_account_quota_config(
-    payload: Any,
+    payload: Any, *, preserve_zero: bool = False,
 ) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
     return _extract_quota_config(
         extract_rgw_account_payload(payload),
         keys=("quota", "account_quota"),
+        preserve_zero=preserve_zero,
     )
 
 
@@ -162,11 +171,12 @@ def extract_rgw_account_quota_state(
 
 
 def extract_rgw_account_bucket_quota_config(
-    payload: Any,
+    payload: Any, *, preserve_zero: bool = False,
 ) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
     return _extract_quota_config(
         extract_rgw_account_payload(payload),
         keys=("bucket_quota",),
+        preserve_zero=preserve_zero,
     )
 
 
@@ -188,12 +198,12 @@ def _rgw_user_quota_record(payload: Any) -> Optional[Dict[str, Any]]:
 
 
 def extract_rgw_user_quota_config(
-    payload: Any,
+    payload: Any, *, preserve_zero: bool = False,
 ) -> Tuple[Optional[bool], Optional[int], Optional[int]]:
     record = _rgw_user_quota_record(payload)
     if record is None:
         return None, None, None
-    return _extract_quota_config(record, keys=("user_quota", "quota"))
+    return _extract_quota_config(record, keys=("user_quota", "quota"), preserve_zero=preserve_zero)
 
 
 def extract_rgw_user_quota_state(

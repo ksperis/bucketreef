@@ -56,6 +56,11 @@ selection, and scroll position preserved.
 
 ### Accounts
 
+The Account configuration drawer opens on **Overview** with the account name and
+ID, its tenant when set, and the **Buckets** and **Storage quota** cards. Use
+**Configuration** to view the email, entity limits, and object and per-bucket
+quotas. **Metrics** shows usage by bucket when available.
+
 Account creation accepts an optional Ceph tenant. This is a direct Ceph Admin
 operation and remains available even when **Managed RGW tenant creation** is
 disabled in General settings.
@@ -71,6 +76,12 @@ DELETE ACCOUNT <account_id>
 ```
 
 ### Users
+
+The User configuration drawer opens on **Overview** with the display name and
+UID, status, account membership, and enabled flags. The two usage cards report
+the user's usage and limits for a standalone user, or the account's usage and
+limits for an account member. Unavailable measurements are shown separately
+from zero usage.
 
 When creating an RGW user, the UID must be free in the selected tenant/account
 scope. An existing UID produces a conflict; BucketReef will not silently reuse

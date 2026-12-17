@@ -19,6 +19,7 @@ from app.utils.rgw_payloads import (
     extract_rgw_user_identity,
     extract_rgw_user_int,
     extract_rgw_user_scalar,
+    rgw_user_account_root,
 )
 
 
@@ -41,6 +42,8 @@ _USER_DETAIL_FIELD_SECTIONS = frozenset({"account", "profile", "status", "limits
 def extract_user_fields(
     payload: dict[str, Any],
     sections: Collection[str],
+    *,
+    preserve_quota_zero: bool = False,
 ) -> CephAdminRgwUserFields:
     account_id = None
     account_name = None
@@ -71,7 +74,7 @@ def extract_user_fields(
             quota_enabled,
             quota_max_size_bytes,
             quota_max_objects,
-        ) = extract_rgw_user_quota_config(payload)
+        ) = extract_rgw_user_quota_config(payload, preserve_zero=preserve_quota_zero)
 
     return CephAdminRgwUserFields(
         account_id=account_id,
@@ -108,7 +111,7 @@ def build_user_detail(
     account_name: Optional[str] = None,
     keys: Optional[list[CephAdminRgwAccessKey]] = None,
 ) -> CephAdminRgwUserDetail:
-    fields = extract_user_fields(payload, _USER_DETAIL_FIELD_SECTIONS)
+    fields = extract_user_fields(payload, _USER_DETAIL_FIELD_SECTIONS, preserve_quota_zero=True)
     resolved_uid, resolved_tenant = extract_rgw_user_identity(payload)
     uid = resolved_uid or uid_fallback
     tenant = resolved_tenant if resolved_tenant is not None else tenant_fallback
@@ -122,7 +125,7 @@ def build_user_detail(
         suspended=fields.suspended,
         admin=extract_rgw_user_bool(payload, "admin"),
         system=extract_rgw_user_bool(payload, "system"),
-        account_root=extract_rgw_user_bool(payload, "account_root"),
+        account_root=rgw_user_account_root(payload),
         max_buckets=fields.max_buckets,
         op_mask=extract_rgw_user_scalar(payload, "op_mask"),
         default_placement=extract_rgw_user_scalar(

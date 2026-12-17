@@ -4,6 +4,9 @@ import CephAdminUserEditModal from "./CephAdminUserEditModal";
 
 const getDetail = vi.fn();
 const updateConfig = vi.fn();
+vi.mock("../../api/cephAdminAccounts", () => ({
+  getCephAdminAccountDetail: vi.fn().mockRejectedValue(new Error("Account details unavailable")),
+}));
 vi.mock("../../api/cephAdminUsers", () => ({
   getCephAdminUserDetail: (...args: unknown[]) => getDetail(...args),
   updateCephAdminUserConfig: (...args: unknown[]) => updateConfig(...args),
@@ -18,7 +21,7 @@ const detail = {
 
 async function openConfiguration(onClose = vi.fn()) {
   render(<CephAdminUserEditModal endpointId={7} uid="alice" tenant="tenant-a" canViewMetrics={false} onClose={onClose} />);
-  await screen.findByText("alice@example.com");
+  await screen.findByRole("heading", { name: "Alice" });
   fireEvent.click(screen.getByRole("tab", { name: "Ceph Admin" }));
   return screen.getByRole("form", { name: "RGW user configuration" });
 }
@@ -143,7 +146,7 @@ describe("RGW user configuration form", () => {
         onClose={vi.fn()}
       />
     );
-    await screen.findByText("alice@example.com");
+    await screen.findByRole("heading", { name: "Alice" });
     fireEvent.click(screen.getByRole("tab", { name: "Ceph Admin" }));
     fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Alice Ops" } });
 

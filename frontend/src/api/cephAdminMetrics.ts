@@ -40,9 +40,11 @@ export type CephAdminClusterTrafficMetrics = ManagerTrafficStats;
 export async function getCephAdminAccountMetrics(
   endpointId: number,
   accountId: string,
+  summary = false,
 ): Promise<CephAdminEntityMetrics> {
   const { data } = await client.get<CephAdminEntityMetrics>(
     `/ceph-admin/endpoints/${endpointId}/accounts/${encodeURIComponent(accountId)}/metrics`,
+    summary ? { params: { summary: true } } : undefined,
   );
   return data;
 }
@@ -51,10 +53,14 @@ export async function getCephAdminUserMetrics(
   endpointId: number,
   uid: string,
   tenant?: string | null,
+  expectedAccountId?: string,
 ): Promise<CephAdminEntityMetrics> {
+  const params = new URLSearchParams();
+  if (tenant) params.set("tenant", tenant);
+  if (expectedAccountId !== undefined) params.set("expected_account_id", expectedAccountId);
   const { data } = await client.get<CephAdminEntityMetrics>(
     `/ceph-admin/endpoints/${endpointId}/users/${encodeURIComponent(uid)}/metrics`,
-    { params: tenant ? { tenant } : undefined },
+    { params },
   );
   return data;
 }

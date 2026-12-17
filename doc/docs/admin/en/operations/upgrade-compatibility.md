@@ -1,5 +1,13 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Ceph Admin identity overviews
+
+Deploy the matching frontend and backend together. Account metric reads support
+a cached summary for the new Overview. Account metrics require ownership
+information from RGW when the inventory covers the endpoint. User metric reads
+can validate the selected account membership before collecting bucket usage.
+The update requires no database migration.
+
 ## Manager IAM read errors
 
 All IAM read routes now use the same upstream error classification. Storage
