@@ -562,9 +562,10 @@ def test_failed_upgrade_preserves_or_restores_old_release_and_data(quickstart_ru
     assert (workdir / "VERSION").read_text() == "1.2.3\n", result.stderr
     assert (workdir / ".env").read_bytes() == previous
     assert (Path(environment["FAKE_VOLUME_SOURCE"]) / "app.db").read_bytes() == b"sqlite fixture"
-    assert not workdir.with_name(workdir.name + ".lock").exists()
-    if failure == "FAKE_FAIL_TAG":
+    assert not workdir.with_name(workdir.name + ".lock").exists(), result.stderr
+    if failure in {"FAKE_BACKUP_FAILURE", "FAKE_FAIL_TAG"}:
         assert "Previous release 1.2.3 restarted" in result.stderr
+    if failure == "FAKE_FAIL_TAG":
         assert ":/backup:ro" in docker_log.read_text()
     elif failure == "FAKE_PULL_FAILURE":
         assert " stop" not in docker_log.read_text()

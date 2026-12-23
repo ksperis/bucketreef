@@ -251,7 +251,8 @@ wait_for_services() {
     fi
     if curl --fail --silent --show-error "http://127.0.0.1:${backend_port}/health" >/dev/null 2>&1 \
       && curl --fail --silent --show-error "http://127.0.0.1:${frontend_port}/setup/first-admin" >/dev/null 2>&1; then
-      return
+      # A successful recovery can run inside an EXIT trap for a failed update.
+      return 0
     fi
     if (( SECONDS >= deadline )); then
       show_service_logs
