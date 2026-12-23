@@ -26,13 +26,13 @@ cleanup() {
   docker cp "$runner:/tmp/smoke.log" "smoke-diagnostics/$key/smoke.log" >/dev/null 2>&1 || true
   project=bucketreef-compose-smoke
   if [ "$SMOKE_MODE" = quickstart ]; then
-    project=bucketreef
+    project=bucketreef-quickstart
   fi
   timeout 20s docker exec "$runner" sh -c \
     "cd /bundle && docker compose --project-name $project --env-file .env --file compose.yaml logs --no-color --timestamps" \
     >"smoke-diagnostics/$key/services.log" 2>&1 || true
   if [ "$SMOKE_MODE" = quickstart ]; then
-    docker exec "$runner" sh -c 'cd /bundle && docker compose --project-name bucketreef --env-file .env --file compose.yaml down --volumes' >/dev/null 2>&1 || true
+    docker exec "$runner" sh -c 'cd /bundle && docker compose --project-name bucketreef-quickstart --env-file .env --file compose.yaml down --volumes' >/dev/null 2>&1 || true
   else
     docker exec "$runner" sh -c 'cd /bundle && docker compose --project-name bucketreef-compose-smoke --env-file .env --file compose.yaml down --volumes' >/dev/null 2>&1 || true
   fi
@@ -89,20 +89,20 @@ docker exec \
     export QUICKSTART_HEALTH_TIMEOUT_SECONDS="$SMOKE_COMPOSE_WAIT_TIMEOUT"
     ./bucketreef-quickstart start >/tmp/first-start.log
     mark quickstart-start
-    python3 /tmp/installation-evidence.py verify-compose bucketreef first-start
+    python3 /tmp/installation-evidence.py verify-compose bucketreef-quickstart first-start
     grep -q "/setup/first-admin#token=" /tmp/first-start.log
     cp .env /tmp/initial-env
     ./bucketreef-quickstart version
     ./bucketreef-quickstart status
-    docker compose --project-name bucketreef --env-file .env --file compose.yaml exec -T scheduler id -u | grep -qx 10001
-    docker compose --project-name bucketreef --env-file .env --file compose.yaml exec -T backend python - seed </tmp/healthcheck-smoke.py
-    wait_for_scheduled_healthcheck bucketreef
+    docker compose --project-name bucketreef-quickstart --env-file .env --file compose.yaml exec -T scheduler id -u | grep -qx 10001
+    docker compose --project-name bucketreef-quickstart --env-file .env --file compose.yaml exec -T backend python - seed </tmp/healthcheck-smoke.py
+    wait_for_scheduled_healthcheck bucketreef-quickstart
     ./bucketreef-quickstart stop
     ./bucketreef-quickstart start >/tmp/restart.log
     mark quickstart-restart
-    python3 /tmp/installation-evidence.py verify-compose bucketreef restart
+    python3 /tmp/installation-evidence.py verify-compose bucketreef-quickstart restart
     cmp .env /tmp/initial-env
-    wait_for_scheduled_healthcheck bucketreef
+    wait_for_scheduled_healthcheck bucketreef-quickstart
     curl -fsS http://127.0.0.1:8000/health >/dev/null
     curl -fsS http://127.0.0.1:8080/setup/first-admin >/dev/null
     ./bucketreef-quickstart stop

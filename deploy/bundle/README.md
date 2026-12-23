@@ -26,11 +26,18 @@ starts backend, frontend and scheduler:
 curl -fsSL https://bucketreef.ksperis.com/quickstart.sh | sh
 ```
 
-The management command supports `start`, `status`, `logs`, `stop`, `reset` and
-`version`. On first start it generates four distinct secrets in `.env` with mode
-`0600`. QuickStart uses the normal `bucketreef` Compose project and
-`bucketreef_backend-data` volume; it is an installation mode of this bundle,
-not a separate distribution.
+The management command supports `start`, `status`, `update`, `logs`, `stop`,
+`reset` and `version`. On first start it generates four distinct secrets in
+`.env` with mode `0600`. New QuickStart installations use the dedicated
+`bucketreef-quickstart` Compose project and `bucketreef-quickstart_backend-data`
+volume. Existing installations retain their verified project and volume.
+
+Run `bucketreef-quickstart update` to upgrade to the latest stable release. The
+installer verifies the new bundle, saves the matching environment and SQLite
+volume, and checks the updated services. For releases that predate `update`,
+run `curl -fsSL https://bucketreef.ksperis.com/quickstart.sh | sh -s -- --update`.
+See the [QuickStart guide](https://docs.bucketreef.ksperis.com/admin/en/install/quickstart/#update)
+for upgrade and recovery details.
 
 ## Docker Compose
 

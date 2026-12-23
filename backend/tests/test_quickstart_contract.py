@@ -67,77 +67,118 @@ def quickstart_runtime(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
 
     docker = bin_dir / "docker"
     docker.write_text(
-        """#!/bin/sh
-set -eu
-printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
-if [ "${1:-}" = "info" ]; then
-  exit 0
-fi
-if [ "${1:-}" = "volume" ] && [ "${2:-}" = "ls" ]; then
-  [ \"${FAKE_HAS_VOLUME:-1}\" = 0 ] || printf '%s\n' 'bucketreef_backend-data'
-  exit 0
-fi
-if [ "${1:-}" = "volume" ] && [ "${2:-}" = "rm" ]; then
-  exit 0
-fi
-if [ "${1:-}" = "ps" ]; then exit 0; fi
-if [ "${1:-}" = "run" ]; then
-  [ "${FAKE_BACKUP_FAILURE:-0}" = "0" ] || exit 1
-  backup_dir=''
-  for argument in "$@"; do
-    case "$argument" in
-      *:/backup) backup_dir="${argument%:/backup}" ;;
-    esac
-  done
-  [ -n "$backup_dir" ]
-  tar -C "$FAKE_VOLUME_SOURCE" -cf "$backup_dir/backend-data.tar" .
-  exit 0
-fi
-if [ "${1:-}" = "compose" ]; then
-  if [ "${CHECK_CALLER_OVERRIDES:-0}" = 1 ] && [ "${2:-}" != version ]; then
-    [ -z "${UI_JWT_KEYS:-}" ] && [ -z "${CREDENTIAL_KEYS:-}" ] || exit 1
-    [ -z "${BUCKETREEF_FRONTEND_PORT:-}" ] || exit 1
-    [ "${BUCKETREEF_TAG:-}" = 1.2.3 ] || exit 1
-  fi
-  case " $* " in
-    *" version "*) exit 0 ;;
-    *" ps --status running --quiet backend "*)
-      [ "${FAKE_BACKEND_RUNNING:-1}" = "1" ] && printf '%s\n' backend-id
-      exit 0
-      ;;
-    *" ps --status running --quiet frontend "*)
-      [ "${FAKE_FRONTEND_RUNNING:-1}" = "1" ] && printf '%s\n' frontend-id
-      exit 0
-      ;;
-    *" ps --status running --quiet scheduler "*)
-      [ "${FAKE_SCHEDULER_RUNNING:-1}" = "1" ] && printf '%s\n' scheduler-id
-      exit 0
-      ;;
-    *" exec --no-TTY backend python -m app.scripts.issue_first_admin_bootstrap "*)
-      case "${FAKE_BOOTSTRAP_MODE:-issue}" in
-        issue)
-          printf '%s\n' 'Bootstrap URL: http://demo.local/setup/first-admin#token=secret'
-          printf '%s\n' 'Expires at: 2030-01-01T00:00:00+00:00'
-          exit 0
-          ;;
-        existing)
-          printf '%s\n' 'The database already contains users' >&2
-          exit 1
-          ;;
-        *)
-          printf '%s\n' 'bootstrap failure' >&2
-          exit 1
-          ;;
-      esac
-      ;;
-    *" ps ")
-      printf '%s\n' 'NAME STATUS' 'backend Up (healthy)' 'frontend Up (healthy)'
-      exit 0
-      ;;
-    *) exit 0 ;;
-  esac
-fi
-exit 1
+        r"""#!/usr/bin/env python3
+import json, os, sys, tarfile
+from pathlib import Path
+
+args = sys.argv[1:]
+env = os.environ
+with open(env["FAKE_DOCKER_LOG"], "a") as log:
+    log.write(" ".join(args) + "\n")
+state_path = Path(env["FAKE_DOCKER_STATE"])
+if state_path.exists():
+    state = json.loads(state_path.read_text())
+else:
+    state = dict(project=env.get("FAKE_PROJECT", "bucketreef"),
+                 directory=env["FAKE_CONTAINER_DIR"],
+                 volume=env.get("FAKE_HAS_VOLUME", "1") == "1",
+                 containers=env.get("FAKE_HAS_VOLUME", "1") == "1",
+                 running=True, identifier="")
+
+def save():
+    state_path.write_text(json.dumps(state))
+
+def argument(name):
+    return args[args.index(name) + 1]
+
+def project_matches():
+    return f'label=com.docker.compose.project={state["project"]}' in args
+
+volume_name = state["project"] + "_backend-data"
+if args[0] == "info":
+    if "--format" in args:
+        print("fake-engine")
+elif args[0] == "ps":
+    if state["containers"] and project_matches():
+        print(state["directory"] + "|")
+elif args[:2] == ["volume", "ls"]:
+    if state["volume"] and (project_matches() or f"name={volume_name}" in args):
+        print(volume_name)
+elif args[:2] == ["volume", "inspect"]:
+    if not state["volume"] or args[-1] != volume_name:
+        sys.exit(1)
+    if "CreatedAt" in argument("--format"):
+        print("2026-01-01T00:00:00Z")
+    else:
+        print(state["identifier"])
+elif args[:2] == ["volume", "create"]:
+    state.update(project=args[-1].removesuffix("_backend-data"), volume=True,
+                 identifier=next(arg.split("=", 1)[1] for arg in args
+                                 if arg.startswith("io.bucketreef.quickstart.installation=")))
+    save()
+elif args[:2] == ["volume", "rm"]:
+    state.update(volume=False, identifier="")
+    save()
+elif args[0] == "run":
+    source = Path(env["FAKE_VOLUME_SOURCE"])
+    for arg in args:
+        if arg.endswith(":/backup"):
+            if env.get("FAKE_BACKUP_FAILURE") == "1":
+                sys.exit(1)
+            with tarfile.open(Path(arg.removesuffix(":/backup")) / "backend-data.tar", "w") as archive:
+                archive.add(source, arcname=".")
+            break
+        if arg.endswith(":/backup:ro"):
+            with tarfile.open(Path(arg.removesuffix(":/backup:ro")) / "backend-data.tar") as archive:
+                archive.extractall(source)
+            break
+    else:
+        sys.exit(1)
+elif args[0] == "compose":
+    if args[1] == "version":
+        sys.exit(0)
+    if env.get("CHECK_CALLER_OVERRIDES") == "1":
+        assert not env.get("UI_JWT_KEYS") and not env.get("CREDENTIAL_KEYS")
+        assert not env.get("BUCKETREEF_FRONTEND_PORT")
+        assert env["BUCKETREEF_TAG"] == "1.2.3"
+    tag = env["BUCKETREEF_TAG"]
+    if "pull" in args and env.get("FAKE_PULL_FAILURE") == "1":
+        sys.exit(1)
+    if "up" in args:
+        state.update(project=argument("--project-name"), directory=str(Path.cwd()),
+                     volume=True, containers=True, running=True)
+        save()
+        if tag == env.get("FAKE_FAIL_TAG"):
+            (Path(env["FAKE_VOLUME_SOURCE"]) / "app.db").write_bytes(b"failed migration")
+    elif "stop" in args and "rm" not in args:
+        state.update(running=False)
+        save()
+    elif "rm" in args:
+        state.update(containers=False, running=False)
+        save()
+    elif "ps" in args:
+        if "--status" in args and "--quiet" in args:
+            service = args[-1]
+            if service in ("backend", "frontend", "scheduler"):
+                if state["running"] and env.get(f"FAKE_{service.upper()}_RUNNING", "1") == "1" and tag != env.get("FAKE_FAIL_TAG"):
+                    print(service + "-id")
+            elif state["running"]:
+                print("backend-id")
+        else:
+            print("NAME STATUS\nbackend Up (healthy)\nfrontend Up (healthy)")
+    elif "app.scripts.issue_first_admin_bootstrap" in args:
+        mode = env.get("FAKE_BOOTSTRAP_MODE", "issue")
+        if mode == "issue":
+            print("Bootstrap URL: http://demo.local/setup/first-admin#token=secret")
+            print("Expires at: 2030-01-01T00:00:00+00:00")
+        elif mode == "existing":
+            print("The database already contains users", file=sys.stderr)
+            sys.exit(1)
+        else:
+            print("bootstrap failure", file=sys.stderr)
+            sys.exit(1)
+else:
+    sys.exit(1)
 """,
         encoding="utf-8",
     )
@@ -169,6 +210,7 @@ esac
     openssl.write_text(
         """#!/bin/sh
 set -eu
+if [ "$1" = dgst ]; then exec "$FAKE_REAL_OPENSSL" "$@"; fi
 counter_file="$FAKE_OPENSSL_COUNTER"
 counter=0
 [ ! -f "$counter_file" ] || counter="$(sed -n '1p' "$counter_file")"
@@ -184,7 +226,10 @@ printf '%096d\n' "$counter"
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "FAKE_DOCKER_LOG": str(state_dir / "docker.log"),
+        "FAKE_DOCKER_STATE": str(state_dir / "docker-state.json"),
+        "FAKE_CONTAINER_DIR": str(workdir),
         "FAKE_OPENSSL_COUNTER": str(state_dir / "openssl-counter"),
+        "FAKE_REAL_OPENSSL": shutil.which("openssl"),
         "FAKE_VOLUME_SOURCE": str(volume_source),
         "QUICKSTART_HEALTH_TIMEOUT_SECONDS": "1",
     }
@@ -332,8 +377,8 @@ def test_reset_refuses_incorrect_confirmation_without_touching_volume(quickstart
     assert result.returncode == 1
     assert "Reset cancelled" in result.stderr
     log = docker_log.read_text(encoding="utf-8")
-    assert "volume ls" not in log
     assert "volume rm" not in log
+    assert " stop" not in log
 
 
 def test_reset_preserves_network_config_rotates_secrets_and_verifies_backup(quickstart_runtime):
@@ -362,6 +407,7 @@ def test_reset_preserves_network_config_rotates_secrets_and_verifies_backup(quic
     assert _parse_env(backup / ".env") == previous
     assert (backup / "backend-data.tar").stat().st_size > 0
     assert (backup / "backend-data.manifest").stat().st_size > 0
+    assert (backup / "backend-data.sha256").stat().st_size > 0
     assert backup.stat().st_mode & 0o777 == 0o700
     log = docker_log.read_text(encoding="utf-8")
     assert "volume rm bucketreef_backend-data" in log
@@ -400,6 +446,7 @@ def test_quickstart_runtime_material_is_ignored():
 
 def test_existing_volume_without_keys_is_never_initialized(quickstart_runtime):
     workdir, environment, docker_log = quickstart_runtime
+    environment["FAKE_PROJECT"] = "bucketreef-quickstart"
     result = _run(workdir, environment)
     assert result.returncode == 1
     assert "resources already exist" in result.stderr
@@ -414,11 +461,113 @@ def test_new_install_generates_secrets_once_and_preserves_version(quickstart_run
     assert result.returncode == 0, result.stderr
     previous = (workdir / ".env").read_bytes()
     assert len(set(_parse_env(workdir / ".env")[key] for key in SECRET_KEYS)) == 4
+    assert _parse_env(workdir / ".env")["COMPOSE_PROJECT_NAME"] == "bucketreef-quickstart"
+    assert _parse_env(workdir / ".env")["BUCKETREEF_TAG"] == "1.2.3"
     assert (workdir / ".env").stat().st_mode & 0o777 == 0o600
     assert _run(workdir, environment).returncode == 0
     assert (workdir / ".env").read_bytes() == previous
     assert "1.2.3" in _run(workdir, environment, "version").stdout
     assert "--build" not in docker_log.read_text()
+
+
+def _candidate(workdir: Path, version: str = "1.2.4") -> Path:
+    candidate = workdir.parent / "candidate"
+    candidate.mkdir()
+    shutil.copy2(QUICKSTART, candidate / "quickstart")
+    (candidate / "VERSION").write_text(version + "\n")
+    (candidate / "compose.yaml").write_text("services: {}\n")
+    return candidate
+
+
+def _upgrade(workdir, environment, candidate, legacy=None):
+    legacy = legacy or workdir.parent / "legacy"
+    return _run(candidate, environment, "__install", str(workdir), str(legacy), "true")
+
+
+def test_upgrade_preserves_existing_project_environment_and_volume(quickstart_runtime):
+    workdir, environment, docker_log = quickstart_runtime
+    previous = _write_environment(workdir)
+    result = _upgrade(workdir, environment, _candidate(workdir))
+    assert result.returncode == 0, result.stderr
+    assert (workdir / "VERSION").read_text() == "1.2.4\n"
+    current = _parse_env(workdir / ".env")
+    assert {key: current[key] for key in previous} == previous
+    assert current["COMPOSE_PROJECT_NAME"] == "bucketreef"
+    assert current["BUCKETREEF_QUICKSTART_VOLUME_ID"].startswith("fake-engine/")
+    backup = next((workdir.parent / ".bucketreef-upgrades").iterdir())
+    assert (backup / "previous-bundle" / "VERSION").read_text() == "1.2.3\n"
+    assert _parse_env(backup / ".env") == previous
+    assert (backup / "backend-data.tar").stat().st_size > 0
+    assert "volume rm" not in docker_log.read_text()
+    assert _run(workdir, environment, "start").returncode == 0
+
+
+def test_upgrade_of_dedicated_installation_preserves_environment_except_image_tag(quickstart_runtime):
+    workdir, environment, _ = quickstart_runtime
+    environment["FAKE_HAS_VOLUME"] = "0"
+    assert _run(workdir, environment).returncode == 0
+    previous = _parse_env(workdir / ".env")
+    result = _upgrade(workdir, environment, _candidate(workdir))
+    assert result.returncode == 0, result.stderr
+    assert _parse_env(workdir / ".env") == {**previous, "BUCKETREEF_TAG": "1.2.4"}
+    assert _run(workdir, environment, "start").returncode == 0
+
+
+def test_upgrade_of_legacy_quickstart_preserves_project_and_configuration(quickstart_runtime):
+    workdir, environment, _ = quickstart_runtime
+    legacy = workdir.parent / "legacy"
+    workdir.rename(legacy)
+    previous = _write_environment(legacy)
+    (legacy / ".env").rename(legacy / ".env.quickstart")
+    (legacy / "compose.yaml").rename(legacy / "docker-compose.yml")
+    environment.update(FAKE_PROJECT="bucketreef-quickstart", FAKE_CONTAINER_DIR=str(legacy))
+    result = _upgrade(workdir, environment, _candidate(workdir), legacy)
+    assert result.returncode == 0, result.stderr
+    current = _parse_env(workdir / ".env")
+    assert {key: current[key] for key in previous} == previous
+    assert current["COMPOSE_PROJECT_NAME"] == "bucketreef-quickstart"
+    assert _run(workdir, environment, "start").returncode == 0
+
+
+def test_update_of_uninitialized_bundle_ignores_foreign_compose_project(quickstart_runtime):
+    workdir, environment, docker_log = quickstart_runtime
+    environment["FAKE_CONTAINER_DIR"] = "/foreign/compose"
+    result = _upgrade(workdir, environment, _candidate(workdir))
+    assert result.returncode == 0, result.stderr
+    assert (workdir / "VERSION").read_text() == "1.2.4\n"
+    assert not (workdir / ".env").exists()
+    assert " stop" not in docker_log.read_text()
+    assert "volume rm" not in docker_log.read_text()
+
+
+def test_upgrade_refuses_foreign_project_even_with_local_environment(quickstart_runtime):
+    workdir, environment, docker_log = quickstart_runtime
+    _write_environment(workdir)
+    environment["FAKE_CONTAINER_DIR"] = "/foreign/compose"
+    result = _upgrade(workdir, environment, _candidate(workdir))
+    assert result.returncode != 0
+    assert "belongs to another installation" in result.stderr
+    assert " stop" not in docker_log.read_text()
+    assert (workdir / "VERSION").read_text() == "1.2.3\n"
+
+
+@pytest.mark.parametrize("failure", ["FAKE_PULL_FAILURE", "FAKE_BACKUP_FAILURE", "FAKE_FAIL_TAG"])
+def test_failed_upgrade_preserves_or_restores_old_release_and_data(quickstart_runtime, failure):
+    workdir, environment, docker_log = quickstart_runtime
+    _write_environment(workdir)
+    previous = (workdir / ".env").read_bytes()
+    environment[failure] = "1.2.4" if failure == "FAKE_FAIL_TAG" else "1"
+    result = _upgrade(workdir, environment, _candidate(workdir))
+    assert result.returncode != 0
+    assert (workdir / "VERSION").read_text() == "1.2.3\n", result.stderr
+    assert (workdir / ".env").read_bytes() == previous
+    assert (Path(environment["FAKE_VOLUME_SOURCE"]) / "app.db").read_bytes() == b"sqlite fixture"
+    assert not workdir.with_name(workdir.name + ".lock").exists()
+    if failure == "FAKE_FAIL_TAG":
+        assert "Previous release 1.2.3 restarted" in result.stderr
+        assert ":/backup:ro" in docker_log.read_text()
+    elif failure == "FAKE_PULL_FAILURE":
+        assert " stop" not in docker_log.read_text()
 
 
 def test_command_uses_bundle_directory_from_any_cwd(quickstart_runtime, tmp_path):

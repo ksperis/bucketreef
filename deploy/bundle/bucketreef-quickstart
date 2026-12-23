@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
+# BucketReef QuickStart managed-install-v1
 set -euo pipefail
 
 # Every path is relative to the installed bundle, never the caller's checkout.
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-readonly PROJECT_NAME="bucketreef"
-readonly COMPOSE_FILE="compose.yaml"
-readonly ENV_FILE=".env"
+readonly DEFAULT_PROJECT="bucketreef-quickstart"
+PROJECT_NAME="$DEFAULT_PROJECT"
+COMPOSE_FILE="compose.yaml"
+ENV_FILE=".env"
 readonly BACKUP_ROOT=".bucketreef-backups"
 readonly RESET_CONFIRMATION="RESET BUCKETREEF"
 
@@ -19,7 +21,6 @@ die() {
 [[ -f VERSION ]] || die "VERSION is missing; install the QuickStart release bundle."
 BUCKETREEF_TAG="$(cat VERSION)"
 [[ "$BUCKETREEF_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Invalid bundle VERSION."
-readonly BUCKETREEF_TAG
 export BUCKETREEF_TAG
 
 require_command() {
@@ -33,6 +34,8 @@ compose() (
   unset APP_ENV UI_JWT_KEYS API_JWT_KEYS CREDENTIAL_KEYS INTERNAL_CRON_TOKEN
   unset BUCKETREEF_BIND_ADDRESS BUCKETREEF_BACKEND_PORT BUCKETREEF_FRONTEND_PORT
   unset PUBLIC_ORIGIN WEBAUTHN_ORIGIN WEBAUTHN_RP_ID CORS_ORIGINS ALLOWED_HOSTS
+  unset COMPOSE_PROJECT_NAME BUCKETREEF_QUICKSTART_ID
+  unset DATABASE_URL
   # QuickStart is an installation mode of the common deployment bundle.
   export ONBOARDING_SOURCE=quickstart
   docker compose \
@@ -59,6 +62,71 @@ env_value() {
   read_env_value "$ENV_FILE" "$name" "$fallback"
 }
 
+select_project() {
+  local fallback="$1"
+  PROJECT_NAME="$(env_value COMPOSE_PROJECT_NAME "$fallback")"
+  [[ "$PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "Invalid Compose project name in $ENV_FILE."
+}
+
+container_directories() {
+  docker ps --all --filter "label=com.docker.compose.project=$PROJECT_NAME" \
+    --format '{{.Label "com.docker.compose.project.working_dir"}}|'
+}
+
+volume_identity() {
+  local volume="$1" engine created
+  engine="$(docker info --format '{{.ID}}')"
+  created="$(docker volume inspect --format '{{.CreatedAt}}' "$volume")"
+  [[ -n "$engine" && -n "$created" ]] || die "Unable to identify volume $volume."
+  printf '%s/%s' "$engine" "$created"
+}
+
+# Historical bundles did not label their volumes. Identify those using the
+# existing containers' working directory and retain their volume identity on
+# upgrade. New installations can also be identified after container removal.
+assert_project_ownership() {
+  local directories volume directory identifier recorded_identity
+  [[ ! -L "$ENV_FILE" ]] || die "$ENV_FILE must not be a symbolic link."
+  directories="$(container_directories)"
+  volume="$(resolve_backend_volume)"
+  if [[ ! -f "$ENV_FILE" ]]; then
+    [[ -z "$directories" && -z "$volume" ]] || die "Docker project $PROJECT_NAME resources already exist without $ENV_FILE in $(pwd -P). Restore their matching environment before starting."
+    return
+  fi
+  for directory in UI_JWT_KEYS API_JWT_KEYS CREDENTIAL_KEYS INTERNAL_CRON_TOKEN; do
+    [[ -n "$(env_value "$directory" '')" ]] || die "Required configuration $directory is missing in $ENV_FILE. Restore the matching environment."
+  done
+  while IFS= read -r directory; do
+    [[ -z "$directory" || "$directory" == "$(pwd -P)|" ]] || die "Docker project $PROJECT_NAME belongs to another installation (${directory%|})."
+  done <<< "$directories"
+  if [[ -z "$volume" ]]; then
+    [[ -z "$directories" ]] || die "The backend data volume for $PROJECT_NAME is missing. Restore the matching volume before continuing."
+    return
+  fi
+  identifier="$(docker volume inspect --format '{{index .Labels "io.bucketreef.quickstart.installation"}}' "$volume")"
+  recorded_identity="$(env_value BUCKETREEF_QUICKSTART_VOLUME_ID '')"
+  if [[ -n "$identifier" ]]; then
+    [[ "$identifier" == "$(env_value BUCKETREEF_QUICKSTART_ID '')" ]] || die "Volume $volume belongs to another QuickStart installation."
+  elif [[ -n "$recorded_identity" ]]; then
+    [[ "$recorded_identity" == "$(volume_identity "$volume")" ]] || die "Volume $volume does not match the recorded installation."
+  else
+    [[ -z "$(env_value BUCKETREEF_QUICKSTART_ID '')" && -n "$directories" ]] || die "Unable to identify volume $volume. Restore its matching environment and containers before continuing."
+  fi
+}
+
+lock_installation() {
+  local target="$1"
+  INSTALLATION_LOCK="${target}.lock"
+  mkdir -m 0700 "$INSTALLATION_LOCK" 2>/dev/null || die "Another operation is active or was interrupted. Check $INSTALLATION_LOCK before retrying."
+  trap 'release_lock' EXIT
+  trap 'exit 1' HUP INT TERM
+}
+
+release_lock() {
+  rm -f -- "$INSTALLATION_LOCK/recovery"
+  rmdir "$INSTALLATION_LOCK"
+}
+
 configuration_value() {
   local source_file="$1"
   local name="$2"
@@ -78,24 +146,37 @@ write_environment() {
   local source_file="${1:-}"
   local bind_address backend_port frontend_port public_origin webauthn_origin
   local webauthn_rp_id cors_origins allowed_hosts
+  local identifier ui_key api_key credential_key cron_token
   bind_address="$(configuration_value "$source_file" BUCKETREEF_BIND_ADDRESS 127.0.0.1)"
   backend_port="$(configuration_value "$source_file" BUCKETREEF_BACKEND_PORT 8000)"
   frontend_port="$(configuration_value "$source_file" BUCKETREEF_FRONTEND_PORT 8080)"
+  if [[ -z "$source_file" ]]; then
+    backend_port="$(initial_port "$backend_port" "${BUCKETREEF_BACKEND_PORT:-}" '')"
+    frontend_port="$(initial_port "$frontend_port" "${BUCKETREEF_FRONTEND_PORT:-${PUBLIC_ORIGIN:-${WEBAUTHN_ORIGIN:-}}}" "$backend_port")"
+  fi
   public_origin="$(configuration_value "$source_file" PUBLIC_ORIGIN "http://localhost:${frontend_port}")"
   webauthn_origin="$(configuration_value "$source_file" WEBAUTHN_ORIGIN "$public_origin")"
   webauthn_rp_id="$(configuration_value "$source_file" WEBAUTHN_RP_ID localhost)"
   cors_origins="$(configuration_value "$source_file" CORS_ORIGINS "[\"${public_origin}\"]")"
   allowed_hosts="$(configuration_value "$source_file" ALLOWED_HOSTS '["localhost", "127.0.0.1", "backend"]')"
+  identifier="$(generate_secret)"
+  ui_key="$(generate_secret)"
+  api_key="$(generate_secret)"
+  credential_key="$(generate_secret)"
+  cron_token="$(generate_secret)"
   local temporary
   umask 077
   temporary="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
   {
     printf 'APP_ENV=development\n'
     printf 'ONBOARDING_SOURCE=quickstart\n'
-    printf 'UI_JWT_KEYS=["%s"]\n' "$(generate_secret)"
-    printf 'API_JWT_KEYS=["%s"]\n' "$(generate_secret)"
-    printf 'CREDENTIAL_KEYS=["%s"]\n' "$(generate_secret)"
-    printf 'INTERNAL_CRON_TOKEN=%s\n' "$(generate_secret)"
+    printf 'COMPOSE_PROJECT_NAME=%s\n' "$PROJECT_NAME"
+    printf 'BUCKETREEF_TAG=%s\n' "$BUCKETREEF_TAG"
+    printf 'BUCKETREEF_QUICKSTART_ID=%s\n' "$identifier"
+    printf 'UI_JWT_KEYS=["%s"]\n' "$ui_key"
+    printf 'API_JWT_KEYS=["%s"]\n' "$api_key"
+    printf 'CREDENTIAL_KEYS=["%s"]\n' "$credential_key"
+    printf 'INTERNAL_CRON_TOKEN=%s\n' "$cron_token"
     printf 'BUCKETREEF_BIND_ADDRESS=%s\n' "$bind_address"
     printf 'BUCKETREEF_BACKEND_PORT=%s\n' "$backend_port"
     printf 'BUCKETREEF_FRONTEND_PORT=%s\n' "$frontend_port"
@@ -127,6 +208,17 @@ service_is_running() {
 port_is_open() {
   local port="$1"
   (exec 3<>"/dev/tcp/127.0.0.1/${port}") >/dev/null 2>&1
+}
+
+initial_port() {
+  local port="$1" explicit="$2" reserved="$3" limit
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || die "Invalid port: $port."
+  limit=$((port + 100))
+  while [[ "$port" == "$reserved" ]] || port_is_open "$port"; do
+    [[ -z "$explicit" && $port -lt $limit && $port -lt 65535 ]] || die "Port $port is already occupied. Choose an available port and retry."
+    port=$((port + 1))
+  done
+  printf '%s' "$port"
 }
 
 check_ports() {
@@ -192,20 +284,20 @@ print_bootstrap_or_login() {
 
 start_quickstart() {
   check_prerequisites
+  if [[ -f "$ENV_FILE" ]]; then
+    select_project bucketreef
+  else
+    select_project "$DEFAULT_PROJECT"
+  fi
   [[ ! -L "$ENV_FILE" ]] || die "$ENV_FILE must not be a symbolic link."
+  assert_project_ownership
   if [[ ! -f "$ENV_FILE" ]]; then
-    # Creating fresh keys against an existing SQLite volume loses access to
-    # encrypted credentials. Import the matching environment explicitly.
-    if [[ -n "$(resolve_backend_volume)" ]] \
-      || docker volume inspect "${PROJECT_NAME}_backend-data" >/dev/null 2>&1 \
-      || [[ -n "$(docker ps --all --quiet --filter "label=com.docker.compose.project=${PROJECT_NAME}")" ]]; then
-      die "BucketReef resources already exist without $ENV_FILE. Restore their matching environment before starting or remove those resources explicitly."
-    fi
     write_environment
     printf 'Created %s with mode 0600.\n' "$ENV_FILE"
   fi
   chmod 0600 "$ENV_FILE"
   check_ports
+  ensure_backend_volume
   compose up --detach --no-build backend frontend scheduler
   wait_for_services
   print_bootstrap_or_login
@@ -213,15 +305,21 @@ start_quickstart() {
 
 show_status() {
   check_prerequisites
+  printf 'Installed bundle: %s\n' "$BUCKETREEF_TAG"
   if [[ ! -f "$ENV_FILE" ]]; then
+    select_project "$DEFAULT_PROJECT"
+    assert_project_ownership
     printf 'QuickStart has not been initialized. Run bucketreef-quickstart start first.\n'
     return
   fi
+  select_project bucketreef
+  assert_project_ownership
+  printf 'Docker project: %s\n' "$PROJECT_NAME"
   compose ps --all
   local backend_port frontend_port
   backend_port="$(env_value BUCKETREEF_BACKEND_PORT 8000)"
   frontend_port="$(env_value BUCKETREEF_FRONTEND_PORT 8080)"
-  if curl --fail --silent "http://127.0.0.1:${backend_port}/health" >/dev/null 2>&1; then
+  if service_is_running backend && curl --fail --silent "http://127.0.0.1:${backend_port}/health" >/dev/null 2>&1; then
     printf 'Backend health: healthy\n'
     local bootstrap_status
     bootstrap_status="$(curl --fail --silent "http://127.0.0.1:${backend_port}/api/auth/bootstrap/first-admin/status" 2>/dev/null || true)"
@@ -234,8 +332,9 @@ show_status() {
     printf 'Backend health: unavailable\n'
     printf 'First-administrator bootstrap: unavailable because the backend is unhealthy\n'
   fi
-  if curl --fail --silent "http://127.0.0.1:${frontend_port}/setup/first-admin" >/dev/null 2>&1; then
+  if service_is_running frontend && curl --fail --silent "http://127.0.0.1:${frontend_port}/setup/first-admin" >/dev/null 2>&1; then
     printf 'Frontend health: healthy\n'
+    printf 'Access BucketReef: %s\n' "$(env_value PUBLIC_ORIGIN "http://localhost:${frontend_port}")"
   else
     printf 'Frontend health: unavailable\n'
   fi
@@ -249,24 +348,52 @@ show_status() {
 show_logs() {
   check_prerequisites
   [[ -f "$ENV_FILE" ]] || die "QuickStart has not been initialized."
+  select_project bucketreef
+  assert_project_ownership
   compose logs --tail 80 backend frontend scheduler
 }
 
 stop_quickstart() {
   check_prerequisites
   if [[ ! -f "$ENV_FILE" ]]; then
+    select_project "$DEFAULT_PROJECT"
+    assert_project_ownership
     printf 'Quickstart is already stopped.\n'
     return
   fi
+  select_project bucketreef
+  assert_project_ownership
   compose stop
   printf 'QuickStart stopped. Data and secrets were preserved.\n'
 }
 
 resolve_backend_volume() {
-  docker volume ls \
+  local volume expected="${PROJECT_NAME}_backend-data" names
+  volume="$(docker volume ls \
     --filter "label=com.docker.compose.project=${PROJECT_NAME}" \
     --filter "label=com.docker.compose.volume=backend-data" \
-    --format '{{.Name}}'
+    --format '{{.Name}}')"
+  names="$(docker volume ls --filter "name=$expected" --format '{{.Name}}')"
+  if [[ -n "$volume" && "$volume" != "$expected" ]]; then
+    die "Unexpected backend volume for Docker project $PROJECT_NAME."
+  fi
+  if [[ -z "$volume" ]] && printf '%s\n' "$names" | grep -Fxq "$expected"; then
+    die "Volume $expected exists with unexpected Compose labels."
+  fi
+  printf '%s' "$volume"
+}
+
+ensure_backend_volume() {
+  local identifier
+  identifier="$(env_value BUCKETREEF_QUICKSTART_ID '')"
+  if [[ -n "$identifier" && -z "$(resolve_backend_volume)" ]]; then
+    docker volume create \
+      --label "com.docker.compose.project=$PROJECT_NAME" \
+      --label 'com.docker.compose.volume=backend-data' \
+      --label "io.bucketreef.quickstart.installation=$identifier" \
+      "${PROJECT_NAME}_backend-data" >/dev/null
+    assert_project_ownership
+  fi
 }
 
 backup_volume() {
@@ -283,12 +410,221 @@ backup_volume() {
   [[ -s "$archive" ]] || die "Backend volume backup is empty."
   tar -tf "$archive" >"${backup_directory}/backend-data.manifest"
   [[ -s "${backup_directory}/backend-data.manifest" ]] || die "Backend volume backup could not be verified."
-  chmod 0600 "$archive" "${backup_directory}/backend-data.manifest"
+  openssl dgst -sha256 <"$archive" >"${backup_directory}/backend-data.sha256"
+  chmod 0600 "$archive" "${backup_directory}/backend-data.manifest" "${backup_directory}/backend-data.sha256"
 }
+
+restore_volume() {
+  local volume_name="$1" backup_directory="$2"
+  local archive="$backup_directory/backend-data.tar" checksum
+  [[ "$(resolve_backend_volume)" == "$volume_name" ]] || die "The original backend volume is unavailable; recovery requires attention."
+  checksum="$(openssl dgst -sha256 <"$archive")"
+  [[ "$checksum" == "$(cat "$backup_directory/backend-data.sha256")" ]] || die "The backup checksum changed; recovery requires attention."
+  tar -tf "$archive" >/dev/null
+  docker run --rm \
+    --volume "${volume_name}:/source" \
+    --volume "${backup_directory}:/backup:ro" \
+    alpine:3.20 sh -c 'find /source -mindepth 1 -maxdepth 1 -exec rm -rf {} + && tar -C /source -xf /backup/backend-data.tar'
+}
+
+use_bundle() {
+  cd -- "$1"
+  ENV_FILE="$2"
+  COMPOSE_FILE="$3"
+  BUCKETREEF_TAG="$(cat VERSION)"
+  [[ "$BUCKETREEF_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Invalid bundle VERSION."
+  select_project "$4"
+}
+
+version_at_least() {
+  awk -v target="$1" -v current="$2" 'BEGIN {
+    split(target, a, "."); split(current, b, ".");
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 > b[i] + 0) exit 0;
+      if (a[i] + 0 < b[i] + 0) exit 1;
+    }
+  }'
+}
+
+# Called by the verified release installer with the candidate bundle staged in
+# a temporary directory on the same filesystem as the installation. Keep the
+# previous bundle and verified SQLite backup outside the directory being moved.
+install_release() (
+  local target="$1" legacy="$2" start="$3" candidate
+  candidate="$(pwd -P)"
+  local source='' source_env='.env' source_compose='compose.yaml' project=''
+  local backup='' volume='' directories='' previous_running='' old_version=''
+  local source_stopped=false previous_moved=false target_moved=false target_attempted=false
+  local target_version="$BUCKETREEF_TAG"
+  lock_installation "$target"
+  [[ ! -L "$target/.env" && ! -L "$legacy/.env.quickstart" && ! -L "$legacy" ]] || die "Installation configuration must not be a symbolic link."
+
+  if [[ -e "$target" || -f "$legacy/.env.quickstart" ]]; then
+    [[ "$start" == true ]] || die "Start is required to safely migrate or update an existing installation."
+    check_prerequisites
+  fi
+  if [[ -f "$target/.env" ]]; then
+    source="$target"
+    use_bundle "$source" "$source_env" "$source_compose" bucketreef
+  elif [[ -f "$legacy/.env.quickstart" ]]; then
+    use_bundle "$legacy" .env.quickstart docker-compose.yml "$DEFAULT_PROJECT"
+    directories="$(container_directories)"
+    volume="$(resolve_backend_volume)"
+    if [[ -n "$directories" || -n "$volume" ]]; then
+      source="$legacy"
+      source_env='.env.quickstart'
+      source_compose='docker-compose.yml'
+    fi
+  fi
+
+  if [[ -e "$target" && ! -f "$target/.env" ]]; then
+    # Older installers could leave a downloaded bundle with no environment.
+    # A generic Compose deployment owned by a different directory is foreign.
+    PROJECT_NAME=bucketreef
+    directories="$(container_directories)"
+    volume="$(resolve_backend_volume)"
+    if printf '%s\n' "$directories" | grep -Fxq -e "$target|" -e '|' || \
+       [[ -z "$directories" && -n "$volume" ]]; then
+      die "The original Docker project bucketreef has resources that may belong to $target. Restore its matching .env before updating."
+    fi
+  fi
+
+  if [[ -z "$source" && ! -e "$target" ]]; then
+    cd -- "$(dirname "$candidate")"
+    mv "$candidate" "$target"
+    return
+  fi
+
+  umask 077
+  local backup_root="$(dirname "$target")/.bucketreef-upgrades"
+  [[ ! -L "$backup_root" ]] || die "Upgrade backup directory must not be a symbolic link."
+  mkdir -p "$backup_root"
+  chmod 0700 "$backup_root"
+  backup="$(mktemp -d "$backup_root/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")"
+  printf '%s\n' "$backup" > "$INSTALLATION_LOCK/recovery"
+
+  recover_upgrade() {
+    local result=$?
+    trap - EXIT HUP INT TERM
+    if [[ $result -eq 0 ]]; then
+      release_lock
+      return
+    fi
+    # Fail closed if recovery itself fails. The lock points to the durable
+    # backup and prevents another lifecycle operation from overwriting it.
+    printf 'Update failed. Recovery files: %s\n' "$backup" >&2
+    if [[ "$target_attempted" == true ]]; then
+      use_bundle "$target" .env compose.yaml "$project"
+      compose logs --no-color --tail 80 backend frontend scheduler > "$backup/failed-services.log" 2>&1 || true
+      chmod 0600 "$backup/failed-services.log"
+      compose stop && compose rm --force --stop || exit 1
+      if [[ -n "$volume" ]]; then
+        restore_volume "$volume" "$backup" || exit 1
+      else
+        local created_volume
+        created_volume="$(resolve_backend_volume)"
+        if [[ -n "$created_volume" ]]; then
+          docker volume rm "$created_volume"
+        fi
+      fi
+    fi
+    cd -- "$(dirname "$target")"
+    if [[ "$target_moved" == true && ! -e "$candidate" && -e "$target" ]]; then
+      mv "$target" "$backup/failed-bundle"
+    fi
+    if [[ "$previous_moved" == true && -d "$backup/previous-bundle" ]]; then
+      mv "$backup/previous-bundle" "$target"
+    fi
+    if [[ "$source_stopped" == true && -n "$previous_running" ]]; then
+      use_bundle "$source" "$source_env" "$source_compose" "$project"
+      compose up --detach --no-build backend frontend scheduler
+      wait_for_services
+      printf 'Previous release %s restarted.\n' "$old_version" >&2
+    fi
+    release_lock
+    exit "$result"
+  }
+  trap recover_upgrade EXIT
+
+  if [[ -n "$source" ]]; then
+    use_bundle "$source" "$source_env" "$source_compose" "${PROJECT_NAME}"
+    # A pre-unification installation has a different environment filename.
+    if [[ "$source" == "$legacy" ]]; then
+      select_project "$DEFAULT_PROJECT"
+    else
+      select_project bucketreef
+    fi
+    project="$PROJECT_NAME"
+    old_version="$BUCKETREEF_TAG"
+    version_at_least "$target_version" "$old_version" || die "Version $target_version is older than installed version $old_version."
+    assert_project_ownership
+    [[ "$(env_value DATABASE_URL 'sqlite:////data/app.db')" == 'sqlite:////data/app.db' ]] || die "Automatic updates require the QuickStart SQLite database. Back up your configured database and upgrade manually."
+    volume="$(resolve_backend_volume)"
+    previous_running="$(compose ps --status running --quiet)"
+    cp "$ENV_FILE" "$backup/.env"
+    # Keep manual Compose administration aligned with the candidate's VERSION.
+    sed '/^BUCKETREEF_TAG=/d' "$ENV_FILE" > "$candidate/.env"
+    printf 'BUCKETREEF_TAG=%s\n' "$target_version" >> "$candidate/.env"
+    chmod 0600 "$backup/.env" "$candidate/.env"
+    if [[ -z "$(env_value COMPOSE_PROJECT_NAME '')" ]]; then
+      printf '\nCOMPOSE_PROJECT_NAME=%s\n' "$project" >> "$candidate/.env"
+    fi
+    if [[ -n "$volume" && -z "$(env_value BUCKETREEF_QUICKSTART_ID '')" && -z "$(env_value BUCKETREEF_QUICKSTART_VOLUME_ID '')" ]]; then
+      local identity
+      identity="$(volume_identity "$volume")"
+      printf 'BUCKETREEF_QUICKSTART_VOLUME_ID=%s\n' "$identity" >> "$candidate/.env"
+    fi
+    use_bundle "$candidate" .env compose.yaml "$project"
+    printf 'Updating BucketReef %s to %s.\n' "$old_version" "$target_version"
+    compose pull backend frontend scheduler
+    use_bundle "$source" "$source_env" "$source_compose" "$project"
+    source_stopped=true
+    compose stop
+    if [[ -n "$volume" ]]; then
+      backup_volume "$volume" "$backup"
+      if [[ -n "$previous_running" ]]; then
+        grep -Exq '(\./)?app\.db' "$backup/backend-data.manifest" || die "The running installation's SQLite database is missing from its backup."
+      fi
+    fi
+    printf 'Verified backup: %s\n' "$backup"
+    if [[ "$source" == "$legacy" ]]; then
+      compose rm --force --stop
+    fi
+  fi
+
+  cd -- "$(dirname "$target")"
+  if [[ -e "$target" ]]; then
+    previous_moved=true
+    mv "$target" "$backup/previous-bundle"
+  fi
+  target_moved=true
+  mv "$candidate" "$target"
+  if [[ -n "$source" ]]; then
+    use_bundle "$target" .env compose.yaml "$project"
+    check_ports
+    target_attempted=true
+    ensure_backend_volume
+    compose up --detach --no-build backend frontend scheduler
+    wait_for_services
+    printf 'BucketReef %s is ready.\n' "$BUCKETREEF_TAG"
+  fi
+)
+
+update_quickstart() (
+  local bootstrap
+  [[ -d "$HOME/.local/share/bucketreef" && "$(pwd -P)" == "$(cd "$HOME/.local/share/bucketreef" && pwd -P)" ]] || die "Run updates from an installation managed by the QuickStart installer."
+  bootstrap="$(mktemp)"
+  trap 'rm -f -- "$bootstrap"' EXIT
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 20 --max-time 180 --output "$bootstrap" https://bucketreef.ksperis.com/quickstart.sh
+  sh "$bootstrap" --update "$@"
+)
 
 reset_quickstart() {
   check_prerequisites
   [[ -f "$ENV_FILE" ]] || die "Quickstart has not been initialized."
+  select_project bucketreef
+  assert_project_ownership
   printf "Type '%s' to continue: " "$RESET_CONFIRMATION"
   local confirmation
   IFS= read -r confirmation
@@ -321,16 +657,26 @@ reset_quickstart() {
 }
 
 usage() {
-  printf 'Usage: bucketreef-quickstart [start|status|logs|stop|reset|version]\n'
+  printf 'Usage: bucketreef-quickstart [start|status|logs|stop|reset|version|update [--version X.Y.Z]]\n'
 }
 
+if [[ "${1:-}" == __install && $# == 4 ]]; then
+  install_release "$2" "$3" "$4"
+  exit
+fi
+if [[ "${1:-}" == update ]]; then
+  shift
+  [[ $# == 0 || ( $# == 2 && "$1" == --version ) ]] || { usage >&2; exit 2; }
+  update_quickstart "$@"
+  exit
+fi
 [[ $# -le 1 ]] || { usage >&2; exit 2; }
 case "${1:-start}" in
-  start) start_quickstart ;;
+  start) lock_installation "$(pwd -P)"; start_quickstart ;;
   status) show_status ;;
   logs) show_logs ;;
-  stop) stop_quickstart ;;
-  reset) reset_quickstart ;;
+  stop) lock_installation "$(pwd -P)"; stop_quickstart ;;
+  reset) lock_installation "$(pwd -P)"; reset_quickstart ;;
   version) printf 'BucketReef QuickStart %s\n' "$BUCKETREEF_TAG" ;;
   -h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;

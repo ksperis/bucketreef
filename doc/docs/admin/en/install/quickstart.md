@@ -35,19 +35,24 @@ To select a published release, replace `X.Y.Z` below:
 curl -fsSL https://bucketreef.ksperis.com/quickstart.sh | sh -s -- --version X.Y.Z
 ```
 
-Add `--no-start` to install without generating secrets or starting containers.
+For a new installation, add `--no-start` to install without generating secrets
+or starting containers.
 You can also download the bundle from
 [GitHub Releases](https://github.com/ksperis/bucketreef/releases).
 
 ## What it starts
 
-The normal Compose project `bucketreef` runs:
+New QuickStart installations use the dedicated Compose project
+`bucketreef-quickstart`. The same deployment bundle can also be used independently
+with the standard `bucketreef` Compose project. QuickStart runs:
 
 - the backend with SQLite in its persistent `backend-data` volume;
 - the frontend at `http://localhost:8080`;
 - the operations scheduler, including endpoint healthchecks every five minutes.
 
-Backend and frontend bind to `127.0.0.1` (backend port 8000) by default. The
+Backend and frontend bind to `127.0.0.1` (backend port 8000) by default. If a
+default port is occupied at first start, QuickStart selects an available port
+and prints the actual installation URL. The
 scheduler exposes no host port. QuickStart does not start a storage simulator or
 configure an S3/Ceph endpoint. Images use the bundle's `VERSION`, never `latest`.
 For builds of your working tree, see [Local development](/developer/en/contributing/local-development/).
@@ -61,8 +66,12 @@ also requests an initial check after the response, before the next scheduled run
 See [Endpoint healthchecks](../operations/healthchecks.md) for concurrency and failure behavior.
 
 First start generates four distinct high-entropy secrets in `.env`,
-mode `0600`. Existing environments are preserved. Startup refuses to generate
-replacement keys when a volume already exists without its environment.
+mode `0600`, and records the Compose project and installation identity. Commands
+verify the ownership of the project and its volume before operating on them.
+The recorded `COMPOSE_PROJECT_NAME` and `BUCKETREEF_TAG` also allow ordinary
+Compose administration from the installation directory.
+Startup refuses to generate replacement keys when QuickStart resources already
+exist without their matching environment.
 
 ## Create the first administrator
 
@@ -95,12 +104,13 @@ bucketreef-quickstart status
 bucketreef-quickstart logs
 bucketreef-quickstart stop
 bucketreef-quickstart start
+bucketreef-quickstart update
 bucketreef-quickstart version
 ```
 
 Commands work from any directory. Stop, restart and re-running the installer
-preserve the installed version, database and keys. Requesting a different
-version is rejected with instructions for a manual upgrade.
+preserve the installed version, database and keys. Re-running the installer
+checks for a newer stable release and displays the update command when available.
 
 `status` reports backend/frontend health and scheduler process state separately.
 `logs` shows the last 80 log lines from each of the three services. A running
@@ -116,7 +126,8 @@ curl -fsSL https://bucketreef.ksperis.com/quickstart.sh |
   BUCKETREEF_FRONTEND_PORT=9080 BUCKETREEF_BACKEND_PORT=9000 sh
 ```
 
-These values are persisted on first start. For an existing installation, stop
+These values are persisted on first start. Explicit ports must be available.
+For an existing installation, stop
 it and edit `.env`, keeping ports, `PUBLIC_ORIGIN`, `WEBAUTHN_ORIGIN`,
 `WEBAUTHN_RP_ID`, CORS and allowed hosts coherent. Changing
 `BUCKETREEF_BIND_ADDRESS` is an explicit operator decision. Follow the full
@@ -138,6 +149,41 @@ Backups are stored under `.bucketreef-backups/<UTC timestamp>/` in the
 installation directory, including `app.db` and any WAL/SHM files. Preserve
 keys together with their data. See [Backup and restore](../operations/backup-restore.md).
 Never restore a database with unrelated keys.
+
+## Update
+
+```sh
+bucketreef-quickstart update
+```
+
+For installations created with an older release that has no `update` command:
+
+```sh
+curl -fsSL https://bucketreef.ksperis.com/quickstart.sh | sh -s -- --update
+```
+
+To select a specific newer stable release, append `--version X.Y.Z` to either
+command. QuickStart downloads and verifies the target bundle and pulls its
+images before stopping the existing services. It saves the previous bundle,
+matching environment and complete SQLite volume in a private timestamped
+directory under `~/.local/share/.bucketreef-upgrades/`. It starts the target
+version and verifies the backend, frontend and scheduler. If startup fails,
+QuickStart restores the previous bundle and original database, and restarts the
+previous services if they were running. The backup remains available for
+recovery, with its checksum and failed service logs when applicable. If
+recovery is interrupted or fails, the operation lock identifies
+the backup directory and prevents further lifecycle changes until recovery.
+
+Existing installations retain their verified Compose project, including the
+older `bucketreef` project. Legacy installations in
+`~/.local/share/bucketreef-quickstart` with `.env.quickstart` and an identifiable
+volume can be upgraded to the common bundle while keeping their project and data.
+If the environment is missing or ownership is ambiguous, restore its matching
+configuration before updating. An unrelated standard Compose project is left
+alone when initializing a dedicated QuickStart project.
+
+Automatic updates require the local QuickStart SQLite database. For external
+databases, use the manual sequence and the appropriate database backup procedure.
 
 ## Manual upgrade
 
