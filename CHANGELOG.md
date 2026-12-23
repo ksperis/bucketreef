@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.4.2 - 2026-12-23
+
+### Added
+
+- Add an explicit QuickStart update command that discovers stable releases, verifies the deployment bundle, backs up the matching configuration and SQLite volume, and restores the previous release and data when startup fails.
+- Detect available ports during initial QuickStart setup and report the installation project, version, health and access URL.
+
+### Fixed
+
+- Isolate new QuickStart installations under the `bucketreef-quickstart` Compose project while retaining verified existing projects and volumes. Reject ambiguous ownership before lifecycle operations.
+- Replay the maintenance requester foreign-key migration on SQLite databases that retain the historical unnamed constraint.
+
+### Upgrade notes
+
+- Existing QuickStart users can run `curl -fsSL https://bucketreef.ksperis.com/quickstart.sh | sh -s -- --update` after the updated installer is published. Subsequent upgrades use `bucketreef-quickstart update`.
+- Automatic QuickStart updates preserve the existing SQLite database, encryption keys, Compose project and network configuration. Legacy QuickStart layouts with identifiable storage can migrate to the shared deployment bundle. Use the documented backup and manual upgrade procedure for external databases.
+- Deploy the matching backend, frontend and scheduler together. This update repairs historical Alembic replay without introducing a new database revision.
+
 ## 0.4.1 - 2026-12-17
 
 ### Fixed

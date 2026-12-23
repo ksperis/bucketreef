@@ -8,6 +8,7 @@ Current release dates come from the changelog; reconstructed historical dates re
 
 | Version | Date | Notes | Publications |
 | --- | --- | --- | --- |
+| [0.4.2](#release-0-4-2) | 2026-12-23 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.2) |
 | [0.4.1](#release-0-4-1) | 2026-12-17 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.1) |
 | [0.4.0](#release-0-4-0) | 2026-12-16 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.0) |
 | [0.3.3](#release-0-3-3) | 2026-11-21 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.3.3) |
@@ -45,6 +46,29 @@ Current release dates come from the changelog; reconstructed historical dates re
 | [0.1.2](#release-0-1-2) | 2026-01-09 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.2) |
 | [0.1.1](#release-0-1-1) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.1) |
 | [0.1.0](#release-0-1-0) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.0) |
+
+## 0.4.2 {#release-0-4-2}
+
+[GitHub release](https://github.com/ksperis/bucketreef/releases/tag/v0.4.2)
+
+Compare v0.4.1 → v0.4.2: [GitHub](https://github.com/ksperis/bucketreef/compare/v0.4.1...v0.4.2)
+
+
+### Added
+
+- Add an explicit QuickStart update command that discovers stable releases, verifies the deployment bundle, backs up the matching configuration and SQLite volume, and restores the previous release and data when startup fails.
+- Detect available ports during initial QuickStart setup and report the installation project, version, health and access URL.
+
+### Fixed
+
+- Isolate new QuickStart installations under the `bucketreef-quickstart` Compose project while retaining verified existing projects and volumes. Reject ambiguous ownership before lifecycle operations.
+- Replay the maintenance requester foreign-key migration on SQLite databases that retain the historical unnamed constraint.
+
+### Upgrade notes
+
+- Existing QuickStart users can run `curl -fsSL https://bucketreef.ksperis.com/quickstart.sh | sh -s -- --update` after the updated installer is published. Subsequent upgrades use `bucketreef-quickstart update`.
+- Automatic QuickStart updates preserve the existing SQLite database, encryption keys, Compose project and network configuration. Legacy QuickStart layouts with identifiable storage can migrate to the shared deployment bundle. Use the documented backup and manual upgrade procedure for external databases.
+- Deploy the matching backend, frontend and scheduler together. This update repairs historical Alembic replay without introducing a new database revision.
 
 ## 0.4.1 {#release-0-4-1}
 
