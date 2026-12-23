@@ -23,6 +23,9 @@ depends_on = None
 _TABLE = "bucket_migrations"
 _COLUMN = "maintenance_requested_by_user_id"
 _CONSTRAINT = "fk_bucket_migrations_maintenance_user"
+_SQLITE_NAMING_CONVENTION = {
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+}
 
 
 def _ensure_foreign_key(*, ondelete: str | None) -> None:
@@ -61,10 +64,14 @@ def _ensure_foreign_key(*, ondelete: str | None) -> None:
         return
 
     constraint_name = foreign_key.get("name")
+    batch_kwargs: dict[str, object] = {"schema": None}
+    if bind.dialect.name == "sqlite" and not constraint_name:
+        batch_kwargs["naming_convention"] = _SQLITE_NAMING_CONVENTION
+        constraint_name = f"fk_{_TABLE}_{_COLUMN}_users"
     if not constraint_name:
         raise RuntimeError(f"Cannot identify {_TABLE}.{_COLUMN} foreign key")
 
-    with op.batch_alter_table(_TABLE, schema=None) as batch_op:
+    with op.batch_alter_table(_TABLE, **batch_kwargs) as batch_op:
         batch_op.drop_constraint(str(constraint_name), type_="foreignkey")
         batch_op.create_foreign_key(
             _CONSTRAINT,

@@ -29,7 +29,8 @@ def _load_migration():
 
 
 def _create_legacy_schema(
-    engine, *, include_requester_column: bool = True, include_requester_fk: bool = True
+    engine, *, include_requester_column: bool = True, include_requester_fk: bool = True,
+    requester_fk_name: str | None = "fk_bucket_migrations_maintenance_user",
 ) -> None:
     metadata = sa.MetaData()
     users = sa.Table(
@@ -49,7 +50,7 @@ def _create_legacy_schema(
             sa.ForeignKeyConstraint(
                 ["maintenance_requested_by_user_id"],
                 [users.c.id],
-                name="fk_bucket_migrations_maintenance_user",
+                name=requester_fk_name,
             )
         )
     metadata.create_all(engine)
@@ -74,6 +75,22 @@ def test_migration_sets_maintenance_requester_foreign_key_to_set_null() -> None:
         migration.upgrade()
 
         assert _ondelete(connection) == "SET NULL"
+
+
+def test_migration_replaces_unnamed_sqlite_foreign_key_and_preserves_rows() -> None:
+    engine = sa.create_engine("sqlite:///:memory:")
+    _create_legacy_schema(engine, requester_fk_name=None)
+    migration = _load_migration()
+
+    with engine.begin() as connection:
+        connection.execute(sa.text("INSERT INTO users (id) VALUES (10)"))
+        connection.execute(sa.text("INSERT INTO bucket_migrations VALUES (1, 10)"))
+        assert sa.inspect(connection).get_foreign_keys("bucket_migrations")[0]["name"] is None
+        migration.op = Operations(MigrationContext.configure(connection))
+        migration.upgrade()
+
+        assert _ondelete(connection) == "SET NULL"
+        assert connection.execute(sa.text("SELECT maintenance_requested_by_user_id FROM bucket_migrations")).scalar_one() == 10
 
 
 def test_migration_repairs_missing_maintenance_requester_column() -> None:
