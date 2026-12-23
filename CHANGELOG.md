@@ -13,6 +13,7 @@
 
 - Isolate new QuickStart installations under the `bucketreef-quickstart` Compose project while retaining verified existing projects and volumes. Reject ambiguous ownership before lifecycle operations.
 - Replay the maintenance requester foreign-key migration on SQLite databases that retain the historical unnamed constraint.
+- Update the frontend's transitive es-toolkit, parse5 and postcss-selector-parser dependencies to address npm audit findings.
 
 ### Upgrade notes
 
