@@ -11,6 +11,7 @@ import type { usePortalWorkspaceData } from "./usePortalWorkspaceData";
 type PortalDashboardWorkspaceData = Pick<
   ReturnType<typeof usePortalWorkspaceData>,
   | "workspace"
+  | "trafficEnabled"
   | "traffic"
   | "trafficByWindow"
   | "usage"
@@ -131,6 +132,7 @@ function buildDashboardWorkspaceData(): PortalDashboardWorkspaceData {
         },
       ],
     },
+    trafficEnabled: true,
     traffic: dayTraffic,
     trafficByWindow: {
       day: dayTraffic,

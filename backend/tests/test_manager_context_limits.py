@@ -39,6 +39,7 @@ def test_manager_context_schema_requires_complete_canonical_payload():
         "iam_identity",
         "manager_stats_enabled",
         "manager_stats_message",
+        "manager_traffic_enabled",
         "manager_browser_enabled",
         "manager_browser_message",
         "manager_bucket_quota_enabled",

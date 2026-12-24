@@ -86,6 +86,7 @@ class ManagerContext(ApiModel):
     iam_identity: Optional[str]
     manager_stats_enabled: bool
     manager_stats_message: Optional[str]
+    manager_traffic_enabled: bool
     manager_browser_enabled: bool
     manager_browser_message: Optional[str]
     manager_bucket_quota_enabled: bool

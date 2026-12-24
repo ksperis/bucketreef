@@ -17,6 +17,7 @@ export type ManagerContext = {
   iam_identity: string | null;
   manager_stats_enabled: boolean;
   manager_stats_message: string | null;
+  manager_traffic_enabled: boolean;
   manager_browser_enabled: boolean;
   manager_browser_message: string | null;
   manager_bucket_quota_enabled: boolean;

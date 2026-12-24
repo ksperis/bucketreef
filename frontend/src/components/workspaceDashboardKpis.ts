@@ -76,7 +76,7 @@ type BuildWorkspaceDashboardKpisConfig = {
   storage: WorkspaceKpiStorageConfig;
   spaces: WorkspaceKpiCountConfig;
   objects: WorkspaceKpiCountConfig;
-  transfer: WorkspaceKpiTransferConfig;
+  transfer?: WorkspaceKpiTransferConfig;
 };
 
 export function formatWorkspaceOptionalBytes(value?: number | null): string {
@@ -258,24 +258,27 @@ export function buildWorkspaceDashboardKpis(config: BuildWorkspaceDashboardKpisC
     unavailableReason: config.storage.unavailableReason,
   };
 
-  const transferValue = config.transfer.loading ? "..." : formatWorkspaceOptionalBytes(config.transfer.bytes);
-  const transferMetric: WorkspaceDashboardMetric = {
-    label: config.transfer.label ?? "Transfer",
-    value: transferValue,
-    detail: config.transfer.bytes == null ? "" : config.transfer.detailLabel ?? "Last 24h",
-    trend: config.transfer.loading || config.transfer.bytes == null
-      ? undefined
-      : formatWorkspaceTrafficTrend(config.transfer.trendSelection ?? null, config.transfer.trendComparisonLabel),
-    tone: "amber",
-    icon: config.transfer.icon,
-    to: config.transfer.to,
-    unavailableReason: config.transfer.unavailableReason,
-  };
-
-  return [
+  const metrics = [
     storageMetric,
     buildCountMetric(config.objects, config.locale),
     buildCountMetric(config.spaces, config.locale),
-    transferMetric,
   ];
+  const { transfer } = config;
+  if (transfer) {
+    const bytes = transfer.unavailableReason ? null : transfer.bytes;
+    const loading = !transfer.unavailableReason && transfer.loading;
+    metrics.push({
+      label: transfer.label ?? "Transfer",
+      value: loading ? "..." : formatWorkspaceOptionalBytes(bytes),
+      detail: bytes == null ? "" : transfer.detailLabel ?? "Last 24h",
+      trend: loading || bytes == null
+        ? undefined
+        : formatWorkspaceTrafficTrend(transfer.trendSelection ?? null, transfer.trendComparisonLabel),
+      tone: "amber",
+      icon: transfer.icon,
+      to: transfer.to,
+      unavailableReason: transfer.unavailableReason,
+    });
+  }
+  return metrics;
 }

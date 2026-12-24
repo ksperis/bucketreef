@@ -37,9 +37,13 @@ async function equalRowGeometry(page: Page) {
   return grids.map((rows) => rows.map((row) => row.length));
 }
 
-function expectedRows(workspace: "manager" | "portal", width: number, dataTypes = true) {
-  const kpis = workspace === "manager" ? 4 : 5;
-  const kpiRows = width >= 1280 ? [kpis] : width >= 768 ? (kpis === 4 ? [2, 2] : [2, 2, 1]) : Array<number>(kpis).fill(1);
+function expectedRows(workspace: "manager" | "portal", width: number, dataTypes = true, traffic = true) {
+  const kpis = (workspace === "manager" ? 3 : 4) + Number(traffic);
+  const kpiRows = width >= 1280
+    ? [kpis]
+    : width >= 768
+      ? Array.from({ length: Math.ceil(kpis / 2) }, (_, index) => Math.min(2, kpis - 2 * index))
+      : Array<number>(kpis).fill(1);
   if (workspace === "portal") return [kpiRows, width >= 1024 ? [2] : [1, 1], width >= 1536 ? [3] : width >= 1024 ? [2, 1] : [1, 1, 1]];
   return [
     kpiRows,
@@ -267,9 +271,36 @@ for (const language of ["en", "fr", "de"] as const) {
   });
 }
 
-type DashboardState = "empty" | "unavailable" | "loading" | "without-data-types" | "onboarding";
+type DashboardState = "empty" | "unavailable" | "loading" | "without-data-types" | "without-traffic" | "onboarding";
 
 function stateRules(rules: MockRule[], state: DashboardState): MockRule[] {
+  if (state === "without-traffic") {
+    return rules
+      .filter((rule) => rule.id !== "manager-traffic" && rule.id !== "portal-traffic")
+      .map((rule) => {
+        if (rule.id === "manager-context") {
+          return {
+            ...rule,
+            body: (context) => {
+              const body = typeof rule.body === "function" ? rule.body(context) : rule.body;
+              return { ...(body as object), manager_traffic_enabled: false };
+            },
+          };
+        }
+        if (rule.id !== "portal-accounts") return rule;
+        return {
+          ...rule,
+          body: (context) => {
+            const body = typeof rule.body === "function" ? rule.body(context) : rule.body;
+            const records = body as Array<{ storage_endpoint_capabilities: Record<string, boolean> }>;
+            return records.map((record) => ({
+              ...record,
+              storage_endpoint_capabilities: { ...record.storage_endpoint_capabilities, usage: false },
+            }));
+          },
+        };
+      });
+  }
   return rules.map((rule) => {
     if (state === "without-data-types" && rule.id === "manager-context") {
       return {
@@ -307,7 +338,7 @@ function stateRules(rules: MockRule[], state: DashboardState): MockRule[] {
 }
 
 for (const workspace of ["manager", "portal"] as const) {
-  const states: DashboardState[] = workspace === "manager" ? ["empty", "unavailable", "loading", "without-data-types"] : ["empty", "unavailable", "loading", "onboarding"];
+  const states: DashboardState[] = ["empty", "unavailable", "loading", "without-traffic", workspace === "manager" ? "without-data-types" : "onboarding"];
   for (const state of states) for (const width of [390, 1728]) {
     test(`Dashboard row heights ${workspace} ${state} ${width}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
@@ -331,14 +362,17 @@ for (const workspace of ["manager", "portal"] as const) {
           await expect(page.getByTestId("portal-dashboard-onboarding").getByRole("link", { name: "Open Storage Spaces", exact: true })).toHaveAttribute("href", "/portal/storage-spaces");
           await expect(page.locator(".ui-dashboard-equal-row, [data-kpi-card]")).toHaveCount(0);
         } else {
-          await expect(page.locator("main [data-kpi-card]")).toHaveCount(workspace === "manager" ? 4 : 5);
+          const kpiRow = page.locator("[data-workspace-dashboard-kpi-row]");
+          const trafficEnabled = state !== "without-traffic";
+          const kpiCount = (workspace === "manager" ? 3 : 4) + Number(trafficEnabled);
+          await expect(kpiRow.locator("[data-kpi-card]")).toHaveCount(kpiCount);
           if (workspace === "manager") {
             const dataTypes = page.getByTestId("manager-dashboard-data-types");
             if (state === "loading") await expect(dataTypes.locator(".animate-pulse")).toBeVisible();
             else {
               await expect(page.getByRole("button", { name: "Refresh manager dashboard" })).toBeEnabled();
               if (state === "without-data-types") await expect(dataTypes).toHaveCount(0);
-              else await expect(dataTypes.getByText("No usage stats snapshot yet.")).toBeVisible();
+              else if (state === "empty" || state === "unavailable") await expect(dataTypes.getByText("No usage stats snapshot yet.")).toBeVisible();
             }
           } else {
             await expect(page.getByText("genomics-2026", { exact: true }).first()).toBeVisible();
@@ -351,8 +385,20 @@ for (const workspace of ["manager", "portal"] as const) {
             await expect(page.getByText(workspace === "manager" ? "No ongoing or recent incidents." : "No alerts to display.", { exact: true })).toBeVisible();
           }
           if (state === "unavailable" && workspace === "portal") await expect(page.getByText("Storage service status unavailable", { exact: true })).toBeVisible();
+          if (state === "unavailable") {
+            const transfer = kpiRow.locator('[data-kpi-card="Transfer"]');
+            await expect(transfer).toHaveText("Transfer");
+            await expect(kpiRow.locator('a:has([data-kpi-card="Transfer"])')).toHaveCount(0);
+          }
+          if (!trafficEnabled) {
+            await expect(kpiRow.locator('[data-kpi-card="Transfer"]')).toHaveCount(0);
+            if (width >= 1280) {
+              const columns = await kpiRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(" ").length);
+              expect(columns).toBe(kpiCount);
+            }
+          }
           await geometry(page, width < 768);
-          expect(await equalRowGeometry(page)).toEqual(expectedRows(workspace, width, state !== "without-data-types"));
+          expect(await equalRowGeometry(page)).toEqual(expectedRows(workspace, width, state !== "without-data-types", trafficEnabled));
           if (width < 768) await naturalSingleColumnHeights(page);
           await page.screenshot({ path: testInfo.outputPath(`dashboard-${state}.png`), fullPage: true, animations: "disabled" });
           if (state === "loading") {

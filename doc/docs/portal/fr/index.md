@@ -17,6 +17,10 @@ l'administration du stockage.
 6. Utilisez [Demandes](help-requests.md) lorsqu'un administrateur doit modifier
    les membres du projet, une limite de stockage ou un paramètre non délégué.
 
+Le tableau de bord affiche **Transfert** lorsque le point de terminaison du projet
+fournit les journaux d'usage Ceph. Un relevé sans trafic affiche **0 B**.
+Si le relevé échoue, la carte reste visible sans valeur.
+
 ## Rôles
 
 - **Portal User** travaille avec les espaces qui lui sont accessibles et peut

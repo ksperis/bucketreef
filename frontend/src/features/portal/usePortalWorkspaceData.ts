@@ -545,6 +545,7 @@ export function usePortalWorkspaceData({
     state,
     storageSpaces,
     usage,
+    trafficEnabled,
     traffic,
     trafficByWindow,
     usageTrends,

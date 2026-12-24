@@ -9,6 +9,7 @@ export function buildManagerContext(
     access_mode: "admin",
     iam_identity: null,
     manager_stats_enabled: false,
+    manager_traffic_enabled: false,
     manager_stats_message: null,
     manager_browser_enabled: false,
     manager_browser_message: null,

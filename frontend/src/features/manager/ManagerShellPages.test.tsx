@@ -291,6 +291,7 @@ describe("manager shell pages", () => {
       accessMode: "admin",
       managerStatsEnabled: false,
       managerStatsMessage: null,
+      managerTrafficEnabled: false,
       managerBrowserEnabled: true,
       managerFeatureStates: ACTIVITY_FEATURE_STATES,
     });
@@ -335,7 +336,7 @@ describe("manager shell pages", () => {
     expect(screen.getByRole("heading", { name: "Manager dashboard" })).toBeInTheDocument();
     expect(screen.getByText("Top buckets by storage")).toBeInTheDocument();
     expect(screen.queryByText("Recent activity")).not.toBeInTheDocument();
-    expect(screen.getByText("Transfer")).toBeInTheDocument();
+    expect(screen.queryByText("Transfer")).not.toBeInTheDocument();
     expect(screen.queryByText("Active transfers")).not.toBeInTheDocument();
     expect(screen.queryByText("Select a context to display live values.")).not.toBeInTheDocument();
     expect(screen.queryByText("5.3 TB")).not.toBeInTheDocument();
@@ -367,6 +368,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: false,
       managerStatsMessage: "Metrics are unavailable for this context.",
+      managerTrafficEnabled: false,
       managerBrowserEnabled: true,
     });
 
@@ -387,7 +389,7 @@ describe("manager shell pages", () => {
     expect(screen.queryByText("220 GB / 1 TB")).not.toBeInTheDocument();
     expect(screen.queryByText("Storage Usage")).not.toBeInTheDocument();
     expect(screen.queryByText(/Storage usage for/)).not.toBeInTheDocument();
-    expect(screen.getByText("Transfer")).toBeInTheDocument();
+    expect(screen.queryByText("Transfer")).not.toBeInTheDocument();
     expect(screen.queryByText("Active transfers")).not.toBeInTheDocument();
     expect(fetchManagerTrafficMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "Access management" })).not.toBeInTheDocument();
@@ -496,6 +498,7 @@ describe("manager shell pages", () => {
       contextIdForApi: "account-1",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
       managerFeatureStates: { ...ACTIVITY_FEATURE_STATES, bucket_usage_stats: { enabled: true, source: "platform" } },
     });
@@ -556,6 +559,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
       managerFeatureStates: { ...ACTIVITY_FEATURE_STATES, bucket_usage_stats: { enabled: true, source: "platform" } },
     });
@@ -592,6 +596,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
       managerFeatureStates: ACTIVITY_FEATURE_STATES,
     });
@@ -629,6 +634,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
       managerFeatureStates: ACTIVITY_FEATURE_STATES,
     });
@@ -685,6 +691,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
       managerFeatureStates: ACTIVITY_FEATURE_STATES,
     });
@@ -740,6 +747,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
     });
 
@@ -774,6 +782,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
     });
 
@@ -806,6 +815,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
     });
 
@@ -1044,6 +1054,7 @@ describe("manager shell pages", () => {
       accessMode: "default",
       managerStatsEnabled: true,
       managerStatsMessage: null,
+      managerTrafficEnabled: true,
       managerBrowserEnabled: true,
     });
 

@@ -1165,7 +1165,6 @@
   "Storage usage unavailable.": "无法获取存储用量。",
   "Storage used": "已用存储",
   "Showing the last available bucket list.": "显示最新的可用Bucket列表。",
-  "Traffic usage is not available for this context.": "此上下文不支持流量数据。",
   "Transfer": "传输量",
   "Unknown": "未知",
   "{count} bucket": "{count} 个Bucket",
