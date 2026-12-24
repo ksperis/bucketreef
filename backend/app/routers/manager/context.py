@@ -39,6 +39,7 @@ from app.services.effective_access_contracts import ResolvedUserAccess
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.rgw_supervision import has_supervision_credentials
 from app.services.s3_execution_context import S3ExecutionContext
+from app.utils.storage_endpoint_features import resolve_feature_flags
 
 router = APIRouter(prefix="/manager", tags=["manager-context"])
 
@@ -375,6 +376,11 @@ def get_manager_context(
         iam_identity=iam_identity,
         manager_stats_enabled=manager_stats_enabled,
         manager_stats_message=manager_stats_message,
+        manager_traffic_enabled=(
+            manager_stats_enabled
+            and context.storage_endpoint is not None
+            and resolve_feature_flags(context.storage_endpoint).usage_enabled
+        ),
         manager_browser_enabled=browser_state.enabled,
         manager_browser_message=browser_state.message,
         manager_bucket_quota_enabled=availability.bucket_quota,

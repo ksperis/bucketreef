@@ -457,6 +457,7 @@ export default function PortalDashboard() {
     storageSpacesLoading,
     stateError,
     storageSpacesError,
+    trafficEnabled,
     traffic,
     trafficByWindow,
     usageTrends,
@@ -541,17 +542,17 @@ export default function PortalDashboard() {
       icon: <FileIcon className="h-7 w-7" />,
       to: "/portal/usage",
     },
-    transfer: {
+    transfer: trafficEnabled ? {
       label: t({ en: "Transfer", fr: "Transfert", de: "Übertragung", zh: "传输量" }),
       bytes: transferBytes,
       loading: trafficLoading,
-      trendSelection: trafficError ? null : trafficTrend,
+      trendSelection: trafficTrend,
       detailLabel: t({ en: "Last 24h", fr: "Dernières 24 h", de: "Letzte 24 Std.", zh: "最近 24 小时" }),
       trendComparisonLabel,
       icon: <TransferIcon className="h-7 w-7" />,
       to: "/portal/usage",
       unavailableReason: trafficError,
-    },
+    } : undefined,
   });
   const collaboratorsMetric: WorkspaceDashboardMetric = {
     label: t(portalMessages.collaborators),
@@ -645,7 +646,7 @@ export default function PortalDashboard() {
         </PageBanner>
       )}
 
-      <KpiRow metrics={metrics} columns={5} />
+      <KpiRow metrics={metrics} columns={trafficEnabled ? 5 : 4} />
 
       <div className="grid ui-dashboard-equal-row gap-3 lg:grid-cols-2 xl:grid-cols-12">
         <div className="ui-dashboard-equal-cell xl:col-span-4">

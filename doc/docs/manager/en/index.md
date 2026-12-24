@@ -15,6 +15,10 @@ features according to the backend capabilities and your assigned access.
 5. Use the tools section for compare, integrity, purge, and migration workflows
    that have been enabled for you.
 
+The dashboard shows **Transfer** when Ceph usage logs are available for the
+selected context. A successful reading with no recorded traffic shows **0 B**.
+If the reading fails, the card stays visible without a value.
+
 ## RGW multisite destinations
 
 For a managed RGW Account, RGW User, or eligible S3 Connection, BucketReef can

@@ -1713,6 +1713,7 @@ export function buildBaseRules(): MockRule[] {
           iam_identity: isConnection ? "conn-blueharbor" : isS3User ? s3User?.name ?? null : "helios-admin",
           manager_stats_enabled: true,
           manager_stats_message: null,
+          manager_traffic_enabled: !isConnection,
           manager_browser_enabled: canBrowse,
           manager_browser_message: canBrowse ? null : "Manager Browser data access is not allowed for this context.",
           manager_bucket_quota_enabled: !isConnection && !isS3User,

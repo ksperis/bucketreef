@@ -1,5 +1,12 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Dashboard transfer availability
+
+Deploy the matching frontend and backend together. The Manager context response
+includes `manager_traffic_enabled` so the dashboard can hide the **Transfer**
+card when usage logs are disabled for the active endpoint, including in direct
+S3 sessions. No database migration is required.
+
 ## Ceph Admin bucket creation date
 
 Deploy the matching frontend and backend together. The bucket Overview uses a

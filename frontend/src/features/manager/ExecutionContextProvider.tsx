@@ -38,6 +38,7 @@ type ExecutionContextState = {
   accessMode: ManagerAccessMode | null;
   managerStatsEnabled: boolean | null;
   managerStatsMessage: string | null;
+  managerTrafficEnabled: boolean;
   managerBrowserEnabled: boolean | null;
   managerBrowserMessage: string | null;
   managerBucketQuotaEnabled: boolean | null;
@@ -79,6 +80,7 @@ const defaultExecutionContextState: ExecutionContextState = {
   accessMode: null,
   managerStatsEnabled: null,
   managerStatsMessage: null,
+  managerTrafficEnabled: false,
   managerBrowserEnabled: null,
   managerBrowserMessage: null,
   managerBucketQuotaEnabled: null,
@@ -181,6 +183,8 @@ export function ExecutionContextProvider({ children }: { children: ReactNode }) 
         accessMode: managerContextState.data?.access_mode ?? null,
         managerStatsEnabled: managerContextState.data?.manager_stats_enabled ?? null,
         managerStatsMessage: managerContextState.data?.manager_stats_message ?? null,
+        managerTrafficEnabled: managerContextState.contextId === contextIdForApi
+          && managerContextState.data?.manager_traffic_enabled === true,
         managerBrowserEnabled: managerContextState.data?.manager_browser_enabled ?? null,
         managerBrowserMessage: managerContextState.data?.manager_browser_message ?? null,
         managerBucketQuotaEnabled: managerContextState.data?.manager_bucket_quota_enabled ?? null,

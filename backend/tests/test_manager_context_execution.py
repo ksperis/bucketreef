@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 import pytest
 
-from app.db import User
+from app.db import StorageEndpoint, User
 from app.core.domain_enums import UserRole
 from app.services.access_context_contracts import AccountCapabilities, ManagerSessionPrincipal
 from app.models.app_settings import AppSettings
@@ -11,6 +11,7 @@ from app.models.session import SessionCapabilities
 from app.routers.manager import context as context_router
 from app.services import access_key_metadata_service
 from app.services.s3_execution_context import S3ExecutionContext
+from tests.storage_endpoint_features import persisted_endpoint_features
 
 
 def _context(kind, **kwargs):
@@ -127,8 +128,9 @@ def test_manager_context_rejects_other_surface_kinds_before_loading_state(
 
 @pytest.mark.parametrize("browser_allowed", [False, True])
 @pytest.mark.parametrize("traffic_allowed", [False, True])
+@pytest.mark.parametrize("usage_enabled", [False, True])
 def test_manager_context_preserves_direct_session_capabilities(
-    db_session, monkeypatch, browser_allowed, traffic_allowed,
+    db_session, monkeypatch, browser_allowed, traffic_allowed, usage_enabled,
 ):
     settings = AppSettings()
     settings.general.manager_enabled = True
@@ -137,7 +139,25 @@ def test_manager_context_preserves_direct_session_capabilities(
     monkeypatch.setattr(context_router, "load_app_settings_for_db", lambda _db: settings)
     monkeypatch.setattr(context_router, "has_supervision_credentials", lambda _account: True)
     actor = _session_actor(access_browser=browser_allowed, can_view_traffic=traffic_allowed)
-    account = _context("session", manager_capabilities=AccountCapabilities(can_manage_buckets=True))
+    endpoint = StorageEndpoint(
+        name="session-endpoint",
+        endpoint_url="https://ceph.example.test",
+        provider="ceph",
+        features=persisted_endpoint_features(
+            "features:\n"
+            "  admin:\n"
+            "    enabled: true\n"
+            "  metrics:\n"
+            "    enabled: true\n"
+            "  usage:\n"
+            f"    enabled: {str(usage_enabled).lower()}\n"
+        ),
+    )
+    account = _context(
+        "session",
+        manager_capabilities=AccountCapabilities(can_manage_buckets=True),
+        storage_endpoint=endpoint,
+    )
 
     payload = context_router.get_manager_context(context=account, actor=actor, db=db_session)
 
@@ -145,6 +165,7 @@ def test_manager_context_preserves_direct_session_capabilities(
     assert payload.iam_identity == "session-user"
     assert payload.manager_browser_enabled is browser_allowed
     assert payload.manager_stats_enabled is traffic_allowed
+    assert payload.manager_traffic_enabled is (traffic_allowed and usage_enabled)
     assert "manager_private_access_enabled" not in payload.model_dump()
     assert payload.manager_bucket_quota_enabled is False
     assert payload.manager_ceph_keys_enabled is False

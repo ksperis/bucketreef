@@ -1259,7 +1259,6 @@
   "Storage usage unavailable.": "Utilisation du stockage indisponible.",
   "Storage used": "Stockage utilisé",
   "Showing the last available bucket list.": "Affichage de la dernière liste de buckets disponible.",
-  "Traffic usage is not available for this context.": "Les données de trafic ne sont pas disponibles pour ce contexte.",
   "Transfer": "Transfert",
   "Unknown": "Inconnu",
   "{count} bucket": "{count} bucket",

@@ -348,20 +348,20 @@ function WorkspaceDashboardMetricCard({ metric }: { metric: WorkspaceDashboardMe
   );
 }
 
+const kpiDesktopColumns = { 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5" };
+
 export function WorkspaceDashboardKpiRow({
   metrics,
   columns = 4,
   className,
 }: {
   metrics: WorkspaceDashboardMetric[];
-  columns?: 4 | 5;
+  columns?: keyof typeof kpiDesktopColumns;
   className?: string;
 }) {
-  const gridColumnsClass = columns === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4";
-
   return (
     <div
-      className={cx("grid gap-3 md:grid-cols-2", gridColumnsClass, className)}
+      className={cx("grid gap-3 md:grid-cols-2", kpiDesktopColumns[columns], className)}
       data-workspace-dashboard-kpi-row="true"
     >
       {metrics.map((metric) => (

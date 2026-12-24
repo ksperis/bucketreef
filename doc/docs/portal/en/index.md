@@ -16,6 +16,10 @@ to understand storage administration.
 6. Use [Help requests](help-requests.md) when an administrator must change
    membership or storage limits.
 
+The dashboard shows **Transfer** when the project's storage endpoint provides
+Ceph usage logs. A successful reading with no recorded traffic shows **0 B**.
+If the reading fails, the card stays visible without a value.
+
 ## Roles
 
 - **Portal User** works with the Storage Spaces granted to them and can manage

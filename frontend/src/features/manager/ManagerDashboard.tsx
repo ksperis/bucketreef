@@ -555,6 +555,7 @@ export default function ManagerDashboard() {
     selectedStorageEndpointCapabilities,
     managerStatsEnabled,
     managerStatsMessage,
+    managerTrafficEnabled,
     managerFeatureStates,
   } = useExecutionContext();
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -568,7 +569,7 @@ export default function ManagerDashboard() {
   const iamFeatureEnabled = endpointCaps ? endpointCaps.iam !== false : true;
   const contextCanManageIam = selected?.capabilities.can_manage_iam !== false;
   const usageFeatureEnabled = Boolean(managerStatsEnabled) && (endpointCaps ? endpointCaps.metrics !== false : true);
-  const trafficFeatureEnabled = Boolean(managerStatsEnabled) && (endpointCaps ? endpointCaps.usage !== false : true);
+  const trafficFeatureEnabled = hasContext && managerTrafficEnabled && endpointCaps?.usage !== false;
   const isS3User = selectedContextKind === "s3_user";
   const activityHistoryEnabled = hasContext && managerFeatureStates?.activity_history?.enabled === true;
   const canManageIam = !isS3User && contextCanManageIam && iamFeatureEnabled;
@@ -645,7 +646,6 @@ export default function ManagerDashboard() {
           ? text("Endpoint Status has no endpoint data yet.")
           : null));
   const activityUnavailableReason = activityError;
-  const trafficUnavailableReason = noContextReason || (!trafficFeatureEnabled ? text("Traffic usage is not available for this context.") : trafficError);
   const storageUsedBytes = metricsUnavailableReason ? null : stats?.total_bytes ?? null;
   const storageQuotaBytes = managerLimits?.quota_max_size_bytes ?? null;
   const objectCount = metricsUnavailableReason ? null : stats?.total_objects ?? null;
@@ -658,8 +658,8 @@ export default function ManagerDashboard() {
   const userQuota = managerLimits?.max_users ?? null;
   const roleQuota = managerLimits?.max_roles ?? null;
   const groupQuota = managerLimits?.max_groups ?? null;
-  const uploadBytes = trafficUnavailableReason ? null : trafficStats?.totals.bytes_in ?? null;
-  const downloadBytes = trafficUnavailableReason ? null : trafficStats?.totals.bytes_out ?? null;
+  const uploadBytes = trafficStats?.totals.bytes_in;
+  const downloadBytes = trafficStats?.totals.bytes_out;
   const transferBytes = uploadBytes == null || downloadBytes == null ? null : uploadBytes + downloadBytes;
   const bucketRows = buildManagerDashboardBucketRows(stats?.bucket_usage ?? []);
   const activityRows = activityUnavailableReason ? [] : buildActivityRows(activityLogs, text);
@@ -667,7 +667,7 @@ export default function ManagerDashboard() {
   const storageTrendBaseline = localizeManagerDashboardTrendBaseline(metricsUnavailableReason ? null : usageTrends?.storage, text);
   const objectTrendBaseline = localizeManagerDashboardTrendBaseline(metricsUnavailableReason ? null : usageTrends?.objects, text);
   const bucketTrendBaseline = localizeManagerDashboardTrendBaseline(bucketUnavailableReason ? null : usageTrends?.buckets, text);
-  const localizedTrafficTrend = trafficUnavailableReason || !trafficTrend
+  const localizedTrafficTrend = !trafficTrend
     ? null
     : { ...trafficTrend, label: text(trafficTrend.label) };
   const metrics = buildWorkspaceDashboardKpis({
@@ -716,7 +716,7 @@ export default function ManagerDashboard() {
       to: "/manager/metrics",
       unavailableReason: metricsUnavailableReason,
     },
-    transfer: {
+    transfer: trafficFeatureEnabled ? {
       label: text("Transfer"),
       bytes: transferBytes,
       loading: trafficLoading,
@@ -725,8 +725,8 @@ export default function ManagerDashboard() {
       trendComparisonLabel: text("vs"),
       icon: <TransferIcon className="h-7 w-7" />,
       to: "/manager/metrics",
-      unavailableReason: trafficUnavailableReason,
-    },
+      unavailableReason: trafficError,
+    } : undefined,
   });
   const refreshing =
     loading ||
@@ -770,7 +770,7 @@ export default function ManagerDashboard() {
         }
       />
 
-      <KpiRow metrics={metrics} />
+      <KpiRow metrics={metrics} columns={trafficFeatureEnabled ? 4 : 3} />
 
       <div data-testid="manager-dashboard-overview-grid" className="grid ui-dashboard-equal-row gap-3 lg:grid-cols-2 xl:grid-cols-12">
         <div className="ui-dashboard-equal-cell xl:col-span-4">
