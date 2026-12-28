@@ -3,6 +3,8 @@ import { useState } from "react";
 import client from "../../api/client";
 import { organizationPath, type OrganizationGroup } from "../../api/organizations";
 import PageHeader from "../../components/PageHeader";
+import SettingsForm from "../../components/settings/SettingsForm";
+import { SettingsButton, SettingsPersistentEditActions } from "../../components/settings/SettingsControls";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import WorkflowPage from "../../components/WorkflowPage";
@@ -54,41 +56,52 @@ export default function OrganizationGroupsPage() {
           title={draft.id ? text("Edit group") : text("New group")}
           breadcrumbs={breadcrumbs("groups", { label: draft.id ? text("Edit") : text("New group") })}
           backLabel={text("Back")} backDisabled={busy} onBack={closeEditor}
+          contentClassName="settings-compact settings-form"
+          contentVariant="plain"
+          width="wide"
         >
-          <form className="space-y-3" onSubmit={(event) => {
-            event.preventDefault();
-            void perform(async () => {
-              const payload = {
-                name: draft.name, description: draft.description,
-                ...(draft.membership_editable ? { user_ids: draft.user_ids } : {}),
-              };
-              if (draft.id) await client.put(`${base}/groups/${draft.id}`, payload);
-              else await client.post(`${base}/groups`, payload);
-              setEditor(null);
-            });
-          }}>
-            <UiInput label={text("Group name")} value={draft.name} maxLength={255} required disabled={busy}
-              onChange={(event) => updateDraft({ ...draft, name: event.target.value })} />
-            <UiTextarea label={text("Description")} value={draft.description ?? ""} maxLength={2000} disabled={busy}
-              onChange={(event) => updateDraft({ ...draft, description: event.target.value || null })} />
-            <fieldset disabled={busy || !draft.membership_editable}>
-              <legend>{text("Members")}</legend>
-              <div className="flex flex-wrap gap-4">
-                {organization.users.map((user) => <UiCheckboxField key={user.id}
-                  checked={draft.user_ids.includes(user.id)} onChange={(event) => updateDraft({
-                    ...draft,
-                    user_ids: event.target.checked
-                      ? [...draft.user_ids, user.id]
-                      : draft.user_ids.filter((id) => id !== user.id),
-                  })}>{user.name}</UiCheckboxField>)}
-              </div>
-            </fieldset>
-            {!draft.membership_editable && <p>{text("The provider manages membership of this group.")}</p>}
-            <div className="flex flex-wrap gap-2">
-              <UiButton type="submit" disabled={busy || !draft.name.trim()}>{text("Save")}</UiButton>
-              <UiButton type="button" variant="secondary" disabled={busy} onClick={closeEditor}>{text("Cancel")}</UiButton>
+          <SettingsForm label={draft.id ? text("Edit group") : text("New group")} busy={busy}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void perform(async () => {
+                const payload = {
+                  name: draft.name, description: draft.description,
+                  ...(draft.membership_editable ? { user_ids: draft.user_ids } : {}),
+                };
+                if (draft.id) await client.put(`${base}/groups/${draft.id}`, payload);
+                else await client.post(`${base}/groups`, payload);
+                setEditor(null);
+              });
+            }}
+            onCancel={closeEditor} submitLabel={text("Save")} busyLabel={text("Saving...")}
+            actions={draft.id ? (
+              <SettingsPersistentEditActions dirty={dirty} busy={busy} disabled={!draft.name.trim()}
+                onCancel={closeEditor} saveLabel={text("Save")} savingLabel={text("Saving...")}
+                cancelLabel={text("Cancel")} doneLabel={text("Done")} />
+            ) : <>
+              <SettingsButton variant="secondary" disabled={busy} onClick={closeEditor}>{text("Cancel")}</SettingsButton>
+              <SettingsButton type="submit" disabled={busy || !draft.name.trim()}>{busy ? text("Saving...") : text("Save")}</SettingsButton>
+            </>}>
+            <div className="space-y-3">
+              <UiInput label={text("Group name")} value={draft.name} maxLength={255} required
+                onChange={(event) => updateDraft({ ...draft, name: event.target.value })} />
+              <UiTextarea label={text("Description")} value={draft.description ?? ""} maxLength={2000}
+                onChange={(event) => updateDraft({ ...draft, description: event.target.value || null })} />
+              <fieldset disabled={!draft.membership_editable}>
+                <legend>{text("Members")}</legend>
+                <div className="flex flex-wrap gap-4">
+                  {organization.users.map((user) => <UiCheckboxField key={user.id}
+                    checked={draft.user_ids.includes(user.id)} onChange={(event) => updateDraft({
+                      ...draft,
+                      user_ids: event.target.checked
+                        ? [...draft.user_ids, user.id]
+                        : draft.user_ids.filter((id) => id !== user.id),
+                    })}>{user.name}</UiCheckboxField>)}
+                </div>
+              </fieldset>
+              {!draft.membership_editable && <p>{text("The provider manages membership of this group.")}</p>}
             </div>
-          </form>
+          </SettingsForm>
           {confirmationDialog}
         </WorkflowPage>
       </>

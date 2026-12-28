@@ -4,10 +4,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { ADMIN_PAGE_CONTRACTS } from "../../navigation/workspacePages";
+import { ADMIN_PAGE_CONTRACTS, ORGANIZATION_PAGE_CONTRACTS } from "../../navigation/workspacePages";
 import { adminText } from "./adminI18n";
 
 const adminSourceDirectory = dirname(fileURLToPath(import.meta.url));
+// The delegated workspace shares the Admin catalog, so its sources are
+// scanned with the Admin ones to keep one translation coverage guarantee.
+const organizationSourceDirectory = join(adminSourceDirectory, "../organization");
+const scannedSourceDirectories = [adminSourceDirectory, organizationSourceDirectory];
 const translatedAttributeNames = new Set([
   "aria-label",
   "ariaLabel",
@@ -109,6 +113,7 @@ const IDENTICAL_KEYS_BY_LOCALE: Record<string, Set<string>> = {
     "Mode {mode}",
     "Portal",
     "Portal UI",
+    "Quota",
     "Quotas",
     "Session",
     "Source",
@@ -118,6 +123,7 @@ const IDENTICAL_KEYS_BY_LOCALE: Record<string, Set<string>> = {
     "Tags",
     "Total",
     "Type",
+    "Via {group}",
     "Webhooks",
     "Workspace",
   ]),
@@ -177,7 +183,7 @@ function collectLiteral(expression: ts.Expression | undefined, values: Set<strin
 
 function collectAdminTranslationKeys(): string[] {
   const keys = new Set<string>();
-  adminSourceFiles(adminSourceDirectory).forEach((path) => {
+  scannedSourceDirectories.flatMap(adminSourceFiles).forEach((path) => {
     if (path.endsWith("storageEndpointMessages.ts")) return;
     const contents = readFileSync(path, "utf8");
     const usesMessageHelper = /(?:Message|Messages)\.ts$/.test(path);
@@ -221,13 +227,15 @@ function collectAdminTranslationKeys(): string[] {
     };
     visit(source);
   });
-  for (const contract of Object.values(ADMIN_PAGE_CONTRACTS)) keys.add(contract.label);
+  for (const contract of [...Object.values(ADMIN_PAGE_CONTRACTS), ...Object.values(ORGANIZATION_PAGE_CONTRACTS)]) {
+    keys.add(contract.label);
+  }
   return [...keys].sort((left, right) => left.localeCompare(right));
 }
 
 function collectRawAdminCopy(): string[] {
   const raw = new Set<string>();
-  adminSourceFiles(adminSourceDirectory).forEach((path) => {
+  scannedSourceDirectories.flatMap(adminSourceFiles).forEach((path) => {
     const source = ts.createSourceFile(
       path,
       readFileSync(path, "utf8"),

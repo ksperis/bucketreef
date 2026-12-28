@@ -16,7 +16,7 @@ import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
-import { OrganizationQuotaInput, type OrganizationAction } from "../admin/OrganizationFields";
+import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
 
 type Props = {
   path: string;
@@ -46,10 +46,7 @@ export default function OrganizationResourceEditor({ path, resource, allocation,
     setGrants((await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`)).data);
   };
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
-  const canIncreaseQuota = !allocation.reconciliation_required && allocation.available_bytes > 0;
-  const canSetQuota = quotaBytes !== null && quotaBytes <= resource.quota_bytes + (
-    canIncreaseQuota ? allocation.available_bytes : 0
-  );
+  const canSetQuota = canSetAllocationQuota(allocation, resource.quota_bytes, quotaBytes);
   return (
     <>
       <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {

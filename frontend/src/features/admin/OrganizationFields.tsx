@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import type { PaginatedResponse } from "../../api/types";
-import type { OrganizationPrincipal } from "../../api/organizations";
+import type { OrganizationPrincipal, StorageAllocation } from "../../api/organizations";
 import PaginationControls from "../../components/PaginationControls";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
@@ -10,6 +10,29 @@ import { QUOTA_SIZE_UNITS, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "./adminI18n";
 
 export type OrganizationAction = (mutation: () => Promise<unknown>, onError?: (error: string) => void) => Promise<void>;
+
+/** Free bytes remain assignable while the allocation reconciles and holds capacity. */
+export function allocationHasQuotaHeadroom(
+  allocation: Pick<StorageAllocation, "available_bytes" | "reconciliation_required">,
+): boolean {
+  return !allocation.reconciliation_required && allocation.available_bytes > 0;
+}
+
+/**
+ * Quota changes stay positive and within the allocation headroom: a decrease
+ * is always allowed, an increase only while the allocation still has free
+ * bytes (the backend rejects zero quotas).
+ */
+export function canSetAllocationQuota(
+  allocation: Pick<StorageAllocation, "available_bytes" | "reconciliation_required">,
+  currentQuotaBytes: number,
+  nextQuotaBytes: number | null,
+): boolean {
+  if (nextQuotaBytes === null || nextQuotaBytes <= 0) return false;
+  return nextQuotaBytes <= currentQuotaBytes + (
+    allocationHasQuotaHeadroom(allocation) ? allocation.available_bytes : 0
+  );
+}
 
 export function OrganizationQuotaInput({ label, value, unit, onValue, onUnit }: {
   label: string;

@@ -167,7 +167,8 @@ function AuditEvents({ organization, revision }: { organization: DelegatedOrgani
           <ul className="space-y-2 break-words">
             {events.map((event) => (
               <li key={event.id}>
-                <strong>{text(event.action)} · {event.previous_state ? `${text(event.previous_state)} → ` : ""}
+                {/* Audit action identifiers stay raw like the provider Audit trail page. */}
+                <strong>{event.action} · {event.previous_state ? `${text(event.previous_state)} → ` : ""}
                   {text(event.outcome ?? event.status)}</strong>
                 <p>{date.format(new Date(event.created_at))} · {text(event.actor_kind)}
                   {event.actor_id !== null ? ` #${event.actor_id}` : ""}</p>
@@ -198,7 +199,8 @@ function AuditEvents({ organization, revision }: { organization: DelegatedOrgani
 }
 
 function EffectiveAccess({ id, revision }: { id: number; revision: number }) {
-  const { text, rightLabel } = useAccessAuditI18n();
+  // Distinct binding names keep the shared Admin i18n scan unambiguous.
+  const { text: accessText, rightLabel } = useAccessAuditI18n();
   const { text: common } = useAdminI18n();
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PaginatedResponse<AccessAuditRow> | null>(null);
@@ -211,24 +213,24 @@ function EffectiveAccess({ id, revision }: { id: number; revision: number }) {
     }).catch(() => { if (!abort.signal.aborted) setError(true); });
     return () => abort.abort();
   }, [id, page, retry, revision]);
-  if (error) return <UiInlineMessage tone="error">{text("loadAccessError")}{" "}
+  if (error) return <UiInlineMessage tone="error">{accessText("loadAccessError")}{" "}
     <UiButton variant="secondary" onClick={() => {
       setError(false);
       setRetry((value) => value + 1);
     }}>{common("Retry")}</UiButton>
   </UiInlineMessage>;
-  if (result === null) return <p role="status">{text("loadingAccess")}</p>;
+  if (result === null) return <p role="status">{accessText("loadingAccess")}</p>;
   return (
     <div className="space-y-3">
-      {!result.items.length && <p>{text("noGrantedRights")}</p>}
+      {!result.items.length && <p>{accessText("noGrantedRights")}</p>}
       <ul className="space-y-2">
         {result.items.map((row) => <li key={row.key}>
           <strong>{row.principal.full_name || row.principal.email} · {row.target.name}</strong>
           <ul>
             {row.rights.map((right) => <li key={right.code}>
-              {rightLabel(right.code)} · {right.sources.map((source) => source.group_name ?? text(
+              {rightLabel(right.code)} · {right.sources.map((source) => source.group_name ?? accessText(
                 source.kind === "group" ? "uiGroup" : source.kind === "resource" ? "resource" : "direct",
-              )).join(", ")}{right.blocked_reason ? ` · ${text("disabledMode")}` : ""}
+              )).join(", ")}{right.blocked_reason ? ` · ${accessText("disabledMode")}` : ""}
             </li>)}
           </ul>
         </li>)}

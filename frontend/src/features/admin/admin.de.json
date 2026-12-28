@@ -2177,5 +2177,8 @@
   "No RGW users": "Keine RGW-Benutzer",
   "Allocations": "Zuteilungen",
   "No organizations": "Keine Organisationen",
-  "Organization configuration sections": "Abschnitte der Organisationskonfiguration"
+  "Organization configuration sections": "Abschnitte der Organisationskonfiguration",
+  "Attach": "Zuordnen",
+  "Quota": "Kontingent",
+  "Could not load organization": "Organisation konnte nicht geladen werden"
 }

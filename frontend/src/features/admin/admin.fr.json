@@ -2177,5 +2177,8 @@
   "No RGW users": "Aucun utilisateur RGW",
   "Allocations": "Allocations",
   "No organizations": "Aucune organisation",
-  "Organization configuration sections": "Sections de configuration de l’organisation"
+  "Organization configuration sections": "Sections de configuration de l’organisation",
+  "Attach": "Rattacher",
+  "Quota": "Quota",
+  "Could not load organization": "Impossible de charger l’organisation"
 }

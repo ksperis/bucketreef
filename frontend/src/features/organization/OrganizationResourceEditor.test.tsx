@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  AllocationOperation, DelegatedOrganization, OrganizationResource, StorageAllocation,
+  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource, StorageAllocation,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import OrganizationResourceEditor from "./OrganizationResourceEditor";
@@ -21,6 +21,15 @@ vi.mock("../../api/organizations", () => ({
   organizationPath: (id: number) => `/organizations/${id}`,
 }));
 
+vi.mock("../../components/GeneralSettingsContext", () => ({
+  useGeneralSettings: () => ({
+    generalSettings: {
+      manager_enabled: true, portal_enabled: true, browser_enabled: true,
+      browser_root_enabled: true, browser_portal_enabled: true,
+    },
+  }),
+}));
+
 const GIB = 1024 * 1024 * 1024;
 const RESOURCE_PATH = "/organizations/1/allocations/5/resources/account/3";
 
@@ -37,9 +46,18 @@ const allocation: StorageAllocation = {
 
 const organization: DelegatedOrganization = {
   id: 1, name: "Research", description: null, is_active: true,
-  allocations: [allocation], users: [], groups: [],
+  allocations: [allocation],
+  users: [{ id: 9, name: "Lab user", is_active: true, can_disable: false }],
+  groups: [],
   can_provision_accounts: true, can_provision_s3_users: false,
 };
+
+function workspaceGrant(overrides: Partial<DelegatedWorkspaceGrant> = {}): DelegatedWorkspaceGrant {
+  return {
+    principal_kind: "user", principal_id: 9, manager_role: null, manager_access: false,
+    portal_role: null, browser_mode: null, provider_managed: false, ...overrides,
+  };
+}
 
 function operation(state: AllocationOperation["state"]): AllocationOperation {
   return {
@@ -134,5 +152,64 @@ describe("OrganizationResourceEditor", () => {
     await user.clear(within(dialog).getByLabelText("Storage quota"));
     await user.type(within(dialog).getByLabelText("Storage quota"), "1");
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("disables a zero quota because the backend rejects it", async () => {
+    const { user, dialog } = await openQuotaDialog();
+
+    await user.clear(within(dialog).getByLabelText("Storage quota"));
+    await user.type(within(dialog).getByLabelText("Storage quota"), "0");
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("grants manager access to a selected member", async () => {
+    mocks.clientGet.mockResolvedValue({ data: [] });
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "Workspace access" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
+    await user.selectOptions(within(dialog).getByLabelText("Principal"), "9");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Manager" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
+        manager_role: "account_administrator", portal_role: null, browser_mode: null,
+      });
+    });
+  });
+
+  it("removes an existing workspace grant", async () => {
+    mocks.clientGet.mockResolvedValue({ data: [workspaceGrant({ manager_role: "account_administrator" })] });
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "Workspace access" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
+    await user.selectOptions(within(dialog).getByLabelText("Principal"), "9");
+    await user.click(within(dialog).getByRole("button", { name: "Remove grant" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
+        manager_role: null, portal_role: null, browser_mode: null,
+      });
+    });
+  });
+
+  it("explains provider-managed grants without editing them", async () => {
+    mocks.clientGet.mockResolvedValue({
+      data: [workspaceGrant({ provider_managed: true, manager_role: "account_administrator" })],
+    });
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "Workspace access" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
+    await user.selectOptions(within(dialog).getByLabelText("Principal"), "9");
+
+    expect(within(dialog).getByText("The provider manages this workspace grant.")).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Remove grant" })).toBeNull();
   });
 });

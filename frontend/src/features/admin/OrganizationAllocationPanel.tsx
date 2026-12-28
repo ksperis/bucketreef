@@ -19,7 +19,10 @@ import UiSelect from "../../components/ui/UiSelect";
 import { formatBytes } from "../../utils/format";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "./adminI18n";
-import { OrganizationInventoryPicker, OrganizationQuotaInput, type OrganizationAction } from "./OrganizationFields";
+import {
+  OrganizationInventoryPicker, OrganizationQuotaInput, allocationHasQuotaHeadroom, canSetAllocationQuota,
+  type OrganizationAction,
+} from "./OrganizationFields";
 
 type Props = {
   allocation: StorageAllocation;
@@ -56,10 +59,8 @@ export default function OrganizationAllocationPanel({
   const capacityBytes = quotaValueToBytes(cap, capUnit);
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
   const resourceUrl = allocationResourcePath(path, resourceKind, selected);
-  const canIncreaseQuota = !allocation.reconciliation_required && allocation.available_bytes > 0;
-  const canSetQuota = quotaBytes && editing && quotaBytes <= editing.quota_bytes + (
-    canIncreaseQuota ? allocation.available_bytes : 0
-  );
+  const canIncreaseQuota = allocationHasQuotaHeadroom(allocation);
+  const canSetQuota = editing !== null && canSetAllocationQuota(allocation, editing.quota_bytes, quotaBytes);
 
   useEffect(() => {
     setCap(String(allocation.capacity_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
@@ -225,7 +226,9 @@ export default function OrganizationAllocationPanel({
           {ops && <ul>
             {ops.map((op) => (
               <li key={op.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span>{op.rgw_identifier} · {text(op.action)} · {text(op.state)} · {op.id}</span>
+                <span>{op.rgw_identifier} · {text(op.action === "attach" ? "Attach"
+                  : op.action === "provision" ? "Provision"
+                  : op.action === "quota" ? "Quota" : "Delete")} · {text(op.state)} · {op.id}</span>
                 {op.state === "uncertain" && op.action !== "delete" && op.action !== "attach" &&
                   <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => requestConfirmation({
                     title: text("Verify external recovery"),

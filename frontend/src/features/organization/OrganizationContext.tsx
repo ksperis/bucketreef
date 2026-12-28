@@ -95,7 +95,7 @@ export function OrganizationWorkspaceProvider({ children }: { children: ReactNod
     }).catch((cause) => {
       if (!abort.signal.aborted) {
         setOrganization(null);
-        setDetailError(extractApiError(cause, text("Could not load organizations")));
+        setDetailError(extractApiError(cause, text("Could not load organization")));
       }
     });
     return () => abort.abort();

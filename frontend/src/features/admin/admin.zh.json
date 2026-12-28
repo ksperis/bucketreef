@@ -2146,5 +2146,8 @@
   "No RGW users": "无 RGW 用户",
   "Allocations": "分配",
   "No organizations": "没有组织",
-  "Organization configuration sections": "组织配置部分"
+  "Organization configuration sections": "组织配置部分",
+  "Attach": "关联",
+  "Quota": "配额",
+  "Could not load organization": "无法加载组织"
 }
