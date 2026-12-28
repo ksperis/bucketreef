@@ -22,6 +22,8 @@ from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.s3_user_rgw_settings_service import S3UserRgwSettingsService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
+from app.services.storage_allocation_guards import require_unallocated_rgw_identity
+from app.services.storage_allocation_quota_service import AllocatedProvisioningCheckpoint, AllocationQuotaTarget
 from app.services.tags_service import TagsService
 from app.utils.rgw_payloads import split_rgw_tenant_uid
 
@@ -57,11 +59,16 @@ class S3UserProvisioningService:
         self.metrics = metrics or S3UserMetricsService()
         self.tags = tags or TagsService(db)
 
-    def create_user(self, payload: S3UserCreate) -> S3UserProvisioningResult:
-        uid, tenant, endpoint, admin = self._prepare_creation(payload)
+    def create_user(
+        self, payload: S3UserCreate, *, allocation_checkpoint: AllocatedProvisioningCheckpoint | None = None,
+    ) -> S3UserProvisioningResult:
+        uid, tenant, endpoint, admin = self._prepare_creation(payload, allocated=allocation_checkpoint is not None)
 
         remote_created = False
         try:
+            if allocation_checkpoint is not None:
+                allocation_checkpoint.verify_backend(AllocationQuotaTarget(endpoint, "s3_user", uid, tenant))
+                allocation_checkpoint.begin_creation()
             response = self._create_remote_user(
                 admin,
                 payload,
@@ -75,15 +82,17 @@ class S3UserProvisioningService:
                 uid=uid,
                 tenant=tenant,
             )
-            self._apply_initial_quota(
-                payload,
-                endpoint,
-                admin=admin,
-                uid=uid,
-                tenant=tenant,
-                access_key=access_key,
-                secret_key=secret_key,
-            )
+            if allocation_checkpoint is None:
+                self._apply_initial_quota(
+                    payload, endpoint, admin=admin, uid=uid, tenant=tenant,
+                    access_key=access_key, secret_key=secret_key,
+                )
+                publish = None
+            else:
+                publish = allocation_checkpoint.apply_initial_quota(
+                    AllocationQuotaTarget(endpoint, "s3_user", uid, tenant),
+                    payload.quota_max_objects,
+                )
 
             endpoint_id = int(endpoint.id)
 
@@ -97,10 +106,16 @@ class S3UserProvisioningService:
                     secret_key=secret_key,
                     db=write_db,
                 )
-                return int(s3_user.id)
+                s3_user_id = int(s3_user.id)
+                if publish is not None:
+                    publish(write_db, s3_user_id)
+                return s3_user_id
 
             s3_user_id = run_replayable_db_unit(self.db, persist_once)
         except Exception as exc:
+            if allocation_checkpoint is not None:
+                self.db.rollback()
+                raise
             self._rollback_failed_creation(
                 exc,
                 admin=admin,
@@ -129,6 +144,8 @@ class S3UserProvisioningService:
     def _prepare_creation(
         self,
         payload: S3UserCreate,
+        *,
+        allocated: bool = False,
     ) -> tuple[str, str, StorageEndpoint, RGWAdminClient]:
         app_settings = load_app_settings_for_db(self.db)
         validate_manager_overrides(payload, app_settings.manager.feature_policies)
@@ -138,6 +155,8 @@ class S3UserProvisioningService:
         )
         if tenant and not app_settings.general.allow_managed_rgw_tenant_creation:
             raise ValueError("Managed RGW tenant creation is disabled")
+        if not allocated:
+            require_unallocated_rgw_identity(self.db, "s3_user", uid, tenant)
 
         endpoint = self.rgw_context.resolve_storage_endpoint(payload.storage_endpoint_id)
         if self.repository.find_identity(

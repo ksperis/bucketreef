@@ -58,6 +58,7 @@ import {
 } from "./useAdminPrincipalEditRequest";
 import { useGroupsI18n, type GroupsMessageKey } from "./groupsMessage";
 import AdminGroupsList, { type GroupSortField } from "./AdminGroupsList";
+import useAdminOrganizationFilter from "./useAdminOrganizationFilter";
 import AdminGroupAccessTab from "./AdminGroupAccessTab";
 import useAdminAssociationPickerState from "./useAdminAssociationPickerState";
 import useAdminGroupAssociationOptions from "./useAdminGroupAssociationOptions";
@@ -168,13 +169,15 @@ export default function GroupsPage() {
     initialFilter: principalEditRequest?.search ?? "",
     initialSort: { field: "name", direction: "asc" },
   });
+  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadGroupsPage = useCallback(() => listGroups({
     page,
     page_size: pageSize,
     search: filter.trim() || undefined,
     sort_by: sort.field,
     sort_dir: sort.direction,
-  }), [filter, page, pageSize, sort.direction, sort.field]);
+    ...(organizationId !== undefined ? { organization_id: organizationId } : {}),
+  }), [filter, organizationId, page, pageSize, sort.direction, sort.field]);
   const formatGroupsLoadError = useCallback(
     (loadError: unknown) => extractApiError(loadError, errorTextRef.current("loadGroupsError")),
     [],
@@ -717,6 +720,7 @@ export default function GroupsPage() {
       {actionError && <PageBanner tone="error">{actionError}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
 
+      {organizationFilter}
       <AdminGroupsList
         groups={groups}
         loading={loading}

@@ -21,6 +21,7 @@ from app.services.portal_role_sync import (
     persist_portal_role_changes,
 )
 from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
+from app.services.storage_allocation_guards import hold_rgw_identity_mutation, require_unallocated_rgw_identity
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_account_associations_service import S3AccountAssociationsService
 from app.services.s3_account_metrics_service import S3AccountMetricsService
@@ -68,6 +69,13 @@ class S3AccountUpdateService:
         payload: S3AccountUpdate,
     ) -> S3AccountSchema:
         account = self.repository.get(account_id)
+        if (ACCOUNT_QUOTA_FIELDS | {"storage_endpoint_id"}) & payload.model_fields_set:
+            with hold_rgw_identity_mutation(self.db, "account", account.rgw_account_id, legacy=True):
+                return self._update_account(account, payload)
+        return self._update_account(account, payload)
+
+    def _update_account(self, account: S3Account, payload: S3AccountUpdate) -> S3AccountSchema:
+        account_id = account.id
         self.repository.ensure_not_pending_deletion(account_id)
         original_identity = (account.storage_endpoint_id, account.rgw_account_id)
         settings_fields: dict[StorageEndpoint, set[str]] = {}
@@ -141,6 +149,10 @@ class S3AccountUpdateService:
         return retire, portal_roles_before, portal_roles_after
 
     def _validate_fields(self, account: S3Account, payload: S3AccountUpdate) -> int:
+        if ACCOUNT_QUOTA_FIELDS & payload.model_fields_set or (
+            payload.storage_endpoint_id is not None and payload.storage_endpoint_id != account.storage_endpoint_id
+        ):
+            require_unallocated_rgw_identity(self.db, "account", account.rgw_account_id)
         app_settings = load_app_settings_for_db(self.db)
         validate_subject_feature_overrides(payload, app_settings, account)
         target_endpoint_id = account.storage_endpoint_id

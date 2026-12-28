@@ -36,6 +36,7 @@ import PageHeader from "../../components/PageHeader";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
 import AdminUserPlatformAccessPanel from "./AdminUserPlatformAccessPanel";
 import AdminUsersList from "./AdminUsersList";
+import useAdminOrganizationFilter from "./useAdminOrganizationFilter";
 import {
   roleSupportsOperationalAccess,
 } from "./adminAccessConfig";
@@ -239,6 +240,7 @@ export default function UsersPage() {
     initialFilter: principalEditRequest?.search ?? "",
     initialSort: { field: "name", direction: "asc" },
   });
+  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadUsersPage = useCallback(() => {
     const searchValue = filter.trim();
     return listUsers({
@@ -247,8 +249,9 @@ export default function UsersPage() {
       search: searchValue || undefined,
       sort_by: sort.field,
       sort_dir: sort.direction,
+      ...(organizationId !== undefined ? { organization_id: organizationId } : {}),
     });
-  }, [filter, page, pageSize, sort.direction, sort.field]);
+  }, [filter, organizationId, page, pageSize, sort.direction, sort.field]);
   const formatUsersLoadError = useCallback(
     (loadError: unknown) => extractApiError(loadError, textRef.current("loadError")),
     [],
@@ -935,6 +938,7 @@ export default function UsersPage() {
         </WorkflowPage>
       )}
 
+      {organizationFilter}
       <AdminUsersList
         users={users}
         accountOptionsById={accountOptionsById}

@@ -104,7 +104,8 @@ export type WorkspaceAccess = {
   manager: { available: boolean; context_count: number };
   browser: { available: boolean; context_count: number };
   portal: { available: boolean; context_count: number };
-  default_workspace: "admin" | "ceph-admin" | "storage-ops" | "manager" | "portal" | "browser" | null;
+  organization: { available: boolean; context_count: number };
+  default_workspace: "admin" | "ceph-admin" | "storage-ops" | "manager" | "portal" | "browser" | "organization" | null;
 };
 
 export async function getWorkspaceAccess(): Promise<WorkspaceAccess> {

@@ -36,6 +36,7 @@ from app.services.storage_endpoint_feature_detection import (
 )
 from app.services.storage_endpoint_query_service import StorageEndpointQueryService
 from app.services.storage_endpoint_repository import StorageEndpointRepository
+from app.services.storage_allocation_guards import endpoint_has_allocations, require_unchanged_allocation_backend
 from app.services.endpoint_service_identity_reconciliation_policy import (
     needs_startup_reconciliation,
 )
@@ -156,6 +157,7 @@ class StorageEndpointsService:
         if not endpoint.is_editable:
             raise ValueError("This endpoint is protected and cannot be edited.")
         state = normalize_storage_endpoint_update(endpoint, payload)
+        require_unchanged_allocation_backend(self.db, endpoint, state)
         ensure_unique_storage_endpoint_name(
             self.db,
             state.name,
@@ -172,6 +174,8 @@ class StorageEndpointsService:
         self._require_editable_inventory()
         if not endpoint.is_editable:
             raise ValueError("This endpoint is protected and cannot be deleted.")
+        if endpoint_has_allocations(self.db, endpoint.id):
+            raise ValueError("Cannot delete a storage backend while allocations reference it.")
         linked_accounts = self.db.scalar(
             select(func.count())
             .select_from(S3Account)

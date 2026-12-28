@@ -65,6 +65,7 @@ export type UiGroupCreatePayload = UiGroupPayload & PlatformAccessFields & {
 type PaginatedUiGroupsResponse = PaginatedResponse<UiGroup>;
 
 type ListUiGroupsParams = {
+  organization_id?: number;
   page?: number;
   page_size?: number;
   search?: string;

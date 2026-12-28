@@ -25,6 +25,7 @@ def _ui_session_id(request, db):
 
 
 router = APIRouter(prefix="/me", tags=["me"])
+workspace_access_router = APIRouter(prefix="/me", tags=["me"])
 
 
 @router.get("/execution-contexts/options", response_model=PaginatedExecutionContextOptionsResponse)
@@ -53,7 +54,7 @@ def list_execution_contexts(
     )
 
 
-@router.get("/workspace-access", response_model=WorkspaceAccess)
+@workspace_access_router.get("/workspace-access", response_model=WorkspaceAccess)
 def get_workspace_access(
     request: Request = None,
     user: User = Depends(get_current_account_user),

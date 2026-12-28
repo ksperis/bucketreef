@@ -2,6 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -43,6 +45,7 @@ from app.services.portal_role_sync import (
     capture_effective_portal_roles,
     commit_portal_role_changes,
 )
+from app.services.organization_scope import native_resource_in_scope
 from app.services.ui_group_avatar_service import UiGroupAvatarService
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_principal_access import principal_access_column_values
@@ -69,8 +72,14 @@ class UiGroupsService:
         )
         return user_ids, account_ids
 
-    def create_group(self, payload: UiGroupCreate) -> UiGroup:
-        name = self._available_name(payload.name)
+    def create_group(
+        self, payload: UiGroupCreate, *, organization_id: int | None = None,
+        authorize: Callable[[UiGroup | None], None] | None = None,
+    ) -> UiGroup:
+        acquire_portal_role_write_transaction(self.db)
+        if authorize is not None:
+            authorize(None)
+        name = self._available_name(payload.name, organization_id=organization_id)
         affected_user_ids = {int(user_id) for user_id in payload.user_ids}
         affected_account_ids = {int(link.account_id) for link in payload.account_links}
         portal_roles_before = capture_effective_portal_roles(
@@ -78,10 +87,10 @@ class UiGroupsService:
             user_ids=affected_user_ids,
             account_ids=affected_account_ids,
         )
-        acquire_portal_role_write_transaction(self.db)
         now = utcnow()
         group = UiGroup(
             name=name,
+            organization_id=organization_id,
             description=normalize_optional_string(payload.description),
             **principal_access_column_values(payload),
             created_at=now,
@@ -106,15 +115,19 @@ class UiGroupsService:
         self.db.refresh(group)
         return group
 
-    def update_group(self, group_id: int, payload: UiGroupUpdate) -> UiGroup:
+    def update_group(
+        self, group_id: int, payload: UiGroupUpdate, *, authorize: Callable[[UiGroup], None] | None = None,
+    ) -> UiGroup:
         group = self.get_group(group_id)
+        acquire_portal_role_write_transaction(self.db)
+        if authorize is not None:
+            authorize(group)
         affected_user_ids, affected_account_ids = self._updated_portal_scope(group, payload)
         portal_roles_before = capture_effective_portal_roles(
             self.db,
             user_ids=affected_user_ids,
             account_ids=affected_account_ids,
         )
-        acquire_portal_role_write_transaction(self.db)
         # A suspended user can still own a key through the implicit All users grant.
         owners = None if group.system_key == ALL_USERS_SYSTEM_KEY else affected_user_ids
         before = capture_personal_keys(self.db, owner_ids=owners) if (
@@ -158,7 +171,7 @@ class UiGroupsService:
         if "name" in fields:
             if group.system_key and payload.name.strip() != group.name:
                 raise ValueError("System groups cannot be renamed")
-            group.name = self._available_name(payload.name, exclude_id=group.id)
+            group.name = self._available_name(payload.name, organization_id=group.organization_id, exclude_id=group.id)
         if "description" in fields:
             group.description = normalize_optional_string(payload.description)
         if "avatar_source" in fields or "avatar_icon" in fields:
@@ -182,8 +195,11 @@ class UiGroupsService:
         if payload.openstack_cloud_ids is not None:
             self._set_openstack_cloud_links(group, payload.openstack_cloud_ids)
 
-    def delete_group(self, group_id: int) -> None:
+    def delete_group(self, group_id: int, *, authorize: Callable[[UiGroup], None] | None = None) -> None:
         group = self.get_group(group_id)
+        acquire_portal_role_write_transaction(self.db)
+        if authorize is not None:
+            authorize(group)
         if group.system_key:
             raise ValueError("System groups cannot be deleted")
         affected_user_ids, affected_account_ids = self._existing_portal_scope(group)
@@ -192,7 +208,6 @@ class UiGroupsService:
             user_ids=affected_user_ids,
             account_ids=affected_account_ids,
         )
-        acquire_portal_role_write_transaction(self.db)
         before = capture_personal_keys(self.db, owner_ids=affected_user_ids)
         self.db.delete(group)
         self.db.flush()
@@ -219,6 +234,7 @@ class UiGroupsService:
             User.id,
             cleaned_ids,
             entity_label="Users",
+            scope=User.organization_id == group.organization_id,
         )
         changed_user_ids = sync_simple_association_links(
             self.db,
@@ -253,6 +269,7 @@ class UiGroupsService:
             S3Account.id,
             cleaned,
             entity_label="S3 accounts",
+            scope=native_resource_in_scope(S3Account, group.organization_id, active_only=False),
         )
 
         sync_workspace_association_links(
@@ -271,6 +288,7 @@ class UiGroupsService:
             S3User.id,
             cleaned_ids,
             entity_label="S3 users",
+            scope=native_resource_in_scope(S3User, group.organization_id, active_only=False),
         )
         sync_workspace_association_links(
             self.db,
@@ -283,7 +301,10 @@ class UiGroupsService:
     def _set_s3_connection_links(
         self, group: UiGroup, target_ids: list[int] | None, browser_ids: list[int] | None = None,
     ) -> None:
-        ensure_shared_s3_connections(self.db, set(target_ids or ()) | set(browser_ids or ()))
+        desired_ids = set(target_ids or ()) | set(browser_ids or ())
+        if desired_ids and group.organization_id is not None:
+            raise ValueError("Shared connections are outside the organization scope.")
+        ensure_shared_s3_connections(self.db, desired_ids)
         sync_connection_access(
             self.db,
             owner_column=UiGroupS3Connection.group_id,
@@ -302,9 +323,11 @@ class UiGroupsService:
             raise ValueError("UI group name is required")
         return name
 
-    def _available_name(self, value: str, *, exclude_id: Optional[int] = None) -> str:
+    def _available_name(self, value: str, *, organization_id: int | None, exclude_id: Optional[int] = None) -> str:
         name = self._normalize_name(value)
-        statement = select(UiGroup.id).where(func.lower(UiGroup.name) == name.lower())
+        statement = select(UiGroup.id).where(
+            UiGroup.organization_id == organization_id, func.lower(UiGroup.name) == name.lower(),
+        )
         if exclude_id is not None:
             statement = statement.where(UiGroup.id != exclude_id)
         if self.db.scalar(statement.limit(1)) is not None:

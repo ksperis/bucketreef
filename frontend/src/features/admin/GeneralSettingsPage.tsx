@@ -39,6 +39,7 @@ import {
 import { useAdminI18n } from "./adminI18n";
 
 const featureFields = [
+  "organizations_enabled",
   "manager_enabled",
   "managed_rgw_accounts_enabled",
   "managed_rgw_users_enabled",
@@ -480,6 +481,11 @@ export default function GeneralSettingsPage() {
         presentation="compact"
         title={adminText("Managed Tenants")}
       >
+        {feature(
+          "organizations_enabled",
+          "Organizations",
+          "Enable delegated organization administration. Existing isolation and storage allocations stay in effect when disabled.",
+        )}
         {feature(
           "managed_rgw_accounts_enabled",
           "RGW Accounts",

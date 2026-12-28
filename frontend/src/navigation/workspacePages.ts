@@ -22,6 +22,7 @@ export const WORKSPACE_CONTRACTS: Record<WorkspaceId, WorkspaceContract> = {
   portal: { label: "Portal", path: "/portal" },
   "storage-ops": { label: "Storage Ops", path: "/storage-ops" },
   browser: { label: "Browser", path: "/browser" },
+  organization: { label: "Organization", path: "/organization" },
 };
 
 function isWorkspaceId(value: string | undefined): value is WorkspaceId {
@@ -37,6 +38,7 @@ export function resolveWorkspaceIdFromPath(
 }
 
 export function workspaceProfilePath(workspace: WorkspaceId): string {
+  if (workspace === "organization") return "/profile";
   return `${WORKSPACE_CONTRACTS[workspace].path}/profile`;
 }
 
@@ -53,6 +55,7 @@ export const ADMIN_PAGE_CONTRACTS = {
   metrics: { label: "Usage & Metrics", path: "/admin/metrics" },
   users: { label: "UI Users", path: "/admin/users" },
   groups: { label: "UI Groups", path: "/admin/groups" },
+  organizations: { label: "Organizations", path: "/admin/organizations" },
   "identity-security": { label: "Identity Security", path: "/admin/identity-security" },
   accounts: { label: "RGW Accounts", path: "/admin/s3-accounts" },
   "rgw-users": { label: "RGW Users", path: "/admin/s3-users" },

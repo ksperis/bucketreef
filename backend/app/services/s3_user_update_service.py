@@ -15,6 +15,7 @@ from app.services.feature_policy_service import (
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
+from app.services.storage_allocation_guards import hold_rgw_identity_mutation, require_unallocated_rgw_identity
 from app.services.rgw_update_compensation import compensate_failed_rgw_update
 from app.services.s3_user_associations_service import S3UserAssociationsService
 from app.services.s3_user_query_service import S3UserQueryService
@@ -50,6 +51,13 @@ class S3UserUpdateService:
 
     def update_user(self, user_id: int, payload: S3UserUpdate) -> S3UserSchema:
         s3_user = self.repository.get(user_id)
+        if {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set:
+            with hold_rgw_identity_mutation(self.db, "s3_user", s3_user.rgw_user_uid, s3_user.rgw_tenant, legacy=True):
+                return self._update_user(s3_user, payload)
+        return self._update_user(s3_user, payload)
+
+    def _update_user(self, s3_user: S3User, payload: S3UserUpdate) -> S3UserSchema:
+        user_id = s3_user.id
         self.repository.ensure_not_pending_deletion(user_id)
         self._validate_update(s3_user, payload)
 
@@ -96,6 +104,8 @@ class S3UserUpdateService:
         return user.storage_endpoint_id, user.rgw_user_uid, user.rgw_tenant, user.rgw_access_key
 
     def _validate_update(self, s3_user: S3User, payload: S3UserUpdate) -> None:
+        if {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set:
+            require_unallocated_rgw_identity(self.db, "s3_user", s3_user.rgw_user_uid, s3_user.rgw_tenant)
         app_settings = load_app_settings_for_db(self.db)
         validate_subject_feature_overrides(payload, app_settings, s3_user)
 

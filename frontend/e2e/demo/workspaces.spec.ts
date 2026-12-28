@@ -229,6 +229,9 @@ test("demo profiles expose only their intended workspaces", async ({ page }) => 
     await expect(page).toHaveURL(new RegExp(`${path}(?:\\?|$)`));
     await expect(page.locator("main")).toBeVisible();
     await expect(page.getByRole("button", { name: "Switch workspace", exact: true })).toHaveCount(0);
+    if (profile === "admin") {
+      await expect(page.getByRole("link", { name: "Organizations", exact: true })).toHaveCount(0);
+    }
     const access = (await demoApi(page, "/me/workspace-access")).data;
     expect(Object.entries(access).filter(([, value]) => typeof value === "object" && value !== null && "available" in value && value.available).map(([key]) => key)).toEqual([profile === "browser-user" ? "browser" : profile.replace("-", "_")]);
   }

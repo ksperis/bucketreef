@@ -244,6 +244,12 @@ class TopicsService:
             return self._list_ceph_topics(access_key, secret_key, client_kwargs)
         return self._list_standard_topics(access_key, secret_key, client_kwargs)
 
+    def count_visible_topics(self, context: S3ExecutionContext) -> int:
+        access_key, secret_key = self._context_credentials(context)
+        return len(sns_client.list_topics(
+            access_key=access_key, secret_key=secret_key, **self._client_kwargs(context),
+        ))
+
     def _serialize_configuration(self, configuration: Optional[dict]) -> dict[str, str]:
         serialized: dict[str, str] = {}
         if not configuration:

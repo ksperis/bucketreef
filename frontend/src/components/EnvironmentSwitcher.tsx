@@ -13,6 +13,7 @@ import { fetchCurrentUser } from "../api/users";
 import { writeClientStorage } from "../utils/clientStorage";
 import { useSession } from "../auth/SessionProvider";
 import { WORKSPACE_CONTRACTS } from "../navigation/workspacePages";
+import { useShellI18n } from "./shellMessages";
 import {
   WORKSPACE_STORAGE_KEY,
   isAdminLikeRole,
@@ -37,6 +38,7 @@ export function useWorkspaceNavigation(): {
   singleWorkspaceLabel: string | null;
 } {
   const navigate = useNavigate();
+  const { text } = useShellI18n();
   const location = useLocation();
   const [resolvedContextAvailability, setResolvedContextAvailability] = useState<{
     userKey: string | null;
@@ -51,7 +53,8 @@ export function useWorkspaceNavigation(): {
   const userId = user?.id;
   const userEmail = user?.email;
   const authType = user?.authType;
-  const workspaceAccessAvailable = runtimeSurfaces.manager || runtimeSurfaces.portal || runtimeSurfaces.browser;
+  const workspaceAccessAvailable = runtimeSurfaces.manager || runtimeSurfaces.portal || runtimeSurfaces.browser
+    || runtimeSurfaces.organization;
 
   useEffect(() => {
     if (!authenticated || authType === "s3_session") return;
@@ -111,6 +114,7 @@ export function useWorkspaceNavigation(): {
           manager: access.manager.available,
           browser: access.browser.available,
           portal: access.portal.available,
+          organization: access.organization.available,
         },
       });
     }).catch(() => {
@@ -124,7 +128,7 @@ export function useWorkspaceNavigation(): {
     return () => {
       cancelled = true;
     };
-  }, [contextUserKey, workspaceAccessAvailable]);
+  }, [contextUserKey, workspaceAccessAvailable, generalSettings.organizations_enabled]);
 
   const currentWorkspaceId = current?.id ?? null;
 
@@ -138,16 +142,19 @@ export function useWorkspaceNavigation(): {
     }
   }, [currentWorkspaceId]);
 
+  const workspaceLabel = (id: WorkspaceId, label: string) => id === "organization" ? text("organization") : label;
   if (environments.length <= 1 || !current) {
     return {
       switcher: null,
-      singleWorkspaceLabel: environments.length === 1 ? WORKSPACE_CONTRACTS[environments[0].id].label : null,
+      singleWorkspaceLabel: environments.length === 1
+        ? workspaceLabel(environments[0].id, WORKSPACE_CONTRACTS[environments[0].id].label)
+        : null,
     };
   }
 
   const options: TopbarDropdownOption[] = environments.map((env) => ({
     value: env.id,
-    label: env.label,
+    label: workspaceLabel(env.id, env.label),
     icon: workspaceIconById(env.id),
   }));
 
@@ -162,7 +169,7 @@ export function useWorkspaceNavigation(): {
   return {
     switcher: {
       currentWorkspaceId: current.id,
-      currentWorkspaceLabel: current.label,
+      currentWorkspaceLabel: workspaceLabel(current.id, current.label),
       options,
       onChange: handleChange,
     },
@@ -175,6 +182,7 @@ function workspaceIconById(id: WorkspaceId): React.ReactNode {
   if (id === "ceph-admin") return <CephStorageIcon className="h-4 w-4" />;
   if (id === "storage-ops") return <OpsIcon className="h-4 w-4" />;
   if (id === "manager") return <WorkspaceIcon className="h-4 w-4" />;
+  if (id === "organization") return <WorkspaceIcon className="h-4 w-4" />;
   if (id === "browser") return <BrowserIcon className="h-4 w-4" />;
   return <PortalIcon className="h-4 w-4" />;
 }

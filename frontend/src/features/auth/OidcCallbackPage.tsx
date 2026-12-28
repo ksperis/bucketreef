@@ -99,7 +99,7 @@ export default function OidcCallbackPage() {
           console.error(loadError);
         }
         let baseDestination = resolvePostLoginPath(sessionUser, settings, runtimeSurfaces);
-        if (runtimeSurfaces.manager || runtimeSurfaces.portal || runtimeSurfaces.browser) {
+        if (runtimeSurfaces.manager || runtimeSurfaces.portal || runtimeSurfaces.browser || runtimeSurfaces.organization) {
           try {
             const workspaceAccess = await getWorkspaceAccess();
             baseDestination = resolvePostLoginPathWithWorkspaceAccess(

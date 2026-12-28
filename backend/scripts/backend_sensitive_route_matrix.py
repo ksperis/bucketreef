@@ -25,6 +25,14 @@ def _entries(file_name: str, guard: str, *functions: str) -> dict[tuple[str, str
 # mutation must be reviewed and added here. CI rejects missing/stale entries and
 # any drift between the expected guard and the route implementation.
 EXPECTED_GUARDS: dict[tuple[str, str], str] = {
+    **_entries(
+        "organizations.py", RECENT_WEBAUTHN,
+        "create_organization", "update_organization", "delete_organization",
+        "assign_principal", "grant_admin", "revoke_admin",
+        "create_allocation", "resize_allocation", "delete_allocation", "attach_resource",
+        "provision_account", "provision_user", "change_quota", "restore_quota",
+        "delete_resource", "reconcile_allocation", "verify_reverted",
+    ),
     **_entries("access_audit.py", RECENT_WEBAUTHN, "delete_unused_managed_native_access"),
     **_entries("openstack.py", RECENT_WEBAUTHN, "create_cloud", "update_cloud", "delete_cloud"),
     **_entries(
@@ -236,15 +244,43 @@ def _called_local_functions(node: ast.AST) -> set[str]:
     }
 
 
+def _annotated_dependency_aliases(tree: ast.Module) -> dict[str, str]:
+    aliases = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Subscript):
+            continue
+        value = node.value
+        if not isinstance(value.value, ast.Name) or value.value.id != "Annotated":
+            continue
+        if not isinstance(value.slice, ast.Tuple):
+            continue
+        for metadata in value.slice.elts[1:]:
+            if (
+                isinstance(metadata, ast.Call)
+                and isinstance(metadata.func, ast.Name) and metadata.func.id == "Depends"
+                and len(metadata.args) == 1 and isinstance(metadata.args[0], ast.Name)
+            ):
+                aliases.update({
+                    target.id: metadata.args[0].id for target in node.targets if isinstance(target, ast.Name)
+                })
+    return aliases
+
+
 def _observed_guard(
-    node: ast.AST,
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
     body: str,
     local_guards: dict[str, str],
+    aliases: dict[str, str],
 ) -> str:
     guards = {_direct_observed_guard(body)}
+    called = _called_local_functions(node)
+    for parameter in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+        annotation = parameter.annotation
+        if isinstance(annotation, ast.Name) and annotation.id in aliases:
+            called.add(aliases[annotation.id])
     guards.update(
         local_guards[function_name]
-        for function_name in _called_local_functions(node)
+        for function_name in called
         if function_name in local_guards
     )
     for guard in (RECENT_WEBAUTHN, INTERACTIVE_UI, ADMIN_AUTH):
@@ -268,6 +304,7 @@ def collect_rows(backend_root: Path) -> list[RouteSecurityRow]:
         source = file_path.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(source, filename=str(file_path))
         prefix = _router_prefix(tree)
+        aliases = _annotated_dependency_aliases(tree)
         lines = source.splitlines()
         local_guards = {
             node.name: _direct_observed_guard(
@@ -286,7 +323,7 @@ def collect_rows(backend_root: Path) -> list[RouteSecurityRow]:
                 continue
             end_lineno = getattr(node, "end_lineno", node.lineno)
             body = "\n".join(lines[node.lineno - 1 : end_lineno])
-            guard = _observed_guard(node, body, local_guards)
+            guard = _observed_guard(node, body, local_guards, aliases)
             for method, path in routes:
                 rows.append(
                     RouteSecurityRow(

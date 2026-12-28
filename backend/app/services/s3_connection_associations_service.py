@@ -110,6 +110,7 @@ class S3ConnectionAssociationsService:
             self.db, UiGroup.id,
             set(payload.group_ids or ()) | set(payload.browser_group_ids or ()),
             entity_label="UI groups",
+            scope=UiGroup.organization_id.is_(None),
         )
         group_ids, browser_group_ids = prepare_connection_access(
             self.db,
@@ -123,6 +124,7 @@ class S3ConnectionAssociationsService:
             self.db, User.id,
             set(payload.user_ids or ()) | set(payload.browser_user_ids or ()),
             entity_label="UI users",
+            scope=User.organization_id.is_(None),
         )
         user_ids, browser_user_ids = prepare_connection_access(
             self.db,
@@ -144,6 +146,14 @@ class S3ConnectionAssociationsService:
         connection_id: int,
         plan: S3ConnectionAssociationPlan,
     ) -> None:
+        ensure_association_ids_exist(
+            self.db, UiGroup.id, set(plan.group_ids or ()) | set(plan.browser_group_ids or ()),
+            entity_label="UI groups", scope=UiGroup.organization_id.is_(None),
+        )
+        ensure_association_ids_exist(
+            self.db, User.id, set(plan.user_ids or ()) | set(plan.browser_user_ids or ()),
+            entity_label="UI users", scope=User.organization_id.is_(None),
+        )
         sync_connection_access(
             self.db,
             owner_column=UiGroupS3Connection.s3_connection_id,

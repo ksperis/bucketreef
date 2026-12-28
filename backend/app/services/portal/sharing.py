@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Callable, Optional
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -44,6 +44,7 @@ from app.services.portal.exceptions import (
     PortalOperationError,
 )
 from app.services.sqlalchemy_pagination import paginate_scalars
+from app.services.organization_scope import native_resource_in_scope
 from app.utils.account_roles import PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES
 from app.utils.time import utcnow
 
@@ -131,7 +132,9 @@ class PortalSharingMixin:
         owner: User | None = None
         if metadata and metadata.owner_user_id is not None:
             owner = self.db.scalar(
-                select(User).where(User.id == metadata.owner_user_id)
+                select(User)
+                .join(S3Account, S3Account.id == metadata.account_id)
+                .where(User.id == metadata.owner_user_id, native_resource_in_scope(S3Account, User.organization_id))
             )
         if owner is None:
             raise PortalOperationError("Private Storage Space owner is missing.")
@@ -144,11 +147,18 @@ class PortalSharingMixin:
         if metadata.archived_at:
             return set()
         user_ids: set[int] = set()
-        if metadata.owner_user_id is not None:
-            user_ids.add(metadata.owner_user_id)
         account = self.db.scalar(
             select(S3Account).where(S3Account.id == metadata.account_id)
         )
+        if metadata.owner_user_id is not None and (
+            account is None or account.storage_allocation_id is None or self.db.scalar(
+                select(User.id).join(S3Account, S3Account.id == account.id).where(
+                    User.id == metadata.owner_user_id,
+                    native_resource_in_scope(S3Account, User.organization_id),
+                )
+            ) is not None
+        ):
+            user_ids.add(metadata.owner_user_id)
         member_map = self._portal_account_member_map(account) if account is not None else {}
         if account is not None:
             user_ids.update(
@@ -167,10 +177,14 @@ class PortalSharingMixin:
                 )
             return user_ids
         grant_user_ids = self.db.scalars(
-            select(PortalStorageSpaceGrant.user_id).where(
-                PortalStorageSpaceGrant.storage_space_metadata_id == metadata.id
+            select(PortalStorageSpaceGrant.user_id)
+            .join(User, User.id == PortalStorageSpaceGrant.user_id)
+            .join(S3Account, S3Account.id == metadata.account_id)
+            .where(
+                PortalStorageSpaceGrant.storage_space_metadata_id == metadata.id,
+                native_resource_in_scope(S3Account, User.organization_id),
             )
-        ).all()
+        )
         user_ids.update(user_id for user_id in grant_user_ids if user_id is not None)
         return user_ids
 
@@ -189,7 +203,11 @@ class PortalSharingMixin:
         rows = self.db.execute(
             select(PortalStorageSpaceGrant, User)
             .join(User, User.id == PortalStorageSpaceGrant.user_id)
-            .where(PortalStorageSpaceGrant.storage_space_metadata_id == metadata.id)
+            .join(S3Account, S3Account.id == metadata.account_id)
+            .where(
+                PortalStorageSpaceGrant.storage_space_metadata_id == metadata.id,
+                native_resource_in_scope(S3Account, User.organization_id),
+            )
         ).all()
         shares = [
             self._storage_space_share_card(
@@ -327,7 +345,11 @@ class PortalSharingMixin:
         query = (
             select(PortalStorageSpaceGrant, User)
             .join(User, User.id == PortalStorageSpaceGrant.user_id)
-            .where(PortalStorageSpaceGrant.storage_space_metadata_id == metadata.id)
+            .join(S3Account, S3Account.id == access.account.id)
+            .where(
+                PortalStorageSpaceGrant.storage_space_metadata_id == metadata.id,
+                native_resource_in_scope(S3Account, User.organization_id),
+            )
         )
         if not can_see_all:
             query = query.where(PortalStorageSpaceGrant.user_id == user.id)
@@ -432,7 +454,10 @@ class PortalSharingMixin:
         return exists(
             select(UiGroupS3Account.id)
             .join(UiGroup, UiGroup.id == UiGroupS3Account.group_id)
-            .where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroupS3Account.account_id == account_id, predicate)
+            .where(
+                UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroup.organization_id.is_(None),
+                UiGroupS3Account.account_id == account_id, predicate,
+            )
         )
 
     def _storage_space_share_candidate_statement(
@@ -454,8 +479,10 @@ class PortalSharingMixin:
         group_user = exists(
             select(UserUiGroup.id)
             .join(UiGroupS3Account, UiGroupS3Account.group_id == UserUiGroup.group_id)
+            .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
             .where(
                 UserUiGroup.user_id == User.id,
+                UiGroup.organization_id.is_not_distinct_from(User.organization_id),
                 UiGroupS3Account.account_id == account_id,
                 self._storage_space_collaborator_link(UiGroupS3Account),
             )
@@ -470,16 +497,25 @@ class PortalSharingMixin:
         group_manager = exists(
             select(UserUiGroup.id)
             .join(UiGroupS3Account, UiGroupS3Account.group_id == UserUiGroup.group_id)
+            .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
             .where(
                 UserUiGroup.user_id == User.id,
+                UiGroup.organization_id.is_not_distinct_from(User.organization_id),
                 UiGroupS3Account.account_id == account_id,
                 UiGroupS3Account.portal_role == PortalAccountRole.PORTAL_MANAGER.value,
             )
         )
-        statement = select(User).where(
+        statement = select(User).join(S3Account, S3Account.id == account_id).where(
             User.is_active.is_(True),
-            or_(direct_user, group_user, self._all_users_portal_access(account_id, self._storage_space_collaborator_link(UiGroupS3Account))),
-            ~or_(direct_manager, group_manager, self._all_users_portal_access(account_id, UiGroupS3Account.portal_role == PortalAccountRole.PORTAL_MANAGER.value)),
+            native_resource_in_scope(S3Account, User.organization_id),
+            or_(direct_user, group_user, and_(
+                User.organization_id.is_(None),
+                self._all_users_portal_access(account_id, self._storage_space_collaborator_link(UiGroupS3Account)),
+            )),
+            ~or_(direct_manager, group_manager, and_(
+                User.organization_id.is_(None),
+                self._all_users_portal_access(account_id, UiGroupS3Account.portal_role == PortalAccountRole.PORTAL_MANAGER.value),
+            )),
             ~User.id.in_(excluded_user_ids),
         )
         if shared_user_ids and not include_already_shared:
@@ -511,17 +547,20 @@ class PortalSharingMixin:
             self.db.scalars(
                 select(UserUiGroup.user_id)
                 .join(UiGroupS3Account, UiGroupS3Account.group_id == UserUiGroup.group_id)
+                .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
+                .join(User, User.id == UserUiGroup.user_id)
                 .where(
                     UiGroupS3Account.account_id == account_id,
                     self._storage_space_collaborator_link(UiGroupS3Account),
                     UserUiGroup.user_id.in_(target_ids),
+                    UiGroup.organization_id.is_not_distinct_from(User.organization_id),
                 )
             ).all()
         )
         if targets and self.db.scalar(
             select(self._all_users_portal_access(account_id, self._storage_space_collaborator_link(UiGroupS3Account)))
         ):
-            group_ids.update(target_ids)
+            group_ids.update(target.id for target in targets if target.organization_id is None)
         return direct_ids, group_ids
 
     @staticmethod

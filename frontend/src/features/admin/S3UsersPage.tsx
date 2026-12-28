@@ -58,6 +58,7 @@ import AdminQuotaFields from "./AdminQuotaFields";
 import AdminManagerFeatureOverrides from "./AdminManagerFeatureOverrides";
 import { useAdminS3UserStats } from "./useAdminS3UserStats";
 import { useAdminI18n } from "./adminI18n";
+import useAdminOrganizationFilter from "./useAdminOrganizationFilter";
 import AdminS3UsersList, { type AdminS3UsersSortField } from "./AdminS3UsersList";
 import AdminS3UserKeysPanel from "./AdminS3UserKeysPanel";
 import useAdminPaginatedListState from "./useAdminPaginatedListState";
@@ -188,6 +189,7 @@ export default function S3UsersPage() {
     Boolean(showCreateModal || editingUser)
   );
 
+  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadUsersPage = useCallback(() => {
     const quick = filter.trim();
     return listS3Users({
@@ -198,8 +200,9 @@ export default function S3UsersPage() {
       sort_by: sort.field,
       sort_dir: sort.direction,
       include_quota: false,
+      ...(organizationId !== undefined ? { organization_id: organizationId } : {}),
     });
-  }, [filter, quickFilterMode, page, pageSize, sort.direction, sort.field]);
+  }, [filter, quickFilterMode, organizationId, page, pageSize, sort.direction, sort.field]);
   const formatUsersLoadError = useCallback(
     (loadError: unknown) => extractApiError(loadError, adminText("Unexpected error")),
     [adminText],
@@ -745,6 +748,7 @@ export default function S3UsersPage() {
       {error && <PageBanner tone="error">{error}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
 
+      {organizationFilter}
       <AdminS3UsersList
         users={users}
         loading={loading}

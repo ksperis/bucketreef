@@ -59,7 +59,12 @@ export default function ProfilePreferencesPage({ onUnsavedChangesChange }: { onU
     setWorkspaceError(false);
     try {
       const access = await getWorkspaceAccess();
-      setWorkspaceAccess({ manager: access.manager.available, browser: access.browser.available, portal: access.portal.available });
+      setWorkspaceAccess({
+        manager: access.manager.available,
+        browser: access.browser.available,
+        portal: access.portal.available,
+        organization: access.organization.available,
+      });
     } catch { setWorkspaceError(true); }
     finally { setWorkspaceLoading(false); }
   }, [isS3Session]);

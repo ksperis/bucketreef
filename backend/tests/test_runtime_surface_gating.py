@@ -18,6 +18,7 @@ def test_runtime_surface_kill_switch_defaults_to_mounted() -> None:
     settings = Settings(_env_file=None)
     assert runtime_surface_enabled(settings, "admin") is True
     assert runtime_surface_enabled(settings, "manager") is True
+    assert runtime_surface_enabled(settings, "organization") is True
 
 
 def test_runtime_surface_kill_switch_explicit_false_wins() -> None:
@@ -59,6 +60,7 @@ print(json.dumps(sorted(app.openapi()["paths"])))
         "/api/manager",
         "/api/portal",
         "/api/browser",
+        "/api/organizations",
         "/api/internal/cost",
         "/api/internal/healthchecks",
         "/api/internal/quota-monitor",
@@ -120,7 +122,8 @@ print(json.dumps(sorted(app.openapi()["paths"])))
     assert "/api/users/me" in paths
 
 
-def test_user_profile_does_not_mount_admin_control_plane_auth_routes() -> None:
+@pytest.mark.parametrize("organizations", [False, True])
+def test_user_profile_does_not_mount_admin_control_plane_auth_routes(organizations: bool) -> None:
     env = os.environ.copy()
     env.update(
         {
@@ -129,6 +132,7 @@ def test_user_profile_does_not_mount_admin_control_plane_auth_routes() -> None:
             "SCHEDULED_JOBS_ENABLED": "false",
         }
     )
+    env["RUNTIME_SURFACES"] = json.dumps(["manager", "portal", "browser"] + (["organization"] if organizations else []))
     code = """
 import json
 from app.main import app
@@ -148,6 +152,9 @@ print(json.dumps(sorted(app.openapi()["paths"])))
     assert "/api/auth/bootstrap/first-admin" not in paths
     assert "/api/auth/bootstrap/first-admin/status" not in paths
     assert "/api/auth/session" in paths
+    assert ("/api/organizations" in paths) is organizations
+    assert "/api/me/workspace-access" in paths
+    assert not any(path.startswith("/api/admin/") or path.startswith("/api/ceph-admin/") for path in paths)
 
 
 def test_admin_profile_keeps_portal_control_plane_without_mounting_portal_runtime() -> None:
@@ -175,6 +182,8 @@ print(json.dumps(sorted(app.openapi()["paths"])))
     paths = json.loads(result.stdout.strip().splitlines()[-1])
 
     assert "/api/admin/portal-requests" in paths
+    assert "/api/admin/organizations" in paths
+    assert "/api/organizations" not in paths
     assert any(path.startswith("/api/admin/") for path in paths)
     assert not any(path == "/api/portal" or path.startswith("/api/portal/") for path in paths)
 

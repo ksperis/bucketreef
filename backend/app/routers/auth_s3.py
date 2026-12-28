@@ -17,6 +17,7 @@ from app.routers.auth_common import AuthAttemptContext, settings
 from app.routers.auth_cookies import set_auth_cookies
 from app.routers.dependencies import get_audit_service
 from app.services.app_settings_service import load_app_settings_for_db
+from app.services.organization_scope import has_allocated_native_resources
 from app.services.audit_service import AuditService
 from app.services.auth_session_service import AuthSessionService
 from app.services.session_service import SessionIntrospectionError, SessionService
@@ -72,7 +73,7 @@ def login_with_s3_keys(
 ) -> AuthenticationResponse:
     require_trusted_origin(request)
     general = load_app_settings_for_db(db).general
-    if not general.allow_login_access_keys:
+    if not general.allow_login_access_keys or has_allocated_native_resources(db):
         raise HTTPException(status_code=403, detail="Access-key login is disabled")
     endpoint_url, custom_endpoint = _resolve_login_endpoint(
         db,

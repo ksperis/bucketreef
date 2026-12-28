@@ -16,6 +16,7 @@ from app.core.db_transactions import run_replayable_db_unit
 from app.db import QuotaAlertState, S3Account, S3User, StorageEndpoint
 from app.core.domain_enums import StorageProvider
 from app.models.app_settings import AppSettings
+from app.services.allocated_storage_usage import verified_allocated_usage
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.data_retention_service import DataRetentionService
 from app.services.quota_alert_content import QuotaAlertContent, build_quota_alert_content
@@ -312,12 +313,16 @@ class QuotaMonitoringService:
             )
             return None
         try:
+            if subject.storage_allocation_id is not None:
+                return verified_allocated_usage(
+                    usage_client, account_id=subject.quota_account_id, uid=subject.usage_uid, tenant=subject.rgw_tenant,
+                )
             return self._collect_usage(
                 usage_client,
                 subject.usage_uid,
                 subject.rgw_tenant,
             )
-        except RGWAdminError as exc:
+        except (RGWAdminError, ValueError) as exc:
             logger.warning(
                 "Quota monitor usage collection failed for %s:%s: %s",
                 subject.subject_type,
@@ -524,6 +529,7 @@ class QuotaMonitoringService:
             index=run.recipient_index,
             include_subject_contact=(
                 run.settings.quota_notifications.include_subject_contact_email
+                and subject.storage_allocation_id is None
             ),
         )
         if not recipients:
@@ -590,6 +596,7 @@ class QuotaMonitoringService:
                     quota_user_uid=None,
                     contact_email=account.email,
                     rgw_tenant=account.rgw_tenant,
+                    storage_allocation_id=account.storage_allocation_id,
                 )
             )
 
@@ -612,6 +619,7 @@ class QuotaMonitoringService:
                     quota_user_uid=s3_user.rgw_user_uid,
                     contact_email=s3_user.email,
                     rgw_tenant=s3_user.rgw_tenant,
+                    storage_allocation_id=s3_user.storage_allocation_id,
                 )
             )
         return subjects

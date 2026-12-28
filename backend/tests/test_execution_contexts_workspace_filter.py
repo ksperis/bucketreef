@@ -73,6 +73,7 @@ def test_execution_context_api_models_require_complete_payloads() -> None:
         "manager",
         "browser",
         "portal",
+        "organization",
         "default_workspace",
     }
 

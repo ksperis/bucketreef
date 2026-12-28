@@ -19,6 +19,7 @@ from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.s3_account_rgw_users_service import S3AccountRgwUsersService
 from app.services.tags_service import TagsService
+from app.services.storage_allocation_guards import hold_rgw_identity_mutation, require_unallocated_rgw_identity
 
 
 class S3AccountsService:
@@ -80,14 +81,12 @@ class S3AccountsService:
 
     def delete_account(self, account_id: int, delete_rgw: bool = False) -> None:
         account = self.repository.get(account_id)
-        admin = None
-        endpoint = None
-        if delete_rgw:
-            admin = self.rgw_context.admin_for_account(account, allow_missing=False)
-            endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
-        self.deletion.delete_account(
-            account,
-            delete_rgw=delete_rgw,
-            admin=admin,
-            endpoint=endpoint,
-        )
+        db = self.rgw_context.db
+        with hold_rgw_identity_mutation(db, "account", account.rgw_account_id, legacy=True):
+            require_unallocated_rgw_identity(db, "account", account.rgw_account_id)
+            admin = None
+            endpoint = None
+            if delete_rgw:
+                admin = self.rgw_context.admin_for_account(account, allow_missing=False)
+                endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
+            self.deletion.delete_account(account, delete_rgw=delete_rgw, admin=admin, endpoint=endpoint)

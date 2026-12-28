@@ -61,7 +61,11 @@ vi.mock("../../components/language", () => ({
   }),
 }));
 
-vi.mock("../../api/executionContexts", () => ({ getWorkspaceAccess: async () => ({ manager: { available: false }, browser: { available: true }, portal: { available: false } }) }));
+vi.mock("../../api/executionContexts", () => ({
+  getWorkspaceAccess: async () => ({
+    manager: { available: false }, browser: { available: true }, portal: { available: false }, organization: { available: false },
+  }),
+}));
 
 vi.mock("../../api/users", () => ({
   fetchCurrentUser: () => fetchCurrentUserMock(),

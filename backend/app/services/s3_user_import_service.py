@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import add_and_flush_in_savepoint, run_replayable_db_unit
-from app.db import S3User, S3UserImportIntent, StorageEndpoint
+from app.db import S3Account, S3User, S3UserImportIntent, StorageEndpoint
 from app.models.s3_user import S3UserImport
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
@@ -17,11 +17,12 @@ from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
+from app.services.storage_allocation_guards import require_unallocated_rgw_identity
 from app.services.s3_import_state import (
     checkpoint_s3_import_intent,
     new_s3_import_credentials,
 )
-from app.utils.rgw_payloads import require_rgw_user_identity, split_rgw_tenant_uid
+from app.utils.rgw_payloads import extract_rgw_user_account_aliases, require_rgw_user_identity, split_rgw_tenant_uid
 from app.utils.time import utcnow
 
 
@@ -121,6 +122,7 @@ class S3UserImportService:
                 storage_endpoint_id=endpoint.id,
             ):
                 continue
+            require_unallocated_rgw_identity(self.db, "s3_user", uid, tenant)
             admin = self.rgw_context.admin_for_endpoint(endpoint)
             try:
                 user_info = admin.get_user(uid, tenant=tenant or None, allow_not_found=True)
@@ -168,6 +170,10 @@ class S3UserImportService:
         requested_email = item.source.email
 
         def claim_once(write_db: Session) -> int:
+            require_unallocated_rgw_identity(write_db, "s3_user", item.uid, item.tenant)
+            for account_id in sorted(extract_rgw_user_account_aliases(item.user_info)):
+                write_db.scalar(select(S3Account.id).where(S3Account.rgw_account_id == account_id).with_for_update())
+                require_unallocated_rgw_identity(write_db, "account", account_id)
             existing = self._pending_intent_for_identity(
                 endpoint_id=endpoint_id,
                 uid=uid,

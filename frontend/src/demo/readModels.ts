@@ -174,6 +174,7 @@ export function demoWorkspaceAccess({ state, user }: Pick<DemoRequest, "state" |
     manager: { available: managerAvailable, context_count: managerAvailable ? managerCount : 0 },
     browser: { available: browserAvailable, context_count: browserAvailable ? browserCount : 0 },
     portal: { available: portalAvailable, context_count: portalAvailable ? portalCount : 0 },
+    organization: { available: false, context_count: 0 },
     default_workspace: defaultWorkspace,
   };
 }

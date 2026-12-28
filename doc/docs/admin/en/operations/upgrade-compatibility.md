@@ -1,5 +1,22 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Organization schema
+
+Apply migrations `0293_organization_foundation` through
+`0296_organization_observability` with the matching backend, frontend and
+scheduler. Existing UI users, UI groups and RGW
+resources remain unassigned, and `organizations_enabled` defaults to `false`.
+The migrations preserve existing grants, credentials and RGW quotas. The
+allocation ledger starts empty. Downgrade refuses to discard allocated
+resources or their operation history, then refuses to discard organizations.
+After onboarding, disabling the workspace keeps the organizational isolation
+and native quotas in effect. Do not start a backend that predates those guards
+against an onboarded database. UI group names remain unique in their scope;
+the group-name downgrade also refuses duplicate names across scopes.
+See [deployment configuration](../configuration/deployment.md) for the runtime
+surface and [Organizations](../platform/organizations.md) for qualification
+and recovery requirements.
+
 ## Dashboard transfer availability
 
 Deploy the matching frontend and backend together. The Manager context response

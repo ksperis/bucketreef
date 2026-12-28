@@ -8,6 +8,7 @@ from app.db import S3User, UiGroup, UiGroupS3User, User, UserS3User
 from app.core.domain_enums import UserRole, is_admin_ui_role
 from app.models.s3_user import S3UserGroupLink, S3UserGroupLinkInput, S3UserUserLink, S3UserUserLinkInput
 from app.services.association_sync import sync_workspace_association_links
+from app.services.organization_scope import native_resource_organization_id, require_same_organization
 from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
@@ -47,12 +48,17 @@ class S3UserAssociationsService:
         )
 
         users_by_id = self._load_desired_users(desired_users)
+        if desired_users or desired_groups:
+            scope = native_resource_organization_id(self.db, s3_user)
+            for user in users_by_id.values():
+                require_same_organization(user.organization_id, scope)
         if desired_groups:
             ensure_association_ids_exist(
                 self.db,
                 UiGroup.id,
                 desired_groups,
                 entity_label="UI groups",
+                scope=UiGroup.organization_id == scope,
             )
 
         if desired_users is not None:

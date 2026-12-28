@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.security import EncryptedString
@@ -19,6 +19,11 @@ class S3User(Base):
             "rgw_user_uid = TRIM(rgw_user_uid) AND LENGTH(rgw_user_uid) > 0",
             name="ck_s3_users_rgw_user_uid_canonical",
         ),
+        CheckConstraint(
+            "(storage_allocation_id IS NULL AND allocated_quota_bytes IS NULL) OR "
+            "(storage_allocation_id IS NOT NULL AND allocated_quota_bytes IS NOT NULL AND allocated_quota_bytes > 0)",
+            name="ck_s3_users_allocation_quota",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -32,6 +37,11 @@ class S3User(Base):
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
     storage_endpoint_id = Column(Integer, ForeignKey("storage_endpoints.id"), nullable=False)
+    storage_allocation_id = Column(
+        Integer, ForeignKey("storage_allocations.id", name="fk_s3_users_storage_allocation_id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
+    allocated_quota_bytes = Column(BigInteger, nullable=True)
     allow_bucket_quota_management = Column(Boolean, default=None, nullable=True)
     allow_access_key_management = Column(Boolean, default=None, nullable=True)
     allow_access_key_metadata = Column(Boolean, default=None, nullable=True)

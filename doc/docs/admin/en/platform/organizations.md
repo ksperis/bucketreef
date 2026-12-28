@@ -1,0 +1,145 @@
+# Organizations
+
+## Delegated administration
+
+When enabled for the installation and the runtime, **Organization** appears
+in the workspace selector for delegated UI users. If you administer more
+than one organization, select which one to manage. Allocations show assigned
+quota, outstanding reservations and capacity available for new commitments.
+An allocation requiring reconciliation hides its available capacity until
+the provider verifies the native state. Unavailable usage does not mean that
+the allocation is empty.
+
+An Organization Admin needs an active browser session and an explicit
+organization grant. Mutations require recent authentication through the
+existing verification flow. The `/api/organizations` routes do not accept
+Admin API tokens or access-key sessions. A global administrator calling
+these routes also needs an explicit organization grant.
+
+Delegated administrators can manage in-scope groups and workspace grants,
+disable existing ordinary members, provision native identities and change
+their finite byte quotas. They cannot change allocation capacity, select an
+endpoint or a tenant, transfer resources, create or reactivate UI identities,
+modify the members of delegation groups, grant shared credentials, or
+delete RGW data or identities. Native deletion and reconciliation remain
+provider operations. An explicit workspace grant is required to use storage.
+To grant one, open **Workspace access** on an Account or User, select the
+organization member or group, and save the Manager, Portal or Browser grant
+appropriate to the resource. The recipient then opens that workspace and
+selects the native context there.
+
+## Reporting, alerts and activity
+
+The organization report reads the existing hourly Usage History samples and
+daily Cost measurements. An allocated Account is measured by its native
+Account ID; a standalone User is measured by its qualified UID. Only the
+canonical endpoint is counted. Usage shows how many resources have a sample
+and how many have a sample from the last two hours. An observed subtotal with
+partial or stale coverage is not a complete usage total.
+
+Cost uses the existing global and per-endpoint rates if Cost is enabled.
+Monthly estimates include only completed days after verified onboarding.
+Storage is prorated by the number of days in the month. Missing storage or
+traffic measurements are identified by their coverage in resource-days.
+These are estimates, not invoices. The CSV export includes only the selected
+organization, the observed period and its coverage. Pre-onboarding history
+remains in provider reports and is not attributed to the organization.
+
+The quota monitor sends in-app allocation alerts to active Organization Admins
+with quota notifications enabled and to opted-in platform administrators
+watching all quotas. It uses the installation's quota notification threshold
+against assigned plus reserved capacity. Capacity and drift alerts are
+deduplicated per day; failed provisioning and pending/uncertain operations
+are deduplicated per operation state. Workspace access is checked again
+when loading notifications, so revoked delegates lose access to their
+organization alerts.
+
+**Audit trail** shows organization control-plane actions and reconciliation
+results. Filter by allocation and result, and use **Effective access audit**
+to see member grants and where they come from. Object activity remains in
+native S3 logs. BucketReef does not move historical activity between
+organizations.
+
+Quota and provisioning requests use a request UUID. An HTTP `202` means
+the outcome is still being verified. The requester can read it using
+`GET /api/organizations/{org}/allocations/{allocation}/operations/{request_id}`.
+Reuse that UUID with the same input after a lost response. Capacity remains
+reserved when the native result is uncertain. BucketReef rechecks the
+grant before dispatching the first native write. Once dispatched, it
+finishes applying the safety quota and records the verified result even
+if delegation is revoked in the meantime.
+
+Use **Admin → Organizations** to govern which UI principals and storage
+resources belong to an organization. Organization administrators receive an
+explicit delegation; they do not get Manager, Browser, or Portal access from
+that delegation. Grant storage access through the usual workspace associations.
+
+## Set up an organization
+
+1. Create a named, active organization. In **General → Managed Tenants**, turn
+   on **Organizations** when you are ready to enable delegated administration.
+2. Register each [qualified standalone Ceph endpoint](../storage/backends/ceph-rgw.md#ceph-compatibility-for-storage-allocations)
+   and add a finite capacity allocation. An organization can have one
+   allocation on each canonical backend. Assigned capacity is the sum of
+   confirmed native quotas; reserved capacity covers pending changes. Neither
+   number is the current storage usage.
+3. Use the existing **UI Users** and **UI Groups** workflows to create principals.
+   In **Members and administrators**, choose one and preview its assignment.
+   Resolve any incompatible links, then apply the assignment. Assigning a UI
+   user revokes the user's application sessions and tokens.
+4. Grant organization administration to a member, a group from the organization,
+   or a global UI user. Global delegates remain outside the organization and can
+   receive separate grants to multiple organizations. Revoke a delegation from
+   the same panel.
+
+## Onboard existing RGW resources
+
+For an already managed RGW Account or standalone RGW User, select its allocation
+and open **Provider controls**. Preview the attachment and check its native
+quota and the remaining allocation capacity. Apply the attachment after
+resolving incompatible workspace grants, Portal identities and shares, pending
+requests, jobs, or legacy entries that reference the same native identity.
+Account onboarding checks registered standalone User records against RGW to
+identify account members. The API revalidates the preview
+against the current database and RGW state. Attachment does not import the
+identity again, change credentials, move data, or change the native quota.
+
+For new resources, provision directly in the allocation with a finite storage
+quota. BucketReef confirms the quota in RGW before publishing the local resource.
+The existing Admin and Ceph Admin quota paths cannot change an allocated
+resource's aggregate quota; use **Edit quota** on the allocation.
+
+## Recover from drift or partial operations
+
+Use **Pending operations** to identify the native identity and operation ID.
+If RGW already applied the target quota or completed deletion, **Reconcile**
+checks that outcome without issuing the mutation again. If drift affects a
+confirmed resource, **Restore recorded quota** can reapply its recorded limit
+after verifying the current native identity and usage.
+
+For an uncertain operation the provider has reverted outside BucketReef, wait
+until there are no native writes in flight and use **Verify external recovery**.
+BucketReef verifies the original quota or the absence of the newly provisioned
+RGW identity and its account root. It retains the reservation if it cannot
+prove that state. It does not automatically purge a partially created resource.
+For an interrupted deletion that RGW did not complete, the provider must
+finish the native cleanup and reconcile. The assigned quota stays in place
+until the native identity and, for an Account, its root are verified absent.
+
+## Leaving the pilot
+
+Suspend the organization or revoke its delegations to stop administration.
+Suspension also blocks access to its scoped BucketReef workspaces. Turning off
+Organizations disables delegation and preserves scope boundaries and quotas.
+None of these actions deletes RGW data or revokes credentials already issued by
+RGW. Retire external credentials using the provider's normal procedure.
+
+Delete a native identity through the allocation after emptying it. Account
+deletion needs a verified inventory of users and topics; on the qualified RGW
+release, enable IAM and notification APIs so BucketReef can obtain that proof.
+If preflight fails, the confirmed quota stays assigned and the provider can
+submit a new request after correcting the cause. Capacity is released only
+after BucketReef verifies native deletion.
+
+Remove empty allocations and organizations after resolving pending operations.
+The pilot does not allow in-place transfers or detachments.

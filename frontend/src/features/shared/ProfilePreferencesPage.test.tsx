@@ -11,7 +11,11 @@ import { readSelectorTagsPreference } from "../../utils/selectorTagsPreference";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), update: vi.fn(), upload: vi.fn(), remove: vi.fn(), theme: vi.fn() }));
 const settings = vi.hoisted(() => ({ allow_user_profile_name_edit: true, browser_enabled: true, browser_root_enabled: true, manager_enabled: true }));
 vi.mock("../../api/users", () => ({ fetchCurrentUser: mocks.fetch, updateCurrentUser: mocks.update, uploadCurrentUserAvatar: mocks.upload, deleteCurrentUserAvatar: mocks.remove }));
-vi.mock("../../api/executionContexts", () => ({ getWorkspaceAccess: async () => ({ manager: { available: false }, browser: { available: true }, portal: { available: false } }) }));
+vi.mock("../../api/executionContexts", () => ({
+  getWorkspaceAccess: async () => ({
+    manager: { available: false }, browser: { available: true }, portal: { available: false }, organization: { available: false },
+  }),
+}));
 vi.mock("../../components/theme", () => ({ useTheme: () => ({ theme: "light", setTheme: mocks.theme }) }));
 vi.mock("../../components/GeneralSettingsContext", () => ({ useGeneralSettings: () => ({ generalSettings: settings }) }));
 const profile = { id: 7, email: "person@example.test", full_name: "Test Person", role: "ui_user", ui_language: "en", quota_alerts_enabled: true, quota_alerts_global_watch: false, avatar: { preference: "auto" as const, source: "initials" as const, url: null, initials: "TP", updated_at: null } };

@@ -40,6 +40,7 @@ function workspaceAccess(managerAvailable: boolean) {
     manager: { available: managerAvailable, context_count: managerAvailable ? 1 : 0 },
     browser: { available: false, context_count: 0 },
     portal: { available: true, context_count: 1 },
+    organization: { available: false, context_count: 0 },
     default_workspace: "portal" as const,
   };
 }

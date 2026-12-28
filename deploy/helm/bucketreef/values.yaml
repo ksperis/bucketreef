@@ -12,6 +12,7 @@ image:
 # and `user` when splitting administration from user surfaces. Use `full`
 # with runtimeSurfaces: [ceph_admin] for a dedicated Ceph Admin instance.
 deploymentProfile: full
+# Add organization to [browser, manager, portal] to expose delegation on a user instance.
 runtimeSurfaces: null # Uses the default surfaces of the selected profile.
 
 deploymentConfiguration:

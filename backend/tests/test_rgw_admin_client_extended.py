@@ -475,6 +475,7 @@ def test_get_account_quota_and_set_user_caps(monkeypatch):
 
 def test_request_empty_body_and_write_headers(monkeypatch):
     client = _client()
+    client.endpoint = "https://rgw-admin.example.test:8443"
     captured: dict[str, object] = {}
 
     def fake_request(method: str, url: str, **kwargs):
@@ -487,8 +488,11 @@ def test_request_empty_body_and_write_headers(monkeypatch):
     payload = client._request("POST", "/admin/user", data={"uid": "alice"})
     assert payload == {}
     assert captured["method"] == "POST"
-    assert captured["url"] == "https://rgw-admin.example.test/admin/user"
-    assert captured["headers"] == {"Content-Type": "application/x-www-form-urlencoded"}
+    assert captured["url"] == "https://rgw-admin.example.test:8443/admin/user"
+    assert captured["headers"] == {
+        "Host": "rgw-admin.example.test:8443",
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
 
 
 def test_create_user_extra_params_and_conflict_without_existing(monkeypatch):

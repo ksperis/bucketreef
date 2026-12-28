@@ -133,6 +133,7 @@ describe("buildAdminNav", () => {
     );
 
     expect(nav.find((section) => section.label === "Managed Tenants")?.links.map((link) => link.label)).toEqual([
+      "Organizations",
       "Usage & Metrics",
     ]);
     expect(nav.find((section) => section.label === "Connections")).toBeUndefined();
@@ -291,6 +292,7 @@ describe("buildAdminNav", () => {
     expect(dashboard?.links.map((link) => link.label)).toEqual(["Dashboard"]);
     expect(setup?.links.map((link) => link.label)).toEqual(["Getting started"]);
     expect(managedTenants?.links.map((link) => link.label)).toEqual([
+      "Organizations",
       "RGW Accounts",
       "RGW Users",
       "Usage & Metrics",

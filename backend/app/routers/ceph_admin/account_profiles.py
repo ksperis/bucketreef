@@ -23,6 +23,7 @@ from app.services.ceph_admin_account_payloads import (
     extract_account_bucket_list,
 )
 from app.routers.ceph_admin.dependencies import get_ceph_admin_context
+from app.routers.ceph_admin.allocation_guards import require_unallocated_ceph_identity, require_unallocated_ceph_target
 from app.routers.ceph_admin.service_errors import raise_ceph_admin_service_error
 from app.services.ceph_admin_context import CephAdminContext
 from app.services.ceph_admin_bucket_listing_cache import get_cached_rgw_bucket_entries
@@ -61,6 +62,7 @@ def create_rgw_account(
         )
     account_name = payload.account_name.strip()
     account_id = requested_account_id
+    require_unallocated_ceph_identity(db, "account", account_id)
     mutations = CephAdminAccountProfileMutationService(ctx.rgw_admin)
     try:
         mutations.create_account(
@@ -99,7 +101,10 @@ def get_rgw_account_detail(
     return _load_account_detail(account_id, ctx)
 
 
-@router.patch("/{account_id}/config", response_model=CephAdminRgwAccountDetail)
+@router.patch(
+    "/{account_id}/config", response_model=CephAdminRgwAccountDetail,
+    dependencies=[Depends(require_unallocated_ceph_target)],
+)
 def update_rgw_account_config(
     account_id: str,
     update: CephAdminRgwAccountConfigUpdate,

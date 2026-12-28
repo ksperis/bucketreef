@@ -28,6 +28,7 @@ from app.db.s3_connection import private_connection_inventory_predicates
 from app.db.ui_group import ALL_USERS_SYSTEM_KEY
 from app.services.access_context_contracts import EffectiveAccountGroupRole, EffectiveAccountLink
 from app.services.effective_access_contracts import BrowserGrant, BrowserResource, EffectiveAccessSource
+from app.services.organization_scope import native_resource_in_scope
 from app.utils.account_roles import (
     ManagerAccountRoleValue,
     PortalAccountRoleValue,
@@ -224,10 +225,10 @@ class EffectiveAccessLoader:
     def persisted_browser_grants(self, users: list[User]) -> dict[int, dict[BrowserResource, list[BrowserGrant]]]:
         """Include suspended and lower-priority grants when deciding key ownership."""
         groups = self._load_group_memberships(users, include_inactive=True)
-        return self._load_browser_grants([user.id for user in users], groups)
+        return self._load_browser_grants([user.id for user in users], groups, active_only=False)
 
     def _load_browser_grants(
-        self, user_ids: list[int], groups: _GroupMembershipIndex,
+        self, user_ids: list[int], groups: _GroupMembershipIndex, *, active_only: bool = True,
     ) -> dict[int, dict[BrowserResource, list[BrowserGrant]]]:
         grants: dict[int, dict[BrowserResource, list[BrowserGrant]]] = {
             user_id: {} for user_id in user_ids
@@ -235,23 +236,51 @@ class EffectiveAccessLoader:
         direct = EffectiveAccessSource(kind="direct")
         for user_id, kind, resource_id, mode in self.db.execute(union_all(
             select(UserS3Account.user_id, literal("account"), UserS3Account.account_id, UserS3Account.browser_mode)
-            .where(UserS3Account.user_id.in_(user_ids), UserS3Account.browser_mode.is_not(None)),
+            .join(User, User.id == UserS3Account.user_id)
+            .join(S3Account, S3Account.id == UserS3Account.account_id)
+            .where(
+                UserS3Account.user_id.in_(user_ids), UserS3Account.browser_mode.is_not(None),
+                native_resource_in_scope(S3Account, User.organization_id, active_only=active_only),
+            ),
             select(UserS3User.user_id, literal("s3_user"), UserS3User.s3_user_id, UserS3User.browser_mode)
-            .where(UserS3User.user_id.in_(user_ids), UserS3User.browser_mode.is_not(None)),
+            .join(User, User.id == UserS3User.user_id)
+            .join(S3User, S3User.id == UserS3User.s3_user_id)
+            .where(
+                UserS3User.user_id.in_(user_ids), UserS3User.browser_mode.is_not(None),
+                native_resource_in_scope(S3User, User.organization_id, active_only=active_only),
+            ),
             select(UserS3Connection.user_id, literal("connection"), UserS3Connection.s3_connection_id, literal("connection"))
+            .join(User, User.id == UserS3Connection.user_id)
             .join(S3Connection, UserS3Connection.s3_connection_id == S3Connection.id)
-            .where(UserS3Connection.user_id.in_(user_ids), UserS3Connection.browser_access.is_(True), S3Connection.is_shared.is_(True)),
+            .where(
+                UserS3Connection.user_id.in_(user_ids), UserS3Connection.browser_access.is_(True),
+                S3Connection.is_shared.is_(True), User.organization_id.is_(None),
+            ),
         )):
             grants[user_id].setdefault((kind, resource_id), []).append(BrowserGrant(mode, direct))
         if groups.group_ids:
             for group_id, kind, resource_id, mode in self.db.execute(union_all(
                 select(UiGroupS3Account.group_id, literal("account"), UiGroupS3Account.account_id, UiGroupS3Account.browser_mode)
-                .where(UiGroupS3Account.group_id.in_(groups.group_ids), UiGroupS3Account.browser_mode.is_not(None)),
+                .join(UiGroup, UiGroup.id == UiGroupS3Account.group_id)
+                .join(S3Account, S3Account.id == UiGroupS3Account.account_id)
+                .where(
+                    UiGroupS3Account.group_id.in_(groups.group_ids), UiGroupS3Account.browser_mode.is_not(None),
+                    native_resource_in_scope(S3Account, UiGroup.organization_id, active_only=active_only),
+                ),
                 select(UiGroupS3User.group_id, literal("s3_user"), UiGroupS3User.s3_user_id, UiGroupS3User.browser_mode)
-                .where(UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.browser_mode.is_not(None)),
+                .join(UiGroup, UiGroup.id == UiGroupS3User.group_id)
+                .join(S3User, S3User.id == UiGroupS3User.s3_user_id)
+                .where(
+                    UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.browser_mode.is_not(None),
+                    native_resource_in_scope(S3User, UiGroup.organization_id, active_only=active_only),
+                ),
                 select(UiGroupS3Connection.group_id, literal("connection"), UiGroupS3Connection.s3_connection_id, literal("connection"))
+                .join(UiGroup, UiGroup.id == UiGroupS3Connection.group_id)
                 .join(S3Connection, UiGroupS3Connection.s3_connection_id == S3Connection.id)
-                .where(UiGroupS3Connection.group_id.in_(groups.group_ids), UiGroupS3Connection.browser_access.is_(True), S3Connection.is_shared.is_(True)),
+                .where(
+                    UiGroupS3Connection.group_id.in_(groups.group_ids), UiGroupS3Connection.browser_access.is_(True),
+                    S3Connection.is_shared.is_(True), UiGroup.organization_id.is_(None),
+                ),
             )):
                 source = EffectiveAccessSource(kind="group", group_id=group_id, group_name=groups.group_names[group_id])
                 for user_id in groups.user_ids_by_group[group_id]:
@@ -266,7 +295,11 @@ class EffectiveAccessLoader:
         rows = self.db.execute(
             select(UserUiGroup, UiGroup)
             .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
-            .where(UserUiGroup.user_id.in_(user_ids))
+            .join(User, User.id == UserUiGroup.user_id)
+            .where(
+                UserUiGroup.user_id.in_(user_ids),
+                UiGroup.organization_id.is_not_distinct_from(User.organization_id),
+            )
             .order_by(UserUiGroup.user_id.asc(), UiGroup.name.asc(), UiGroup.id.asc())
         ).all()
         for membership, group in rows:
@@ -277,7 +310,7 @@ class EffectiveAccessLoader:
             group_names[group_id] = str(group.name)
 
         all_users_group = self.db.scalar(
-            select(UiGroup).where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY).limit(1)
+            select(UiGroup).where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroup.organization_id.is_(None)).limit(1)
         )
         if all_users_group is not None:
             group_id = int(all_users_group.id)
@@ -286,6 +319,7 @@ class EffectiveAccessLoader:
                 for user in users
                 if (include_inactive or user.is_active)
                 and user.role in {"ui_user", "ui_admin", "ui_superadmin"}
+                and user.organization_id is None
             ]
             for user_id in eligible_user_ids:
                 if all(int(group.id) != group_id for group in groups_by_user[user_id]):
@@ -308,9 +342,13 @@ class EffectiveAccessLoader:
             user_id: {} for user_id in user_ids
         }
         direct_rows = self.db.scalars(
-            select(UserS3Account).where(
+            select(UserS3Account)
+            .join(User, User.id == UserS3Account.user_id)
+            .join(S3Account, S3Account.id == UserS3Account.account_id)
+            .where(
                 UserS3Account.user_id.in_(user_ids),
                 UserS3Account.manager_role.is_not(None) | UserS3Account.portal_role.is_not(None),
+                native_resource_in_scope(S3Account, User.organization_id),
             )
         ).all()
         for link in direct_rows:
@@ -330,9 +368,13 @@ class EffectiveAccessLoader:
             return accumulators
 
         group_rows = self.db.scalars(
-            select(UiGroupS3Account).where(
+            select(UiGroupS3Account)
+            .join(UiGroup, UiGroup.id == UiGroupS3Account.group_id)
+            .join(S3Account, S3Account.id == UiGroupS3Account.account_id)
+            .where(
                 UiGroupS3Account.group_id.in_(groups.group_ids),
                 UiGroupS3Account.manager_role.is_not(None) | UiGroupS3Account.portal_role.is_not(None),
+                native_resource_in_scope(S3Account, UiGroup.organization_id),
             )
         ).all()
         for link in group_rows:
@@ -384,15 +426,24 @@ class EffectiveAccessLoader:
             select(
                 UserS3User.user_id, literal("s3_user"), UserS3User.s3_user_id,
                 UserS3User.allow_manager_browser_data_access,
-            ).where(UserS3User.user_id.in_(user_ids), UserS3User.manager_access.is_(True)),
+            )
+            .join(User, User.id == UserS3User.user_id)
+            .join(S3User, S3User.id == UserS3User.s3_user_id)
+            .where(
+                UserS3User.user_id.in_(user_ids), UserS3User.manager_access.is_(True),
+                native_resource_in_scope(S3User, User.organization_id),
+            ),
             select(
                 UserS3Connection.user_id, literal("connection"), UserS3Connection.s3_connection_id,
                 literal(False),
-            ).join(S3Connection, UserS3Connection.s3_connection_id == S3Connection.id)
+            )
+            .join(User, User.id == UserS3Connection.user_id)
+            .join(S3Connection, UserS3Connection.s3_connection_id == S3Connection.id)
             .where(
                 UserS3Connection.user_id.in_(user_ids),
                 UserS3Connection.manager_access.is_(True),
                 S3Connection.is_shared.is_(True),
+                User.organization_id.is_(None),
             ),
         )):
             add_grant(user_id, kind, resource_id, browser_allowed, direct)
@@ -402,15 +453,24 @@ class EffectiveAccessLoader:
                 select(
                     UiGroupS3User.group_id, literal("s3_user"), UiGroupS3User.s3_user_id,
                     UiGroupS3User.allow_manager_browser_data_access,
-                ).where(UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.manager_access.is_(True)),
+                )
+                .join(UiGroup, UiGroup.id == UiGroupS3User.group_id)
+                .join(S3User, S3User.id == UiGroupS3User.s3_user_id)
+                .where(
+                    UiGroupS3User.group_id.in_(groups.group_ids), UiGroupS3User.manager_access.is_(True),
+                    native_resource_in_scope(S3User, UiGroup.organization_id),
+                ),
                 select(
                     UiGroupS3Connection.group_id, literal("connection"), UiGroupS3Connection.s3_connection_id,
                     literal(False),
-                ).join(S3Connection, UiGroupS3Connection.s3_connection_id == S3Connection.id)
+                )
+                .join(UiGroup, UiGroup.id == UiGroupS3Connection.group_id)
+                .join(S3Connection, UiGroupS3Connection.s3_connection_id == S3Connection.id)
                 .where(
                     UiGroupS3Connection.group_id.in_(groups.group_ids),
                     UiGroupS3Connection.manager_access.is_(True),
                     S3Connection.is_shared.is_(True),
+                    UiGroup.organization_id.is_(None),
                 ),
             )):
                 source = EffectiveAccessSource(

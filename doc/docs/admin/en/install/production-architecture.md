@@ -15,7 +15,8 @@ The standard topology has two BucketReef runtime pools:
   `/admin`, `/ceph-admin`, and `/storage-ops` and owns scheduled jobs.
 - **User access pool** behind the user-facing host such as
   `bucketreef.example.com`. The `user` deployment profile mounts `/manager`,
-  `/portal`, and `/browser` and does not own scheduled jobs.
+  `/portal`, and `/browser` and does not own scheduled jobs. It can optionally
+  mount `/organization` for explicitly delegated users.
 
 Run two or more backend/frontend instances per pool when high availability is
 required. Both pools must point at the same PostgreSQL database and use the same
@@ -41,8 +42,9 @@ See [deployment configuration](../configuration/deployment.md).
 
 Ceph RGW is intentionally shown as one external dependency. User runtimes use
 S3/IAM according to the selected execution context. Administration runtimes use
-RGW Admin Ops only for features that require it; do not grant write caps merely
-because the endpoint is registered in BucketReef.
+RGW Admin Ops only for features that require it. A user runtime serving
+Organization also needs Admin Ops for its qualified allocation endpoints. Do
+not grant write caps merely because the endpoint is registered in BucketReef.
 
 ## Dedicated Ceph Admin alternative
 

@@ -154,6 +154,7 @@ type PaginatedS3UsersResponse = PaginatedResponse<S3User>;
 type S3UserSortBy = "name" | "uid" | "email" | "created_at";
 
 type ListS3UsersParams = {
+  organization_id?: number;
   page?: number;
   page_size?: number;
   search?: string;

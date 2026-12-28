@@ -54,6 +54,7 @@ S3AccountSortBy = Literal["name", "rgw_account_id"]
 
 
 class S3AccountListingRequest(AdminManagedEntityListingRequest):
+    organization_id: int | None = Field(default=None, gt=0)
     sort_by: S3AccountSortBy = "name"
     include_rgw_details: bool = Field(
         default=False,

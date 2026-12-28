@@ -10,14 +10,31 @@ All runtimes sharing the installation database use the applied values and locks.
 
 | Profile | Surfaces |
 | --- | --- |
-| `full` | `admin`, `ceph_admin`, `storage_ops`, `manager`, `portal`, `browser` |
+| `full` | `admin`, `ceph_admin`, `storage_ops`, `manager`, `portal`, `browser`, `organization` |
 | `admin` | `admin`, `ceph_admin`, `storage_ops` |
 | `user` | `manager`, `portal`, `browser` |
 
 Set `RUNTIME_SURFACES` to a JSON array, or set the Helm value `runtimeSurfaces`
 to a YAML list. The full profile accepts any subset. The admin profile can
-omit `ceph_admin`. The user profile has a fixed set of surfaces. Portal requires
-both a runtime exposing `portal` and the shared `portal_enabled` setting.
+omit `ceph_admin`. The user profile also permits `organization`. The default
+user profile is unchanged. Individual workspaces require both the runtime
+surface and their shared feature setting.
+
+To expose delegated administration on a user instance, set
+`RUNTIME_SURFACES=["manager","portal","browser","organization"]` in its
+Compose environment or `runtimeSurfaces: [manager, portal, browser, organization]`
+in its Helm values. Enable `organizations_enabled` on the shared installation
+and assign explicit Organization Admin grants. Serve `/organization` through
+the frontend's usual SPA fallback and proxy `/api/organizations` to that same
+instance, including the trusted origin and session cookies as for other UI
+routes. The bundled frontend proxy and chart ingress already route these
+paths. The user instance does not mount `/api/admin`, `/api/ceph-admin`, or
+the scheduled reconciliation jobs.
+
+Provisioning and quota changes require the user backend to reach the specific
+canonical RGW Admin Ops endpoints with the installation's configured service
+credentials. Keep scheduled jobs and provider remediation on the admin
+runtime. Both runtimes must use the same PostgreSQL database and key rings.
 
 ## Apply a revision
 
@@ -55,7 +72,8 @@ preserving its current values. The supported switches are `manager_enabled`,
 `managed_rgw_accounts_enabled`, `managed_rgw_users_enabled`,
 `shared_s3_connections_enabled`, `private_s3_connections_enabled`,
 `openstack_enabled`, `ceph_admin_enabled`, `storage_ops_enabled`,
-`browser_enabled`, `portal_enabled`, `cost_enabled`, and `endpoint_status_enabled`.
+`browser_enabled`, `portal_enabled`, `organizations_enabled`, `cost_enabled`, and
+`endpoint_status_enabled`.
 
 On a fresh installation, direct RGW Account management is enabled. Standalone
 RGW Users, shared Admin-managed S3 connections, private user-owned S3

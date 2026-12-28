@@ -36,6 +36,7 @@ class UserNotificationsService:
         storage_endpoint_id: Optional[int] = None,
         s3_account_id: Optional[int] = None,
         s3_user_id: Optional[int] = None,
+        organization_id: int | None = None,
     ) -> int:
         """Create one idempotent notification per user for a shared event."""
         created = 0
@@ -67,6 +68,7 @@ class UserNotificationsService:
                 storage_endpoint_id=storage_endpoint_id,
                 s3_account_id=s3_account_id,
                 s3_user_id=s3_user_id,
+                organization_id=organization_id,
                 event_key=event_key,
                 payload=payload,
                 created_at=created_at,
@@ -216,12 +218,20 @@ class UserNotificationsService:
         alert_s3_user_ids = {int(item) for item in access.s3_user_ids}
         global_watch = bool(
             user.is_active
+            and user.organization_id is None
             and user.quota_alerts_global_watch
             and user.role in {UserRole.UI_ADMIN.value, UserRole.UI_SUPERADMIN.value}
         )
 
         visibility_filters = [UserNotification.subject_type.is_(None)]
-        if user.is_active and user.role in {
+        organization_alerts = UserNotification.subject_type == "organization"
+        if global_watch:
+            visibility_filters.append(organization_alerts & UserNotification.organization_id.is_not(None))
+        else:
+            delegated = EffectiveAccessService(self.db).organization_admin_ids(user)
+            if delegated:
+                visibility_filters.append(organization_alerts & UserNotification.organization_id.in_(delegated))
+        if user.is_active and user.organization_id is None and user.role in {
             UserRole.UI_ADMIN.value,
             UserRole.UI_SUPERADMIN.value,
         }:

@@ -18,6 +18,7 @@ from app.services.access_context_contracts import ManagerActor, ManagerSessionPr
 
 from app.services import effective_access_service
 from app.services.api_token_service import ApiTokenService
+from app.services.organization_scope import has_allocated_native_resources
 from app.services.auth_session_service import AuthSessionError, AuthSessionService
 from app.services.session_service import SessionService
 from app.services.webauthn_service import WebAuthnService
@@ -130,6 +131,8 @@ def _resolve_cookie(db: Session, token: str, request: Request) -> ManagerActor:
         if not AuthSessionService(db).validate_csrf(auth_session, submitted):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
     if token_type == "s3_access":
+        if has_allocated_native_resources(db):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access-key login is disabled")
         return SessionService(db).to_principal(principal)
     return principal
 
@@ -157,13 +160,13 @@ def get_current_user(actor: ManagerActor = Depends(get_current_actor)) -> User:
 
 
 def get_current_ui_admin(user: User = Depends(get_current_user)) -> User:
-    if not is_admin_ui_role(user.role):
+    if user.organization_id is not None or not is_admin_ui_role(user.role):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     return user
 
 
 def get_current_ui_superadmin(user: User = Depends(get_current_user)) -> User:
-    if not is_superadmin_ui_role(user.role):
+    if user.organization_id is not None or not is_superadmin_ui_role(user.role):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     return user
 

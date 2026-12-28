@@ -49,6 +49,7 @@ const baseSettings: GeneralSettings = {
   browser_portal_enabled: false,
   browser_ceph_admin_enabled: true,
   portal_enabled: false,
+  organizations_enabled: false,
   cost_enabled: false,
   endpoint_status_enabled: false,
   quota_alerts_enabled: false,
@@ -453,9 +454,28 @@ describe("resolveAvailableWorkspacesWithFlags", () => {
     const access: WorkspaceAccess = {
       admin: unavailable, ceph_admin: unavailable, storage_ops: unavailable,
       manager: unavailable, browser: unavailable, portal: unavailable,
+      organization: unavailable,
       default_workspace: null, openstack_connect_available: allowed,
     };
     expect(resolvePostLoginPathWithWorkspaceAccess(user, baseSettings, access)).toBe(allowed ? "/profile?tab=openstack" : "/no-access");
+  });
+
+  it("uses the Organization workspace only when the runtime, feature and grant agree", () => {
+    const user: SessionUser = { id: 15, role: "ui_user", effective_access: effectiveAccess() };
+    const unavailable = { available: false, context_count: 0 };
+    const access: WorkspaceAccess = {
+      admin: unavailable, ceph_admin: unavailable, storage_ops: unavailable, manager: unavailable,
+      browser: unavailable, portal: unavailable,
+      organization: { available: true, context_count: 2 },
+      default_workspace: "organization",
+    };
+    expect(resolvePostLoginPathWithWorkspaceAccess(user, { ...baseSettings, organizations_enabled: true }, access))
+      .toBe("/organization");
+    expect(resolvePostLoginPathWithWorkspaceAccess(user, { ...baseSettings, organizations_enabled: false }, access))
+      .toBe("/no-access");
+    expect(resolvePostLoginPathWithWorkspaceAccess(user, { ...baseSettings, organizations_enabled: true }, {
+      ...access, organization: unavailable, default_workspace: null,
+    })).toBe("/no-access");
   });
 
   it("routes a user with no UI role to the dedicated no-access state", () => {

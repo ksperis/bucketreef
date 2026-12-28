@@ -41,6 +41,32 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
     }
+    storage_allocations {
+        integer id PK "NN"
+        integer organization_id FK "NN"
+        integer storage_endpoint_id FK "NN"
+        bigint capacity_bytes "NN"
+        boolean reconciliation_required "NN; default=0"
+        datetime created_at "NN"
+        datetime updated_at "NN"
+    }
+    storage_allocation_operations {
+        varchar_36 id PK "NN"
+        integer allocation_id FK "NN"
+        integer requested_by_user_id FK
+        varchar_12 resource_kind "NN"
+        integer resource_id
+        varchar rgw_identifier "NN"
+        varchar rgw_tenant "NN"
+        varchar_12 action "NN"
+        varchar_12 state "NN"
+        varchar_64 request_fingerprint
+        bigint expected_bytes
+        bigint target_bytes
+        bigint reserved_bytes "NN"
+        datetime created_at "NN"
+        datetime updated_at "NN"
+    }
     key_rotation_intents {
         integer id PK "NN"
         integer endpoint_id FK "NN"
@@ -88,6 +114,8 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
         integer storage_endpoint_id FK "NN"
+        integer storage_allocation_id FK
+        bigint allocated_quota_bytes
         json portal_settings_override
         boolean portal_settings_delegated "NN; default=0"
         boolean portal_collaborator_role_management_delegated "NN; default=0"
@@ -166,6 +194,8 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
         integer storage_endpoint_id FK "NN"
+        integer storage_allocation_id FK
+        bigint allocated_quota_bytes
         boolean allow_bucket_quota_management
         boolean allow_access_key_management
         boolean allow_access_key_metadata
@@ -359,6 +389,9 @@ erDiagram
     auth_sessions {
         varchar id PK "external reference"
     }
+    organizations {
+        integer id PK "external reference"
+    }
     ui_groups {
         integer id PK "external reference"
     }
@@ -366,10 +399,15 @@ erDiagram
         integer id PK "external reference"
     }
     endpoint_service_identities }o--|| storage_endpoints : "endpoint_id to id; ON DELETE CASCADE"
+    storage_allocations }o--|| organizations : "organization_id to id; ON DELETE RESTRICT"
+    storage_allocations }o--|| storage_endpoints : "storage_endpoint_id to id; ON DELETE RESTRICT"
+    storage_allocation_operations }o--|| storage_allocations : "allocation_id to id; ON DELETE RESTRICT"
+    storage_allocation_operations }o--o| users : "requested_by_user_id to id; ON DELETE SET NULL"
     key_rotation_intents }o--|| storage_endpoints : "endpoint_id to id; ON DELETE CASCADE"
     manager_access_key_metadata }o--o| s3_accounts : "account_id to id; ON DELETE CASCADE"
     manager_access_key_metadata }o--o| s3_users : "s3_user_id to id; ON DELETE CASCADE"
     s3_accounts }o--|| storage_endpoints : "storage_endpoint_id to id"
+    s3_accounts }o--o| storage_allocations : "storage_allocation_id to id; ON DELETE RESTRICT"
     s3_account_import_intents }o--|| storage_endpoints : "storage_endpoint_id to id"
     s3_account_deletions o|--|| s3_accounts : "account_id to id; ON DELETE CASCADE"
     user_s3_accounts }o--|| users : "user_id to id; ON DELETE CASCADE"
@@ -377,6 +415,7 @@ erDiagram
     account_iam_users }o--|| users : "user_id to id"
     account_iam_users }o--|| s3_accounts : "account_id to id"
     s3_users }o--|| storage_endpoints : "storage_endpoint_id to id"
+    s3_users }o--o| storage_allocations : "storage_allocation_id to id; ON DELETE RESTRICT"
     s3_user_import_intents }o--|| storage_endpoints : "storage_endpoint_id to id"
     s3_user_deletions o|--|| s3_users : "s3_user_id to id; ON DELETE CASCADE"
     user_s3_users }o--|| users : "user_id to id; ON DELETE CASCADE"

@@ -120,7 +120,7 @@ export default function LoginPage() {
     sessionUser: SessionUser,
     settings: GeneralSettings
   ): Promise<string> => {
-    if (!runtimeSurfaces.manager && !runtimeSurfaces.portal && !runtimeSurfaces.browser) {
+    if (!runtimeSurfaces.manager && !runtimeSurfaces.portal && !runtimeSurfaces.browser && !runtimeSurfaces.organization) {
       return resolvePostLoginPath(sessionUser, settings, runtimeSurfaces);
     }
     try {

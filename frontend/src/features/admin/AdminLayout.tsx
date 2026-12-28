@@ -134,6 +134,7 @@ export const buildAdminNav = (
     {
       label: text("Managed Tenants"),
       links: [
+        ...(import.meta.env.MODE === "demo" ? [] : [pageLink(ADMIN_PAGE_CONTRACTS.organizations, text)]),
         ...(managedRgwAccountsEnabled ? [pageLink(ADMIN_PAGE_CONTRACTS.accounts, text)] : []),
         ...(managedRgwUsersEnabled ? [pageLink(ADMIN_PAGE_CONTRACTS["rgw-users"], text)] : []),
         pageLink(ADMIN_PAGE_CONTRACTS.metrics, text),

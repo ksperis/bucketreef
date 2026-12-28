@@ -19,6 +19,7 @@ class AuditLog(Base):
         Index("ix_audit_logs_context_kind_id_id", "context_kind", "context_id", "id"),
         Index("ix_audit_logs_user_id_id", "user_id", "id"),
         Index("ix_audit_logs_user_role_id", "user_role", "id"),
+        Index("ix_audit_logs_organization_id_id", "organization_id", "id"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -29,6 +30,9 @@ class AuditLog(Base):
         nullable=True,
     )
     user_email = Column(String, nullable=False)
+    organization_id = Column(Integer, ForeignKey(
+        "organizations.id", name="fk_audit_logs_organization_id", ondelete="SET NULL",
+    ), nullable=True)
     user_role = Column(String, nullable=False)
     scope = Column(String, nullable=False)  # e.g. admin / manager
     action = Column(String, nullable=False)

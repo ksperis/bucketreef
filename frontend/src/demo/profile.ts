@@ -10,6 +10,7 @@ export function demoRuntimeSurfaces(): RuntimeSurfaces {
     manager: true,
     portal: true,
     browser: true,
+    organization: false,
   };
 }
 

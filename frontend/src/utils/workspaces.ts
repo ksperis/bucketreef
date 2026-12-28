@@ -25,7 +25,7 @@ const SUPERADMIN_ROLE = "ui_superadmin";
 const ADMIN_ROLE = "ui_admin";
 const USER_ROLE = "ui_user";
 
-export type WorkspaceId = "admin" | "ceph-admin" | "storage-ops" | "manager" | "portal" | "browser";
+export type WorkspaceId = "admin" | "ceph-admin" | "storage-ops" | "manager" | "portal" | "browser" | "organization";
 
 type WorkspaceOption = {
   id: WorkspaceId;
@@ -37,6 +37,7 @@ export type WorkspaceContextAvailability = {
   manager: boolean;
   browser: boolean;
   portal?: boolean;
+  organization?: boolean;
 };
 
 export type SessionUser = {
@@ -75,6 +76,7 @@ const ALL_WORKSPACES: WorkspaceOption[] = [
   { id: "manager", label: "Manager (admin tenant)", path: "/manager" },
   { id: "portal", label: "Portal (self-service)", path: "/portal" },
   { id: "browser", label: "Browser (objects)", path: "/browser" },
+  { id: "organization", label: "Organization", path: "/organization" },
 ];
 
 export function isSuperAdminRole(role?: UiRole | null): boolean {
@@ -137,7 +139,8 @@ export function readStoredWorkspaceId(): WorkspaceId | null {
     stored === "storage-ops" ||
     stored === "manager" ||
     stored === "portal" ||
-    stored === "browser"
+    stored === "browser" ||
+    stored === "organization"
   ) {
     return stored;
   }
@@ -214,6 +217,7 @@ function resolveAvailableWorkspaces(
       if (workspace.id === "manager") return hasManagerAccess;
       if (workspace.id === "portal") return resolvedPortalAccess;
       if (workspace.id === "browser") return hasBrowserAccess;
+      if (workspace.id === "organization") return Boolean(contextAvailability?.organization);
       return workspace.id === "admin";
     });
   }
@@ -224,6 +228,7 @@ function resolveAvailableWorkspaces(
     if (workspace.id === "manager") return hasManagerAccess;
     if (workspace.id === "portal") return resolvedPortalAccess;
     if (workspace.id === "browser") return hasBrowserAccess;
+    if (workspace.id === "organization") return Boolean(contextAvailability?.organization);
     return false;
   });
 }
@@ -243,6 +248,7 @@ export function resolveAvailableWorkspacesWithFlags(
       return runtimeSurfaces.storage_ops && generalSettings.storage_ops_enabled;
     }
     if (workspace.id === "portal") return runtimeSurfaces.portal && generalSettings.portal_enabled;
+    if (workspace.id === "organization") return runtimeSurfaces.organization && generalSettings.organizations_enabled;
     if (workspace.id === "manager") return runtimeSurfaces.manager && generalSettings.manager_enabled;
     if (workspace.id === "browser") {
       return runtimeSurfaces.browser && generalSettings.browser_enabled && generalSettings.browser_root_enabled;
@@ -363,6 +369,7 @@ export function resolvePostLoginPathWithWorkspaceAccess(
     manager: access.manager.available,
     browser: access.browser.available,
     portal: access.portal.available,
+    organization: access.organization.available,
   }, runtimeSurfaces).filter((workspace) => {
     if (workspace.id === "admin") return access.admin.available;
     if (workspace.id === "ceph-admin") return access.ceph_admin.available;

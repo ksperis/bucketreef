@@ -37,6 +37,7 @@ const WORKSPACE_GUIDES: Partial<Record<WorkspaceId, DocumentationGuide>> = {
 };
 
 const ROUTE_TARGETS: Array<{ prefix: string; target: DocumentationTarget }> = [
+  { prefix: "/organization", target: { guide: "admin", page: "platform/organizations" } },
   { prefix: "/admin/production-readiness", target: { guide: "admin", page: "operations/production-checks" } },
   { prefix: "/admin/onboarding", target: { guide: "admin", page: "getting-started" } },
   { prefix: "/admin/endpoint-status", target: { guide: "admin", page: "platform/endpoint-status" } },

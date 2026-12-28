@@ -179,6 +179,7 @@ function bucketWorkbenchRules(): MockRule[] {
         browser: { available: true, context_count: 2 },
         portal: { available: true, context_count: 1 },
         default_workspace: "manager",
+        organization: { available: false, context_count: 0 },
       },
     },
     {

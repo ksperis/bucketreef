@@ -64,8 +64,8 @@ Ceph RGW is a primary target, especially when RGW Accounts are available.
 
 Manager updates an individual bucket through `PUT /admin/bucket`. Ceph requires
 the Admin Ops identity signing that request to have `buckets=write`.
-`accounts=write` authorizes account-level quota operations, but it does not
-authorize an individual bucket quota update.
+`accounts=write` authorizes account-level quota operations on releases that
+implement them. It does not authorize an individual bucket quota update.
 
 The `accounts` capability requires **Ceph Squid 19.2.3 or later** on both the RGW
 daemons serving the endpoint and the `radosgw-admin` CLI. See the
@@ -78,10 +78,36 @@ radosgw-admin user create --uid="bkr-admin" --display-name="BucketReef Admin Ops
   --caps="users=read,write;accounts=read,write"
 ```
 
-This enables provisioning, account/user quotas and managed technical identities.
+This enables provisioning, quota operations implemented by the target release,
+and managed technical identities.
 Individual bucket quota changes remain unavailable until `buckets=write` is added.
 Runtime reads and monitoring use separate restricted identities. Admin Ops does
 not need Usage capabilities. Ceph Admin remains separately authorized and always uses externally supplied keys.
+
+### Ceph compatibility for storage allocations
+
+The allocation pilot uses one canonical, standalone Ceph endpoint per zone.
+Configure its actual RGW zone ID, leave the realm ID unset, and use the same
+canonical URL for S3 and Admin Ops. The Admin Ops identity needs `zone=read`
+for live topology verification and `buckets=read` to verify usage before
+quota reductions. Endpoints in a realm and additional registrations for the
+same zone are ineligible. Quiesce legacy administrative changes when first
+registering and qualifying the canonical endpoint.
+
+The validated targets are **Umbrella 21.2.0 for RGW Accounts and standalone RGW
+Users** and **Squid 19.2.3 for standalone RGW Users**. The Account pilot requires
+the RGW `Server: Ceph Object Gateway (umbrella)` header on the authenticated zone
+response. Preserve that header through the reverse proxy and use a homogeneous
+RGW release behind the endpoint. Squid 19.2.3 can acknowledge an Account quota
+request without applying it; Tentacle 20.2.2 accepts small quotas but can
+truncate larger values to 32 bits. The `accounts` capability alone does not
+establish Account quota support. RHCS backports have not been qualified.
+
+Allocated quota is committed only after RGW returns the verified native
+identity, an enabled limit, and the exact requested byte count. A timeout after
+a possible write retains the reservation. The existing quota monitor cron
+rechecks native state; ambiguous provisioning remains pending for provider
+review and does not trigger a retry or an automatic purge.
 
 ### Advanced: restrict Admin Ops permissions
 

@@ -151,6 +151,8 @@ class UserQueryService:
     ) -> PaginatedUsersResponse:
         search_value = request.search.strip() if isinstance(request.search, str) else ""
         statement = self._apply_search(select(User), search_value)
+        if request.organization_id is not None:
+            statement = statement.where(User.organization_id == request.organization_id)
         rows, total, has_next = paginate_scalars(
             self.db,
             statement,

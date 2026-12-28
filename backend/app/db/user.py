@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, Integer, JSON, LargeBinary, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, JSON, LargeBinary, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -42,6 +42,10 @@ class User(UiPrincipalAccessMixin, Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", name="fk_users_organization_id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
     email = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
     picture_url = Column(String, nullable=True)

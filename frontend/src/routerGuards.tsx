@@ -19,6 +19,7 @@ import {
   isAdminLikeRole,
   readStoredUser,
   resolvePostLoginPath,
+  resolvePostLoginPathWithWorkspaceAccess,
   setSessionUserCache,
   type SessionUser,
 } from "./utils/workspaces";
@@ -80,10 +81,23 @@ export function RequireRole({ roles }: { roles: string[] }) {
 export function RoleRedirect() {
   const { user } = useSession();
   const { generalSettings, runtimeSurfaces, loading, runtimeSurfacesLoading } = useGeneralSettings();
+  const [workspaceAccess, setWorkspaceAccess] = useState<Awaited<ReturnType<typeof getWorkspaceAccess>> | null>();
+  const requiresWorkspaceAccess = Boolean(user?.role && user.authType !== "s3_session"
+    && generalSettings.organizations_enabled && runtimeSurfaces.organization);
+  useEffect(() => {
+    if (!requiresWorkspaceAccess || loading || runtimeSurfacesLoading) return;
+    let active = true;
+    void getWorkspaceAccess()
+      .then((access) => { if (active) setWorkspaceAccess(access); })
+      .catch(() => { if (active) setWorkspaceAccess(null); });
+    return () => { active = false; };
+  }, [loading, requiresWorkspaceAccess, runtimeSurfacesLoading, user?.id]);
   const destination =
-    loading || runtimeSurfacesLoading
+    loading || runtimeSurfacesLoading || (requiresWorkspaceAccess && workspaceAccess === undefined)
       ? null
-      : resolvePostLoginPath(user, generalSettings, runtimeSurfaces);
+      : requiresWorkspaceAccess && workspaceAccess
+        ? resolvePostLoginPathWithWorkspaceAccess(user, generalSettings, workspaceAccess, runtimeSurfaces)
+        : resolvePostLoginPath(user, generalSettings, runtimeSurfaces);
   useEffect(() => {
     if (!destination) return;
     prefetchWorkspaceBranch(destination);

@@ -17,6 +17,7 @@ _PROFILE_SURFACES: dict[DeploymentProfile, dict[RuntimeSurface, bool]] = {
         "manager": False,
         "portal": False,
         "browser": False,
+        "organization": False,
     },
     "user": {
         "admin": False,

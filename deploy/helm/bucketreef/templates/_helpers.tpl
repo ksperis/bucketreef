@@ -45,15 +45,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- $surfaces := .Values.runtimeSurfaces -}}
 {{- if ne (len $surfaces) (len (uniq $surfaces)) -}}{{- fail "runtimeSurfaces contains duplicates." -}}{{- end -}}
 {{- range $surface := $surfaces -}}
-{{- if not (has $surface (list "admin" "ceph_admin" "storage_ops" "manager" "portal" "browser")) -}}
+{{- if not (has $surface (list "admin" "ceph_admin" "storage_ops" "manager" "portal" "browser" "organization")) -}}
 {{- fail "runtimeSurfaces contains an unknown surface." -}}
 {{- end -}}
 {{- end -}}
 {{- if and (eq $profile "admin") (not (or (eq (join "," (sortAlpha $surfaces)) "admin,ceph_admin,storage_ops") (eq (join "," (sortAlpha $surfaces)) "admin,storage_ops"))) -}}
 {{- fail "The admin profile requires admin and storage_ops and permits ceph_admin." -}}
 {{- end -}}
-{{- if and (eq $profile "user") (not (eq (join "," (sortAlpha $surfaces)) "browser,manager,portal")) -}}
-{{- fail "The user profile requires browser, manager and portal only." -}}
+{{- if and (eq $profile "user") (not (eq (join "," (sortAlpha (without $surfaces "organization"))) "browser,manager,portal")) -}}
+{{- fail "The user profile requires browser, manager and portal and permits organization." -}}
 {{- end -}}
 {{- $_ := set $env "RUNTIME_SURFACES" (toJson $surfaces) -}}
 {{- else if not (kindIs "invalid" .Values.runtimeSurfaces) -}}

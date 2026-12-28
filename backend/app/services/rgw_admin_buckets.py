@@ -176,8 +176,14 @@ class RGWAdminBucketOperations:
         uid: Optional[str] = None,
         with_stats: bool = False,
         tenant: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        *,
+        account_id: Optional[str] = None,
+    ) -> Dict[str, Any] | list[Any]:
         params: Dict[str, Any] = {"format": "json"}
+        if account_id:
+            if uid or tenant:
+                raise ValueError("An account bucket listing cannot also select a user or tenant.")
+            params["account-id"] = account_id
         if uid:
             params["uid"] = rgw_qualified_uid(uid, tenant)
         timeout: Optional[float] = None

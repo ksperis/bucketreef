@@ -6,6 +6,7 @@ from typing import Optional
 
 from sqlalchemy import (
     Boolean,
+    BigInteger,
     CheckConstraint,
     Column,
     ForeignKey,
@@ -39,6 +40,11 @@ class S3Account(Base):
             "rgw_user_uid = TRIM(rgw_user_uid) AND LENGTH(rgw_user_uid) > 0",
             name="ck_s3_accounts_rgw_user_uid_canonical",
         ),
+        CheckConstraint(
+            "(storage_allocation_id IS NULL AND allocated_quota_bytes IS NULL) OR "
+            "(storage_allocation_id IS NOT NULL AND allocated_quota_bytes IS NOT NULL AND allocated_quota_bytes > 0)",
+            name="ck_s3_accounts_allocation_quota",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -53,6 +59,11 @@ class S3Account(Base):
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
     storage_endpoint_id = Column(Integer, ForeignKey("storage_endpoints.id"), nullable=False)
+    storage_allocation_id = Column(
+        Integer, ForeignKey("storage_allocations.id", name="fk_s3_accounts_storage_allocation_id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
+    allocated_quota_bytes = Column(BigInteger, nullable=True)
     portal_settings_override = Column(JSON(none_as_null=True), nullable=True)
     portal_settings_delegated = Column(Boolean, default=False, nullable=False, server_default="0")
     portal_collaborator_role_management_delegated = Column(

@@ -106,6 +106,7 @@ type PaginatedS3AccountsResponse = PaginatedResponse<S3Account>;
 type S3AccountSortBy = "name" | "rgw_account_id";
 
 type ListS3AccountsParams = {
+  organization_id?: number;
   page?: number;
   page_size?: number;
   search?: string;

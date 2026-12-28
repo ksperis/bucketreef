@@ -1,0 +1,194 @@
+/* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import client from "./client";
+import type { AccessAuditRow } from "./accessAudit";
+import type { PaginatedResponse } from "./types";
+
+export type OrganizationForm = { name: string; description: string | null; is_active: boolean };
+export type OrganizationSummary = OrganizationForm & { id: number };
+export type OrganizationPrincipal = { id: number; name: string };
+export type PrincipalKind = "user" | "group";
+export type NativeResourceKind = "account" | "s3_user";
+
+export type OrganizationResource = {
+  kind: NativeResourceKind;
+  id: number;
+  name: string;
+  description: string | null;
+  rgw_identifier: string;
+  rgw_tenant: string;
+  quota_bytes: number;
+};
+
+export type StorageAllocation = {
+  id: number;
+  storage_endpoint_id: number;
+  storage_endpoint_name: string;
+  capacity_bytes: number;
+  assigned_bytes: number;
+  reserved_bytes: number;
+  available_bytes: number;
+  reconciliation_required: boolean;
+  resources: OrganizationResource[];
+};
+
+export type OrganizationDetail = OrganizationSummary & {
+  allocations: StorageAllocation[];
+  users: OrganizationPrincipal[];
+  groups: OrganizationPrincipal[];
+  user_admins: OrganizationPrincipal[];
+  group_admins: OrganizationPrincipal[];
+};
+
+export type OrganizationMember = OrganizationPrincipal & { is_active: boolean; can_disable: boolean };
+export type OrganizationGroup = OrganizationPrincipal & {
+  description: string | null;
+  user_ids: number[];
+  membership_editable: boolean;
+};
+export type DelegatedOrganization = OrganizationSummary & {
+  allocations: StorageAllocation[];
+  users: OrganizationMember[];
+  groups: OrganizationGroup[];
+  can_provision_accounts: boolean;
+  can_provision_s3_users: boolean;
+};
+export type DelegatedWorkspaceGrant = {
+  principal_kind: PrincipalKind;
+  principal_id: number;
+  manager_role: "account_administrator" | null;
+  manager_access: boolean;
+  portal_role: "portal_user" | "portal_manager" | null;
+  browser_mode: "portal" | "personal_iam" | "personal_key" | "account_root" | "shared_key" | null;
+  provider_managed: boolean;
+};
+
+export type AttachmentPreview = {
+  blockers: string[];
+  quota_bytes: number | null;
+  available_bytes: number | null;
+};
+
+export type AllocationOperation = {
+  id: string;
+  resource_id: number | null;
+  resource_kind: NativeResourceKind;
+  rgw_identifier: string;
+  rgw_tenant: string;
+  action: "attach" | "provision" | "quota" | "delete";
+  state: "reserved" | "applying" | "uncertain" | "confirmed" | "failed";
+  target_bytes: number | null;
+  reserved_bytes: number;
+};
+
+export type OrganizationUsage = {
+  used_bytes: number | null;
+  observed_resources: number;
+  fresh_resources: number;
+  total_resources: number;
+  oldest_sample_at: string | null;
+  latest_sample_at: string | null;
+  state: "empty" | "missing" | "partial" | "stale" | "fresh";
+};
+
+export type OrganizationReport = {
+  month: string;
+  usage: OrganizationUsage;
+  cost_enabled: boolean;
+  estimated_cost: number | null;
+  currency: string | null;
+  allocations: {
+    allocation_id: number;
+    endpoint_name: string;
+    usage: OrganizationUsage;
+    cost: { total_cost: number | null; currency: string } | null;
+    cost_storage_resource_days: number;
+    cost_traffic_resource_days: number;
+    cost_expected_resource_days: number;
+  }[];
+};
+
+export type OrganizationAuditEvent = {
+  id: number;
+  created_at: string;
+  action: string;
+  actor_id: number | null;
+  actor_kind: "delegate" | "provider" | "scheduler";
+  status: "success" | "failure" | "partial";
+  allocation_id: number | null;
+  principal_id: number | null;
+  principal_kind: PrincipalKind | null;
+  resource_id: number | null;
+  resource_kind: NativeResourceKind | null;
+  operation_id: string | null;
+  previous_bytes: number | null;
+  target_bytes: number | null;
+  previous_state: string | null;
+  outcome: string | null;
+};
+
+const providerPath = "/admin/organizations";
+const delegatedPath = "/organizations";
+
+export async function listDelegatedOrganizations(signal?: AbortSignal): Promise<OrganizationSummary[]> {
+  return (await client.get<OrganizationSummary[]>(delegatedPath, { signal })).data;
+}
+
+export async function getDelegatedOrganization(id: number, signal?: AbortSignal): Promise<DelegatedOrganization> {
+  return (await client.get<DelegatedOrganization>(organizationPath(id), { signal })).data;
+}
+
+export const organizationPath = (orgId: number) => `${delegatedPath}/${orgId}`;
+
+export async function getOrganizationReport(id: number, month: string, signal: AbortSignal): Promise<OrganizationReport> {
+  const { data } = await client.get<OrganizationReport>(`${organizationPath(id)}/report`, {
+    signal, params: { month: month || undefined },
+  });
+  return data;
+}
+
+export async function downloadOrganizationReport(id: number, month: string): Promise<Blob> {
+  const { data } = await client.get<Blob>(`${organizationPath(id)}/report.csv`, {
+    responseType: "blob", params: { month: month || undefined },
+  });
+  return data;
+}
+
+export async function listOrganizationAudit(
+  id: number, params: { allocation_id?: number; outcome?: string; cursor?: number }, signal: AbortSignal,
+): Promise<OrganizationAuditEvent[]> {
+  return (await client.get<OrganizationAuditEvent[]>(`${organizationPath(id)}/audit`, { params, signal })).data;
+}
+
+export async function listOrganizationEffectiveAccess(
+  id: number, page: number, signal: AbortSignal,
+): Promise<PaginatedResponse<AccessAuditRow>> {
+  return (await client.get<PaginatedResponse<AccessAuditRow>>(`${organizationPath(id)}/access-audit`, {
+    params: { page }, signal,
+  })).data;
+}
+
+export async function listOrganizations(): Promise<OrganizationSummary[]> {
+  return (await client.get<OrganizationSummary[]>(providerPath)).data;
+}
+
+export async function getOrganization(id: number, signal?: AbortSignal): Promise<OrganizationDetail> {
+  return (await client.get<OrganizationDetail>(`${providerPath}/${id}`, { signal })).data;
+}
+
+export async function saveOrganization(form: OrganizationForm, id?: number): Promise<OrganizationSummary> {
+  const response = id === undefined
+    ? await client.post<OrganizationSummary>(providerPath, form)
+    : await client.put<OrganizationSummary>(`${providerPath}/${id}`, form);
+  return response.data;
+}
+
+export const organizationPrincipalPath = (orgId: number, kind: PrincipalKind, id: number) =>
+  `${providerPath}/${orgId}/principals/${kind}/${id}`;
+
+export const organizationAdminPath = (orgId: number, kind: PrincipalKind, id: number) =>
+  `${providerPath}/${orgId}/administrators/${kind}/${id}`;
+
+export const organizationAllocationsPath = (orgId: number) => `${providerPath}/${orgId}/allocations`;
+
+export const allocationResourcePath = (allocationPath: string, kind: NativeResourceKind, resourceId: number) =>
+  `${allocationPath}/resources/${kind}/${resourceId}`;

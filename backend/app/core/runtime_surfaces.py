@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from app.core.config import Settings
 
-RuntimeSurface = Literal["admin", "ceph_admin", "storage_ops", "manager", "portal", "browser"]
+RuntimeSurface = Literal["admin", "ceph_admin", "storage_ops", "manager", "portal", "browser", "organization"]
 
 _ADMIN_SURFACES = frozenset(("admin", "ceph_admin", "storage_ops"))
 _USER_SURFACES = frozenset(("manager", "portal", "browser"))
 PROFILE_SURFACES = {
-    "full": _ADMIN_SURFACES | _USER_SURFACES,
+    "full": _ADMIN_SURFACES | _USER_SURFACES | {"organization"},
     "admin": _ADMIN_SURFACES,
     "user": _USER_SURFACES,
 }
@@ -26,8 +26,8 @@ def validate_runtime_surfaces(profile: str, surfaces: list[RuntimeSurface] | Non
         raise ValueError("RUNTIME_SURFACES must not contain duplicate surfaces.")
     if profile == "admin" and selected not in (_ADMIN_SURFACES, _ADMIN_SURFACES - {"ceph_admin"}):
         raise ValueError("The admin profile requires admin and storage_ops and permits ceph_admin.")
-    if profile == "user" and selected != _USER_SURFACES:
-        raise ValueError("The user profile requires manager, portal and browser only.")
+    if profile == "user" and selected - {"organization"} != _USER_SURFACES:
+        raise ValueError("The user profile requires manager, portal and browser and permits organization.")
 
 
 def runtime_surface_enabled(settings: Settings, surface: RuntimeSurface) -> bool:

@@ -44,6 +44,8 @@ from app.routers.admin import usage_history as admin_usage_history
 from app.routers.admin import usage_stats as admin_usage_stats
 from app.routers.admin import users as admin_users
 from app.routers.admin import groups as admin_groups
+from app.routers.admin import organizations as admin_organizations
+from app.routers import organizations
 from app.routers.admin import s3_users as admin_s3_users
 from app.routers.admin import s3_connections as admin_s3_connections
 from app.routers.admin import tag_definitions as admin_tag_definitions
@@ -269,6 +271,10 @@ if runtime_surface_enabled(settings, "admin"):
     app.include_router(auth_api_tokens.router, prefix=f"{settings.api_prefix}/auth", tags=["auth"])
 if runtime_surface_enabled(settings, "admin") or ceph_admin_only_runtime(settings):
     app.include_router(auth_local.bootstrap_router, prefix=f"{settings.api_prefix}/auth", tags=["auth"])
+if runtime_surface_enabled(settings, "organization"):
+    app.include_router(organizations.router, prefix=settings.api_prefix)
+if any(runtime_surface_enabled(settings, surface) for surface in ("manager", "portal", "browser", "organization")):
+    app.include_router(execution_contexts.workspace_access_router, prefix=settings.api_prefix)
 if any(
     runtime_surface_enabled(settings, surface)
     for surface in ("manager", "portal", "browser")
@@ -306,6 +312,7 @@ if runtime_surface_enabled(settings, "admin"):
     app.include_router(admin_usage_stats.router, prefix=settings.api_prefix)
     app.include_router(admin_users.router, prefix=settings.api_prefix)
     app.include_router(admin_groups.router, prefix=settings.api_prefix)
+    app.include_router(admin_organizations.router, prefix=settings.api_prefix)
     app.include_router(admin_storage_endpoints.router, prefix=settings.api_prefix)
     app.include_router(admin_settings.router, prefix=settings.api_prefix)
     app.include_router(

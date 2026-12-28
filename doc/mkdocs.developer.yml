@@ -40,6 +40,7 @@ nav:
   - Testing:
       - Authenticated UI for AI agents: testing/authenticated-ui-ai-agents.md
       - Static demo: testing/static-demo.md
+      - Organization qualification: testing/organization-qualification.md
   - Documentation:
       - Maintenance: documentation/maintenance.md
       - Reorganization matrix: documentation/reorganization-matrix.md
@@ -52,4 +53,7 @@ nav:
       - Browser evolution validation: records/browser-evolutions-validation.md
       - Interface convergence: records/interface-convergence.md
       - Listing presentation inventory: records/listing-presentation-inventory.md
+      - Multi-organization delegation plan: records/bucketreef-organization-implementation-plan.md
+      - Multi-organization delegation audit: records/bucketreef-organization-lot-0-audit.md
+      - Multi-organization delegation progress: records/bucketreef-organization-progress.md
       - Settings UI follow-up: records/settings-ui-follow-up.md

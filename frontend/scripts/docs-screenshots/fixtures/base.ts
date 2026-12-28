@@ -217,6 +217,7 @@ export const GENERAL_SETTINGS = {
   browser_portal_enabled: true,
   browser_ceph_admin_enabled: true,
   portal_enabled: true,
+  organizations_enabled: false,
   cost_enabled: false,
   endpoint_status_enabled: true,
   quota_alerts_enabled: false,
@@ -1686,6 +1687,7 @@ export function buildBaseRules(): MockRule[] {
           manager: { available: manager > 0, context_count: manager },
           browser: { available: browser > 0, context_count: browser },
           portal: { available: portal > 0, context_count: portal },
+          organization: { available: false, context_count: 0 },
           default_workspace: user?.is_admin ? "admin" : manager ? "manager" : portal ? "portal" : browser ? "browser" : user?.can_access_ceph_admin ? "ceph-admin" : null,
         } satisfies WorkspaceAccess;
       },

@@ -1,0 +1,406 @@
+# Copyright (c) 2026 Laurent Barbe
+# Licensed under the Apache License, Version 2.0
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.db import (
+    AuditLog, AuthSession, CostModel, CostStorageDaily, CostUsageDaily, Organization, QuotaUsageHourly,
+    S3Account, S3Session, S3User, StorageAllocation, StorageAllocationOperation,
+    StorageEndpoint, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3User, User, UserOrganizationAdminGrant,
+    UserS3Account, UserUiGroup,
+)
+from app.main import app
+from app.routers.dependencies import get_current_ui_admin
+from app.services import storage_allocation_quota_service as quota_service
+from app.services.api_token_service import ApiTokenService
+from app.services.app_settings_service import load_app_settings_for_db, save_app_settings_for_db
+from app.services.auth_session_service import AuthSessionService
+from app.services.audit_service import AuditService
+from app.services.effective_access_service import EffectiveAccessService
+from app.services.organization_allocation_alert_service import OrganizationAllocationAlertService
+from app.services.storage_allocation_ledger import allocation_budget
+from app.utils.time import utcnow
+from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
+from tests.storage_endpoint_features import persisted_endpoint_features
+
+
+@pytest.fixture
+def orgs(db_session):
+    endpoint = StorageEndpoint(
+        name="RGW", endpoint_url="https://rgw.example.test", zone_id="org-zone",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true},"account":{"enabled":true}}}'),
+    )
+    a, b, c = [Organization(name=name) for name in ("Research", "Other organization", "Reserved")]
+    db_session.add_all([endpoint, a, b, c])
+    db_session.flush()
+    alloc_a = StorageAllocation(organization_id=a.id, storage_endpoint_id=endpoint.id, capacity_bytes=200)
+    alloc_b = StorageAllocation(organization_id=b.id, storage_endpoint_id=endpoint.id, capacity_bytes=200)
+    db_session.add_all([alloc_a, alloc_b])
+    db_session.flush()
+    account_a = S3Account(
+        name="Research account", rgw_account_id="RGW00000000000000001", rgw_user_uid="root-a",
+        storage_endpoint_id=endpoint.id, storage_allocation_id=alloc_a.id, allocated_quota_bytes=100,
+    )
+    account_b = S3Account(
+        name="Hidden account", rgw_account_id="RGW00000000000000002", rgw_user_uid="root-b",
+        storage_endpoint_id=endpoint.id, storage_allocation_id=alloc_b.id, allocated_quota_bytes=100,
+    )
+    rgw_user = S3User(
+        name="Research user", rgw_user_uid="native-a", storage_endpoint_id=endpoint.id,
+        storage_allocation_id=alloc_a.id, allocated_quota_bytes=70, rgw_access_key="test-key", rgw_secret_key="test-secret",
+    )
+    delegate = User(email="delegate@example.test", role="ui_user")
+    provider = User(email="provider@example.test", role="ui_admin")
+    member = User(email="member@example.test", role="ui_user", organization_id=a.id)
+    other = User(email="foreign@example.test", role="ui_user", organization_id=b.id)
+    delegated_group = UiGroup(name="Research delegates", organization_id=a.id)
+    protected_group = UiGroup(name="Research provider access", organization_id=a.id)
+    db_session.add_all([account_a, account_b, rgw_user, delegate, provider, member, other, delegated_group, protected_group])
+    db_session.flush()
+    db_session.add_all([
+        UserOrganizationAdminGrant(organization_id=a.id, user_id=delegate.id),
+        UserOrganizationAdminGrant(organization_id=b.id, user_id=delegate.id),
+        UiGroupOrganizationAdminGrant(organization_id=a.id, group_id=delegated_group.id),
+        UiGroupS3User(group_id=protected_group.id, s3_user_id=rgw_user.id, manager_access=True, browser_mode="shared_key"),
+        # A stale link must not expose a foreign principal through the grant inventory.
+        UserS3Account(user_id=other.id, account_id=account_a.id, manager_role="account_administrator"),
+    ])
+    db_session.commit()
+    settings = load_app_settings_for_db(db_session)
+    settings.general.organizations_enabled = True
+    settings.general.manager_enabled = True
+    settings.general.browser_enabled = True
+    settings.general.browser_root_enabled = True
+    save_app_settings_for_db(db_session, settings)
+    return a, b, c, alloc_a, alloc_b, account_a, account_b, rgw_user, delegate, provider, member, other, delegated_group, protected_group
+
+
+def _session(client, db, user):
+    result = authenticate_ui_client(client, db, user)
+    return trusted_origin_headers(csrf_token=result.csrf_token)
+
+
+def test_delegate_sees_only_granted_scopes_and_machine_tokens_are_denied(client, db_session, orgs, monkeypatch):
+    a, b, c, alloc_a, alloc_b, account_a, account_b, _rgw_user, delegate, provider, member, other, _group, _protected = orgs
+    url = "/api/organizations"
+    assert client.get(url).status_code == 401
+    token, _row = ApiTokenService(db_session).create_for_user(provider, name="Test", scopes=["admin:read"])
+    assert client.get(url, headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    headers = _session(client, db_session, delegate)
+    assert [row["id"] for row in client.get(url).json()] == [b.id, a.id]
+    workspace = client.get("/api/me/workspace-access").json()
+    assert workspace["organization"] == {"available": True, "context_count": 2}
+    assert workspace["default_workspace"] == "organization"
+    assert client.get(f"{url}/{c.id}").status_code == 404
+    assert not EffectiveAccessService(db_session).resolve_user(delegate).account_links
+    monkeypatch.delitem(app.dependency_overrides, get_current_ui_admin)
+    assert client.get("/api/admin/organizations", headers=headers).status_code == 403
+    assert client.get(f"{url}/{a.id}/allocations/{alloc_a.id}/resources/account/{account_a.id}/grants").json() == []
+    assert client.get(f"{url}/{a.id}/allocations/{alloc_b.id}/resources/account/{account_b.id}/grants").status_code == 404
+    assert client.get(f"{url}/{a.id}/allocations/{alloc_a.id}/resources/account/{account_b.id}/grants").status_code == 404
+    assert client.put(
+        f"{url}/{a.id}/allocations/{alloc_a.id}/resources/account/{account_a.id}/grants/user/{other.id}",
+        headers=headers, json={"manager_role": "account_administrator", "portal_role": None, "browser_mode": None},
+    ).status_code == 404
+    clear_ui_client(client)
+    _session(client, db_session, member)
+    assert client.get(url).json() == []
+    assert client.get("/api/me/workspace-access").json()["organization"]["available"] is False
+    assert client.get(f"{url}/{a.id}").status_code == 404
+    clear_ui_client(client)
+    now = utcnow()
+    s3 = S3Session(
+        id="organization-s3-session", access_key_hash="test-hash", actor_type="s3_account",
+        access_key_enc="test-encrypted-access", secret_key_enc="test-encrypted-secret",
+        capabilities={"access_browser": True}, idle_expires_at=now + timedelta(minutes=30),
+        absolute_expires_at=now + timedelta(hours=8),
+    )
+    db_session.add(s3)
+    db_session.commit()
+    credentials = AuthSessionService(db_session).create_for_s3_session(s3, ip_address=None, user_agent=None)
+    client.cookies.set(get_settings().access_token_cookie_name, credentials.access_token, path="/api")
+    assert client.get(url).status_code == 403
+
+
+def test_delegate_manages_scoped_groups_grants_and_member_revocation(client, db_session, orgs):
+    a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, rgw_user, delegate, _provider, member, other, admin_group, shared_group = orgs
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    assert client.post(f"{base}/groups", json={"name": "CSRF must be verified"}).status_code == 403
+    cross_scope = client.post(f"{base}/groups", headers=headers, json={"name": "Foreign group", "user_ids": [other.id]})
+    assert cross_scope.status_code == 404, cross_scope.json()
+    assert client.post(f"{base}/groups", headers=headers, json={"name": "Forbidden", "can_access_ceph_admin": True}).status_code == 422
+    for protected in (admin_group, shared_group):
+        body = {"name": protected.name, "user_ids": [member.id]}
+        assert client.put(f"{base}/groups/{protected.id}", headers=headers, json=body).status_code == 409
+        assert client.request("DELETE", f"{base}/groups/{protected.id}", headers=headers, json={"confirmed": True}).status_code == 409
+    response = client.post(f"{base}/groups", headers=headers, json={"name": "Storage team", "user_ids": [member.id]})
+    assert response.status_code == 201, response.json()
+    group_id = response.json()["id"]
+    assert response.json()["user_ids"] == [member.id]
+    foreign_base = f"/api/organizations/{other.organization_id}"
+    assert client.post(f"{foreign_base}/groups", headers=headers, json={"name": "Storage team"}).status_code == 201
+    response = client.put(f"{base}/groups/{group_id}", headers=headers, json={"name": "Storage team renamed"})
+    assert response.status_code == 200 and response.json()["user_ids"] == [member.id]
+    user_path = f"{base}/allocations/{alloc_a.id}/resources/s3_user/{rgw_user.id}"
+    account_path = f"{base}/allocations/{alloc_a.id}/resources/account/{account.id}"
+    assert client.put(
+        account_path, headers=headers, json={"name": "Renamed account", "description": "Notes"},
+    ).status_code == 200
+    assert client.put(
+        f"{account_path}/grants/user/{member.id}", headers=headers,
+        json={"manager_role": "account_administrator", "portal_role": None, "browser_mode": "account_root"},
+    ).status_code == 422
+    assert client.request(
+        "DELETE", account_path, headers=headers, json={"confirmed": True, "request_id": str(uuid4())},
+    ).status_code == 405
+    result = client.put(
+        f"{account_path}/grants/user/{member.id}", headers=headers,
+        json={"manager_role": "account_administrator", "portal_role": None, "browser_mode": None},
+    )
+    assert result.status_code == 204, result.text
+    result = client.put(
+        f"{user_path}/grants/group/{group_id}", headers=headers, json={"manager_access": True, "browser_mode": "personal_key"},
+    )
+    assert result.status_code == 204, result.text
+    assert EffectiveAccessService(db_session).resolve_user(member).s3_user_ids == [rgw_user.id]
+    assert not EffectiveAccessService(db_session).resolve_user(delegate).s3_user_ids
+    assert client.put(
+        f"{user_path}/grants/group/{shared_group.id}", headers=headers, json={"manager_access": True, "browser_mode": None},
+    ).status_code == 409
+    assert client.request("DELETE", f"{base}/groups/{group_id}", headers=headers, json={"confirmed": True}).status_code == 204
+    assert not EffectiveAccessService(db_session).resolve_user(member).s3_user_ids
+    result = client.put(
+        f"{account_path}/grants/user/{member.id}", headers=headers,
+        json={"manager_role": None, "portal_role": None, "browser_mode": None},
+    )
+    assert result.status_code == 204, result.text
+    assert not EffectiveAccessService(db_session).resolve_user(member).account_links
+
+    member_session = authenticate_ui_client(client, db_session, member)
+    headers = _session(client, db_session, delegate)
+    assert client.post(f"{base}/users/{other.id}/disable", headers=headers, json={"confirmed": True}).status_code == 404
+    assert client.post(f"{base}/users/{member.id}/disable", headers=headers, json={"confirmed": True}).json()["is_active"] is False
+    assert db_session.get(AuthSession, member_session.session.id, populate_existing=True).revoked_at is not None
+    logs = db_session.scalars(select(AuditLog).where(AuditLog.scope == "organization")).all()
+    assert {row.audit_metadata["organization_id"] for row in logs} == {a.id, other.organization_id}
+    assert all(row.entity_id == str(row.audit_metadata["organization_id"]) for row in logs)
+    assert all(row.user_id == delegate.id for row in logs)
+
+
+@pytest.mark.parametrize("revoke_during", ["claim", "preflight"])
+def test_quota_overcommit_and_revoked_delegate_cannot_rely_on_platform_role(client, db_session, orgs, monkeypatch, revoke_during):
+    a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, _rgw_user, _delegate, provider, *_rest = orgs
+    db_session.add(UserOrganizationAdminGrant(organization_id=a.id, user_id=provider.id))
+    db_session.commit()
+    headers = _session(client, db_session, provider)
+    url = f"/api/organizations/{a.id}/allocations/{alloc_a.id}/resources/account/{account.id}/quota"
+    assert client.put(url, headers=headers, json={"quota_bytes": 140, "request_id": str(uuid4())}).status_code == 409
+    original_claim = quota_service.claim_allocation_operation
+    key = (a.id, provider.id)
+
+    def remove_grant_before_claim(db, allocation_id, operation_id, **kwargs):
+        db.delete(db.get(UserOrganizationAdminGrant, key))
+        db.commit()
+        return original_claim(db, allocation_id, operation_id, **kwargs)
+
+    class RevokeDuringNativePreflight:
+        def __init__(self, _target, *, write=False):
+            assert not db_session.in_transaction()
+
+        def read(self):
+            db_session.delete(db_session.get(UserOrganizationAdminGrant, key))
+            db_session.commit()
+            return 100
+
+        def write(self, _size):
+            pytest.fail("The native write must not run after revocation")
+
+    if revoke_during == "claim":
+        monkeypatch.setattr(quota_service, "claim_allocation_operation", remove_grant_before_claim)
+    else:
+        monkeypatch.setattr(quota_service, "NativeAllocationQuota", RevokeDuringNativePreflight)
+    request_id = str(uuid4())
+    response = client.put(url, headers=headers, json={"quota_bytes": 120, "request_id": request_id})
+    assert response.status_code == 404, response.json()
+    operation = db_session.get(StorageAllocationOperation, request_id)
+    assert (operation.state, operation.reserved_bytes) == ("failed", 0)
+    assert allocation_budget(db_session, alloc_a).available_bytes == 30
+
+
+def test_group_delegation_is_effective_and_provider_manages_other_delegates(client, db_session, orgs):
+    a, _b, _c, _alloc_a, _alloc_b, _account, _foreign_account, _rgw_user, delegate, _provider, member, _, group, _ = orgs
+    db_session.add(UserUiGroup(group_id=group.id, user_id=member.id))
+    db_session.commit()
+    _session(client, db_session, member)
+    url = f"/api/organizations/{a.id}"
+    assert [row["id"] for row in client.get("/api/organizations").json()] == [a.id]
+    assert client.get(url).json()["users"][0]["can_disable"] is False
+    headers = _session(client, db_session, delegate)
+    assert client.post(f"{url}/users/{member.id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
+    db_session.delete(db_session.get(UiGroupOrganizationAdminGrant, (a.id, group.id)))
+    db_session.commit()
+    _session(client, db_session, member)
+    assert client.get(url).status_code == 404
+
+
+def test_feature_off_and_expired_step_up_preserve_existing_scope(client, db_session, orgs):
+    a, _b, _c, _alloc_a, _alloc_b, _account, _foreign_account, _rgw_user, delegate, _provider, member, *_rest = orgs
+    credentials = authenticate_ui_client(client, db_session, delegate, mfa_verified=False)
+    session = db_session.get(AuthSession, credentials.session.id)
+    session.created_at = utcnow() - timedelta(minutes=get_settings().mfa_recent_minutes + 1)
+    db_session.commit()
+    url = f"/api/organizations/{a.id}"
+    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    assert client.get(url).status_code == 200
+    response = client.post(f"{url}/groups", headers=headers, json={"name": "Requires recent authentication"})
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Recent primary authentication required"
+    settings = load_app_settings_for_db(db_session)
+    settings.general.organizations_enabled = False
+    save_app_settings_for_db(db_session, settings)
+    assert client.get(url).status_code == 403
+    assert db_session.get(User, member.id).organization_id == a.id
+
+
+def _record_onboarding(db, allocation, resource, actor, joined):
+    kind = "account" if isinstance(resource, S3Account) else "s3_user"
+    identifier = resource.rgw_account_id if isinstance(resource, S3Account) else resource.rgw_user_uid
+    db.add(StorageAllocationOperation(
+        id=str(uuid4()), allocation_id=allocation.id, requested_by_user_id=actor.id, action="attach",
+        resource_kind=kind, resource_id=resource.id, rgw_identifier=identifier, rgw_tenant=resource.rgw_tenant,
+        state="confirmed", target_bytes=resource.allocated_quota_bytes, reserved_bytes=0, updated_at=joined,
+    ))
+
+
+def test_reports_do_not_reassign_history_or_expose_other_allocations(client, db_session, orgs, monkeypatch):
+    a, b, _, alloc_a, alloc_b, account, foreign, rgw_user, delegate, provider, *_ = orgs
+    now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.services.organization_reporting_service.utcnow", lambda: now)
+    joined = datetime(2026, 12, 10, 8, tzinfo=timezone.utc)
+    _record_onboarding(db_session, alloc_a, account, provider, joined)
+    _record_onboarding(db_session, alloc_a, rgw_user, provider, joined)
+    _record_onboarding(db_session, alloc_b, foreign, provider, joined)
+    endpoint = alloc_a.storage_endpoint_id
+    alias = StorageEndpoint(name="Alias", endpoint_url="https://alias.example.test")
+    endpoint_row = db_session.get(StorageEndpoint, endpoint)
+    endpoint_row.name = "=RGW"
+    distinct = StorageEndpoint(name="Archive RGW", endpoint_url="https://archive.example.test", zone_id="archive")
+    db_session.add_all([alias, distinct])
+    db_session.flush()
+    extra_allocation = StorageAllocation(organization_id=a.id, storage_endpoint_id=distinct.id, capacity_bytes=100)
+    db_session.add(extra_allocation)
+    db_session.flush()
+    second_user = S3User(
+        name="Archive member", rgw_user_uid="archive-one", storage_endpoint_id=distinct.id,
+        storage_allocation_id=extra_allocation.id, allocated_quota_bytes=10, rgw_access_key="test-key", rgw_secret_key="test-secret",
+    )
+    db_session.add(second_user)
+    db_session.flush()
+    _record_onboarding(db_session, extra_allocation, second_user, provider, joined)
+
+    def usage(used_bytes, at, **subject):
+        return QuotaUsageHourly(
+            hour_ts=at.replace(minute=0), collected_at=at, used_bytes=used_bytes,
+            storage_endpoint_id=subject.pop("endpoint_id", endpoint), **subject,
+        )
+
+    gib = 1024**3
+    db_session.add_all([
+        usage(99, joined - timedelta(hours=1), s3_user_id=rgw_user.id),
+        usage(10, now - timedelta(hours=3), s3_account_id=account.id),
+        usage(94, now, endpoint_id=alias.id, s3_account_id=account.id),
+        usage(88, now, s3_account_id=foreign.id),
+        usage(20, now, endpoint_id=distinct.id, s3_user_id=second_user.id),
+        CostModel(currency="EUR", storage_gb_month_price=31, ingress_gb_price=1, egress_gb_price=2, requests_per_1000_price=0),
+        CostStorageDaily(day=joined.date(), total_bytes=500 * gib, storage_endpoint_id=endpoint, s3_account_id=account.id),
+        CostStorageDaily(day=now.date() - timedelta(days=1), total_bytes=12 * gib,
+                         storage_endpoint_id=endpoint, s3_account_id=foreign.id),
+        CostStorageDaily(day=now.date() - timedelta(days=1), total_bytes=gib, source="latest",
+                         collected_at=now, storage_endpoint_id=endpoint, s3_account_id=account.id),
+        CostStorageDaily(day=now.date() - timedelta(days=1), total_bytes=900 * gib, source="older",
+                         collected_at=now - timedelta(hours=1), storage_endpoint_id=endpoint, s3_account_id=account.id),
+        CostUsageDaily(day=now.date() - timedelta(days=1), bytes_out=gib, storage_endpoint_id=endpoint,
+                       s3_account_id=account.id),
+    ])
+    db_session.commit()
+    settings = load_app_settings_for_db(db_session)
+    settings.general.cost_enabled = settings.general.usage_history_enabled = True
+    save_app_settings_for_db(db_session, settings)
+    _session(client, db_session, delegate)
+    url = f"/api/organizations/{a.id}"
+    report = client.get(f"{url}/report?month=2026-12").json()
+    assert report["usage"] == {
+        "used_bytes": 30, "observed_resources": 2, "fresh_resources": 1, "total_resources": 3,
+        "oldest_sample_at": "2026-12-14T05:00:00Z", "latest_sample_at": "2026-12-14T08:00:00Z", "state": "partial",
+    }
+    assert report["estimated_cost"] == pytest.approx(3)
+    assert report["allocations"][0]["cost_storage_resource_days"] == 1
+    assert report["allocations"][0]["cost_expected_resource_days"] == 6
+    csv = client.get(f"{url}/report.csv?month=2026-12")
+    assert csv.status_code == 200 and csv.headers["cache-control"] == "no-store"
+    assert "'=RGW" in csv.text and "Archive RGW" in csv.text
+    for path in ("report", "report.csv", "audit"):
+        assert client.get(f"{url}/{path}?allocation_id={alloc_b.id}").status_code == 404
+    db_session.delete(db_session.get(UserOrganizationAdminGrant, (b.id, delegate.id)))
+    db_session.commit()
+    assert client.get(f"/api/organizations/{b.id}/report.csv").status_code == 404
+    settings.general.cost_enabled = False
+    save_app_settings_for_db(db_session, settings)
+    assert client.get(f"{url}/report").json()["estimated_cost"] is None
+
+
+def test_scoped_alerts_and_audit_follow_effective_delegation(client, db_session, orgs):
+    a, b, _, alloc_a, alloc_b, account, foreign, _, delegate, provider, member, other, group, _ = orgs
+    delegate.quota_alerts_enabled = member.quota_alerts_enabled = other.quota_alerts_enabled = True
+    provider.quota_alerts_enabled = provider.quota_alerts_global_watch = True
+    db_session.add(UserUiGroup(group_id=group.id, user_id=member.id))
+    db_session.delete(db_session.get(UserOrganizationAdminGrant, (b.id, delegate.id)))
+    alloc_a.reconciliation_required = True
+    alloc_b.reconciliation_required = True
+    db_session.commit()
+    settings = load_app_settings_for_db(db_session)
+    settings.general.quota_alerts_enabled = True
+    save_app_settings_for_db(db_session, settings)
+    monitor = OrganizationAllocationAlertService(db_session)
+    assert monitor.run() == 7
+    assert monitor.run() == 0
+    _session(client, db_session, delegate)
+    notifications = client.get("/api/users/me/notifications").json()["items"]
+    assert {row["payload"]["organization_id"] for row in notifications} == {a.id}
+    assert {row["payload"]["outcome"] for row in notifications} == {"capacity", "drift"}
+    _session(client, db_session, other)
+    assert client.get("/api/users/me/notifications").json()["items"] == []
+    _session(client, db_session, provider)
+    assert {row["payload"]["organization_id"] for row in client.get("/api/users/me/notifications").json()["items"]} == {a.id, b.id}
+
+    for org, allocation in ((a, alloc_a), (b, alloc_b)):
+        AuditService(db_session).record_action(
+            user=provider, scope="admin", action="allocation_quota", entity_type="organization", entity_id=str(org.id),
+            organization_id=org.id, status="partial",
+            metadata={"allocation_id": allocation.id, "previous_bytes": 100, "target_bytes": 125,
+                      "outcome": "uncertain", "internal_only": "omit from delegate response"},
+        )
+    headers = _session(client, db_session, delegate)
+    url = f"/api/organizations/{a.id}"
+    result = client.get(f"{url}/audit?outcome=partial&allocation_id={alloc_a.id}").json()
+    assert len(result) == 1
+    assert result[0]["previous_bytes"] == 100 and result[0]["allocation_id"] == alloc_a.id
+    assert "internal_only" not in result[0]
+    assert client.get(f"/api/organizations/{b.id}/audit").status_code == 404
+    assert client.get(f"{url}/audit?outcome=success").json() == []
+    link = {"manager_role": "account_administrator", "portal_role": None, "browser_mode": None}
+    path = f"{url}/allocations/{alloc_a.id}/resources/account/{account.id}"
+    assert client.put(f"{path}/grants/group/{group.id}", headers=headers, json=link).status_code == 204
+    rows = client.get(f"{url}/access-audit").json()["items"]
+    assert len(rows) == 1 and rows[0]["principal"]["id"] == member.id
+    assert rows[0]["rights"][0]["sources"][0]["group_id"] == group.id
+    assert client.get(f"{url}/access-audit?user_id={other.id}").json()["items"] == []
+    assert client.get(f"{url}/access-audit?scope=rgw_account&target_id={foreign.id}").json()["items"] == []
+    db_session.delete(db_session.get(UserOrganizationAdminGrant, (a.id, delegate.id)))
+    db_session.commit()
+    assert client.get("/api/users/me/notifications").json()["items"] == []

@@ -37,13 +37,18 @@ class S3AccountIamCleanupService:
         self.db = db
         self._iam_factory = iam_factory
 
-    def prepare(self, account: S3Account, endpoint: StorageEndpoint) -> None:
+    def prepare(
+        self, account: S3Account, endpoint: StorageEndpoint, *,
+        before_remote_write: Callable[[], None] | None = None,
+    ) -> None:
         if not resolve_feature_flags(endpoint).iam_enabled:
             return
 
         iam = self._iam_factory(account) if self._iam_factory is not None else self._iam_for_account(account)
         inventory = self._load_inventory(iam)
         self._require_deletion_ready(inventory)
+        if inventory.groups and before_remote_write is not None:
+            before_remote_write()
         self._remove_portal_groups(iam, inventory.groups)
 
     @staticmethod

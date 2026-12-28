@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     manager: { available: false, context_count: 0 },
     browser: { available: false, context_count: 0 },
     portal: { available: true, context_count: 1 },
+    organization: { available: false, context_count: 0 },
     default_workspace: "admin",
   }),
   generalSettings: {

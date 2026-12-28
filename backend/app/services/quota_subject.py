@@ -20,6 +20,7 @@ class SubjectContext:
     quota_user_uid: Optional[str]
     contact_email: Optional[str]
     rgw_tenant: str = ""
+    storage_allocation_id: int | None = None
 
 
 def quota_subject_ids(

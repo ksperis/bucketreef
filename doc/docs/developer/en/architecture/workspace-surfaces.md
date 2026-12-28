@@ -20,6 +20,10 @@ execution identity.
 - `/admin` is the platform administration workspace. It owns UI users,
   endpoints, accounts, global quotas, cost administration, feature flags,
   audit, health, Portal request validation, and governance.
+- `/organization` is delegated administration for explicitly granted
+  organizations. It displays the selected allocation, manages scoped UI
+  groups and workspace grants, and uses verified native provisioning and quota
+  operations. The organization selector never changes the S3 execution context.
 
 ## Browser Disablement Matrix
 

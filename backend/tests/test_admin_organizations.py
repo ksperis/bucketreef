@@ -1,0 +1,129 @@
+# Copyright (c) 2026 Laurent Barbe
+# Licensed under the Apache License, Version 2.0
+from uuid import uuid4
+
+from app.db import S3Account, S3User, StorageEndpoint, UiGroup, UiGroupS3Account, User
+from app.main import app
+from app.routers.admin import organizations
+from app.routers.admin import users as admin_users
+from app.routers.dependencies import get_current_ui_admin
+from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
+from tests.storage_endpoint_features import persisted_endpoint_features
+
+
+def test_provider_configures_two_allocations_and_checks_attachment_impact(client, db_session, monkeypatch):
+    class FakeRGW:
+        def __init__(self, endpoint):
+            self.endpoint = endpoint
+
+        def get_zone_configuration(self, *, required_release=None):
+            assert not db_session.in_transaction()
+            return {"id": self.endpoint.zone_id, "realm_id": None}
+
+        def get_user_by_access_key(self, *_args, **_kwargs):
+            assert not db_session.in_transaction()
+            return {"caps": [{"type": kind, "perm": "*"} for kind in ("users", "accounts", "buckets")]}
+
+        def get_account(self, identifier, **_kwargs):
+            return {"id": identifier, "tenant": "", "quota": {"enabled": True, "max_size": 60}}
+
+        def get_user(self, uid, **_kwargs):
+            assert uid == "legacy-account-member"
+            return {"user_id": uid, "tenant": "", "account_id": "RGW00000000000000001"}
+
+    monkeypatch.setattr(S3AccountRgwContextService, "admin_for_endpoint", staticmethod(FakeRGW))
+    monkeypatch.setattr(organizations, "require_admin_sensitive_action", lambda *_: None)
+    monkeypatch.setattr(admin_users, "require_admin_interactive_session", lambda *_: None)
+    provider = User(email="provider@example.test", role="ui_admin")
+    member = User(email="member@example.test", role="ui_user")
+    group = UiGroup(name="Legacy group")
+    endpoints = [
+        StorageEndpoint(
+            name=f"Ceph {suffix}", endpoint_url=f"https://{suffix}.example.test", zone_id=suffix,
+            features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+        ) for suffix in ("a", "b")
+    ]
+    db_session.add_all([provider, member, group, *endpoints])
+    db_session.flush()
+    account = S3Account(
+        name="Existing account", rgw_account_id="RGW00000000000000001", rgw_user_uid="root",
+        storage_endpoint_id=endpoints[0].id,
+    )
+    db_session.add(account)
+    db_session.flush()
+    association = UiGroupS3Account(group_id=group.id, account_id=account.id, manager_role="account_administrator")
+    db_session.add(association)
+    db_session.commit()
+    actor_id, group_id, member_id = provider.id, group.id, member.id
+    account_id, endpoint_ids, association_id = account.id, [endpoint.id for endpoint in endpoints], association.id
+    db_session.rollback()
+    monkeypatch.setitem(app.dependency_overrides, get_current_ui_admin, lambda: db_session.get(User, actor_id))
+
+    prefix = "/api/admin/organizations"
+    response = client.post(prefix, json={"name": "Research"})
+    assert response.status_code == 201, response.json()
+    org_id = response.json()["id"]
+    org_url = f"{prefix}/{org_id}"
+    for endpoint_id in endpoint_ids:
+        response = client.post(
+            f"{org_url}/allocations", json={"storage_endpoint_id": endpoint_id, "capacity_bytes": 100},
+        )
+        assert response.status_code == 201, response.json()
+    detail = client.get(org_url).json()
+    assert len(detail["allocations"]) == 2
+    allocation_url = f"{org_url}/allocations/{detail['allocations'][0]['id']}"
+    resource_url = f"{allocation_url}/resources/account/{account_id}"
+    preview = client.get(f"{resource_url}/preview")
+    assert preview.status_code == 200 and preview.json()["blockers"] == [
+        "Remove direct and group workspace grants outside the organization.",
+    ]
+    blocked = client.post(f"{resource_url}/attach", json={"request_id": str(uuid4()), "expected_quota_bytes": 60})
+    assert blocked.status_code == 400
+    db_session.delete(db_session.get(UiGroupS3Account, association_id))
+    legacy = S3User(
+        name="Legacy account member", rgw_user_uid="legacy-account-member", storage_endpoint_id=endpoint_ids[1],
+        rgw_access_key="test-key", rgw_secret_key="test-secret",
+    )
+    db_session.add(legacy)
+    db_session.commit()
+    legacy_id = legacy.id
+    assert client.get(f"{resource_url}/preview").json()["blockers"] == [
+        "Verify that no standalone RGW User record belongs to this account.",
+    ]
+    assert client.post(f"{resource_url}/attach", json={
+        "request_id": str(uuid4()), "expected_quota_bytes": 60,
+    }).status_code == 400
+    db_session.delete(db_session.get(S3User, legacy_id))
+    db_session.commit()
+
+    assert client.get(f"{resource_url}/preview").json() == {
+        "blockers": [], "quota_bytes": 60, "available_bytes": 100,
+    }
+    attachment = {"request_id": str(uuid4()), "expected_quota_bytes": 60}
+    for _ in range(2):
+        response = client.post(f"{resource_url}/attach", json=attachment)
+        assert response.status_code == 200 and response.json()["state"] == "confirmed", response.json()
+    assert client.get(org_url).json()["allocations"][0]["available_bytes"] == 40
+    assert client.delete(allocation_url).status_code == 400
+    assert client.delete(org_url).status_code == 400
+    assert client.put(allocation_url, json={"capacity_bytes": 59}).status_code == 400
+    for target, principal_id in (("user", member_id), ("group", group_id)):
+        assert client.get(f"{org_url}/principals/{target}/{principal_id}/preview").json()["blockers"] == []
+        assert client.put(f"{org_url}/principals/{target}/{principal_id}").status_code == 204
+        assert client.put(f"{org_url}/administrators/{target}/{principal_id}").status_code == 204
+    detail = client.get(org_url).json()
+    assert [row["id"] for row in detail["user_admins"]] == [member_id]
+    assert [row["id"] for row in detail["group_admins"]] == [group_id]
+    for path in ("users", "groups", "accounts", "s3-users"):
+        matching = client.get(f"/api/admin/{path}?organization_id={org_id}")
+        assert matching.status_code == 200, matching.json()
+        assert matching.json()["total"] == (0 if path == "s3-users" else 1)
+        assert client.get(f"/api/admin/{path}?organization_id=999").json()["total"] == 0
+
+
+def test_org_governance_requires_a_platform_admin_and_interactive_session(client, monkeypatch):
+    assert client.post("/api/admin/organizations", json={"name": "Research"}).status_code in (401, 403)
+    monkeypatch.setitem(
+        app.dependency_overrides, get_current_ui_admin, lambda: User(email="member@example.test", role="ui_user"),
+    )
+    assert client.get("/api/admin/organizations").status_code == 403

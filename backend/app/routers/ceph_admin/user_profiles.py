@@ -6,7 +6,9 @@
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
+from app.core.database import get_db
 from app.models.ceph_admin import (
     CephAdminEntityMetrics,
     CephAdminRgwGeneratedAccessKey,
@@ -16,6 +18,7 @@ from app.models.ceph_admin import (
     CephAdminRgwUserDetail,
 )
 from app.routers.ceph_admin import user_keys
+from app.routers.ceph_admin.allocation_guards import require_unallocated_ceph_identity, require_unallocated_ceph_target
 from app.routers.ceph_admin.dependencies import get_ceph_admin_context
 from app.routers.ceph_admin.service_errors import raise_ceph_admin_service_error
 from app.services.ceph_admin_account_access import (
@@ -112,10 +115,14 @@ def _resolve_create_user_scope(
 def create_rgw_user(
     payload: CephAdminRgwUserCreate,
     ctx: CephAdminContext = Depends(get_ceph_admin_context),
+    db: Session = Depends(get_db),
 ) -> CephAdminRgwUserCreateResponse:
     mutations = CephAdminUserProfileMutationService(ctx.rgw_admin)
     try:
         uid, tenant, account_id = _resolve_create_user_scope(payload, ctx)
+        if account_id:
+            require_unallocated_ceph_identity(db, "account", account_id)
+        require_unallocated_ceph_identity(db, "s3_user", uid, tenant)
         # A manual create must never reuse another principal, even within the same account.
         mutations.ensure_uid_available(uid, tenant)
         create_result = mutations.create_user(
@@ -186,7 +193,10 @@ def get_rgw_user_detail(
     return _load_user_detail(user_id.strip(), tenant, ctx)
 
 
-@router.patch("/{user_id}/config", response_model=CephAdminRgwUserDetail)
+@router.patch(
+    "/{user_id}/config", response_model=CephAdminRgwUserDetail,
+    dependencies=[Depends(require_unallocated_ceph_target)],
+)
 def update_rgw_user_config(
     user_id: str,
     update: CephAdminRgwUserConfigUpdate,

@@ -25,6 +25,7 @@ from app.services.deployment_configuration_state import (
 from app.services.endpoint_service_identities import INSTALLATION_KEY, EndpointServiceIdentityService
 from app.services.endpoint_service_identity_reconciliation_policy import needs_startup_reconciliation
 from app.services.rgw_admin import get_rgw_admin_client
+from app.services.storage_allocation_guards import require_unchanged_allocation_backend
 from app.services.storage_endpoint_normalization import (
     NormalizedEndpointState,
     normalize_storage_endpoint_definitions,
@@ -180,6 +181,7 @@ class DeploymentConfigurationService:
             if (at_url is not None and at_url is not endpoint) or (at_name is not None and at_name is not endpoint):
                 raise ValueError(f"Endpoint {key} conflicts with an existing endpoint.")
             if endpoint is not None:
+                require_unchanged_allocation_backend(db, endpoint, config)
                 if endpoint.id in adopted:
                     raise ValueError(f"Endpoint {key} resolves to an already matched endpoint.")
                 runtime = endpoint.service_identity("runtime")
@@ -245,6 +247,7 @@ class DeploymentConfigurationService:
             db.add(endpoint)
         else:
             endpoint = db.get(StorageEndpoint, change.endpoint_id)
+            require_unchanged_allocation_backend(db, endpoint, config)
             admin_credentials_changed = (
                 endpoint.admin_access_key != config.admin_access_key
                 or endpoint.admin_secret_key != config.admin_secret_key

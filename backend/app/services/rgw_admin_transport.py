@@ -119,7 +119,7 @@ class RGWAdminTransport:
                 url,
                 params=params,
                 data=data,
-                headers=self._request_headers(method),
+                headers=self._request_headers(method, url),
                 auth=self.auth,
                 timeout=self.request_timeout_seconds if timeout is None else timeout,
                 verify=self.verify_tls,
@@ -149,10 +149,14 @@ class RGWAdminTransport:
         return resp
 
     @staticmethod
-    def _request_headers(method: str) -> Optional[Dict[str, str]]:
-        if method.upper() not in {"POST", "PUT", "DELETE"}:
-            return None
-        return {"Content-Type": "application/x-www-form-urlencoded"}
+    def _request_headers(method: str, url: str) -> Dict[str, str]:
+        # Sign the authority actually sent to RGW, including non-default ports.
+        # Without an explicit header requests-aws4auth drops the port.
+        host = urlsplit(url).netloc.rsplit("@", 1)[-1]
+        headers = {"Host": host}
+        if method.upper() in {"POST", "PUT", "DELETE"}:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        return headers
 
     @staticmethod
     def _reject_redirect(

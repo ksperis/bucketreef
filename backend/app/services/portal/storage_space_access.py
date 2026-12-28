@@ -84,6 +84,7 @@ class PortalStorageSpaceAccessMixin:
     ) -> dict[int, tuple[User, str, set[str]]]:
         from app.db import UiGroup
         from app.db.ui_group import ALL_USERS_SYSTEM_KEY
+        from app.services.organization_scope import native_resource_in_scope
 
         rows_by_user: dict[int, tuple[User, str, set[str]]] = {}
 
@@ -105,7 +106,8 @@ class PortalStorageSpaceAccessMixin:
         direct_rows = self.db.execute(
             select(User, UserS3Account.portal_role, UserS3Account.browser_mode)
             .join(UserS3Account, UserS3Account.user_id == User.id)
-            .where(UserS3Account.account_id == account.id)
+            .join(S3Account, S3Account.id == UserS3Account.account_id)
+            .where(S3Account.id == account.id, native_resource_in_scope(S3Account, User.organization_id))
         ).all()
         for user, portal_role, browser_mode in direct_rows:
             merge(user, portal_role, browser_mode, "direct")
@@ -114,17 +116,28 @@ class PortalStorageSpaceAccessMixin:
             select(User, UiGroupS3Account.portal_role, UiGroupS3Account.browser_mode)
             .join(UserUiGroup, UserUiGroup.user_id == User.id)
             .join(UiGroupS3Account, UiGroupS3Account.group_id == UserUiGroup.group_id)
-            .where(UiGroupS3Account.account_id == account.id)
+            .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
+            .join(S3Account, S3Account.id == UiGroupS3Account.account_id)
+            .where(
+                S3Account.id == account.id,
+                UiGroup.organization_id.is_not_distinct_from(User.organization_id),
+                native_resource_in_scope(S3Account, User.organization_id),
+            )
         ).all()
         for user, portal_role, browser_mode in group_rows:
             merge(user, portal_role, browser_mode, "group")
 
         all_users_link = self.db.scalar(select(UiGroupS3Account)
             .join(UiGroup, UiGroupS3Account.group_id == UiGroup.id)
-            .where(UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroupS3Account.account_id == account.id))
+            .join(S3Account, S3Account.id == UiGroupS3Account.account_id)
+            .where(
+                UiGroup.system_key == ALL_USERS_SYSTEM_KEY, UiGroup.organization_id.is_(None),
+                S3Account.id == account.id, S3Account.storage_allocation_id.is_(None),
+            ))
         if all_users_link is not None and (all_users_link.portal_role or all_users_link.browser_mode == "portal"):
             for user in self.db.scalars(select(User).where(
                 User.is_active.is_(True), User.role.in_(("ui_user", "ui_admin", "ui_superadmin")),
+                User.organization_id.is_(None),
             )):
                 merge(user, all_users_link.portal_role, all_users_link.browser_mode, "group")
 

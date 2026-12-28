@@ -15,7 +15,10 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.database import configure_sqlite_connection
 from app.core.sqlite import begin_sqlite_transaction
-from app.db import AppSetting, Base
+from app.db import (
+    AppSetting, Base, Organization, S3Account, S3User, StorageAllocation, StorageEndpoint,
+    UiGroup, UiGroupS3User, User, UserOrganizationAdminGrant, UserS3Account, UserUiGroup,
+)
 from app.models.app_settings import AppSettings
 from app.services import app_settings_service, database_initialization
 from app.utils.time import utcnow
@@ -48,6 +51,77 @@ def _alembic_head(engine: Engine) -> str:
 
 def _database_revision(connection) -> str | None:
     return connection.scalar(sa.text("SELECT version_num FROM alembic_version"))
+
+
+def test_organization_migration_preserves_existing_principals_resources_and_grants(
+    sqlite_database: Engine,
+) -> None:
+    config = database_initialization._alembic_config(_database_url(sqlite_database))
+    database_initialization.command.upgrade(config, "0292_access_key_expiration_state")
+    settings = AppSettings().model_dump(mode="json")
+    settings["general"].pop("organizations_enabled")
+    settings["general"]["portal_enabled"] = True
+    with sqlite_database.begin() as conn:
+        conn.execute(sa.insert(AppSetting.__table__).values(key="default", payload=settings))
+        conn.execute(sa.insert(User.__table__).values(id=1, email="legacy@example.test", role="ui_user"))
+        conn.execute(sa.insert(UiGroup.__table__).values(id=2, name="Legacy group"))
+        conn.execute(sa.insert(UserUiGroup.__table__).values(user_id=1, group_id=2))
+        conn.execute(
+            sa.insert(StorageEndpoint.__table__).values(id=3, name="Ceph", endpoint_url="https://rgw.example.test")
+        )
+        conn.execute(sa.insert(S3Account.__table__).values(
+            id=4, name="Legacy account", rgw_account_id="RGW00000000000000001",
+            rgw_user_uid="legacy-root", storage_endpoint_id=3,
+        ))
+        conn.execute(sa.insert(S3User.__table__).values(
+            id=5, name="Legacy RGW user", rgw_user_uid="legacy-user", storage_endpoint_id=3,
+            rgw_access_key="test-key", rgw_secret_key="test-secret",
+        ))
+        conn.execute(sa.insert(UserS3Account.__table__).values(
+            user_id=1, account_id=4, manager_role="account_administrator", portal_role="portal_user",
+        ))
+        conn.execute(sa.insert(UiGroupS3User.__table__).values(group_id=2, s3_user_id=5, browser_mode="personal_key"))
+
+    database_initialization._initialize_or_upgrade_schema(sqlite_database)
+
+    with sqlite_database.begin() as conn:
+        assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+        assert conn.execute(sa.select(User.id, User.organization_id)).one() == (1, None)
+        assert conn.execute(sa.select(UiGroup.id, UiGroup.organization_id).where(UiGroup.id == 2)).one() == (2, None)
+        assert conn.execute(sa.select(S3Account.id, S3Account.storage_allocation_id)).one() == (4, None)
+        assert conn.execute(sa.select(S3User.id, S3User.storage_allocation_id)).one() == (5, None)
+        assert conn.execute(sa.select(UserUiGroup.user_id, UserUiGroup.group_id)).one() == (1, 2)
+        assert conn.execute(sa.select(UserS3Account.manager_role, UserS3Account.portal_role)).one() == (
+            "account_administrator", "portal_user",
+        )
+        assert conn.scalar(sa.select(UiGroupS3User.browser_mode)) == "personal_key"
+        assert conn.scalar(sa.select(sa.func.count()).select_from(Organization)) == 0
+        payload = conn.scalar(sa.select(AppSetting.payload).where(AppSetting.key == "default"))
+        assert payload["general"] == {**settings["general"], "organizations_enabled": False}
+
+        conn.execute(sa.insert(Organization.__table__).values(id=7, name="Organization"))
+        conn.execute(sa.insert(StorageAllocation.__table__).values(
+            id=8, organization_id=7, storage_endpoint_id=3, capacity_bytes=2**40,
+        ))
+        conn.execute(sa.update(S3Account).where(S3Account.id == 4).values(
+            storage_allocation_id=8, allocated_quota_bytes=2**39,
+        ))
+        grant = sa.insert(UserOrganizationAdminGrant.__table__).values(organization_id=7, user_id=1)
+        conn.execute(grant)
+
+        for invalid_write in (
+            grant,
+            sa.update(User).where(User.id == 1).values(organization_id=999),
+            sa.update(StorageAllocation).where(StorageAllocation.id == 8).values(capacity_bytes=0),
+            sa.delete(StorageAllocation).where(StorageAllocation.id == 8),
+            sa.delete(Organization).where(Organization.id == 7),
+        ):
+            with pytest.raises(sa.exc.IntegrityError), conn.begin_nested():
+                conn.execute(invalid_write)
+
+    with pytest.raises(RuntimeError, match="Cannot downgrade while storage resources are allocated"):
+        database_initialization.command.downgrade(config, "0292_access_key_expiration_state")
 
 
 def test_empty_database_runs_migrations_then_regular_upgrade(

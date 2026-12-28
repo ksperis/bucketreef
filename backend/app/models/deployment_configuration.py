@@ -13,6 +13,7 @@ from app.utils.normalize import normalize_optional_string_field
 
 EndpointKey = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
 DEPLOYMENT_FEATURES = frozenset((
+    "organizations_enabled",
     "manager_enabled",
     "managed_rgw_accounts_enabled",
     "managed_rgw_users_enabled",

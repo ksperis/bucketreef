@@ -18,6 +18,7 @@ from app.services.rgw_admin import RGWAdminClient
 from app.services.rgw_user_key_parser import RgwUserKeyParser
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
+from app.services.storage_allocation_guards import require_unallocated_rgw_identity
 from app.services.s3_import_state import (
     checkpoint_s3_import_intent,
     new_s3_import_credentials,
@@ -171,6 +172,7 @@ class S3AccountImportService:
         *,
         allow_managed_rgw_tenant_creation: bool,
     ) -> _PreparedAccountImport:
+        require_unallocated_rgw_identity(self.db, "account", item.rgw_account_id)
         endpoint = self.rgw_context.resolve_storage_endpoint(
             item.storage_endpoint_id,
             require_ceph=True,

@@ -55,6 +55,8 @@ def sync_openstack_cloud_links(db: Session, principal: User | UiGroup, target_id
     service = OpenStackService(db)
     service.require_enabled()
     desired_ids = normalize_association_ids(target_ids)
+    if desired_ids and principal.organization_id is not None:
+        raise ValueError("OpenStack clouds are outside the organization scope.")
     ensure_association_ids_exist(db, OpenStackCloud.id, desired_ids, entity_label="OpenStack clouds")
     table, owner_column = _association_table(principal)
     changed_ids = sync_table_association_links(

@@ -23,6 +23,9 @@ class UserNotification(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey(
+        "organizations.id", name="fk_user_notifications_organization_id", ondelete="SET NULL",
+    ), nullable=True, index=True)
     notification_type = Column(String, nullable=False, index=True)
     severity = Column(String, nullable=False)
     title = Column(String, nullable=False)

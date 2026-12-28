@@ -10,3 +10,4 @@ class RuntimeSurfaces(ApiModel):
     manager: bool
     portal: bool
     browser: bool
+    organization: bool

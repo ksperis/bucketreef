@@ -44,6 +44,7 @@ SIGNAL_FIELDS = {
     "delegated_admin_identity_provider_delete_audit": "_delete_identity_provider_settings(",
     "delegated_manager_iam_mutation_audit": "run_audited_iam_mutation(",
     "delegated_bucket_migration_action_audit": "_run_migration_action(",
+    "delegated_organization_audit": "_audit(",
 }
 DELEGATED_AUDIT_SIGNALS = frozenset(
     {
@@ -73,6 +74,7 @@ DELEGATED_AUDIT_SIGNALS = frozenset(
         "delegated_admin_identity_provider_delete_audit",
         "delegated_manager_iam_mutation_audit",
         "delegated_bucket_migration_action_audit",
+        "delegated_organization_audit",
     }
 )
 
@@ -245,6 +247,14 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
             end_lineno = getattr(node, "end_lineno", node.lineno)
             body = "\n".join(lines[node.lineno - 1 : end_lineno])
             signals = {name: marker in body for name, marker in SIGNAL_FIELDS.items()}
+            route_file = file_path.relative_to(routers_root).as_posix()
+            signals["delegated_organization_audit"] = (
+                route_file == "admin/organizations.py"
+                and any(marker in body for marker in ("write.record(", "write.operation(", "_provision("))
+            ) or (
+                route_file == "organizations.py"
+                and any(_calls_named_function(node, helper) for helper in ("_audit", "_operation", "_provision"))
+            )
             signals["delegated_purge_stream"] = any(
                 _calls_named_function(node, helper_name)
                 for helper_name in (

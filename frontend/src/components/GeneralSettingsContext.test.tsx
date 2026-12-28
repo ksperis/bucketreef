@@ -67,6 +67,7 @@ describe("GeneralSettingsProvider fallbacks", () => {
       manager: true,
       portal: true,
       browser: true,
+      organization: false,
     });
   });
 

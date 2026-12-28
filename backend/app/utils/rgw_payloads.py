@@ -319,6 +319,11 @@ def extract_rgw_user_account_id(payload: Any) -> str | None:
     return next(iter(account_ids), None)
 
 
+def require_standalone_rgw_user(payload: Any) -> None:
+    if extract_rgw_user_account_aliases(payload) or rgw_user_account_root(payload):
+        raise ValueError("The allocated RGW user belongs to an account.")
+
+
 def rgw_user_account_root(payload: Any) -> bool | None:
     """Ceph Squid emits type=root; other supported payloads expose account_root."""
     user = extract_rgw_user_payload(payload)

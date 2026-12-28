@@ -40,6 +40,7 @@ _DEFAULT_WORKSPACE_ORDER = (
     "portal",
     "browser",
     "ceph-admin",
+    "organization",
 )
 
 
@@ -376,7 +377,7 @@ class ExecutionContextCatalogService:
         manager_count = counts["manager"]
 
         admin_available = bool(
-            runtime_surface_enabled(runtime, "admin") and is_admin_ui_role(user.role)
+            runtime_surface_enabled(runtime, "admin") and user.organization_id is None and is_admin_ui_role(user.role)
         )
         ceph_admin_available = bool(
             runtime_surface_enabled(runtime, "ceph_admin")
@@ -418,6 +419,11 @@ class ExecutionContextCatalogService:
         effective = self.access_service.resolve_user(user)
         counts = self._workspace_context_counts(user, effective)
         availability = self._workspace_availability(user, effective, counts)
+        organization_count = (
+            len(self.access_service.organization_admin_ids(user))
+            if runtime_surface_enabled(get_runtime_settings(), "organization") else 0
+        )
+        availability["organization"] = organization_count > 0
 
         from app.services.openstack_service import OpenStackService
         return WorkspaceAccess(
@@ -446,5 +452,6 @@ class ExecutionContextCatalogService:
                 available=availability["portal"],
                 context_count=counts["portal"],
             ),
+            organization=WorkspaceAvailability(available=availability["organization"], context_count=organization_count),
             default_workspace=self._default_workspace(availability),
         )

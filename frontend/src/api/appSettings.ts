@@ -83,6 +83,7 @@ export type GeneralConfiguration = {
   browser_portal_enabled: boolean;
   browser_ceph_admin_enabled: boolean;
   portal_enabled: boolean;
+  organizations_enabled: boolean;
   cost_enabled: boolean;
   endpoint_status_enabled: boolean;
   quota_alerts_enabled: boolean;
@@ -108,6 +109,7 @@ export type RuntimeSurfaces = {
   manager: boolean;
   portal: boolean;
   browser: boolean;
+  organization: boolean;
 };
 
 export const DEFAULT_RUNTIME_SURFACES: RuntimeSurfaces = {
@@ -117,6 +119,7 @@ export const DEFAULT_RUNTIME_SURFACES: RuntimeSurfaces = {
   manager: true,
   portal: true,
   browser: true,
+  organization: true,
 };
 
 export type GeneralFeatureLock = {
@@ -126,6 +129,7 @@ export type GeneralFeatureLock = {
 };
 
 export type GeneralFeatureLocks = {
+  organizations_enabled?: GeneralFeatureLock;
   manager_enabled: GeneralFeatureLock;
   managed_rgw_accounts_enabled: GeneralFeatureLock;
   managed_rgw_users_enabled: GeneralFeatureLock;

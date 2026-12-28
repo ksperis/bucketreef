@@ -135,6 +135,7 @@ describe("LoginPage", () => {
       manager: { available: false, context_count: 0 },
       browser: { available: false, context_count: 0 },
       portal: { available: false, context_count: 0 },
+      organization: { available: false, context_count: 0 },
       default_workspace: null,
     });
     mocks.loginWithLdap.mockResolvedValue({

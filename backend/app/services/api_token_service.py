@@ -41,7 +41,7 @@ class ApiTokenService:
         scopes: list[str],
         expires_in_days: Optional[int] = None,
     ) -> tuple[str, ApiToken]:
-        if not is_admin_ui_role(user.role):
+        if user.organization_id is not None or not is_admin_ui_role(user.role):
             raise ApiTokenError("Only UI admins can create API tokens")
         if user.id is None:
             raise ApiTokenError("User id is required to create API tokens")
@@ -225,6 +225,7 @@ class ApiTokenService:
             not user
             or not user.is_active
             or not is_admin_ui_role(user.role)
+            or user.organization_id is not None
             or user.auth_version != row.auth_version
         ):
             return None

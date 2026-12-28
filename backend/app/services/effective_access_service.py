@@ -14,7 +14,11 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core.config import get_settings
 from app.core.domain_enums import BrowserAccessMode, ManagerAccountRole, StorageProvider, is_admin_ui_role
 from app.core.runtime_surfaces import runtime_surface_enabled
-from app.db import ManagedPrivateAccess, S3Account, S3Connection, S3ConnectionTag, S3User, StorageEndpoint, StorageEndpointTag, UiGroup, User
+from app.db import (
+    ManagedPrivateAccess, Organization, S3Account, S3Connection, S3ConnectionTag, S3User,
+    StorageEndpoint, StorageEndpointTag, UiGroup, UiGroupOrganizationAdminGrant, User,
+    UserOrganizationAdminGrant, UserUiGroup,
+)
 from app.models.app_settings import GeneralSettings
 from app.models.user import EffectiveUserAccess, ManagerToolAccess
 from app.services.access_context_contracts import BucketMigrationAccessScope, EffectiveAccountLink
@@ -63,6 +67,33 @@ class EffectiveAccessService:
 
     def resolve_user(self, user: User) -> ResolvedUserAccess:
         return self.resolve_users([user])[int(user.id)]
+
+    def organization_admin_ids(self, user: User) -> set[int]:
+        """Resolve delegated administration without conferring a storage grant."""
+        if not user.is_active or user.role not in MANAGER_TOOL_ROLES:
+            return set()
+        if not app_settings_service.load_app_settings_for_db(self.db).general.organizations_enabled:
+            return set()
+        direct = select(UserOrganizationAdminGrant.organization_id).where(
+            UserOrganizationAdminGrant.user_id == user.id,
+        )
+        if user.organization_id is not None:
+            direct = direct.where(UserOrganizationAdminGrant.organization_id == user.organization_id)
+            inherited = (
+                select(UiGroupOrganizationAdminGrant.organization_id)
+                .join(UiGroup, UiGroup.id == UiGroupOrganizationAdminGrant.group_id)
+                .join(UserUiGroup, UserUiGroup.group_id == UiGroup.id)
+                .where(
+                    UserUiGroup.user_id == user.id,
+                    UiGroup.system_key.is_(None),
+                    UiGroup.organization_id == user.organization_id,
+                    UiGroupOrganizationAdminGrant.organization_id == user.organization_id,
+                )
+            )
+            direct = direct.union(inherited)
+        return set(self.db.scalars(
+            select(Organization.id).where(Organization.is_active.is_(True), Organization.id.in_(direct))
+        ))
 
     @staticmethod
     def _ordered_sources(
@@ -249,7 +280,7 @@ class EffectiveAccessService:
                 can_access_storage_ops=features.can_access_storage_ops,
                 can_create_manual_private_connections=features.can_create_manual_private_connections,
                 allow_multisite_endpoint_switching=features.allow_multisite_endpoint_switching,
-                has_owned_private_connections=user_id in owned_private_user_ids,
+                has_owned_private_connections=user.organization_id is None and user_id in owned_private_user_ids,
                 manager_tool_access=features.manager_tool_access,
                 browser_advanced_features_enabled=features.browser_advanced_features_enabled,
                 feature_sources=feature_sources,
@@ -320,15 +351,17 @@ class EffectiveAccessService:
         policies: ManagerFeaturePolicies,
     ) -> _ResolvedFeatureAccess:
         role_supports_tools = user.role in MANAGER_TOOL_ROLES
+        is_global = user.organization_id is None
         can_access_ceph_admin = (
             self._user_or_group_flag(user, groups, "can_access_ceph_admin")
-        ) and is_admin_ui_role(user.role)
+        ) and is_global and is_admin_ui_role(user.role)
         can_access_storage_ops = (
             self._user_or_group_flag(user, groups, "can_access_storage_ops")
-        ) and role_supports_tools
+        ) and is_global and role_supports_tools
         manager_tool_access = ManagerToolAccess(
             **{
                 output_name: role_supports_tools
+                and (is_global or output_name not in {"bucket_compare", "bucket_migration"})
                 and resolve_feature_policy(getattr(policies, output_name),
                     True if self._user_or_group_flag(user, groups, user_field) else None).enabled
                 for output_name, user_field in MANAGER_TOOL_COLUMNS.items()
@@ -339,14 +372,14 @@ class EffectiveAccessService:
             groups,
             "browser_advanced_features_enabled",
         )
-        can_create_manual_private_connections = role_supports_tools and (
+        can_create_manual_private_connections = is_global and role_supports_tools and (
             self._user_or_group_flag(
                 user,
                 groups,
                 "can_create_manual_private_connections",
             )
         )
-        allow_multisite_endpoint_switching = role_supports_tools and self._user_or_group_flag(
+        allow_multisite_endpoint_switching = is_global and role_supports_tools and self._user_or_group_flag(
             user,
             groups,
             "allow_multisite_endpoint_switching",
@@ -383,6 +416,8 @@ class EffectiveAccessService:
     ) -> list[S3Connection]:
         if workspace not in {"manager", "browser"}:
             raise ValueError("Unsupported workspace")
+        if user.organization_id is not None:
+            return []
         general = app_settings_service.load_app_settings_for_db(self.db).general
         if workspace == "browser" and not standalone_browser_enabled(general):
             return []
@@ -455,6 +490,10 @@ class EffectiveAccessService:
         resolved: ResolvedUserAccess | None = None,
         auth_session_id: str | None = None,
     ) -> BucketMigrationAccessScope:
+        if user.organization_id is not None:
+            return BucketMigrationAccessScope(
+                user=user, allowed_context_ids=set(), auth_session_id=auth_session_id, admin_account_context_ids=set(),
+            )
         effective = resolved if resolved is not None else self.resolve_user(user)
         general = app_settings_service.load_app_settings_for_db(self.db).general
         admin_account_context_ids = {
@@ -504,7 +543,7 @@ class EffectiveAccessService:
         user: User,
         connection: S3Connection,
     ) -> bool:
-        if not app_settings_service.load_app_settings_for_db(
+        if user.organization_id is not None or not app_settings_service.load_app_settings_for_db(
             self.db
         ).general.private_s3_connections_enabled:
             return False

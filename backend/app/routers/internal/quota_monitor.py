@@ -11,6 +11,8 @@ from app.models.quota_monitoring import QuotaAlertRunResult
 from app.routers.dependencies import require_internal_cron_token
 from app.routers.internal.operation_common import run_internal_leased_operation
 from app.services.quota_monitoring_service import QuotaMonitoringService
+from app.services.organization_allocation_alert_service import OrganizationAllocationAlertService
+from app.services.storage_allocation_reconciliation_service import StorageAllocationReconciliationService
 from app.services.operation_lease_service import (
     QUOTA_MONITOR_ALERTS_OPERATION,
     default_operation_lease_ttl_seconds,
@@ -35,6 +37,8 @@ def run_quota_monitor(
 
 def _run_quota_monitor(db: Session) -> QuotaAlertRunResult:
     try:
+        StorageAllocationReconciliationService(db).run()
+        OrganizationAllocationAlertService(db).run()
         result = QuotaMonitoringService(db).run_quota_alerts()
         return QuotaAlertRunResult.model_validate(
             {field: result[field] for field in QuotaAlertRunResult.model_fields}

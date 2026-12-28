@@ -256,6 +256,7 @@ export const settings: AppSettings = {
     openstack_enabled: false, ceph_admin_enabled: true, storage_ops_enabled: false,
     browser_enabled: true, browser_root_enabled: true, browser_manager_enabled: false,
     browser_portal_enabled: true, browser_ceph_admin_enabled: true, portal_enabled: true,
+    organizations_enabled: false,
     cost_enabled: false, endpoint_status_enabled: true, quota_alerts_enabled: true,
     usage_history_enabled: true,
     allow_login_access_keys: false, allow_login_endpoint_list: false, allow_login_custom_endpoint: false,

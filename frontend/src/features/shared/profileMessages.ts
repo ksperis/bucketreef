@@ -65,6 +65,7 @@ export const profileMessages = {
   workspace_manager: m("Manager (tenant administration)", "Manager (administration du tenant)", "Manager (Mandantenverwaltung)", "Manager（租户管理）"),
   workspace_portal: m("Portal (self-service)", "Portal (libre-service)", "Portal (Selbstbedienung)", "Portal（自助服务）"),
   workspace_browser: m("Browser (objects)", "Browser (objets)", "Browser (Objekte)", "Browser（对象浏览）"),
+  workspace_organization: m("Organization", "Organisation", "Organisation", "组织"),
   "workspace_ceph-admin": m("Ceph Admin (RGW)", "Ceph Admin (RGW)", "Ceph Admin (RGW)", "Ceph Admin（RGW 管理）"),
   "workspace_storage-ops": m("Storage Ops", "Storage Ops", "Storage Ops", "Storage Ops（存储运维）"),
   noWorkspace: m("No workspace available", "Aucun espace disponible", "Kein Arbeitsbereich verfügbar", "没有可用工作区"),

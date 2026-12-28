@@ -15,6 +15,7 @@ from app.models.s3_account import (
     S3AccountUpdate,
 )
 from app.services.association_sync import sync_workspace_association_links
+from app.services.organization_scope import native_resource_organization_id, require_same_organization
 from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
@@ -161,6 +162,10 @@ class S3AccountAssociationsService:
             cleaned,
             entity_label="User",
         )
+        if users_by_id:
+            scope = native_resource_organization_id(self.db, account)
+            for user in users_by_id.values():
+                require_same_organization(user.organization_id, scope)
 
         def promote_user_for_new_link(user_id: int) -> None:
             user = users_by_id[user_id]
@@ -189,6 +194,7 @@ class S3AccountAssociationsService:
             UiGroup.id,
             cleaned,
             entity_label="UI groups",
+            scope=UiGroup.organization_id == native_resource_organization_id(self.db, account) if cleaned else None,
         )
 
         sync_workspace_association_links(

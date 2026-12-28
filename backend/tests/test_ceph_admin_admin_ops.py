@@ -302,6 +302,7 @@ def test_bucket_delete_requires_purge_before_bypass_gc():
 )
 def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     monkeypatch,
+    db_session,
     target_type: str,
     target_id: str,
 ):
@@ -318,6 +319,7 @@ def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
         ),
         tenant=" tenant_a ",
         ctx=ctx,
+        db=db_session,
     )
 
     assert _body(response)["success"] is True
@@ -347,7 +349,7 @@ def test_bucket_link_validates_target_and_forwards_fresh_bucket_id(
     ("user", "alice", {"uid": "alice", "tenant": "tenant_a"}),
     ("user", "tenant_a$alice", {"account_id": "RGW1"}),
 ])
-def test_bucket_link_rejects_unverified_identity_before_mutation(target_type, target_id, result):
+def test_bucket_link_rejects_unverified_identity_before_mutation(db_session, target_type, target_id, result):
     admin = FakeAdmin()
     if target_type == "account":
         admin.get_account = lambda *args, **kwargs: result
@@ -361,7 +363,7 @@ def test_bucket_link_rejects_unverified_identity_before_mutation(target_type, ta
                 confirmation=f"LINK BUCKET tenant_a/bucket-a TO {target_id}",
                 target_type=target_type, target_id=target_id,
             ),
-            tenant="tenant_a", ctx=ctx,
+            tenant="tenant_a", ctx=ctx, db=db_session,
         )
     assert raised.value.status_code == 409
     assert not any(name == "link_bucket" for name, _ in admin.calls)
@@ -388,7 +390,7 @@ def test_bucket_link_rejects_conflicting_user_identity_fields(user_info):
     assert not bucket_admin_ops._verified_user_target(user_info, "alice", "tenant_a")
 
 
-def test_bucket_link_missing_target_retains_not_found_response():
+def test_bucket_link_missing_target_retains_not_found_response(db_session):
     ctx, _ = _context()
     with pytest.raises(HTTPException) as raised:
         bucket_admin_ops.link_bucket(
@@ -397,14 +399,14 @@ def test_bucket_link_missing_target_retains_not_found_response():
                 confirmation="LINK BUCKET tenant_a/bucket-a TO missing-user",
                 target_type="user", target_id="missing-user",
             ),
-            tenant="tenant_a", ctx=ctx,
+            tenant="tenant_a", ctx=ctx, db=db_session,
         )
     assert raised.value.status_code == 404
     assert not any(name == "link_bucket" for name, _ in ctx.rgw_admin.calls)
 
 
 @pytest.mark.parametrize("owner", ["tenant_a$owner", "tenant_b$owner", "owner"])
-def test_bucket_unlink_derives_current_owner(monkeypatch, owner):
+def test_bucket_unlink_derives_current_owner(monkeypatch, db_session, owner):
     admin = FakeAdmin()
     admin.bucket_info["owner"] = owner
     ctx, audit = _context(admin)
@@ -415,6 +417,7 @@ def test_bucket_unlink_derives_current_owner(monkeypatch, owner):
         CephAdminAdminOpsConfirmation(confirmation="UNLINK BUCKET tenant_a/bucket-a"),
         tenant=" tenant_a ",
         ctx=ctx,
+        db=db_session,
     )
 
     assert _body(response)["success"] is True
@@ -425,7 +428,7 @@ def test_bucket_unlink_derives_current_owner(monkeypatch, owner):
     assert audit.calls[-1]["entity_id"] == "tenant_a/bucket-a"
 
 
-def test_bucket_unlink_uses_account_id_for_account_owner(monkeypatch):
+def test_bucket_unlink_uses_account_id_for_account_owner(monkeypatch, db_session):
     admin = FakeAdmin()
     admin.bucket_info = {
         "bucket": "bucket-a",
@@ -440,6 +443,7 @@ def test_bucket_unlink_uses_account_id_for_account_owner(monkeypatch):
         CephAdminAdminOpsConfirmation(confirmation="UNLINK BUCKET tenant_a/bucket-a"),
         tenant="tenant_a",
         ctx=ctx,
+        db=db_session,
     )
 
     assert _body(response)["success"] is True

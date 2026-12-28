@@ -299,6 +299,7 @@ class PaginatedUsersResponse(PaginatedResponse):
 
 
 class AdminUserListingRequest(AdminPaginatedListingRequest):
+    organization_id: int | None = Field(default=None, gt=0)
     sort_by: AdminUserSortBy = "name"
     sort_dir: AdminSortDir = "asc"
 

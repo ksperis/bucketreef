@@ -251,6 +251,7 @@ class RGWAdminMultisiteOperations:
         params: Mapping[str, Any],
         *,
         projector: Callable[[Mapping[str, Any]], dict[str, Any]] | None = None,
+        required_release: str | None = None,
     ) -> dict[str, Any]:
         operation = _READ_OPERATIONS.get(operation_name)
         if operation is None:
@@ -288,13 +289,16 @@ class RGWAdminMultisiteOperations:
                 allow_not_found=False,
                 allow_not_implemented=False,
             )
+        if required_release and response.headers.get("Server") != f"Ceph Object Gateway ({required_release})":
+            raise ValueError(f"RGW did not identify itself as the qualified {required_release} release.")
         return self._multisite_success_result(response, projector=projector)
 
-    def get_zone_configuration(self) -> dict[str, Any]:
+    def get_zone_configuration(self, *, required_release: str | None = None) -> dict[str, Any]:
         return self._multisite_get(
             "zone_configuration",
             {"type": "zone", "format": "json"},
             projector=project_local_zone_configuration,
+            required_release=required_release,
         )
 
     def get_realm(self, realm_id: str) -> dict[str, Any]:

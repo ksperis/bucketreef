@@ -19,6 +19,7 @@ from app.routers.ceph_admin.admin_ops_common import (
     require_confirmation,
 )
 from app.routers.ceph_admin.dependencies import get_ceph_admin_context
+from app.routers.ceph_admin.allocation_guards import require_unallocated_ceph_target
 from app.routers.ceph_admin.service_errors import raise_ceph_admin_service_error
 from app.services.ceph_admin_context import CephAdminContext
 from app.services.ceph_admin_audit import record_ceph_admin_action
@@ -30,7 +31,10 @@ from app.utils.rgw_payloads import extract_rgw_user_identity, rgw_qualified_uid
 router = APIRouter()
 
 
-@router.delete("/accounts/{account_id}", response_model=CephAdminAdminOpsResult)
+@router.delete(
+    "/accounts/{account_id}", response_model=CephAdminAdminOpsResult,
+    dependencies=[Depends(require_unallocated_ceph_target)],
+)
 def delete_account(
     account_id: str,
     payload: CephAdminAdminOpsConfirmation,
@@ -57,7 +61,10 @@ def delete_account(
     )
 
 
-@router.delete("/users/{uid}", response_model=CephAdminAdminOpsResult)
+@router.delete(
+    "/users/{uid}", response_model=CephAdminAdminOpsResult,
+    dependencies=[Depends(require_unallocated_ceph_target)],
+)
 def delete_user(
     uid: str,
     payload: CephAdminUserDeleteRequest,

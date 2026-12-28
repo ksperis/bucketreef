@@ -33,6 +33,7 @@ from app.services.audit_service import AuditService
 from app.services.portal_collaborator_requests_service import PortalCollaboratorRequestsService
 from app.services.portal_request_notification_service import PortalRequestNotificationService
 from app.services.portal_service import PortalService
+from app.services.storage_allocation_guards import require_unallocated_rgw_identity
 from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_rgw_settings_service import S3AccountRgwSettingsService
 from app.services.s3_account_repository import S3AccountRepository
@@ -227,6 +228,10 @@ class PortalRequestsService:
         access: AccountAccess,
         payload: PortalAdminRequestCreate,
     ) -> tuple[str, dict[str, Any]]:
+        if access.account.storage_allocation_id is not None and payload.request_type in {
+            "portal_user_access", "portal_user_removal",
+        }:
+            raise ValueError("Manage account membership through organization administration.")
         if isinstance(payload, PortalUserAccessRequestCreate):
             request_type, payload_data = self.collaborator_requests.normalize_user_access_request(
                 actor,
@@ -236,6 +241,7 @@ class PortalRequestsService:
         else:
             request_type, payload_data = self._normalize_create_payload(payload)
         if isinstance(payload, PortalAccountQuotaChangeRequestCreate):
+            require_unallocated_rgw_identity(self.db, "account", access.account.rgw_account_id)
             self._validate_quota_request_against_current_usage(actor, access, payload)
         if isinstance(payload, PortalSettingChangeRequestCreate):
             if access.portal_role != PortalAccountRole.PORTAL_MANAGER.value:
@@ -623,6 +629,10 @@ class PortalRequestsService:
         )
 
     def _execute_request(self, row: PortalAdminRequest) -> dict[str, Any]:
+        if row.account.storage_allocation_id is not None and row.request_type in {
+            "portal_user_access", "portal_user_removal",
+        }:
+            raise ValueError("Manage account membership through organization administration.")
         if row.request_type == "portal_user_access":
             return self.collaborator_requests.execute_user_access(
                 row,
@@ -640,6 +650,7 @@ class PortalRequestsService:
         raise ValueError("Unsupported Portal request type")
 
     def _execute_quota_change(self, row: PortalAdminRequest) -> dict[str, Any]:
+        require_unallocated_rgw_identity(self.db, "account", row.account.rgw_account_id)
         payload = PortalAccountQuotaChangeRequestCreate.model_validate(
             {
                 "request_type": "account_quota_change",

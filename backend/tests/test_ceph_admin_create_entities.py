@@ -565,7 +565,7 @@ class FakeUsersAdmin:
         return [{"access_key": "AKIA-LISTED", "secret_key": "SECRET-LISTED", "status": "enabled"}]
 
 
-def test_create_rgw_user_with_account_scope_returns_generated_key():
+def test_create_rgw_user_with_account_scope_returns_generated_key(db_session):
     fake_rgw = FakeUsersAdmin()
     fake_rgw.existing_users.clear()
     ctx = _ctx(902, fake_rgw)
@@ -585,7 +585,7 @@ def test_create_rgw_user_with_account_scope_returns_generated_key():
         quota_max_objects=100,
     )
 
-    response = user_profiles_router.create_rgw_user(payload=payload, ctx=ctx)
+    response = user_profiles_router.create_rgw_user(payload=payload, ctx=ctx, db=db_session)
 
     assert response.detail.uid == "cost-user"
     assert response.detail.account_id == "RGW99999999999999999"
@@ -613,7 +613,7 @@ def test_create_rgw_user_with_account_scope_returns_generated_key():
     assert len(fake_rgw.set_user_quota_calls) == 1
 
 
-def test_create_rgw_user_inherits_selected_account_tenant():
+def test_create_rgw_user_inherits_selected_account_tenant(db_session):
     fake_rgw = FakeUsersAdmin()
     fake_rgw.existing_users.clear()
     fake_rgw.account_tenants["RGW99999999999999999"] = "team_a"
@@ -626,6 +626,7 @@ def test_create_rgw_user_inherits_selected_account_tenant():
             generate_key=True,
         ),
         ctx=_ctx(902, fake_rgw),
+        db=db_session,
     )
 
     assert fake_rgw.create_user_with_account_id_calls[0]["tenant"] == "team_a"
@@ -633,7 +634,7 @@ def test_create_rgw_user_inherits_selected_account_tenant():
     assert response.detail.account_id == "RGW99999999999999999"
 
 
-def test_create_rgw_user_rejects_tenant_conflicting_with_selected_account():
+def test_create_rgw_user_rejects_tenant_conflicting_with_selected_account(db_session):
     fake_rgw = FakeUsersAdmin()
     fake_rgw.existing_users.clear()
     fake_rgw.account_tenants["RGW99999999999999999"] = "team_a"
@@ -647,6 +648,7 @@ def test_create_rgw_user_rejects_tenant_conflicting_with_selected_account():
                 generate_key=False,
             ),
             ctx=_ctx(902, fake_rgw),
+            db=db_session,
         )
 
     assert raised.value.status_code == 400
@@ -654,7 +656,7 @@ def test_create_rgw_user_rejects_tenant_conflicting_with_selected_account():
 
 
 @pytest.mark.parametrize("existing_account", ["RGW88888888888888888", "RGW99999999999999999"])
-def test_create_rgw_user_rejects_existing_uid_without_touching_any_account(existing_account):
+def test_create_rgw_user_rejects_existing_uid_without_touching_any_account(db_session, existing_account):
     admin = FakeUsersAdmin()
     admin.existing_users[("cost-user", None)] = existing_account
     ctx = _ctx(902, admin)
@@ -667,6 +669,7 @@ def test_create_rgw_user_rejects_existing_uid_without_touching_any_account(exist
                 quota_enabled=True, quota_max_objects=100,
             ),
             ctx=ctx,
+            db=db_session,
         )
 
     assert raised.value.status_code == 409
@@ -676,7 +679,7 @@ def test_create_rgw_user_rejects_existing_uid_without_touching_any_account(exist
     assert not admin.set_user_quota_calls
 
 
-def test_create_rgw_user_rejects_rgw_conflict_even_if_user_appears_afterwards():
+def test_create_rgw_user_rejects_rgw_conflict_even_if_user_appears_afterwards(db_session):
     class ConflictAdmin(FakeUsersAdmin):
         def create_user_with_account_id(self, **kwargs):
             self.existing_users[(kwargs["uid"], None)] = "RGW88888888888888888"
@@ -688,6 +691,7 @@ def test_create_rgw_user_rejects_rgw_conflict_even_if_user_appears_afterwards():
         user_profiles_router.create_rgw_user(
             CephAdminRgwUserCreate(uid="cost-user", account_id="RGW99999999999999999", generate_key=True),
             ctx=_ctx(902, admin),
+            db=db_session,
         )
 
     assert raised.value.status_code == 409
@@ -696,7 +700,7 @@ def test_create_rgw_user_rejects_rgw_conflict_even_if_user_appears_afterwards():
     assert not admin.set_user_quota_calls
 
 
-def test_create_rgw_user_rejects_foreign_identity_even_after_apparent_create_success():
+def test_create_rgw_user_rejects_foreign_identity_even_after_apparent_create_success(db_session):
     class WrongAccountAdmin(FakeUsersAdmin):
         def create_user_with_account_id(self, **kwargs):
             response = super().create_user_with_account_id(**kwargs)
@@ -714,6 +718,7 @@ def test_create_rgw_user_rejects_foreign_identity_even_after_apparent_create_suc
                 quota_enabled=True, quota_max_objects=100,
             ),
             ctx=_ctx(902, admin),
+            db=db_session,
         )
 
     assert raised.value.status_code == 409

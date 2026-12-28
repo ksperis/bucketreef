@@ -21,6 +21,7 @@ from app.routers.ceph_admin.admin_ops_common import (
     invalidate_all_admin_ops_caches,
     require_confirmation,
 )
+from app.routers.ceph_admin.allocation_guards import require_unallocated_ceph_identity
 from app.routers.ceph_admin.dependencies import ceph_admin_bucket_target, get_ceph_admin_context
 from app.services.ceph_admin_context import CephAdminContext
 from app.services.ceph_admin_audit import record_ceph_admin_action
@@ -161,6 +162,7 @@ def unlink_bucket(
     payload: CephAdminAdminOpsConfirmation,
     tenant: Optional[str] = Query(default=None),
     ctx: CephAdminContext = Depends(get_ceph_admin_context),
+    db: Session = Depends(get_db),
 ) -> JSONResponse:
     operation = "unlink_bucket"
     action = "ceph_admin.bucket.unlink"
@@ -201,6 +203,7 @@ def unlink_bucket(
         if is_rgw_account_id(current_owner)
         else {"uid": current_owner}
     )
+    require_unallocated_ceph_identity(db, "account" if "account_id" in unlink_identity else "s3_user", current_owner)
     return _execute(
         ctx,
         operation=operation,
@@ -283,6 +286,7 @@ def link_bucket(
     payload: CephAdminBucketLinkRequest,
     tenant: Optional[str] = Query(default=None),
     ctx: CephAdminContext = Depends(get_ceph_admin_context),
+    db: Session = Depends(get_db),
 ) -> JSONResponse:
     operation = "link_bucket"
     action = "ceph_admin.bucket.link"
@@ -304,6 +308,13 @@ def link_bucket(
     )
     if isinstance(bucket_info, JSONResponse):
         return bucket_info
+    current_owner = _bucket_value(bucket_info, "owner")
+    if current_owner is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The current RGW bucket owner could not be resolved.")
+    require_unallocated_ceph_identity(db, "account" if is_rgw_account_id(current_owner) else "s3_user", current_owner)
+    require_unallocated_ceph_identity(
+        db, "account" if payload.target_type == "account" else "s3_user", selected_target,
+    )
     validated_target = _validate_link_target(
         ctx,
         payload=payload,
@@ -314,7 +325,6 @@ def link_bucket(
     if isinstance(validated_target, JSONResponse):
         return validated_target
     bucket_id = _bucket_value(bucket_info, "id", "bucket_id", "bucket-id")
-    current_owner = _bucket_value(bucket_info, "owner")
     metadata = {
         "old_owner": current_owner,
         "new_owner": validated_target,

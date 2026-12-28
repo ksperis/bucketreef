@@ -21,6 +21,7 @@ from app.models.s3_account import (
 )
 from app.models.admin_listing import AdminSortDir
 from app.services.mappers.s3_account import s3_account_from_db
+from app.services.organization_scope import native_resource_in_scope
 from app.services.rgw_account_root_service import RgwAccountRootService
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_account_topics_resolver import RgwAccountTopicsResolver
@@ -272,6 +273,8 @@ class S3AccountQueryService:
             search_value,
             exact=request.search_exact,
         )
+        if request.organization_id is not None:
+            query = query.where(native_resource_in_scope(S3Account, request.organization_id, active_only=False))
         db_accounts, total, has_next = paginate_scalars(
             self.db,
             query,

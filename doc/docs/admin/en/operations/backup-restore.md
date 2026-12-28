@@ -34,6 +34,23 @@ Use this page to define the minimum backup contract for BucketReef deployments.
 6. Run endpoint healthchecks.
 7. Validate login, Admin, Manager context selection, Portal Storage Spaces, Browser access, and scheduled jobs.
 
+## Organizations and allocations
+
+The database backup includes allocations, confirmed quotas, pending operations,
+and deployment flags. Native quotas, identities, objects and keys remain in RGW
+and are recovered independently of the application database. Restoring an older
+database does not revert those native changes.
+
+Keep user-facing access and scheduled jobs stopped while checking a restored
+database. The backup may have Organizations enabled; use the provider Admin
+surface to turn it off before reopening user access. Confirm that the credentials
+and canonical RGW endpoints match the installation, then compare the restored
+allocations and pending operations with RGW before allowing increases. Use
+provider recovery to resolve drift or interrupted operations. If the restored ledger is
+missing a resource created after the backup, recover or remove it explicitly
+before assigning new capacity; a quota screen cannot account for resources
+that are absent from the restore point.
+
 ## SQLite note
 
 SQLite is suitable for local and validation environments. For production-like environments, make database persistence, locking behavior, and backup automation explicit before onboarding users.

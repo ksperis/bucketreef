@@ -43,7 +43,14 @@ from app.utils.http_errors import (
     raise_http_exception_from_exception,
 )
 
-router = APIRouter(prefix="/connections", tags=["connections"])
+def _require_global_private_connections(user: User = Depends(get_current_account_user)) -> None:
+    if user.organization_id is not None:
+        raise HTTPException(status_code=403, detail="Private S3 connections are unavailable in organization scope")
+
+
+router = APIRouter(
+    prefix="/connections", tags=["connections"], dependencies=[Depends(_require_global_private_connections)],
+)
 managed_access_router = APIRouter(prefix="/connections", tags=["connections"])
 
 

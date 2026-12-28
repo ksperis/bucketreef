@@ -6,6 +6,7 @@ from collections.abc import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.sql import ColumnElement
 
 from app.db import UiGroup, User
 from app.db.s3_connection import S3Connection
@@ -42,14 +43,15 @@ def ensure_association_ids_exist(
     ids: Iterable[int],
     *,
     entity_label: str,
+    scope: ColumnElement[bool] | None = None,
 ) -> None:
     requested_ids = normalize_association_ids(ids)
     if not requested_ids:
         return
-    found_ids = {
-        int(item_id)
-        for item_id in db.scalars(select(id_column).where(id_column.in_(requested_ids))).all()
-    }
+    query = select(id_column).where(id_column.in_(requested_ids))
+    if scope is not None:
+        query = query.where(scope).order_by(id_column).with_for_update()
+    found_ids = set(db.scalars(query))
     missing_ids = requested_ids - found_ids
     if missing_ids:
         raise ValueError(f"{entity_label} not found: {_format_ids(missing_ids)}")

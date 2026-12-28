@@ -2,6 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import time
 
 from sqlalchemy import delete, select
@@ -31,7 +33,9 @@ from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_rgw_users_service import S3AccountRgwUsersService
 from app.services.s3_execution_client import s3_execution_request_kwargs
 from app.services.s3_execution_context import S3ExecutionContext
+from app.services.sns_client import SNSOperationError
 from app.services.tags_service import TagsService
+from app.services.topics_service import TopicsService
 from app.utils.storage_endpoint_features import (
     resolve_endpoint_capabilities,
     resolve_feature_flags,
@@ -70,17 +74,10 @@ class S3AccountDeletionService:
         delete_rgw: bool = False,
         admin: RGWAdminClient | None = None,
         endpoint: StorageEndpoint | None = None,
+        verify_removal: Callable[[], None] | None = None,
+        before_remote_write: Callable[[], None] | None = None,
     ) -> None:
-        if self.managed_private_access_queries.has_active_source(
-            "account",
-            int(account.id),
-        ):
-            raise ValueError(
-                "Delete managed private accesses created from this source account first"
-            )
-        ResourceDeletionPurgeService(self.db).validate_execution_context_cleanup(
-            str(account.id)
-        )
+        self._validate_local_deletion(account)
         deletion = self._pending_deletion(account.id)
         if not delete_rgw:
             if deletion is not None:
@@ -94,11 +91,21 @@ class S3AccountDeletionService:
             raise ValueError("RGW account deletion context is unavailable.")
 
         deletion = self._prepare_remote_deletion(account, deletion, admin, endpoint)
-        if deletion is None:
-            return
-
-        self._resume_remote_deletion(account, deletion, admin, endpoint)
+        if deletion is not None:
+            self._resume_remote_deletion(account, deletion, admin, endpoint, before_remote_write=before_remote_write)
+        if verify_removal is not None:
+            verify_removal()
         self._delete_local_account(account)
+
+    def complete_verified_deletion(self, account: S3Account) -> None:
+        """Finalize local removal after the allocation workflow verified native absence."""
+        self._validate_local_deletion(account)
+        self._delete_local_account(account)
+
+    def _validate_local_deletion(self, account: S3Account) -> None:
+        if self.managed_private_access_queries.has_active_source("account", int(account.id)):
+            raise ValueError("Delete managed private accesses created from this source account first")
+        ResourceDeletionPurgeService(self.db).validate_execution_context_cleanup(str(account.id))
 
     def _prepare_remote_deletion(
         self,
@@ -113,7 +120,6 @@ class S3AccountDeletionService:
 
         remote = self._load_remote_account(account, admin)
         if remote is None:
-            self._delete_local_account(account)
             return None
 
         self._require_remote_account_empty(account, endpoint, admin)
@@ -125,19 +131,25 @@ class S3AccountDeletionService:
         deletion: S3AccountDeletion,
         admin: RGWAdminClient,
         endpoint: StorageEndpoint,
+        *,
+        before_remote_write: Callable[[], None] | None = None,
     ) -> None:
         if not deletion.iam_cleanup_completed:
             self._require_remote_account_empty(account, endpoint, admin)
-            self.iam_cleanup.prepare(account, endpoint)
+            self.iam_cleanup.prepare(account, endpoint, before_remote_write=before_remote_write)
             deletion = self._checkpoint(deletion, "iam_cleanup_completed")
 
         if not deletion.root_user_deleted:
             if self._root_user_exists(account, admin):
                 self._require_remote_account_empty(account, endpoint, admin)
+                if before_remote_write is not None:
+                    before_remote_write()
                 self._delete_root_user(account, admin)
             deletion = self._checkpoint(deletion, "root_user_deleted")
 
         if not deletion.remote_account_deleted:
+            if before_remote_write is not None:
+                before_remote_write()
             try:
                 self._delete_remote_account(account, admin)
             except Exception:
@@ -392,11 +404,14 @@ class S3AccountDeletionService:
             raise ValueError(
                 "Unable to verify RGW users; cannot delete the RGW account."
             )
-        rgw_topic_count, _ = self.account_topics.resolve(
-            account_identifier,
-            admin,
-            account.storage_endpoint_id,
-        )
+        if account.storage_allocation_id is None:
+            rgw_topic_count, _ = self.account_topics.resolve(account_identifier, admin, account.storage_endpoint_id)
+        else:
+            context = S3ExecutionContext.from_account_root_credentials(account)
+            try:
+                rgw_topic_count = TopicsService().count_visible_topics(context)
+            except SNSOperationError as exc:
+                raise ValueError("Unable to verify Account SNS topics; cannot delete the RGW account.") from exc
         if rgw_topic_count is None:
             raise ValueError(
                 "Unable to verify RGW notification topics; cannot delete the RGW account."

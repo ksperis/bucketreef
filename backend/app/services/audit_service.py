@@ -146,6 +146,7 @@ class AuditService:
 
         payload_values = {
             "user_id": payload.user_id,
+            "organization_id": payload.organization_id,
             "user_email": payload.user_email,
             "user_role": payload.user_role,
             "scope": payload.scope,
@@ -229,6 +230,7 @@ class AuditService:
         user_email: Optional[str] = None,
         user_role: Optional[str] = None,
         request_id: Optional[str] = None,
+        organization_id: int | None = None,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
     ) -> None:
@@ -267,6 +269,7 @@ class AuditService:
             message=message,
             audit_metadata=self._prepare_metadata(metadata),
             request_id=request_id,
+            organization_id=organization_id,
             ip_address=ip_address,
             user_agent=user_agent,
         )
@@ -287,6 +290,8 @@ class AuditService:
         role: Optional[str] = None,
         context_kind: Optional[str] = None,
         context_id: Optional[str] = None,
+        organization_id: int | None = None,
+        allocation_id: int | None = None,
         cursor: Optional[int] = None,
         search: Optional[str] = None,
         status: Optional[AuditStatus] = None,
@@ -301,6 +306,10 @@ class AuditService:
             statement = statement.where(AuditLog.context_kind == context_kind)
         if context_id is not None:
             statement = statement.where(AuditLog.context_id == context_id)
+        if organization_id is not None:
+            statement = statement.where(AuditLog.organization_id == organization_id)
+        if allocation_id is not None:
+            statement = statement.where(AuditLog.audit_metadata["allocation_id"].as_integer() == allocation_id)
         if cursor:
             statement = statement.where(AuditLog.id < cursor)
         if status:
@@ -325,6 +334,8 @@ class AuditService:
             role=request.role,
             context_kind=request.context_kind,
             context_id=request.context_id,
+            organization_id=request.organization_id,
+            allocation_id=request.allocation_id,
             cursor=request.cursor,
             search=request.search,
         )

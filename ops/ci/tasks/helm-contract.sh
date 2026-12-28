@@ -52,6 +52,10 @@ grep -A1 'name: WEBHOOK_WORKER_ENABLED' /tmp/bucketreef-user.yaml | grep -q 'val
 if grep -q 'kind: CronJob' /tmp/bucketreef-user.yaml; then echo "user profile must not render scheduled jobs"; exit 1; fi
 if helm template bucketreef-user deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml -f deploy/helm/bucketreef/values-user.yaml --set backend.existingSecret=bucketreef-auth --set healthcheckCronJob.enabled=true > /tmp/bucketreef-user-jobs-invalid.yaml 2>/tmp/bucketreef-user-jobs-invalid.err; then echo "expected user profile with jobs enabled to fail"; exit 1; fi
 grep -q 'CronJobs require SCHEDULED_JOBS_ENABLED=true' /tmp/bucketreef-user-jobs-invalid.err
+helm template bucketreef-user deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml -f deploy/helm/bucketreef/values-user.yaml --set backend.existingSecret=bucketreef-auth --set-json 'runtimeSurfaces=["manager","portal","browser","organization"]' > /tmp/bucketreef-user-organization.yaml
+grep -A1 'name: RUNTIME_SURFACES' /tmp/bucketreef-user-organization.yaml | grep -Fq '\"organization\"'
+if helm template bucketreef-user deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml -f deploy/helm/bucketreef/values-user.yaml --set backend.existingSecret=bucketreef-auth --set-json 'runtimeSurfaces=["manager","portal","browser","organization","admin"]' > /tmp/bucketreef-user-admin-invalid.yaml 2>/tmp/bucketreef-user-admin-invalid.err; then echo "user profile must not mount Admin alongside Organization"; exit 1; fi
+grep -q 'The user profile requires browser, manager and portal and permits organization' /tmp/bucketreef-user-admin-invalid.err
 
 helm template bucketreef-ceph-admin deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set deploymentProfile=full --set-json 'runtimeSurfaces=["ceph_admin"]' --set-string backend.env.SCHEDULED_JOBS_ENABLED=false --set-string backend.env.WEBHOOK_WORKER_ENABLED=false --set-string backend.env.BUCKET_MIGRATION_WORKER_ENABLED=false --set backend.existingSecret=bucketreef-ceph-admin-auth > /tmp/bucketreef-ceph-admin.yaml
 grep -A1 'name: DEPLOYMENT_PROFILE' /tmp/bucketreef-ceph-admin.yaml | grep -q 'value: "full"'

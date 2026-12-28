@@ -32,6 +32,9 @@ from .openstack import OpenStackCloud, OpenStackConnection, OpenStackSession, Op
 from .s3_user import S3User, S3UserDeletion, S3UserImportIntent, UserS3User
 from .s3_connection import ManagedPrivateAccess, S3Connection, UserS3Connection
 from .ui_group import UiGroup, UserUiGroup, UiGroupS3Account, UiGroupS3User, UiGroupS3Connection
+from .organization import (
+    Organization, StorageAllocation, StorageAllocationOperation, UiGroupOrganizationAdminGrant, UserOrganizationAdminGrant,
+)
 from .tag_definition import (
     BucketUiTagAssignment,
     S3AccountTag,
@@ -115,6 +118,11 @@ __all__ = [
     "UiGroupS3Account",
     "UiGroupS3User",
     "UiGroupS3Connection",
+    "Organization",
+    "StorageAllocation",
+    "StorageAllocationOperation",
+    "UiGroupOrganizationAdminGrant",
+    "UserOrganizationAdminGrant",
     "TagDefinition",
     "BucketUiTagAssignment",
     "StorageEndpointTag",

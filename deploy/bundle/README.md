@@ -58,6 +58,9 @@ project preserves data and secrets; keep encryption keys with their database.
 For split deployments, combine `compose.yaml` with `compose.admin.yaml` or
 `compose.user.yaml`, use distinct project names, and point both stacks at the
 same PostgreSQL database. Start the scheduler only with the admin stack.
+To expose Organization on the user stack, set
+`RUNTIME_SURFACES=["manager","portal","browser","organization"]` in its
+environment and enable Organizations in the shared application settings.
 For an isolated Ceph Admin instance, use `full` with only Ceph Admin enabled,
 its own database and key rings, and disabled jobs/workers. On the main `admin`
 instance set `RUNTIME_SURFACES=["admin","storage_ops"]`. See the dedicated Ceph Admin

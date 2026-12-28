@@ -20,6 +20,8 @@ class AuditLogListingRequest(ApiModel):
     )
     role: Optional[str] = Field(default=None, description="Filter by user role")
     scope: Optional[str] = Field(default=None, description="Filter by admin/manager scope")
+    organization_id: int | None = Field(default=None, gt=0)
+    allocation_id: int | None = Field(default=None, gt=0)
     context_kind: Optional[str] = Field(
         default=None,
         description="Filter by execution-context kind",

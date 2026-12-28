@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import logging
 from typing import Any
@@ -25,6 +26,8 @@ from app.services.s3_account_metrics_service import S3AccountMetricsService
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
+from app.services.storage_allocation_guards import require_unallocated_rgw_identity
+from app.services.storage_allocation_quota_service import AllocatedProvisioningCheckpoint, AllocationQuotaTarget
 from app.services.tags_service import TagsService
 from app.utils.rgw_identifiers import generate_rgw_account_id
 from app.utils.rgw_payloads import (
@@ -89,19 +92,35 @@ class S3AccountProvisioningService:
         self,
         payload: S3AccountCreate,
         rgw_account_id: str,
+        *,
+        allocation_checkpoint: AllocatedProvisioningCheckpoint | None = None,
     ) -> S3Account:
         """Resume provisioning with an orchestrator-owned durable RGW account ID."""
         self._validate_managed_account_creation_policy(payload)
+        if allocation_checkpoint is None:
+            require_unallocated_rgw_identity(self.db, "account", rgw_account_id)
         existing = self.repository.find_by_rgw_id(rgw_account_id)
         if existing is not None:
+            if allocation_checkpoint is not None:
+                raise ValueError("The RGW account identifier already belongs to a managed resource.")
             self._validate_existing_scope(existing, payload)
             return existing
 
         try:
-            endpoint, admin = self._prepare_managed_account_creation(payload)
+            endpoint, admin = self._prepare_managed_account_creation(
+                payload, allocated=allocation_checkpoint is not None,
+            )
+            if allocation_checkpoint is not None:
+                allocation_checkpoint.verify_backend(
+                    AllocationQuotaTarget(endpoint, "account", rgw_account_id, payload.rgw_tenant),
+                )
             remote = admin.get_account(rgw_account_id, allow_not_found=True)
             resume = bool(remote and not remote.get("not_found"))
+            if resume and allocation_checkpoint is not None:
+                raise ValueError("The allocated RGW account already exists; reconciliation is required.")
             if not remote or remote.get("not_found"):
+                if allocation_checkpoint is not None:
+                    allocation_checkpoint.begin_creation()
                 self._create_remote_account(admin, payload, rgw_account_id)
             else:
                 self._validate_remote_account(remote, payload, rgw_account_id)
@@ -121,7 +140,14 @@ class S3AccountProvisioningService:
                 access_key=access_key,
                 secret_key=secret_key,
             )
-            self._apply_requested_quota(payload, remote_account)
+            if allocation_checkpoint is None:
+                self._apply_requested_quota(payload, remote_account)
+                publish = None
+            else:
+                publish = allocation_checkpoint.apply_initial_quota(
+                    AllocationQuotaTarget(endpoint, "account", rgw_account_id, payload.rgw_tenant),
+                    payload.quota_max_objects,
+                )
             account = self._persist_provisioned_account(
                 payload,
                 endpoint,
@@ -129,6 +155,7 @@ class S3AccountProvisioningService:
                 root_uid=root_uid,
                 access_key=access_key,
                 secret_key=secret_key,
+                publish=publish,
             )
         except Exception:
             self.db.rollback()
@@ -247,6 +274,8 @@ class S3AccountProvisioningService:
     def _prepare_managed_account_creation(
         self,
         payload: S3AccountCreate,
+        *,
+        allocated: bool = False,
     ) -> tuple[StorageEndpoint, RGWAdminClient]:
         self.repository.ensure_name_available(
             storage_endpoint_id=payload.storage_endpoint_id,
@@ -261,6 +290,9 @@ class S3AccountProvisioningService:
             raise ValueError(
                 "Selected endpoint does not support RGW account API (/admin/account)."
             )
+        if allocated:
+            self.db.expunge(endpoint)
+            self.db.rollback()
         admin = self.rgw_context.admin_for_endpoint(endpoint, allow_missing=False)
         if admin is None:
             raise ValueError("RGW administrative credentials are required")
@@ -315,6 +347,7 @@ class S3AccountProvisioningService:
         root_uid: str,
         access_key: str,
         secret_key: str,
+        publish: Callable[[Session, int], None] | None = None,
     ) -> S3Account:
         endpoint_id = int(endpoint.id)
         name = payload.name
@@ -340,6 +373,8 @@ class S3AccountProvisioningService:
             tags_service = self.tags if write_db is self.db else TagsService(write_db)
             tags_service.replace_account_tags(account, tags)
             account_id = int(account.id)
+            if publish is not None:
+                publish(write_db, account_id)
             return account_id
 
         account_id = run_replayable_db_unit(self.db, persist_once)

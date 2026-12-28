@@ -2,6 +2,8 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -15,7 +17,7 @@ from app.services.s3_execution_context import S3ExecutionContext
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.tags_service import TagsService
-from app.utils.rgw_payloads import require_rgw_user_identity
+from app.utils.rgw_payloads import require_rgw_user_identity, require_standalone_rgw_user
 from app.utils.tagging import TAG_DOMAIN_ADMIN_MANAGED
 from app.utils.time import utcnow
 
@@ -43,9 +45,11 @@ class S3UserDeletionService:
     def _verify_remote_user_for_deletion(
         context: S3ExecutionContext,
         admin: RGWAdminClient,
+        *,
+        allocated: bool,
     ) -> tuple[str, bool]:
         tenant = context.rgw_tenant or ""
-        remote = S3UserDeletionService._load_remote_user(context, admin)
+        remote = S3UserDeletionService._load_remote_user(context, admin, allocated=allocated)
         if remote is None:
             return tenant, False
         if not any(
@@ -59,6 +63,8 @@ class S3UserDeletionService:
     def _load_remote_user(
         context: S3ExecutionContext,
         admin: RGWAdminClient,
+        *,
+        allocated: bool,
     ) -> dict | None:
         uid = context.rgw_user_uid
         if not uid:
@@ -76,6 +82,8 @@ class S3UserDeletionService:
             ) from exc
         if remote:
             require_rgw_user_identity(remote, uid, tenant)
+            if allocated:
+                require_standalone_rgw_user(remote)
             return remote
 
         # get_user(..., allow_not_found=True) intentionally collapses every HTTP 404
@@ -100,8 +108,11 @@ class S3UserDeletionService:
         s3_user: S3User,
         *,
         delete_rgw: bool = False,
+        verify_removal: Callable[[], None] | None = None,
+        before_remote_write: Callable[[], None] | None = None,
     ) -> None:
         execution_context = S3ExecutionContext.from_s3_user(s3_user)
+        allocated = s3_user.storage_allocation_id is not None
         admin = self.rgw_context.admin_for_context(execution_context)
         ResourceDeletionPurgeService(self.db).validate_execution_context_cleanup(
             execution_context.context_id
@@ -112,8 +123,11 @@ class S3UserDeletionService:
             _tenant, remote_exists = self._verify_remote_user_for_deletion(
                 execution_context,
                 admin,
+                allocated=allocated,
             )
             if not remote_exists:
+                if verify_removal is not None:
+                    verify_removal()
                 self._delete_local_user(s3_user)
                 return
             if delete_rgw:
@@ -123,9 +137,18 @@ class S3UserDeletionService:
             self._validate_pending_deletion(deletion, s3_user, mode=mode)
 
         if not deletion.remote_completed:
-            self._complete_remote_deletion(execution_context, deletion, admin)
+            self._complete_remote_deletion(
+                execution_context, deletion, admin, allocated=allocated, before_remote_write=before_remote_write,
+            )
             self._mark_remote_completed(deletion)
 
+        if verify_removal is not None:
+            verify_removal()
+        self._delete_local_user(s3_user)
+
+    def complete_verified_deletion(self, s3_user: S3User) -> None:
+        """Finalize local removal after the allocation workflow verified native absence."""
+        ResourceDeletionPurgeService(self.db).validate_execution_context_cleanup(f"s3u-{s3_user.id}")
         self._delete_local_user(s3_user)
 
     def _pending_deletion(self, s3_user_id: int) -> S3UserDeletion | None:
@@ -220,14 +243,19 @@ class S3UserDeletionService:
         context: S3ExecutionContext,
         deletion: S3UserDeletion,
         admin: RGWAdminClient,
+        *,
+        allocated: bool,
+        before_remote_write: Callable[[], None] | None,
     ) -> None:
-        remote = self._load_remote_user(context, admin)
+        remote = self._load_remote_user(context, admin, allocated=allocated)
         if remote is None:
             return
 
         tenant = deletion.rgw_tenant or None
         if deletion.mode == _DELETE_REMOTE_USER:
             self._require_no_remote_buckets(context)
+            if before_remote_write is not None:
+                before_remote_write()
             try:
                 admin.delete_user(deletion.rgw_user_uid, tenant=tenant)
             except RGWAdminError as exc:
@@ -242,6 +270,8 @@ class S3UserDeletionService:
             for key in admin.extract_keys(remote)
         ):
             return
+        if before_remote_write is not None:
+            before_remote_write()
         try:
             admin.delete_access_key(
                 deletion.rgw_user_uid,

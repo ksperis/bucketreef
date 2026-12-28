@@ -6,6 +6,7 @@ from app.services.mappers.s3_user import s3_user_from_db
 from app.services.s3_user_associations_service import S3UserAssociationsService
 from app.services.s3_user_deletion_service import S3UserDeletionService
 from app.services.s3_user_import_service import S3UserImportService
+from app.services.storage_allocation_guards import hold_rgw_identity_mutation, require_unallocated_rgw_identity
 from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_provisioning_service import S3UserProvisioningService
 from app.services.s3_user_query_service import S3UserQueryService
@@ -85,4 +86,7 @@ class S3UsersService:
 
     def delete_user(self, user_id: int, delete_rgw: bool = False) -> None:
         s3_user = self.query.get_user_record(user_id)
-        self.deletion.delete_user(s3_user, delete_rgw=delete_rgw)
+        db = self.provisioning.db
+        with hold_rgw_identity_mutation(db, "s3_user", s3_user.rgw_user_uid, s3_user.rgw_tenant, legacy=True):
+            require_unallocated_rgw_identity(db, "s3_user", s3_user.rgw_user_uid, s3_user.rgw_tenant)
+            self.deletion.delete_user(s3_user, delete_rgw=delete_rgw)

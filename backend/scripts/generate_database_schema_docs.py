@@ -59,6 +59,9 @@ DOMAINS = (
             "users",
             "ui_groups",
             "user_ui_groups",
+            "organizations",
+            "user_organization_admin_grants",
+            "ui_group_organization_admin_grants",
             "api_tokens",
             "auth_sessions",
             "refresh_tokens",
@@ -88,6 +91,8 @@ DOMAINS = (
         (
             "storage_endpoints",
             "endpoint_service_identities",
+            "storage_allocations",
+            "storage_allocation_operations",
             "key_rotation_intents",
             "manager_access_key_metadata",
             "s3_accounts",

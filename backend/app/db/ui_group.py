@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -17,11 +17,22 @@ ALL_USERS_DESCRIPTION = "Built-in group containing every active BucketReef UI us
 class UiGroup(UiPrincipalAccessMixin, Base):
     __tablename__ = "ui_groups"
     __table_args__ = (
-        UniqueConstraint("name", name="uq_ui_groups_name"),
+        Index(
+            "uq_ui_groups_global_name", "name", unique=True,
+            sqlite_where=text("organization_id IS NULL"), postgresql_where=text("organization_id IS NULL"),
+        ),
+        Index(
+            "uq_ui_groups_org_name", "organization_id", "name", unique=True,
+            sqlite_where=text("organization_id IS NOT NULL"), postgresql_where=text("organization_id IS NOT NULL"),
+        ),
         UniqueConstraint("system_key", name="uq_ui_groups_system_key"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", name="fk_ui_groups_organization_id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
     name = Column(String, nullable=False, index=True)
     system_key = Column(String, nullable=True)
     description = Column(Text, nullable=True)

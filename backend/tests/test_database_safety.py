@@ -30,7 +30,7 @@ from app.core.db_transactions import (
     run_replayable_db_unit,
 )
 from app.core.sqlite import begin_sqlite_transaction, configure_sqlite_adapters
-from app.db import User
+from app.db import Organization, User
 
 
 def _request(path: str = "/api/migrations/retry") -> Request:
@@ -427,7 +427,7 @@ def test_sqlite_replayable_unit_rejects_flushed_uncommitted_caller_changes(tmp_p
     event.listen(engine, "begin", begin_sqlite_transaction)
     SessionLocal = sessionmaker(bind=engine, future=True)
     try:
-        User.__table__.create(engine)
+        User.metadata.create_all(engine, tables=[Organization.__table__, User.__table__])
         with SessionLocal() as request_db:
             user = User(
                 email="flushed-pending@example.test",

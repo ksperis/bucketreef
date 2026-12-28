@@ -131,6 +131,8 @@ class PortalPublicLinksMixin:
     ) -> PortalPublicLink:
         if not object_key:
             raise PortalBadRequestError("Object key is required.")
+        if access.account.storage_allocation_id is not None:
+            raise PortalForbiddenError("Public links are unavailable for allocated accounts.")
         storage_space = self._visible_storage_space_summary(user, access, space_id)
         if storage_space is None or not storage_space.internal_bucket_name:
             raise PortalNotFoundError("Storage space not found or not allowed.")
@@ -156,6 +158,11 @@ class PortalPublicLinksMixin:
         metadata_id = metadata.id
 
         def persist_link(write_db):
+            account = write_db.scalar(
+                select(S3Account).where(S3Account.id == account_id).with_for_update()
+            )
+            if account is None or account.storage_allocation_id is not None:
+                raise PortalForbiddenError("Public links are unavailable for allocated accounts.")
             link = DBPortalPublicLink(
                 token=token,
                 account_id=account_id,
@@ -231,7 +238,7 @@ class PortalPublicLinksMixin:
         if link is None:
             raise PortalNotFoundError("Public link not found.")
         account = link.account
-        if account is None:
+        if account is None or account.storage_allocation_id is not None:
             raise PortalNotFoundError("Public link account not found.")
         link_status = self._public_link_status(link, account=account)
         if link_status != "Active":

@@ -13,6 +13,7 @@ from app.models.storage_endpoint import StorageEndpointPublic
 from app.routers.dependencies import get_current_actor
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.deployment_configuration_state import get_deployment_configuration
+from app.services.organization_scope import has_allocated_native_resources
 from app.services.storage_endpoint_repository import StorageEndpointRepository
 from app.utils.s3_endpoint import configured_s3_endpoint
 
@@ -29,6 +30,7 @@ def get_runtime_surfaces() -> RuntimeSurfaces:
         manager=runtime_surface_enabled(runtime, "manager"),
         portal=runtime_surface_enabled(runtime, "portal"),
         browser=runtime_surface_enabled(runtime, "browser"),
+        organization=runtime_surface_enabled(runtime, "organization"),
     )
 
 
@@ -44,7 +46,7 @@ def get_general_settings(
 def get_login_settings(db: Session = Depends(get_db)) -> LoginSettings:
     settings = load_app_settings_for_db(db)
     general = settings.general
-    allow_access_keys = general.allow_login_access_keys
+    allow_access_keys = general.allow_login_access_keys and not has_allocated_native_resources(db)
     allow_list = general.allow_login_endpoint_list
     allow_custom = general.allow_login_custom_endpoint
     endpoints: list[StorageEndpointPublic] = []

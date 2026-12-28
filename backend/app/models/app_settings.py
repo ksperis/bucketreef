@@ -100,6 +100,7 @@ class GeneralSettings(ApiModel):
     browser_portal_enabled: bool = True
     browser_ceph_admin_enabled: bool = False
     portal_enabled: bool = False
+    organizations_enabled: bool = False
     cost_enabled: bool = False
     endpoint_status_enabled: bool = True
     quota_alerts_enabled: bool = False
@@ -159,6 +160,7 @@ class GeneralFeatureLock(ApiModel):
 
 
 class GeneralFeatureLocks(ApiModel):
+    organizations_enabled: GeneralFeatureLock = Field(default_factory=GeneralFeatureLock)
     manager_enabled: GeneralFeatureLock = Field(default_factory=GeneralFeatureLock)
     managed_rgw_accounts_enabled: GeneralFeatureLock = Field(default_factory=GeneralFeatureLock)
     managed_rgw_users_enabled: GeneralFeatureLock = Field(default_factory=GeneralFeatureLock)

@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 
 import logging
+from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
@@ -68,6 +69,8 @@ class UserUpdateService:
     def _apply_role_updates(user: User, payload: UserUpdate) -> tuple[str, bool]:
         security_changed = False
         next_role = payload.role or user.role
+        if user.organization_id is not None and payload.role is not None and is_admin_ui_role(next_role):
+            raise ValueError("An organization member cannot hold a platform administrator role.")
         if payload.role:
             security_changed = payload.role != user.role
             user.role = payload.role
@@ -165,8 +168,13 @@ class UserUpdateService:
         self.db.refresh(user)
         return user, security_changed, retire
 
-    def update_user(self, user_id: int, payload: UserUpdate) -> User:
+    def update_user(
+        self, user_id: int, payload: UserUpdate, *, authorize: Callable[[User], None] | None = None,
+    ) -> User:
         user = self.query.require_by_id(user_id)
+        if authorize is not None:
+            acquire_portal_role_write_transaction(self.db)
+            authorize(user)
         was_active = user.is_active
         affected_portal_account_ids = set(
             self.associations.affected_portal_account_ids(
@@ -185,10 +193,11 @@ class UserUpdateService:
             user_ids=[user.id],
             account_ids=affected_portal_account_ids,
         )
-        if self._can_retry_without_portal_side_effects(payload, portal_roles_before):
+        if authorize is None and self._can_retry_without_portal_side_effects(payload, portal_roles_before):
             user, security_changed, retire = self._persist_retryable_update(user_id, payload)
         else:
-            acquire_portal_role_write_transaction(self.db)
+            if authorize is None:
+                acquire_portal_role_write_transaction(self.db)
             security_changed, retire = self._apply_update_mutations(user, payload)
             self.db.add(user)
             self.db.flush()

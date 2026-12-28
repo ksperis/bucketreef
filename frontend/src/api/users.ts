@@ -210,6 +210,7 @@ type UpdateCurrentUserPayload = {
 type PaginatedUsersResponse = PaginatedResponse<User>;
 
 type ListUsersParams = {
+  organization_id?: number;
   page?: number;
   page_size?: number;
   search?: string;

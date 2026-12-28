@@ -4,6 +4,7 @@ erDiagram
     %% PK=primary key, FK=foreign key, UK=single-column unique, NN=not nullable.
     users {
         integer id PK "NN"
+        integer organization_id FK
         varchar email UK "NN"
         varchar full_name
         varchar picture_url
@@ -35,7 +36,8 @@ erDiagram
     }
     ui_groups {
         integer id PK "NN"
-        varchar name UK "NN"
+        integer organization_id FK
+        varchar name "NN"
         varchar system_key UK
         text description
         varchar avatar_source "NN; default=initials"
@@ -60,6 +62,24 @@ erDiagram
         integer id PK "NN"
         integer user_id FK "NN"
         integer group_id FK "NN"
+        datetime created_at "NN"
+    }
+    organizations {
+        integer id PK "NN"
+        varchar_255 name UK "NN"
+        varchar_2000 description
+        boolean is_active "NN"
+        datetime created_at "NN"
+        datetime updated_at "NN"
+    }
+    user_organization_admin_grants {
+        integer organization_id PK, FK "NN"
+        integer user_id PK, FK "NN"
+        datetime created_at "NN"
+    }
+    ui_group_organization_admin_grants {
+        integer organization_id PK, FK "NN"
+        integer group_id PK, FK "NN"
         datetime created_at "NN"
     }
     api_tokens {
@@ -318,8 +338,14 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
     }
+    users }o--o| organizations : "organization_id to id; ON DELETE RESTRICT"
+    ui_groups }o--o| organizations : "organization_id to id; ON DELETE RESTRICT"
     user_ui_groups }o--|| users : "user_id to id; ON DELETE CASCADE"
     user_ui_groups }o--|| ui_groups : "group_id to id; ON DELETE CASCADE"
+    user_organization_admin_grants }o--|| organizations : "organization_id to id; ON DELETE RESTRICT"
+    user_organization_admin_grants }o--|| users : "user_id to id; ON DELETE CASCADE"
+    ui_group_organization_admin_grants }o--|| organizations : "organization_id to id; ON DELETE RESTRICT"
+    ui_group_organization_admin_grants }o--|| ui_groups : "group_id to id; ON DELETE CASCADE"
     api_tokens }o--|| users : "user_id to id; ON DELETE CASCADE"
     auth_sessions }o--o| users : "user_id to id; ON DELETE CASCADE"
     auth_sessions }o--o| s3_sessions : "s3_session_id to id; ON DELETE CASCADE"

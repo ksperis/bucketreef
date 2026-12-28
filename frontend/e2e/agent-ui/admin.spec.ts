@@ -4,6 +4,78 @@ import { E2E_ADMIN_STORAGE_STATE_PATH } from "../helpers/config";
 
 import { collectApplicationErrors } from "../helpers/application-errors";
 
+test("creates an organization from the authenticated provider workspace", async ({ page }) => {
+  const errors = collectApplicationErrors(page);
+  const name = `Organization browser smoke ${Date.now()}`;
+  await page.goto("/admin/organizations");
+  await expect(page.getByRole("heading", { name: "Organizations", exact: true })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(page.getByText("Members and administrators", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/organizations\?organization_id=\d+$/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test("switches between explicitly delegated organizations without exposing an ungranted one", async ({ page }) => {
+  const errors = collectApplicationErrors(page);
+  await page.goto("/admin");
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "csrf_token");
+  expect(csrf).toBeDefined();
+  const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": csrf!.value };
+  const me = await page.request.get("/api/users/me");
+  expect(me.ok()).toBe(true);
+  const actor = await me.json() as { id: number };
+  const readSettings = await page.request.get("/api/admin/settings");
+  expect(readSettings.ok()).toBe(true);
+  const settings = await readSettings.json();
+  const enabled = await page.request.put("/api/admin/settings", {
+    headers, data: { ...settings, general: { ...settings.general, organizations_enabled: true } },
+  });
+  expect(enabled.ok()).toBe(true);
+  const stamp = Date.now();
+  const ids = await Promise.all(["Research", "Engineering", "Private"].map(async (label) => {
+    const response = await page.request.post("/api/admin/organizations", { headers, data: { name: `${label} ${stamp}` } });
+    expect(response.status()).toBe(201);
+    return (await response.json() as { id: number }).id;
+  }));
+  for (const id of ids.slice(0, 2)) {
+    const grant = await page.request.put(`/api/admin/organizations/${id}/administrators/user/${actor.id}`, { headers });
+    expect(grant.status()).toBe(204);
+  }
+  const access = await page.request.get("/api/me/workspace-access");
+  expect((await access.json()).organization).toEqual({ available: true, context_count: 2 });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Switch workspace" })).toBeVisible();
+  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await page.getByRole("option", { name: "Organization", exact: true }).click();
+  const picker = page.getByLabel("Select organization");
+  await expect(picker.getByRole("option", { name: `Private ${stamp}` })).toHaveCount(0);
+  await picker.selectOption(String(ids[0]));
+  await expect(page.getByRole("heading", { name: `Research ${stamp}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Organization report", exact: true })).toBeVisible();
+  await expect(page.getByText("No storage allocations")).toBeVisible();
+  await page.getByRole("button", { name: "New group", exact: true }).click();
+  await page.getByLabel("Group name", { exact: true }).fill("Lab users");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await expect(page.getByText(/organization_group_create/)).toBeVisible();
+  await picker.selectOption(String(ids[1]));
+  await expect(page.getByRole("heading", { name: `Engineering ${stamp}`, exact: true })).toBeVisible();
+  await expect(page.getByText("Lab users", { exact: true })).toHaveCount(0);
+  await page.goto(`/organization?organization_id=${ids[2]}`);
+  await expect(page.getByText("Organization not found", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+  expect((await page.request.put("/api/admin/settings", { headers, data: settings })).ok()).toBe(true);
+});
+
 test("keeps the read-only access audit compact on desktop and usable on mobile", async ({ page }) => {
   const errors = collectApplicationErrors(page);
   const principal = { id: 12, email: "user@example.com", full_name: "Example User", role: "ui_user", is_active: true };

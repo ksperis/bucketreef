@@ -259,6 +259,8 @@ def test_admin_audit_listing_request_preserves_flat_query_contract() -> None:
         "cursor",
         "role",
         "scope",
+        "organization_id",
+        "allocation_id",
         "context_kind",
         "context_id",
         "search",

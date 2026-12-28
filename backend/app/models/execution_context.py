@@ -114,4 +114,5 @@ class WorkspaceAccess(ApiModel):
     manager: WorkspaceAvailability
     browser: WorkspaceAvailability
     portal: WorkspaceAvailability
-    default_workspace: Optional[Literal["admin", "ceph-admin", "storage-ops", "manager", "portal", "browser"]]
+    organization: WorkspaceAvailability
+    default_workspace: Optional[Literal["admin", "ceph-admin", "storage-ops", "manager", "portal", "browser", "organization"]]

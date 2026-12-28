@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     manager: true,
     portal: true,
     browser: true,
+    organization: true,
   } as RuntimeSurfaces,
 }));
 
@@ -58,6 +59,7 @@ const baseSettings: GeneralSettings = {
   browser_portal_enabled: true,
   browser_ceph_admin_enabled: false,
   portal_enabled: true,
+  organizations_enabled: false,
   cost_enabled: false,
   endpoint_status_enabled: false,
   quota_alerts_enabled: false,
@@ -210,6 +212,7 @@ describe("useWorkspaceNavigation", () => {
       manager: true,
       portal: true,
       browser: true,
+      organization: true,
     };
     mocks.fetchCurrentUser.mockResolvedValue({
       id: 1,
@@ -227,6 +230,7 @@ describe("useWorkspaceNavigation", () => {
       manager: { available: false, context_count: 0 },
       browser: { available: false, context_count: 0 },
       portal: { available: true, context_count: 1 },
+      organization: { available: false, context_count: 0 },
       default_workspace: "admin",
     });
     storePortalAdminUser();
@@ -273,6 +277,7 @@ describe("useWorkspaceNavigation", () => {
       manager: { available: false, context_count: 0 },
       browser: { available: false, context_count: 0 },
       portal: { available: false, context_count: 0 },
+      organization: { available: false, context_count: 0 },
       default_workspace: "admin",
     });
     renderSwitcherModel("/admin");
@@ -292,6 +297,7 @@ describe("useWorkspaceNavigation", () => {
       manager: false,
       portal: false,
       browser: false,
+      organization: false,
     };
 
     renderSwitcherModel("/admin");
@@ -366,6 +372,7 @@ describe("useWorkspaceNavigation", () => {
       manager: { available: false, context_count: 0 },
       browser: { available: false, context_count: 0 },
       portal: { available: true, context_count: 1 },
+      organization: { available: false, context_count: 0 },
       default_workspace: "portal",
     });
 

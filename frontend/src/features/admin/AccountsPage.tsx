@@ -60,6 +60,7 @@ import {
 } from "./adminAccountForm";
 import { adminRgwCreatePayload, emptyAdminRgwCreateForm } from "./adminRgwCreateForm";
 import { useAdminI18n } from "./adminI18n";
+import useAdminOrganizationFilter from "./useAdminOrganizationFilter";
 import useAdminEndpointAdminOpsPermissions from "./useAdminEndpointAdminOpsPermissions";
 import useAdminPaginatedListState from "./useAdminPaginatedListState";
 import useAdminPaginatedListController from "./useAdminPaginatedListController";
@@ -155,6 +156,7 @@ export default function S3AccountsPage() {
     loadPermissions: loadEndpointPermissions,
   } = useAdminEndpointAdminOpsPermissions({ formatError: extractError });
 
+  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadAccountsPage = useCallback(() => {
     const quick = filter.trim();
     return listS3Accounts({
@@ -166,8 +168,9 @@ export default function S3AccountsPage() {
       sort_dir: sort.direction,
       include_quota: false,
       include_rgw_details: false,
+      ...(organizationId !== undefined ? { organization_id: organizationId } : {}),
     });
-  }, [filter, quickFilterMode, page, pageSize, sort.direction, sort.field]);
+  }, [filter, quickFilterMode, organizationId, page, pageSize, sort.direction, sort.field]);
   const formatAccountsLoadError = useCallback((err: unknown) => {
     console.error(err);
     const failure = classifyApiError(err, adminText("Unable to load accounts."));
@@ -591,6 +594,7 @@ export default function S3AccountsPage() {
         }
       />
 
+      {organizationFilter}
       {error && <PageBanner tone="error">{error}</PageBanner>}
       {actionMessage && <UiInlineMessage tone="success" role="status">{actionMessage}</UiInlineMessage>}
 

@@ -27,6 +27,7 @@ UiGroupSortBy = Literal["name", "created_at", "updated_at"]
 
 
 class UiGroupListingRequest(AdminSortableListingRequest):
+    organization_id: int | None = Field(default=None, gt=0)
     sort_by: UiGroupSortBy = "name"
 
 

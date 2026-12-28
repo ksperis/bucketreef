@@ -22,6 +22,7 @@ describe("route snapshot", () => {
     expect(collectRoutePaths(createAppRoutes())).toEqual([
       "/#index",
       "/profile",
+      "/organization",
       "/admin",
       "/admin#index",
       "/admin/onboarding",
@@ -35,6 +36,7 @@ describe("route snapshot", () => {
       "/admin/endpoint-status/:endpointId",
       "/admin/users",
       "/admin/groups",
+      "/admin/organizations",
       "/admin/identity-security",
       "/admin/access-audit",
       "/admin/audit",

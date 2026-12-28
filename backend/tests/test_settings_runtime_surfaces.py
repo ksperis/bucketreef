@@ -20,4 +20,5 @@ def test_runtime_surfaces_are_public_and_follow_instance_kill_switches(client, m
         "manager": True,
         "portal": True,
         "browser": True,
+        "organization": False,
     }

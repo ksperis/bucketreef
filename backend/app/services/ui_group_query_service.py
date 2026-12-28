@@ -123,6 +123,8 @@ class UiGroupQueryService:
     ) -> PaginatedUiGroupsResponse:
         search_value = request.search.strip() if isinstance(request.search, str) else ""
         statement = self._apply_group_search(select(UiGroup), search_value)
+        if request.organization_id is not None:
+            statement = statement.where(UiGroup.organization_id == request.organization_id)
         rows, total, has_next = paginate_scalars(
             self.db,
             statement,

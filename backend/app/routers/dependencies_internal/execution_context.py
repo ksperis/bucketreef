@@ -163,6 +163,8 @@ def _resolve_connection_context(
     metadata_only: bool = False,
 ) -> S3ExecutionContext:
     """Resolve a connection through the same policy used by the catalogue."""
+    if user.organization_id is not None:
+        raise HTTPException(status_code=403, detail="Connection is not authorized in this workspace")
     try:
         conn = S3ConnectionQueryService(db).get_record(connection_id)
     except S3ConnectionNotFoundError as exc:

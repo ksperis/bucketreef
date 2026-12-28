@@ -23,6 +23,7 @@ from app.services.association_sync import (
     sync_workspace_association_links,
     update_workspace_access_link,
 )
+from app.services.organization_scope import native_resource_in_scope
 from app.services.association_validation import (
     ensure_association_ids_exist,
     ensure_explicit_group_membership,
@@ -112,6 +113,7 @@ class UserAssociationsService:
             S3Account.id,
             cleaned,
             entity_label="S3 accounts",
+            scope=native_resource_in_scope(S3Account, user.organization_id, active_only=False),
         )
         desired_ids = set(cleaned)
 
@@ -194,6 +196,10 @@ class UserAssociationsService:
                 self.db.delete(link)
             self.db.flush()
             return
+        ensure_association_ids_exist(
+            self.db, S3Account.id, [account.id], entity_label="S3 accounts",
+            scope=native_resource_in_scope(S3Account, user.organization_id, active_only=False),
+        )
         membership = AccountMembership(
             account_id=account.id,
             manager_role=manager_role,
@@ -219,18 +225,16 @@ class UserAssociationsService:
         links: list[S3UserMembership],
     ) -> None:
         cleaned = {int(link.s3_user_id): link for link in links}
+        ensure_association_ids_exist(
+            self.db, S3User.id, cleaned, entity_label="S3 users",
+            scope=native_resource_in_scope(S3User, user.organization_id, active_only=False),
+        )
         sync_workspace_association_links(
             self.db,
             owner_column=UserS3User.user_id,
             owner_id=user.id,
             target_column=UserS3User.s3_user_id,
             desired_by_id=cleaned,
-            before_create=lambda new_ids: ensure_association_ids_exist(
-                self.db,
-                S3User.id,
-                new_ids,
-                entity_label="S3 users",
-            ),
         )
 
     def set_s3_connection_links(
@@ -239,7 +243,10 @@ class UserAssociationsService:
         target_ids: list[int] | None,
         browser_ids: list[int] | None = None,
     ) -> None:
-        ensure_shared_s3_connections(self.db, set(target_ids or ()) | set(browser_ids or ()))
+        desired_ids = set(target_ids or ()) | set(browser_ids or ())
+        if desired_ids and user.organization_id is not None:
+            raise ValueError("Shared connections are outside the organization scope.")
+        ensure_shared_s3_connections(self.db, desired_ids)
         sync_connection_access(
             self.db,
             owner_column=UserS3Connection.user_id,
@@ -263,6 +270,10 @@ class UserAssociationsService:
             if group_id is not None
         }
         ensure_explicit_group_membership(self.db, cleaned_ids)
+        ensure_association_ids_exist(
+            self.db, UiGroup.id, cleaned_ids, entity_label="UI groups",
+            scope=UiGroup.organization_id == user.organization_id,
+        )
         changed_group_ids = sync_simple_association_links(
             self.db,
             owner_column=UserUiGroup.user_id,

@@ -29,6 +29,7 @@ from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.sqlalchemy_pagination import paginate_scalars
+from app.services.organization_scope import native_resource_in_scope
 from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
@@ -213,6 +214,8 @@ class S3UserQueryService:
             search_value,
             exact=request.search_exact,
         )
+        if request.organization_id is not None:
+            query = query.where(native_resource_in_scope(S3UserModel, request.organization_id, active_only=False))
         rows, total, has_next = paginate_scalars(
             self.db,
             query,

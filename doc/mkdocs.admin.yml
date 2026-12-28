@@ -32,6 +32,7 @@ nav:
       - Deployment configuration: configuration/deployment.md
   - Platform:
       - Admin workspace: platform/index.md
+      - Organizations: platform/organizations.md
       - Effective access audit: platform/access-audit.md
       - Audit: platform/audit.md
       - Endpoint status: platform/endpoint-status.md

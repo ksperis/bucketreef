@@ -11,6 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.services.allocated_storage_usage import verified_allocated_usage
+
 from app.core.db_transactions import (
     add_and_flush_in_savepoint,
     run_replayable_db_unit,
@@ -299,17 +301,17 @@ class CostCollector:
         day: date,
         subject: _CostSubject,
     ) -> None:
-        uid = subject.principal.rgw_user_uid
-        if not uid:
-            raise ValueError("RGW account root UID is unavailable")
-        storage_uid = rgw_qualified_uid(
-            uid,
-            rgw_tenant_or_default(subject.principal.rgw_tenant),
-        )
-        total_bytes, total_objects = self._collect_bucket_stats(
-            rgw_admin,
-            storage_uid,
-        )
+        principal = subject.principal
+        if principal.storage_allocation_id is not None:
+            total_bytes, total_objects, _ = verified_allocated_usage(
+                rgw_admin, account_id=principal.rgw_account_id if isinstance(principal, S3Account) else None,
+                uid=principal.rgw_user_uid, tenant=principal.rgw_tenant,
+            )
+        else:
+            if not principal.rgw_user_uid:
+                raise ValueError("RGW account root UID is unavailable")
+            storage_uid = rgw_qualified_uid(principal.rgw_user_uid, rgw_tenant_or_default(principal.rgw_tenant))
+            total_bytes, total_objects = self._collect_bucket_stats(rgw_admin, storage_uid)
         self._upsert_storage(
             day=day,
             endpoint_id=endpoint.id,

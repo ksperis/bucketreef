@@ -14,6 +14,7 @@ def admitted_openstack_clouds(user_id: int) -> Select[tuple[OpenStackCloud]]:
     eligible_user = exists().where(
         User.id == user_id,
         User.is_active.is_(True),
+        User.organization_id.is_(None),
         User.role.in_(("ui_user", "ui_admin", "ui_superadmin")),
     )
     direct_grant = exists().where(
@@ -32,6 +33,7 @@ def admitted_openstack_clouds(user_id: int) -> Select[tuple[OpenStackCloud]]:
         )
         .where(
             cloud_groups.c.cloud_id == OpenStackCloud.id,
+            UiGroup.organization_id.is_(None),
             or_(
                 UiGroup.system_key == ALL_USERS_SYSTEM_KEY,
                 UserUiGroup.user_id == user_id,

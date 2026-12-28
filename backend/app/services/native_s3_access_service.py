@@ -9,6 +9,7 @@ from app.db import ManagedPrivateAccess, S3Account, S3User, User
 from app.models.managed_private_access import NativeS3Access
 from app.services.effective_access_contracts import NATIVE_PERSONAL_BROWSER_MODES, has_native_personal_browser_grant
 from app.services.effective_access_service import EffectiveAccessService
+from app.services.organization_scope import native_resource_in_scope
 
 
 class NativeS3AccessService:
@@ -35,7 +36,11 @@ class NativeS3AccessService:
         }
         results = []
         for kind, resource_id in sorted(set(records) | assigned):
-            resource = self.db.get(S3Account if kind == "account" else S3User, resource_id)
+            resource_model = S3Account if kind == "account" else S3User
+            resource = self.db.scalar(select(resource_model).where(
+                resource_model.id == resource_id,
+                native_resource_in_scope(resource_model, user.organization_id, active_only=False),
+            ))
             if resource is None:
                 continue
             row = records.get((kind, resource_id))

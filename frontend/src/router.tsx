@@ -44,6 +44,8 @@ const AccessAuditPage = lazy(() => import("./features/admin/AccessAuditPage"));
 const AuditLogsPage = lazy(() => import("./features/admin/AuditLogsPage"));
 const UsersPage = lazy(() => import("./features/admin/UsersPage"));
 const GroupsPage = lazy(() => import("./features/admin/GroupsPage"));
+const OrganizationsPage = lazy(() => import("./features/admin/OrganizationsPage"));
+const OrganizationPage = lazy(() => import("./features/organization/OrganizationPage"));
 const IdentitySecurityPage = lazy(() => import("./features/admin/IdentitySecurityPage"));
 const AdminDashboard = lazy(() => import("./features/admin/AdminDashboard"));
 const OnboardingPage = lazy(() => import("./features/admin/OnboardingPage"));
@@ -208,6 +210,7 @@ export function createAppRoutes(runtimeSurfaces: RuntimeSurfaces = DEFAULT_RUNTI
       <Route element={<RequireAuth />}>
         <Route index element={<RoleRedirect />} />
         <Route path="/profile" element={<StandaloneProfilePage />} />
+        {runtimeSurfaces.organization && <Route path="/organization" element={<OrganizationPage />} />}
 
         {runtimeSurfaces.admin ? (
           <Route element={<RequireRole roles={[SUPERADMIN_ROLE, ADMIN_ROLE]} />}>
@@ -225,6 +228,7 @@ export function createAppRoutes(runtimeSurfaces: RuntimeSurfaces = DEFAULT_RUNTI
                 <Route path="endpoint-status/:endpointId" element={<AdminEndpointStatusDetailRoute />} />
                 <Route path="users" element={<UsersPage />} />
                 <Route path="groups" element={<GroupsPage />} />
+                {import.meta.env.MODE !== "demo" && <Route path="organizations" element={<OrganizationsPage />} />}
                 <Route path="identity-security" element={<IdentitySecurityPage />} />
                 <Route path="access-audit" element={<AccessAuditPage />} />
                 <Route path="audit" element={<AuditLogsPage />} />

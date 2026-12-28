@@ -43,6 +43,7 @@ export const shellMessages = {
 
   workspace: m4("Workspace", "Espace de travail", "Arbeitsbereich", "工作区"),
   switchWorkspace: m4("Switch workspace", "Changer d’espace de travail", "Arbeitsbereich wechseln", "切换工作区"),
+  organization: m4("Organization", "Organisation", "Organisation", "组织"),
 
   adminMode: m("Admin mode", "管理员模式"),
   adminShort: m("Admin", "管理员"),

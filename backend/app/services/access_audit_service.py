@@ -475,8 +475,13 @@ class AccessAuditService:
             key = lambda row: (user_name(row), row.principal.email.lower(), SCOPE_ORDER[row.scope], row.target.name.lower(), row.key)
         return sorted(rows, key=key, reverse=sort_dir.lower() == "desc")
 
-    def list_rows(self, filters: AccessAuditFilters) -> list[AccessAuditRow]:
+    def list_rows(
+        self, filters: AccessAuditFilters, *, organization_id: int | None = None,
+        native_targets: set[tuple[str, int]] | None = None,
+    ) -> list[AccessAuditRow]:
         statement = select(User)
+        if organization_id is not None:
+            statement = statement.where(User.organization_id == organization_id)
         if filters.user_id is not None:
             statement = statement.where(User.id == filters.user_id)
         if filters.group_id is not None:
@@ -486,14 +491,21 @@ class AccessAuditService:
         users = self.db.scalars(
             statement.order_by(User.email.asc(), User.id.asc())
         ).all()
-        rows = [row for row in self._build_rows(users) if self._matches_filters(row, filters)]
+        rows = [
+            row for row in self._build_rows(users)
+            if (native_targets is None or (row.scope, row.target.id) in native_targets)
+            and self._matches_filters(row, filters)
+        ]
         return self._sort_rows(rows, filters.sort_by, filters.sort_dir)
 
     def paginate(
         self,
         request: AccessAuditListingRequest,
+        *,
+        organization_id: int | None = None,
+        native_targets: set[tuple[str, int]] | None = None,
     ) -> PaginatedAccessAuditResponse:
-        rows = self.list_rows(request)
+        rows = self.list_rows(request, organization_id=organization_id, native_targets=native_targets)
         items, total, has_next = paginate_sequence(
             rows,
             page=request.page,

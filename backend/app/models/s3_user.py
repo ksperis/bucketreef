@@ -51,6 +51,7 @@ S3UserSortBy = Literal["name", "uid", "email", "created_at"]
 
 
 class S3UserListingRequest(AdminManagedEntityListingRequest):
+    organization_id: int | None = Field(default=None, gt=0)
     sort_by: S3UserSortBy = "name"
 
 

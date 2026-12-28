@@ -8,9 +8,10 @@ from typing import Optional
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.db import UiGroupS3Account, UiGroupS3User, User, UserS3Account, UserS3User, UserUiGroup
+from app.db import S3Account, S3User, UiGroup, UiGroupS3Account, UiGroupS3User, User, UserS3Account, UserS3User, UserUiGroup
 from app.core.domain_enums import ManagerAccountRole, PortalAccountRole, UserRole
 from app.services.quota_subject import SubjectContext
+from app.services.organization_scope import native_resource_in_scope
 from app.utils.normalize import normalize_optional_email
 
 
@@ -90,8 +91,10 @@ class QuotaAlertRecipientsService:
                 User.quota_alerts_enabled,
             )
             .join(User, User.id == UserS3Account.user_id)
+            .join(S3Account, S3Account.id == UserS3Account.account_id)
             .where(
                 User.is_active.is_(True),
+                native_resource_in_scope(S3Account, User.organization_id),
                 or_(
                     UserS3Account.manager_role
                     == ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
@@ -118,8 +121,12 @@ class QuotaAlertRecipientsService:
                 UserUiGroup.group_id == UiGroupS3Account.group_id,
             )
             .join(User, User.id == UserUiGroup.user_id)
+            .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
+            .join(S3Account, S3Account.id == UiGroupS3Account.account_id)
             .where(
                 User.is_active.is_(True),
+                UiGroup.organization_id.is_not_distinct_from(User.organization_id),
+                native_resource_in_scope(S3Account, User.organization_id),
                 or_(
                     UiGroupS3Account.manager_role
                     == ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value,
@@ -139,7 +146,8 @@ class QuotaAlertRecipientsService:
                 User.quota_alerts_enabled,
             )
             .join(User, User.id == UserS3User.user_id)
-            .where(User.is_active.is_(True))
+            .join(S3User, S3User.id == UserS3User.s3_user_id)
+            .where(User.is_active.is_(True), native_resource_in_scope(S3User, User.organization_id))
         ).all()
         self._add_scoped_recipients(rows, index.s3_user_emails, index.s3_user_member_ids)
 
@@ -159,7 +167,13 @@ class QuotaAlertRecipientsService:
                 UserUiGroup.group_id == UiGroupS3User.group_id,
             )
             .join(User, User.id == UserUiGroup.user_id)
-            .where(User.is_active.is_(True))
+            .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
+            .join(S3User, S3User.id == UiGroupS3User.s3_user_id)
+            .where(
+                User.is_active.is_(True),
+                UiGroup.organization_id.is_not_distinct_from(User.organization_id),
+                native_resource_in_scope(S3User, User.organization_id),
+            )
         ).all()
         self._add_scoped_recipients(rows, index.s3_user_emails, index.s3_user_member_ids)
 
@@ -176,6 +190,7 @@ class QuotaAlertRecipientsService:
             .where(
                 User.is_active.is_(True),
                 User.quota_alerts_global_watch.is_(True),
+                User.organization_id.is_(None),
                 User.role.in_(
                     [
                         UserRole.UI_ADMIN.value,
