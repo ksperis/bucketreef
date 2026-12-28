@@ -87,6 +87,11 @@ describe("Sidebar", () => {
     ).toBe("migration");
   });
 
+  it("resolves the organizations entry to the dedicated icon in any locale", () => {
+    expect(resolveSidebarLinkIconName({ to: "/admin/organizations", label: "Organizations" })).toBe("organization");
+    expect(resolveSidebarLinkIconName({ to: "/admin/organizations", label: "Organisations" })).toBe("organization");
+  });
+
   it("uses disabledHint as title for disabled links", () => {
     render(
       <MemoryRouter>

@@ -23,6 +23,7 @@ export type SidebarLinkIconName =
   | "access-audit"
   | "user"
   | "group"
+  | "organization"
   | "shield"
   | "document"
   | "cog"
@@ -58,6 +59,7 @@ export function resolveSidebarLinkIconName(link: SidebarIconLink): SidebarLinkIc
   if (key.includes("audit")) return "audit";
   if (key.includes("user")) return "user";
   if (key.includes("group")) return "group";
+  if (key.includes("organization")) return "organization";
   if (key.includes("role")) return "shield";
   if (key.includes("polic")) return "document";
   if (key.includes("topic") || key.includes("event")) return "bell";
@@ -90,6 +92,7 @@ export function resolveSidebarLinkIcon(link: SidebarIconLink) {
   if (iconName === "access-audit") return <NavAccessAuditIcon />;
   if (iconName === "user") return <NavUserIcon />;
   if (iconName === "group") return <NavGroupIcon />;
+  if (iconName === "organization") return <NavOrganizationIcon />;
   if (iconName === "shield") return <NavShieldIcon />;
   if (iconName === "document") return <NavDocumentIcon />;
   if (iconName === "cog") return <NavCogIcon />;
@@ -243,6 +246,17 @@ function NavGroupIcon(props: SVGProps<SVGSVGElement>) {
       <circle cx="7" cy="7.2" r="2.2" strokeWidth={1.6} />
       <circle cx="13.1" cy="8.1" r="1.8" strokeWidth={1.6} />
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M3.8 15.2c.9-1.6 2-2.4 3.8-2.4 1.7 0 2.8.8 3.7 2.4m1.3-2.2c1.3.1 2.2.8 3 2" />
+    </svg>
+  );
+}
+
+function NavOrganizationIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" {...props}>
+      <rect x="4.3" y="3.5" width="6.9" height="13" rx="1" strokeWidth={1.7} />
+      <rect x="11.2" y="8.5" width="4.5" height="8" rx="1" strokeWidth={1.7} />
+      <path strokeLinecap="round" strokeWidth={1.7}
+        d="M3 16.5h14M6.7 6.6h.1M9 6.6h.1M6.7 9.6h.1M9 9.6h.1M6.7 12.6h.1M9 12.6h.1" />
     </svg>
   );
 }
