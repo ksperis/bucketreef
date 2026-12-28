@@ -251,7 +251,7 @@ export default function OrganizationAllocationPanel({
   );
 }
 
-const usageStateLabel: Record<OrganizationUsage["state"], string> = {
+export const usageStateLabel: Record<OrganizationUsage["state"], string> = {
   empty: "No resources",
   missing: "No usage samples",
   partial: "Partial coverage",

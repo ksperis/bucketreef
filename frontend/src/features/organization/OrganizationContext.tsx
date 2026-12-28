@@ -13,7 +13,7 @@ import { extractApiError } from "../../utils/apiError";
 import { useAdminI18n } from "../admin/adminI18n";
 import type { OrganizationAction } from "../admin/OrganizationFields";
 
-export type OrganizationWorkspaceStatus =
+type OrganizationWorkspaceStatus =
   | "loading" | "ready" | "empty" | "denied" | "list-error" | "detail-error";
 
 type OrganizationWorkspaceContextValue = {

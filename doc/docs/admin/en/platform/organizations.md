@@ -18,6 +18,11 @@ organization selector in the header switches between the organizations you
 are delegated to. A URL naming an organization outside your effective
 delegations shows an explicit refusal and never another organization's data.
 
+The dashboard summarizes each allocation — capacity, assigned, reserved,
+available and measured usage — flags allocations requiring reconciliation or
+operations pending verification, and links to the member, group and storage
+pages. Provisioning and quota changes stay on the storage page.
+
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
 existing verification flow. The `/api/organizations` routes do not accept

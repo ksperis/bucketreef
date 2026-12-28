@@ -68,25 +68,33 @@ test("switches between explicitly delegated organizations without exposing an un
   await page.getByRole("option", { name: `Research ${stamp}` }).click();
   await expect(page.getByRole("heading", { name: `Research ${stamp}`, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Organization report", exact: true })).toBeVisible();
+  // The dashboard summarizes allocations; a fresh organization has none yet.
+  await expect(page.getByText("No storage allocations")).toBeVisible();
+  // The dashboard offers quick links to the management pages.
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/members$/);
+  await expect(main.getByRole("link", { name: "Groups", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/groups$/);
+  await expect(main.getByRole("link", { name: "Storage", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/storage$/);
 
   // The storage page shows the empty allocation state for a fresh organization.
-  await page.getByRole("link", { name: "Storage", exact: true }).click();
+  const nav = page.getByLabel("Organization navigation");
+  await nav.getByRole("link", { name: "Storage", exact: true }).click();
   await expect(page.getByText("No storage allocations")).toBeVisible();
 
   // Create a group on the first organization (step-up is satisfied by the fresh e2e session).
-  await page.getByRole("link", { name: "Groups", exact: true }).click();
+  await nav.getByRole("link", { name: "Groups", exact: true }).click();
   await page.getByRole("button", { name: "New group", exact: true }).click();
   await page.getByLabel("Group name", { exact: true }).fill("Lab users");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
 
   // The activity page surfaces the group-creation audit event.
-  await page.getByRole("link", { name: "Activity", exact: true }).click();
+  await nav.getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page.getByText(/organization_group_create/)).toBeVisible();
 
   // Return to the groups list, then switch organization: isolation hides the
   // first organization's group because the selector keeps the current page.
-  await page.getByRole("link", { name: "Groups", exact: true }).click();
+  await nav.getByRole("link", { name: "Groups", exact: true }).click();
   await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
   await orgSelector.click();
   await page.getByRole("option", { name: `Engineering ${stamp}` }).click();
@@ -95,7 +103,7 @@ test("switches between explicitly delegated organizations without exposing an un
   await expect(orgSelector).toContainText(`Engineering ${stamp}`);
 
   // The second organization's dashboard is reachable and scoped to itself.
-  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page.getByRole("heading", { name: `Engineering ${stamp}`, exact: true })).toBeVisible();
 
   // A deep link to an organization without delegation is refused without leaking data.

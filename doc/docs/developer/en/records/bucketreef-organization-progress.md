@@ -170,6 +170,19 @@ Branche : `wip-organizations-and-delegation`. Références :
   parcours e2e Playwright : redirection deep-linkée, sélecteur multi-
   organisations sans organisation non accordée, création de groupe, audit
   d'activité, refus d'un identifiant forgé et responsive 390 px.
+- 6b : le tableau de bord du workspace résume chaque allocation (capacité,
+  assigné, réservé, disponible, usage mesuré avec son état de couverture),
+  signale les allocations en réconciliation — capacité disponible masquée —
+  et les opérations en attente matérialisées par la capacité réservée, et
+  propose des raccourcis vers Members, Groups et Storage. Le provisioning et
+  les quotas restent sur la page Storage ; le tableau de bord reste en
+  lecture seule. Réutilisation d'`OrganizationReportSummary`, d'`InlineSummary`
+  et des champs quota existants ; aucune nouvelle clé i18n et aucune mutation
+  ajoutée. Aucune modification backend : l'API déléguée n'expose pas de liste
+  d'opérations, la capacité réservée porte donc l'information.
+  Validation : 6 nouveaux tests frontend du tableau de bord, 4 227 tests sur
+  650 fichiers, typecheck, lint et contrôle de code mort, parcours e2e
+  Playwright (raccourcis du tableau de bord, état vide des allocations).
 
 ## Lot 7 — Reporting, alertes et audit
 
