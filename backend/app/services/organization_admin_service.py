@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 """Provider governance for organizations and their native allocations."""
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,7 @@ from app.db import (
     UiGroup, UiGroupOrganizationAdminGrant, User, UserOrganizationAdminGrant,
 )
 from app.models.organization import (
-    AttachmentPreview, OrganizationDetail, OrganizationPrincipal, OrganizationResource,
+    AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationPrincipal, OrganizationResource,
     OrganizationSummary, OrganizationWrite, StorageAllocationSummary,
 )
 from app.services.auth_session_service import AuthSessionService
@@ -104,9 +104,13 @@ class OrganizationAdminService:
     def __init__(self, db: Session):
         self.db = db
 
-    def list(self) -> list[OrganizationSummary]:
+    def list(self) -> list[AdminOrganizationSummary]:
+        counts = dict(self.db.execute(
+            select(StorageAllocation.organization_id, func.count(StorageAllocation.id))
+            .group_by(StorageAllocation.organization_id),
+        ).all())
         return [
-            OrganizationSummary.model_validate(row)
+            AdminOrganizationSummary.model_validate(row).model_copy(update={"allocation_count": counts.get(row.id, 0)})
             for row in self.db.scalars(select(Organization).order_by(Organization.name, Organization.id))
         ]
 

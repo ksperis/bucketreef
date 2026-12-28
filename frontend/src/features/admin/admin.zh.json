@@ -2143,5 +2143,8 @@
   "Edit group": "编辑组",
   "Could not load workspace grants.": "无法加载工作区权限。",
   "No RGW accounts": "无 RGW 账户",
-  "No RGW users": "无 RGW 用户"
+  "No RGW users": "无 RGW 用户",
+  "Allocations": "分配",
+  "No organizations": "没有组织",
+  "Organization configuration sections": "组织配置部分"
 }

@@ -13,9 +13,10 @@ from app.core.database import get_db
 from app.core.domain_enums import is_admin_ui_role
 from app.db import StorageAllocationOperation, User
 from app.models.organization import (
-    AllocationAttachment, AllocationCapacityWrite, AllocationCreate, AllocationDeletion, AllocationMutation,
-    AllocationOperationOut, AllocationQuotaWrite, AttachmentPreview, NativeResourceKind, OrganizationDetail,
-    OrganizationPrincipalKind, OrganizationSummary, OrganizationWrite, ProviderAllocationProvision, StorageAllocationSummary,
+    AdminOrganizationSummary, AllocationAttachment, AllocationCapacityWrite, AllocationCreate, AllocationDeletion,
+    AllocationMutation, AllocationOperationOut, AllocationQuotaWrite, AttachmentPreview, NativeResourceKind,
+    OrganizationDetail, OrganizationPrincipalKind, OrganizationSummary, OrganizationWrite,
+    ProviderAllocationProvision, StorageAllocationSummary,
 )
 from app.models.s3_account import S3AccountCreate
 from app.models.s3_user import S3UserCreate
@@ -87,7 +88,7 @@ def _write_provider(
 Write = Annotated[ProviderMutation, Depends(_write_provider)]
 
 
-@router.get("", response_model=list[OrganizationSummary])
+@router.get("", response_model=list[AdminOrganizationSummary])
 def list_organizations(db: Db, _: Provider):
     return OrganizationAdminService(db).list()
 

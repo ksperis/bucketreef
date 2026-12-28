@@ -2174,5 +2174,8 @@
   "Edit group": "Gruppe bearbeiten",
   "Could not load workspace grants.": "Arbeitsbereichsberechtigungen konnten nicht geladen werden.",
   "No RGW accounts": "Keine RGW-Konten",
-  "No RGW users": "Keine RGW-Benutzer"
+  "No RGW users": "Keine RGW-Benutzer",
+  "Allocations": "Zuteilungen",
+  "No organizations": "Keine Organisationen",
+  "Organization configuration sections": "Abschnitte der Organisationskonfiguration"
 }

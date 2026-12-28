@@ -224,6 +224,27 @@ Branche : `wip-organizations-and-delegation`. Références :
   contrôle de code mort et parcours e2e Playwright (états vides, CTA, deep
   link des deux pages).
 
+- 6e : la page Admin Organizations suit le modèle liste + éditeur des pages
+  Admin existantes (Groups/Users : éditeur in-page en surimpression, pas de
+  sous-route — convention confrontée au code). La vue liste affiche nom, état
+  et nombre d'allocations ; **New organization** et le bouton **Edit** d'une
+  ligne ouvrent l'éditeur pleine page `WorkflowPage` à onglets **General**,
+  **Members and administrators** et **Allocations** (garde de modifications
+  non enregistrées, back, `SettingsForm`, step-up WebAuthn conservé). Le
+  panneau existant `OrganizationPrincipalsPanel` et les panneaux
+  `OrganizationAllocationPanel` sont réutilisés tels quels ; aucune nouvelle
+  mutation backend. Le comptage d'allocations ajoute un champ lecture seule
+  `allocation_count` au modèle de liste fournisseur existant (une requête
+  groupée ; l'API déléguée n'est pas touchée). L'organisation sélectionnée
+  reste dans l'URL (`?organization_id=`) : deep link et rechargement
+  conservés. Trois clés i18n (fr/de/zh). Validation : 1 test backend
+  (comptes multi-org 0/1), 10 nouveaux tests frontend (liste multi-org et
+  vide, erreurs de chargement, deep link accepté/refusé, création →
+  bascule sur l'organisation enregistrée, sauvegarde, suppression confirmée,
+  garde dirty, fonctionnalité désactivée), e2e Playwright adapté (liste,
+  onglets, retour liste), typecheck, lint, contrôle de code mort et
+  documentation stricte.
+
 ## Lot 7 — Reporting, alertes et audit
 
 - Les rapports relisent l’historique horaire et les mesures Cost existantes.

@@ -75,6 +75,7 @@ const IDENTICAL_KEYS_BY_LOCALE: Record<string, Set<string>> = {
     "Actions",
     "Administration",
     "Admin UI",
+    "Allocations",
     "Associations",
     "Buckets",
     "Bucket \"{id}\" {action}",

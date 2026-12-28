@@ -30,6 +30,12 @@ class OrganizationSummary(OrganizationWrite):
     id: int
 
 
+class AdminOrganizationSummary(OrganizationSummary):
+    """Provider list row carrying the organization allocation count."""
+
+    allocation_count: int = 0
+
+
 class OrganizationResource(ApiModel):
     kind: NativeResourceKind
     id: int

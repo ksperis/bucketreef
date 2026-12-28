@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from uuid import uuid4
 
-from app.db import S3Account, S3User, StorageEndpoint, UiGroup, UiGroupS3Account, User
+from app.db import S3Account, S3User, StorageAllocation, StorageEndpoint, UiGroup, UiGroupS3Account, User
 from app.main import app
 from app.routers.admin import organizations
 from app.routers.admin import users as admin_users
@@ -119,6 +119,35 @@ def test_provider_configures_two_allocations_and_checks_attachment_impact(client
         assert matching.status_code == 200, matching.json()
         assert matching.json()["total"] == (0 if path == "s3-users" else 1)
         assert client.get(f"/api/admin/{path}?organization_id=999").json()["total"] == 0
+
+
+def test_organization_list_reports_allocation_counts_per_organization(client, db_session, monkeypatch):
+    provider = User(email="provider@example.test", role="ui_admin")
+    endpoint = StorageEndpoint(
+        name="Ceph a", endpoint_url="https://a.example.test", zone_id="a",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+    )
+    db_session.add_all([provider, endpoint])
+    db_session.commit()
+    actor_id, endpoint_id = provider.id, endpoint.id
+    monkeypatch.setattr(organizations, "require_admin_sensitive_action", lambda *_: None)
+    monkeypatch.setitem(app.dependency_overrides, get_current_ui_admin, lambda: db_session.get(User, actor_id))
+
+    prefix = "/api/admin/organizations"
+    empty = client.post(prefix, json={"name": "Empty org"})
+    assert empty.status_code == 201, empty.json()
+    allocated = client.post(prefix, json={"name": "Allocated org"})
+    assert allocated.status_code == 201, allocated.json()
+    db_session.add(StorageAllocation(
+        organization_id=allocated.json()["id"], storage_endpoint_id=endpoint_id, capacity_bytes=100,
+    ))
+    db_session.commit()
+
+    listing = client.get(prefix)
+    assert listing.status_code == 200, listing.json()
+    assert {row["name"]: row["allocation_count"] for row in listing.json()} == {
+        "Allocated org": 1, "Empty org": 0,
+    }
 
 
 def test_org_governance_requires_a_platform_admin_and_interactive_session(client, monkeypatch):
