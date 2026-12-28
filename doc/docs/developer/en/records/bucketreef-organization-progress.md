@@ -183,6 +183,27 @@ Branche : `wip-organizations-and-delegation`. Références :
   Validation : 6 nouveaux tests frontend du tableau de bord, 4 227 tests sur
   650 fichiers, typecheck, lint et contrôle de code mort, parcours e2e
   Playwright (raccourcis du tableau de bord, état vide des allocations).
+- 6c : les pages Members et Groups du workspace suivent le modèle liste +
+  éditeur des autres pages. Members : liste scopée (nom, statut), détail du
+  membre sur `WorkflowPage` avec les droits reçus (directs et hérités de
+  groupes) via le nouvel agrégat lecture seule
+  `GET /api/organizations/{org}/users/{id}/grants` — scopé serveur par
+  `OrganizationDelegationService`, sans secret — et action Disable avec
+  step-up. La décision D2 est explicite : « The provider creates and
+  re-enables members. », aucune action de création ou réactivation n'est
+  exposée. Groups : la liste affiche les membres, le formulaire en ligne est
+  extrait dans un éditeur complet (`WorkflowPage`, garde de modifications
+  non enregistrées, adhésion en lecture seule pour les groupes gérés par le
+  fournisseur) sur les endpoints délégués existants `POST/PUT/DELETE
+  /groups`. Six clés i18n ajoutées (en/fr/de/zh). L'équivalent d'agrégat
+  côté groupes n'est pas retenu : l'éditeur couvre nom, description et
+  membres, et les droits d'un groupe restent visibles depuis l'édition
+  d'accès workspace de chaque ressource.
+  Validation : test backend d'agrégat positif et négatif (IDs forgés
+  inter-organisations, non-membre, organisation non déléguée, lien obsolète
+  vers une ressource étrangère exclu), 13 nouveaux tests frontend, typecheck,
+  lint, contrôle de code mort et parcours e2e Playwright (éditeur de groupe,
+  page Members avec messaging D2, deep link, isolation inter-organisations).
 
 ## Lot 7 — Reporting, alertes et audit
 

@@ -18,8 +18,8 @@ from app.db import (
 from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.organization import (
     DelegatedAccountGrant, DelegatedGroupWrite, DelegatedOrganizationDetail, DelegatedResourceWrite, DelegatedUserGrant,
-    NativeResourceKind, OrganizationGroup, OrganizationMember, OrganizationPrincipalKind, OrganizationResource,
-    OrganizationSummary, OrganizationWorkspaceGrant, StorageAllocationSummary,
+    NativeResourceKind, OrganizationGroup, OrganizationMember, OrganizationMemberGrant, OrganizationPrincipalKind,
+    OrganizationResource, OrganizationSummary, OrganizationWorkspaceGrant, StorageAllocationSummary,
 )
 from app.models.ui_group import UiGroupCreate, UiGroupUpdate
 from app.models.ui_principal_access import ManagerToolAccess, UI_PRINCIPAL_BOOLEAN_ACCESS_FIELD_NAMES
@@ -296,6 +296,52 @@ class OrganizationDelegationService:
                     provider_managed=_protected_grant(row),
                 ))
         return grants
+
+    def member_grants(self, organization_id: int, user_id: int) -> list[OrganizationMemberGrant]:
+        self.organization(organization_id)
+        self._principal(organization_id, "user", user_id)
+        resources = {
+            (resource.kind, resource.id): resource
+            for allocation in self._allocations(organization_id)
+            for resource in allocation.resources
+        }
+        if not resources:
+            return []
+        group_names = dict(self.db.execute(select(UiGroup.id, UiGroup.name).where(
+            UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None),
+            UiGroup.id.in_(select(UserUiGroup.group_id).where(UserUiGroup.user_id == user_id)),
+        ).order_by(UiGroup.name, UiGroup.id)).all())
+        grants: list[OrganizationMemberGrant] = []
+        for kind in ("account", "s3_user"):
+            resource_ids = [resource_id for (resource_kind, resource_id) in resources if resource_kind == kind]
+            if not resource_ids:
+                continue
+            model, target_key, _owner_key = _LINKS[(kind, "user")]
+            for row in self.db.scalars(select(model).where(
+                getattr(model, target_key).in_(resource_ids), getattr(model, "user_id") == user_id,
+            ).order_by(getattr(model, target_key), model.id)):
+                grants.append(self._member_grant_out(resources, row, kind, "direct", None, None))
+            if group_names:
+                group_model, group_target_key, _ = _LINKS[(kind, "group")]
+                for row in self.db.scalars(select(group_model).where(
+                    getattr(group_model, group_target_key).in_(resource_ids),
+                    getattr(group_model, "group_id").in_(list(group_names)),
+                ).order_by(getattr(group_model, group_target_key), group_model.id)):
+                    grants.append(self._member_grant_out(
+                        resources, row, kind, "group", row.group_id, group_names[row.group_id],
+                    ))
+        return grants
+
+    def _member_grant_out(self, resources, row, kind, granted_via, group_id, group_name) -> OrganizationMemberGrant:
+        resource_id = row.account_id if kind == "account" else row.s3_user_id
+        resource = resources[(kind, resource_id)]
+        return OrganizationMemberGrant(
+            resource_kind=kind, resource_id=resource.id, resource_name=resource.name,
+            manager_role=getattr(row, "manager_role", None), manager_access=getattr(row, "manager_access", False),
+            portal_role=getattr(row, "portal_role", None), browser_mode=row.browser_mode,
+            provider_managed=_protected_grant(row), granted_via=granted_via,
+            group_id=group_id, group_name=group_name,
+        )
 
     def set_grant(
         self, organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,

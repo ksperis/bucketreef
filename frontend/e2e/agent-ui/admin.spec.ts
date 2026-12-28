@@ -86,7 +86,21 @@ test("switches between explicitly delegated organizations without exposing an un
   await page.getByRole("button", { name: "New group", exact: true }).click();
   await page.getByLabel("Group name", { exact: true }).fill("Lab users");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
+  await expect(main.getByText("Lab users")).toBeVisible();
+
+  // The groups list opens the full editor; a rename persists through the list.
+  await main.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit group", exact: true })).toBeVisible();
+  await page.getByLabel("Group name", { exact: true }).fill("Lab users updated");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(main.getByText("Lab users updated")).toBeVisible();
+
+  // The members page is scoped and explains the provider-only member lifecycle (D2).
+  await nav.getByRole("link", { name: "Members", exact: true }).click();
+  await expect(main.getByText("No members")).toBeVisible();
+  await expect(page.getByText("The provider creates and re-enables members.")).toBeVisible();
+  await page.goto(new URL(page.url()).pathname);
+  await expect(main.getByText("No members")).toBeVisible();
 
   // The activity page surfaces the group-creation audit event.
   await nav.getByRole("link", { name: "Activity", exact: true }).click();
@@ -95,10 +109,10 @@ test("switches between explicitly delegated organizations without exposing an un
   // Return to the groups list, then switch organization: isolation hides the
   // first organization's group because the selector keeps the current page.
   await nav.getByRole("link", { name: "Groups", exact: true }).click();
-  await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
+  await expect(main.getByText("Lab users updated")).toBeVisible();
   await orgSelector.click();
   await page.getByRole("option", { name: `Engineering ${stamp}` }).click();
-  await expect(page.getByText("Lab users", { exact: true })).toHaveCount(0);
+  await expect(main.getByText("Lab users updated")).toHaveCount(0);
   await expect(page.getByText("No groups")).toBeVisible();
   await expect(orgSelector).toContainText(`Engineering ${stamp}`);
 

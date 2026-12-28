@@ -2166,5 +2166,11 @@
   "Resource access": "Ressourcenzugriff",
   "The catalogue is unavailable.": "Der Katalog ist nicht verfügbar.",
   "User access": "Benutzerzugriff",
-  "principals": "Prinzipale"
+  "principals": "Prinzipale",
+  "The provider creates and re-enables members.": "Der Anbieter erstellt und reaktiviert Mitglieder.",
+  "Received grants": "Erhaltene Berechtigungen",
+  "No workspace grants": "Keine Arbeitsbereichsberechtigungen",
+  "Via {group}": "Über {group}",
+  "Edit group": "Gruppe bearbeiten",
+  "Could not load workspace grants.": "Arbeitsbereichsberechtigungen konnten nicht geladen werden."
 }

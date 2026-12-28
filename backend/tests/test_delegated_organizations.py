@@ -192,6 +192,35 @@ def test_delegate_manages_scoped_groups_grants_and_member_revocation(client, db_
     assert all(row.user_id == delegate.id for row in logs)
 
 
+def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db_session, orgs):
+    a, _b, c, _alloc_a, _alloc_b, account_a, account_b, rgw_user, delegate, _provider, member, other, _admin_group, protected_group = orgs
+    db_session.add(UserUiGroup(user_id=member.id, group_id=protected_group.id))
+    db_session.add(UserS3Account(user_id=member.id, account_id=account_a.id, manager_role="account_administrator"))
+    # A stale link to a resource of another organization must never surface.
+    db_session.add(UserS3Account(user_id=member.id, account_id=account_b.id, manager_role="account_administrator"))
+    db_session.commit()
+    grants_url = f"/api/organizations/{a.id}/users/{member.id}/grants"
+    assert client.get(grants_url).status_code == 401
+    headers = _session(client, db_session, delegate)
+    response = client.get(grants_url, headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert {(row["resource_kind"], row["granted_via"]) for row in rows} == {("account", "direct"), ("s3_user", "group")}
+    direct = next(row for row in rows if row["granted_via"] == "direct")
+    assert direct["resource_id"] == account_a.id and direct["resource_name"] == account_a.name
+    assert direct["manager_role"] == "account_administrator" and direct["provider_managed"] is False
+    inherited = next(row for row in rows if row["granted_via"] == "group")
+    assert inherited["resource_id"] == rgw_user.id and inherited["resource_name"] == rgw_user.name
+    assert inherited["group_id"] == protected_group.id and inherited["group_name"] == protected_group.name
+    assert inherited["manager_access"] is True and inherited["browser_mode"] == "shared_key"
+    assert inherited["provider_managed"] is True
+    assert all(row["resource_id"] != account_b.id for row in rows)
+    # Forged or out-of-scope principals and non-delegated organizations are refused.
+    assert client.get(f"/api/organizations/{a.id}/users/{other.id}/grants", headers=headers).status_code == 404
+    assert client.get(f"/api/organizations/{a.id}/users/{delegate.id}/grants", headers=headers).status_code == 404
+    assert client.get(f"/api/organizations/{c.id}/users/{member.id}/grants", headers=headers).status_code == 404
+
+
 @pytest.mark.parametrize("revoke_during", ["claim", "preflight"])
 def test_quota_overcommit_and_revoked_delegate_cannot_rely_on_platform_role(client, db_session, orgs, monkeypatch, revoke_during):
     a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, _rgw_user, _delegate, provider, *_rest = orgs

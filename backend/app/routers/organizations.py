@@ -14,7 +14,8 @@ from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAu
 from app.models.organization import (
     AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupWrite,
     DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind,
-    OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
+    OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
+    OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
     OrganizationWorkspaceGrant,
 )
 from app.models.organization_reporting import OrganizationAuditEvent, OrganizationReport
@@ -216,6 +217,12 @@ def disable_user(organization_id: int, user_id: int, payload: OrganizationAction
         member = OrganizationDelegationService(db, actor.id).disable_member(organization_id, user_id)
         _audit(db, actor, organization_id, "organization_member_disable", principal_kind="user", principal_id=member.id)
         return member
+
+
+@router.get("/{organization_id}/users/{user_id}/grants", response_model=list[OrganizationMemberGrant])
+def list_member_grants(organization_id: int, user_id: int, db: Db, actor: Actor):
+    with _errors():
+        return OrganizationDelegationService(db, actor.id).member_grants(organization_id, user_id)
 
 
 def _provision(

@@ -62,6 +62,20 @@ export type DelegatedWorkspaceGrant = {
   provider_managed: boolean;
 };
 
+export type OrganizationMemberGrant = {
+  resource_kind: NativeResourceKind;
+  resource_id: number;
+  resource_name: string;
+  manager_role: "account_administrator" | null;
+  manager_access: boolean;
+  portal_role: "portal_user" | "portal_manager" | null;
+  browser_mode: "portal" | "personal_iam" | "personal_key" | "account_root" | "shared_key" | null;
+  provider_managed: boolean;
+  granted_via: "direct" | "group";
+  group_id: number | null;
+  group_name: string | null;
+};
+
 export type AttachmentPreview = {
   blockers: string[];
   quota_bytes: number | null;
@@ -165,6 +179,12 @@ export async function listOrganizationEffectiveAccess(
   return (await client.get<PaginatedResponse<AccessAuditRow>>(`${organizationPath(id)}/access-audit`, {
     params: { page }, signal,
   })).data;
+}
+
+export async function listOrganizationMemberGrants(
+  id: number, userId: number, signal: AbortSignal,
+): Promise<OrganizationMemberGrant[]> {
+  return (await client.get<OrganizationMemberGrant[]>(`${organizationPath(id)}/users/${userId}/grants`, { signal })).data;
 }
 
 export async function listOrganizations(): Promise<OrganizationSummary[]> {

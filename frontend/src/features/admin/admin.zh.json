@@ -2135,5 +2135,11 @@
   "Resource access": "资源访问权限",
   "The catalogue is unavailable.": "目录不可用。",
   "User access": "用户访问权限",
-  "principals": "主体"
+  "principals": "主体",
+  "The provider creates and re-enables members.": "提供商创建并重新启用成员。",
+  "Received grants": "收到的权限",
+  "No workspace grants": "无工作区权限。",
+  "Via {group}": "通过 {group}",
+  "Edit group": "编辑组",
+  "Could not load workspace grants.": "无法加载工作区权限。"
 }

@@ -1,0 +1,184 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import type {
+  DelegatedOrganization, OrganizationGroup, OrganizationSummary,
+} from "../../api/organizations";
+import { LanguageProvider } from "../../components/language";
+import OrganizationGroupsPage from "./OrganizationGroupsPage";
+import { OrganizationWorkspaceProvider } from "./OrganizationContext";
+
+const mocks = vi.hoisted(() => ({
+  organization: null as DelegatedOrganization | null,
+  listDelegatedOrganizations: vi.fn(),
+  getDelegatedOrganization: vi.fn(),
+  clientPost: vi.fn(),
+  clientPut: vi.fn(),
+  clientDelete: vi.fn(),
+}));
+
+vi.mock("../../api/organizations", () => ({
+  listDelegatedOrganizations: mocks.listDelegatedOrganizations,
+  getDelegatedOrganization: mocks.getDelegatedOrganization,
+  organizationPath: (id: number) => `/organizations/${id}`,
+}));
+
+vi.mock("../../api/client", () => ({
+  default: { post: mocks.clientPost, put: mocks.clientPut, delete: mocks.clientDelete },
+  isApiError: () => false,
+}));
+
+vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
+  useRecentWebAuthnStepUp: () => ({
+    runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
+    verificationDialog: null,
+  }),
+}));
+
+const editableGroup: OrganizationGroup = {
+  id: 9, name: "Lab group", description: "Lab access", user_ids: [7], membership_editable: true,
+};
+
+const providerGroup: OrganizationGroup = {
+  id: 10, name: "Protected group", description: null, user_ids: [], membership_editable: false,
+};
+
+function summary(id: number, name: string): OrganizationSummary {
+  return { id, name, description: null, is_active: true };
+}
+
+function renderGroups() {
+  return render(
+    <LanguageProvider>
+      <MemoryRouter initialEntries={["/organization/1/groups"]}>
+        <Routes>
+          <Route path="/organization/:organizationId/groups" element={(
+            <OrganizationWorkspaceProvider>
+              <OrganizationGroupsPage />
+            </OrganizationWorkspaceProvider>
+          )} />
+        </Routes>
+      </MemoryRouter>
+    </LanguageProvider>,
+  );
+}
+
+describe("OrganizationGroupsPage", () => {
+  beforeEach(() => {
+    mocks.organization = {
+      ...summary(1, "Research"),
+      allocations: [],
+      users: [{ id: 7, name: "Lab member", is_active: true, can_disable: true }],
+      groups: [editableGroup, providerGroup],
+      can_provision_accounts: true,
+      can_provision_s3_users: false,
+    };
+    mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
+    mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
+    mocks.clientPost.mockImplementation(() => Promise.resolve({ data: {} }));
+    mocks.clientPut.mockImplementation(() => Promise.resolve({ data: {} }));
+    mocks.clientDelete.mockImplementation(() => Promise.resolve({ data: {} }));
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it("lists groups with their members and hides delete for provider-managed ones", async () => {
+    renderGroups();
+
+    expect(await screen.findByText("Lab group")).toBeVisible();
+    expect(screen.getByText(/Lab member/)).toBeVisible();
+    expect(screen.getByText("Protected group")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "New group" })).toBeVisible();
+  });
+
+  it("shows the empty groups state", async () => {
+    mocks.organization!.groups = [];
+    renderGroups();
+
+    expect(await screen.findByText("No groups")).toBeVisible();
+    expect(screen.getByRole("button", { name: "New group" })).toBeVisible();
+  });
+
+  it("creates a group from the editor", async () => {
+    const user = userEvent.setup();
+    renderGroups();
+
+    await user.click(await screen.findByRole("button", { name: "New group" }));
+    expect(await screen.findByRole("heading", { name: "New group" })).toBeVisible();
+    await user.type(screen.getByLabelText("Group name"), "Fresh group");
+    await user.type(screen.getByLabelText("Description"), "Fresh access");
+    await user.click(screen.getByRole("checkbox", { name: "Lab member" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/groups", {
+        name: "Fresh group", description: "Fresh access", user_ids: [7],
+      });
+    });
+    expect(screen.queryByRole("heading", { name: "New group" })).toBeNull();
+  });
+
+  it("edits a provider-managed group without sending its membership", async () => {
+    const user = userEvent.setup();
+    renderGroups();
+
+    const rows = await screen.findAllByRole("listitem");
+    const protectedRow = rows.find((row) => row.textContent?.includes("Protected group"));
+    expect(protectedRow).toBeDefined();
+    await user.click(within(protectedRow as HTMLElement).getByRole("button", { name: "Edit" }));
+
+    expect(await screen.findByRole("heading", { name: "Edit group" })).toBeVisible();
+    expect(screen.getByLabelText("Group name")).toHaveValue("Protected group");
+    expect(screen.getByRole("group", { name: "Members" })).toBeDisabled();
+    expect(screen.getByText("The provider manages membership of this group.")).toBeVisible();
+
+    await user.clear(screen.getByLabelText("Group name"));
+    await user.type(screen.getByLabelText("Group name"), "Renamed group");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/groups/10", {
+        name: "Renamed group", description: null,
+      });
+    });
+  });
+
+  it("discards unsaved edits after confirmation", async () => {
+    const user = userEvent.setup();
+    renderGroups();
+
+    const rows = await screen.findAllByRole("listitem");
+    const editableRow = rows.find((row) => row.textContent?.includes("Lab group"));
+    await user.click(within(editableRow as HTMLElement).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("heading", { name: "Edit group" })).toBeVisible();
+
+    await user.clear(screen.getByLabelText("Group name"));
+    await user.type(screen.getByLabelText("Group name"), "Dirty name");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    await user.click(within(dialog).getByRole("button", { name: "Discard changes" }));
+
+    expect(screen.queryByRole("heading", { name: "Edit group" })).toBeNull();
+    expect(mocks.clientPut).not.toHaveBeenCalled();
+  });
+
+  it("deletes a group after confirmation", async () => {
+    const user = userEvent.setup();
+    renderGroups();
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete group" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(mocks.clientDelete).toHaveBeenCalledWith("/organizations/1/groups/9", { data: { confirmed: true } });
+    });
+  });
+});

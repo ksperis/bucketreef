@@ -23,6 +23,17 @@ available and measured usage — flags allocations requiring reconciliation or
 operations pending verification, and links to the member, group and storage
 pages. Provisioning and quota changes stay on the storage page.
 
+The **Members** page lists the organization's ordinary users with their
+status. Opening a member shows the workspace grants they received, directly
+or inherited from an organization group, with the Manager, Portal and Browser
+rights and the group provenance. Members are created and re-enabled by the
+provider only; this page can disable an active member, which revokes their
+sessions and workspace access. The **Groups** page lists the organization
+groups with their members. **New group** and **Edit** open the full editor
+for the name, description and members on the existing delegated endpoints;
+membership of a group managed by the provider stays read-only, and deleting a
+group also removes its workspace grants.
+
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
 existing verification flow. The `/api/organizations` routes do not accept

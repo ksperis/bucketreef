@@ -115,6 +115,22 @@ class OrganizationWorkspaceGrant(ApiModel):
     provider_managed: bool = False
 
 
+class OrganizationMemberGrant(ApiModel):
+    """Workspace access a delegated member received, directly or through a group."""
+
+    resource_kind: NativeResourceKind
+    resource_id: int
+    resource_name: str
+    manager_role: ManagerAccountRoleValue | None = None
+    manager_access: bool = False
+    portal_role: PortalAccountRoleValue | None = None
+    browser_mode: Literal["portal", "personal_iam", "personal_key", "account_root", "shared_key"] | None = None
+    provider_managed: bool = False
+    granted_via: Literal["direct", "group"] = "direct"
+    group_id: int | None = None
+    group_name: str | None = None
+
+
 class AllocationCapacityWrite(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
