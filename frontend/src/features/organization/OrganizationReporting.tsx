@@ -98,7 +98,7 @@ export function OrganizationReportSummary({ id, report, month, onMonth }: {
 
 export default function OrganizationAudit({ organization, revision }: { organization: DelegatedOrganization; revision: number }) {
   const { text } = useAdminI18n();
-  const [section, setSection] = useState<"audit" | "access" | null>(null);
+  const [section, setSection] = useState<"audit" | "access" | null>("audit");
   return (
     <SettingsSection title={text("Audit trail")} presentation="compact">
       <div className="space-y-3">

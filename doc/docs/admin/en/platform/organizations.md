@@ -10,6 +10,14 @@ An allocation requiring reconciliation hides its available capacity until
 the provider verifies the native state. Unavailable usage does not mean that
 the allocation is empty.
 
+The delegated workspace keeps one deep-linkable URL per organization.
+`/organization` opens the organization selected last, or the first delegated
+one, and lands on its **Dashboard**. The workspace navigation offers
+**Dashboard**, **Storage**, **Members**, **Groups** and **Activity**, and the
+organization selector in the header switches between the organizations you
+are delegated to. A URL naming an organization outside your effective
+delegations shows an explicit refusal and never another organization's data.
+
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
 existing verification flow. The `/api/organizations` routes do not accept

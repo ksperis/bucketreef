@@ -9,6 +9,7 @@ export const CLIENT_STORAGE_KEYS = {
   selectedBrowserExecutionContext: "selectedBrowserExecutionContextId",
   selectedPortalAccount: "selectedPortalAccountId",
   selectedCephAdminEndpoint: "selectedCephAdminEndpointId",
+  selectedOrganization: "selectedOrganizationId",
   theme: "theme",
   languagePreference: "languagePreference",
   brandingPrimaryColor: "branding.primary_color",

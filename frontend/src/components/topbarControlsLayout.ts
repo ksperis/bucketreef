@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from "react";
 
-type TopbarControlId = "workspace" | "account" | "endpoint" | "region" | "destination";
+type TopbarControlId = "workspace" | "account" | "organization" | "endpoint" | "region" | "destination";
 
 export type TopbarControlRenderMode = "icon" | "icon_label";
 

@@ -31,6 +31,7 @@ const WORKSPACE_GUIDES: Partial<Record<WorkspaceId, DocumentationGuide>> = {
   admin: "admin",
   "ceph-admin": "admin",
   "storage-ops": "admin",
+  organization: "admin",
   manager: "manager",
   portal: "portal",
   browser: "browser",

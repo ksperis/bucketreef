@@ -49,27 +49,59 @@ test("switches between explicitly delegated organizations without exposing an un
   }
   const access = await page.request.get("/api/me/workspace-access");
   expect((await access.json()).organization).toEqual({ available: true, context_count: 2 });
+
+  // Enter the Organization workspace through the global switcher; the flat
+  // /organization entry deep-links to a delegated organization dashboard.
   await page.reload();
   await expect(page.getByRole("button", { name: "Switch workspace" })).toBeVisible();
   await page.getByRole("button", { name: "Switch workspace" }).click();
   await page.getByRole("option", { name: "Organization", exact: true }).click();
-  const picker = page.getByLabel("Select organization");
-  await expect(picker.getByRole("option", { name: `Private ${stamp}` })).toHaveCount(0);
-  await picker.selectOption(String(ids[0]));
+  await expect(page).toHaveURL(new RegExp(`/organization/(?:${ids[0]}|${ids[1]})$`));
+
+  // Only delegated organizations are selectable; the ungranted one is absent.
+  // Select Research explicitly so the remaining assertions are deterministic.
+  const orgSelector = page.getByRole("button", { name: "Select organization" });
+  await orgSelector.click();
+  await expect(page.getByRole("option", { name: `Private ${stamp}` })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: `Research ${stamp}` })).toBeVisible();
+  await expect(page.getByRole("option", { name: `Engineering ${stamp}` })).toBeVisible();
+  await page.getByRole("option", { name: `Research ${stamp}` }).click();
   await expect(page.getByRole("heading", { name: `Research ${stamp}`, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Organization report", exact: true })).toBeVisible();
+
+  // The storage page shows the empty allocation state for a fresh organization.
+  await page.getByRole("link", { name: "Storage", exact: true }).click();
   await expect(page.getByText("No storage allocations")).toBeVisible();
+
+  // Create a group on the first organization (step-up is satisfied by the fresh e2e session).
+  await page.getByRole("link", { name: "Groups", exact: true }).click();
   await page.getByRole("button", { name: "New group", exact: true }).click();
   await page.getByLabel("Group name", { exact: true }).fill("Lab users");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Activity", exact: true }).click();
+
+  // The activity page surfaces the group-creation audit event.
+  await page.getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page.getByText(/organization_group_create/)).toBeVisible();
-  await picker.selectOption(String(ids[1]));
-  await expect(page.getByRole("heading", { name: `Engineering ${stamp}`, exact: true })).toBeVisible();
+
+  // Return to the groups list, then switch organization: isolation hides the
+  // first organization's group because the selector keeps the current page.
+  await page.getByRole("link", { name: "Groups", exact: true }).click();
+  await expect(page.getByText("Lab users", { exact: true })).toBeVisible();
+  await orgSelector.click();
+  await page.getByRole("option", { name: `Engineering ${stamp}` }).click();
   await expect(page.getByText("Lab users", { exact: true })).toHaveCount(0);
-  await page.goto(`/organization?organization_id=${ids[2]}`);
+  await expect(page.getByText("No groups")).toBeVisible();
+  await expect(orgSelector).toContainText(`Engineering ${stamp}`);
+
+  // The second organization's dashboard is reachable and scoped to itself.
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: `Engineering ${stamp}`, exact: true })).toBeVisible();
+
+  // A deep link to an organization without delegation is refused without leaking data.
+  await page.goto(`/organization/${ids[2]}`);
   await expect(page.getByText("Organization not found", { exact: true })).toBeVisible();
+
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
   expect(errors).toEqual([]);

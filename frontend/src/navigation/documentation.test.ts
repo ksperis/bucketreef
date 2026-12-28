@@ -36,6 +36,14 @@ describe("documentation navigation", () => {
     );
   });
 
+  it("maps every delegated organization deep link to the organizations guide", () => {
+    const expected = "https://docs.bucketreef.ksperis.com/admin/en/platform/organizations/";
+    expect(resolveDocumentationUrl("/organization")).toBe(expected);
+    expect(resolveDocumentationUrl("/organization/7")).toBe(expected);
+    expect(resolveDocumentationUrl("/organization/7/storage")).toBe(expected);
+    expect(resolveDocumentationUrl("/organization/7/members")).toBe(expected);
+  });
+
   it("uses French Portal documentation and falls back for guides without translations", () => {
     expect(resolveDocumentationUrl("/portal", { language: "fr" })).toBe(
       "https://docs.bucketreef.ksperis.com/portal/fr/",

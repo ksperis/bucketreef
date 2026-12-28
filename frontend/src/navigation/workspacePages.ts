@@ -116,6 +116,38 @@ export const STORAGE_OPS_PAGE_CONTRACTS = {
   profile: { label: "Profile", path: "/storage-ops/profile" },
 } as const satisfies Record<string, WorkspacePageContract>;
 
+/**
+ * Delegated organization workspace pages. Paths are scoped under the
+ * organization selected in the URL path (`/organization/:organizationId/...`),
+ * mirroring the delegated `/api/organizations` scope contract.
+ */
+export const ORGANIZATION_PAGE_CONTRACTS = {
+  dashboard: { label: "Dashboard", path: "" },
+  storage: { label: "Storage", path: "storage" },
+  members: { label: "Members", path: "members" },
+  groups: { label: "Groups", path: "groups" },
+  accounts: { label: "RGW Accounts", path: "accounts" },
+  users: { label: "RGW Users", path: "users" },
+  activity: { label: "Activity", path: "activity" },
+} as const satisfies Record<string, WorkspacePageContract>;
+
+export type OrganizationPageId = keyof typeof ORGANIZATION_PAGE_CONTRACTS;
+
+export function organizationPagePath(organizationId: number, page: OrganizationPageId): string {
+  const segment = ORGANIZATION_PAGE_CONTRACTS[page].path;
+  return segment ? `/organization/${organizationId}/${segment}` : `/organization/${organizationId}`;
+}
+
+export function organizationPageContract(
+  organizationId: number,
+  page: OrganizationPageId,
+): WorkspacePageContract {
+  return {
+    label: ORGANIZATION_PAGE_CONTRACTS[page].label,
+    path: organizationPagePath(organizationId, page),
+  };
+}
+
 export function buildWorkspaceBreadcrumbs(
   workspace: WorkspaceId,
   ...breadcrumbs: PageBreadcrumb[]

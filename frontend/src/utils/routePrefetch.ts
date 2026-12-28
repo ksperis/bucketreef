@@ -50,5 +50,13 @@ export function prefetchWorkspaceBranch(pathname: string): void {
   }
   if (pathname.startsWith("/browser")) {
     void Promise.allSettled([import("../features/browser/BrowserLayout"), import("../features/browser/BrowserPage")]);
+    return;
+  }
+  if (pathname.startsWith("/organization")) {
+    void Promise.allSettled([
+      import("../features/organization/OrganizationRedirect"),
+      import("../features/organization/OrganizationLayout"),
+      import("../features/organization/OrganizationDashboardPage"),
+    ]);
   }
 }

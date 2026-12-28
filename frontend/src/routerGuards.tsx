@@ -113,6 +113,11 @@ export function RequireManagerFeature() {
   return renderWorkspaceFeature(loading, generalSettings.manager_enabled, "Manager");
 }
 
+export function RequireOrganizationFeature() {
+  const { generalSettings, loading } = useGeneralSettings();
+  return renderWorkspaceFeature(loading, generalSettings.organizations_enabled, "Organization");
+}
+
 export function RequireManagerAccess() {
   const { authenticated, user } = useSession();
   const sessionIdentity = user?.id ?? user?.email;

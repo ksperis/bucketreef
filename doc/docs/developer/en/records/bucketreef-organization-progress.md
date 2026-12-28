@@ -148,6 +148,29 @@ Branche : `wip-organizations-and-delegation`. Références :
   vérifient que le membre obtient le contexte Manager explicitement
   accordé et que la délégation seule ne le donne pas.
 
+### Phases 6a–6e — Consoles au modèle applicatif
+
+- 6a : le workspace Organization reçoit un layout dédié (`OrganizationLayout`,
+  motif `AdminLayout`) : navigation par sections (Dashboard, Storage, Members,
+  Groups, Activity), sélecteur d'organisation dans l'en-tête (déroulant dès
+  deux organisations), fil d'Ariane et états chargement/vide/erreur/refus.
+  Les routes deviennent deep-linkables : `/organization` résout la dernière
+  organisation sélectionnée puis la première délégation et redirige vers le
+  tableau de bord ; `/organization/:organizationId/...` porte le scope dans le
+  chemin. Un identifiant hors délégations effectives aboutit à un refus
+  explicite, jamais à une donnée d'une autre organisation.
+  `ORGANIZATION_PAGE_CONTRACTS` couvre les sept pages du contrat (accounts et
+  users restent non routées jusqu'à la phase 6d) ; les contrats de navigation,
+  breadcrumbs, snapshot de routes, mappage documentation et la garde
+  `RequireOrganizationFeature` sont mis à jour ; les pages plates
+  `OrganizationPage` et `OrganizationMembers` sont supprimées. Le backend
+  inchangé (périmètre frontend uniquement) ; la page d'activité affiche
+  désormais les événements d'audit dès son ouverture.
+  Validation : 4 221 tests frontend (649 fichiers), typecheck, lint, et
+  parcours e2e Playwright : redirection deep-linkée, sélecteur multi-
+  organisations sans organisation non accordée, création de groupe, audit
+  d'activité, refus d'un identifiant forgé et responsive 390 px.
+
 ## Lot 7 — Reporting, alertes et audit
 
 - Les rapports relisent l’historique horaire et les mesures Cost existantes.

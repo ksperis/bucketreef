@@ -67,4 +67,16 @@ describe("runtime surface routes", () => {
     expect(declaresPath(routes, "/browser")).toBe(false);
     expect(declaresPath(routes, "browser")).toBe(false);
   });
+
+  it("omits the organization workspace when the organization surface is disabled", () => {
+    const routes = createAppRoutes({ ...DEFAULT_RUNTIME_SURFACES, organization: false });
+    expect(declaresPath(routes, "/organization")).toBe(false);
+    expect(declaresPath(routes, "/organization/:organizationId")).toBe(false);
+  });
+
+  it("keeps the deep-linked organization workspace when the organization surface is enabled", () => {
+    const routes = createAppRoutes({ ...DEFAULT_RUNTIME_SURFACES, organization: true });
+    expect(declaresPath(routes, "/organization")).toBe(true);
+    expect(declaresPath(routes, "/organization/:organizationId")).toBe(true);
+  });
 });

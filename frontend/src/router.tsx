@@ -21,6 +21,7 @@ import {
   RequireManagerFeatureRulesTool,
   RequireManagerIamFeature,
   RequireManagerMigrationFeature,
+  RequireOrganizationFeature,
   RequirePortalAccess,
   RequireRole,
   RouteFallback,
@@ -45,7 +46,13 @@ const AuditLogsPage = lazy(() => import("./features/admin/AuditLogsPage"));
 const UsersPage = lazy(() => import("./features/admin/UsersPage"));
 const GroupsPage = lazy(() => import("./features/admin/GroupsPage"));
 const OrganizationsPage = lazy(() => import("./features/admin/OrganizationsPage"));
-const OrganizationPage = lazy(() => import("./features/organization/OrganizationPage"));
+const OrganizationRedirect = lazy(() => import("./features/organization/OrganizationRedirect"));
+const OrganizationLayout = lazy(() => import("./features/organization/OrganizationLayout"));
+const OrganizationDashboardPage = lazy(() => import("./features/organization/OrganizationDashboardPage"));
+const OrganizationStoragePage = lazy(() => import("./features/organization/OrganizationStoragePage"));
+const OrganizationMembersPage = lazy(() => import("./features/organization/OrganizationMembersPage"));
+const OrganizationGroupsPage = lazy(() => import("./features/organization/OrganizationGroupsPage"));
+const OrganizationActivityPage = lazy(() => import("./features/organization/OrganizationActivityPage"));
 const IdentitySecurityPage = lazy(() => import("./features/admin/IdentitySecurityPage"));
 const AdminDashboard = lazy(() => import("./features/admin/AdminDashboard"));
 const OnboardingPage = lazy(() => import("./features/admin/OnboardingPage"));
@@ -210,7 +217,21 @@ export function createAppRoutes(runtimeSurfaces: RuntimeSurfaces = DEFAULT_RUNTI
       <Route element={<RequireAuth />}>
         <Route index element={<RoleRedirect />} />
         <Route path="/profile" element={<StandaloneProfilePage />} />
-        {runtimeSurfaces.organization && <Route path="/organization" element={<OrganizationPage />} />}
+        {runtimeSurfaces.organization && (
+          <Route element={<RequireOrganizationFeature />}>
+            <Route path="/organization" element={<OrganizationRedirect />} />
+            <Route path="/organization/:organizationId" element={<OrganizationLayout />}>
+              <Route element={<Outlet />} errorElement={<RouteErrorPage />}>
+                <Route index element={<OrganizationDashboardPage />} />
+                <Route path="storage" element={<OrganizationStoragePage />} />
+                <Route path="members" element={<OrganizationMembersPage />} />
+                <Route path="groups" element={<OrganizationGroupsPage />} />
+                <Route path="activity" element={<OrganizationActivityPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Route>
+          </Route>
+        )}
 
         {runtimeSurfaces.admin ? (
           <Route element={<RequireRole roles={[SUPERADMIN_ROLE, ADMIN_ROLE]} />}>
