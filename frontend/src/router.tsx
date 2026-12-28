@@ -52,6 +52,7 @@ const OrganizationDashboardPage = lazy(() => import("./features/organization/Org
 const OrganizationStoragePage = lazy(() => import("./features/organization/OrganizationStoragePage"));
 const OrganizationMembersPage = lazy(() => import("./features/organization/OrganizationMembersPage"));
 const OrganizationGroupsPage = lazy(() => import("./features/organization/OrganizationGroupsPage"));
+const OrganizationResourceList = lazy(() => import("./features/organization/OrganizationResourceList"));
 const OrganizationActivityPage = lazy(() => import("./features/organization/OrganizationActivityPage"));
 const IdentitySecurityPage = lazy(() => import("./features/admin/IdentitySecurityPage"));
 const AdminDashboard = lazy(() => import("./features/admin/AdminDashboard"));
@@ -226,6 +227,8 @@ export function createAppRoutes(runtimeSurfaces: RuntimeSurfaces = DEFAULT_RUNTI
                 <Route path="storage" element={<OrganizationStoragePage />} />
                 <Route path="members" element={<OrganizationMembersPage />} />
                 <Route path="groups" element={<OrganizationGroupsPage />} />
+                <Route path="accounts" element={<OrganizationResourceList kind="account" />} />
+                <Route path="users" element={<OrganizationResourceList kind="s3_user" />} />
                 <Route path="activity" element={<OrganizationActivityPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>

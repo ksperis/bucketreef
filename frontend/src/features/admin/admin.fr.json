@@ -2172,5 +2172,7 @@
   "No workspace grants": "Aucun droit d’accès.",
   "Via {group}": "Via {group}",
   "Edit group": "Modifier le groupe",
-  "Could not load workspace grants.": "Impossible de charger les droits d’accès."
+  "Could not load workspace grants.": "Impossible de charger les droits d’accès.",
+  "No RGW accounts": "Aucun compte RGW",
+  "No RGW users": "Aucun utilisateur RGW"
 }

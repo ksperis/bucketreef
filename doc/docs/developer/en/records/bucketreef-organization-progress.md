@@ -204,6 +204,25 @@ Branche : `wip-organizations-and-delegation`. Références :
   vers une ressource étrangère exclu), 13 nouveaux tests frontend, typecheck,
   lint, contrôle de code mort et parcours e2e Playwright (éditeur de groupe,
   page Members avec messaging D2, deep link, isolation inter-organisations).
+- 6d : les pages RGW Accounts et RGW Users du workspace listent les
+  identités natives de façon plate, dérivées des allocations déléguées
+  (`detail.allocations[].resources`) : nom, quota, endpoint de l'allocation
+  (1:1) et état d'usage au niveau de l'allocation, avec filtre par allocation.
+  Aucun endpoint backend ajouté : la dérivation client du détail suffit à
+  l'échelle visée (décision MVP du plan, notée ici). Chaque identité expose
+  les actions de l'éditeur de ressource existant — nom/description,
+  changement de quota (opération 202 avec identifiant de requête idempotent,
+  feedback d'état et actualisation, hausse bornée par la capacité disponible
+  et bloquée pendant la réconciliation) et accès workspace ; la suppression
+  native et la gestion de clés restent des opérations fournisseur. Le CTA de
+  provisioning mène au formulaire de la page Storage. Deux nouvelles routes
+  deep-linkables et deux entrées de navigation ; deux clés i18n (fr/de/zh).
+  Validation : 11 nouveaux tests frontend (liste plate, filtre, états vides,
+  CTA conditionnel, retry rapport ; quota dans/au-delà de la capacité,
+  réconciliation, opération + actualisation), mise à jour du snapshot de
+  routes, de la navigation et du mappage documentation, typecheck, lint,
+  contrôle de code mort et parcours e2e Playwright (états vides, CTA, deep
+  link des deux pages).
 
 ## Lot 7 — Reporting, alertes et audit
 

@@ -1,9 +1,11 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import client from "../../api/client";
 import type {
-  DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource, PrincipalKind,
+  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource,
+  PrincipalKind, StorageAllocation,
 } from "../../api/organizations";
+import { organizationPath } from "../../api/organizations";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import { SettingsDialog } from "../../components/settings/SettingsControls";
 import UiButton from "../../components/ui/UiButton";
@@ -12,24 +14,30 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
+import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
-import type { OrganizationAction } from "../admin/OrganizationFields";
+import { OrganizationQuotaInput, type OrganizationAction } from "../admin/OrganizationFields";
 
 type Props = {
   path: string;
   resource: OrganizationResource;
+  allocation: StorageAllocation;
   organization: DelegatedOrganization;
   busy: boolean;
   perform: OrganizationAction;
 };
 
-export default function OrganizationResourceEditor({ path, resource, organization, busy, perform }: Props) {
+export default function OrganizationResourceEditor({ path, resource, allocation, organization, busy, perform }: Props) {
   const { text } = useAdminI18n();
-  const [dialog, setDialog] = useState<"details" | "access" | null>(null);
+  const [dialog, setDialog] = useState<"details" | "quota" | "access" | null>(null);
   const [grants, setGrants] = useState<DelegatedWorkspaceGrant[]>([]);
   const [name, setName] = useState(resource.name);
   const [description, setDescription] = useState(resource.description ?? "");
+  const [quota, setQuota] = useState("");
+  const [quotaUnit, setQuotaUnit] = useState<QuotaSizeUnit>("GiB");
+  const [operation, setOperation] = useState<AllocationOperation | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const attempts = useRef(new Map<string, string>());
   const runInDialog: OrganizationAction = (mutation) => {
     setDialogError(null);
     return perform(mutation, setDialogError);
@@ -37,6 +45,11 @@ export default function OrganizationResourceEditor({ path, resource, organizatio
   const loadGrants = async () => {
     setGrants((await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`)).data);
   };
+  const quotaBytes = quotaValueToBytes(quota, quotaUnit);
+  const canIncreaseQuota = !allocation.reconciliation_required && allocation.available_bytes > 0;
+  const canSetQuota = quotaBytes !== null && quotaBytes <= resource.quota_bytes + (
+    canIncreaseQuota ? allocation.available_bytes : 0
+  );
   return (
     <>
       <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
@@ -45,6 +58,12 @@ export default function OrganizationResourceEditor({ path, resource, organizatio
         setDescription(resource.description ?? "");
         setDialog("details");
       }}>{text("Edit")}</UiButton>
+      <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
+        setDialogError(null);
+        setQuota(String(resource.quota_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
+        setQuotaUnit("GiB");
+        setDialog("quota");
+      }}>{text("Edit quota")}</UiButton>
       <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
         await loadGrants();
         setDialogError(null);
@@ -65,6 +84,39 @@ export default function OrganizationResourceEditor({ path, resource, organizatio
           <UiTextarea label={text("Description")} value={description} maxLength={2000} disabled={busy}
             onChange={(event) => setDescription(event.target.value)} />
           <UiButton type="submit" disabled={busy || !name.trim()}>{text("Save")}</UiButton>
+        </form> : dialog === "quota" ? <form className="space-y-3" onSubmit={(event) => {
+          event.preventDefault();
+          void runInDialog(async () => {
+            const signature = JSON.stringify([path, "quota", quotaBytes]);
+            const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
+            attempts.current.set(signature, requestId);
+            const { data: result } = await client.put<AllocationOperation>(`${path}/quota`, {
+              quota_bytes: quotaBytes, request_id: requestId,
+            });
+            setOperation(result);
+            if (result.state === "confirmed") attempts.current.delete(signature);
+          });
+        }}>
+          <OrganizationQuotaInput label={text("Storage quota")} value={quota} unit={quotaUnit}
+            onValue={setQuota} onUnit={setQuotaUnit} />
+          {operation && <div className="space-y-2">
+            <UiInlineMessage tone={operation.state === "confirmed" ? "success" : "warning"}>
+              {text(operation.state)} ({operation.id})
+            </UiInlineMessage>
+            {!["confirmed", "failed"].includes(operation.state) &&
+              <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void runInDialog(async () => {
+                const { data } = await client.get<AllocationOperation>(
+                  `${organizationPath(organization.id)}/allocations/${allocation.id}/operations/${operation.id}`,
+                );
+                setOperation(data);
+                if (data.state === "confirmed" || data.state === "failed") {
+                  for (const [signature, id] of attempts.current) {
+                    if (id === data.id) attempts.current.delete(signature);
+                  }
+                }
+              })}>{text("Refresh status")}</UiButton>}
+          </div>}
+          <UiButton type="submit" disabled={busy || !canSetQuota}>{text("Save")}</UiButton>
         </form> : <GrantEditor account={resource.kind === "account"} path={path} organization={organization}
           grants={grants} onSaved={loadGrants} busy={busy} perform={runInDialog} />}
       </SettingsDialog>}

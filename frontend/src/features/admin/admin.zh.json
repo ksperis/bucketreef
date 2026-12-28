@@ -2141,5 +2141,7 @@
   "No workspace grants": "无工作区权限。",
   "Via {group}": "通过 {group}",
   "Edit group": "编辑组",
-  "Could not load workspace grants.": "无法加载工作区权限。"
+  "Could not load workspace grants.": "无法加载工作区权限。",
+  "No RGW accounts": "无 RGW 账户",
+  "No RGW users": "无 RGW 用户"
 }

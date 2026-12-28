@@ -98,6 +98,8 @@ function renderLayout(path: string) {
             <Route path="storage" element={stub("Storage")} />
             <Route path="members" element={stub("Members")} />
             <Route path="groups" element={stub("Groups")} />
+            <Route path="accounts" element={stub("RGW Accounts")} />
+            <Route path="users" element={stub("RGW Users")} />
             <Route path="activity" element={stub("Activity")} />
             <Route path="*" element={stub("Unknown")} />
           </Route>
@@ -116,6 +118,8 @@ describe("buildOrganizationNav", () => {
       ["/organization/7/storage", "Storage"],
       ["/organization/7/members", "Members"],
       ["/organization/7/groups", "Groups"],
+      ["/organization/7/accounts", "RGW Accounts"],
+      ["/organization/7/users", "RGW Users"],
       ["/organization/7/activity", "Activity"],
     ]);
     expect(sections[0].links[0].end).toBe(true);
@@ -174,6 +178,8 @@ describe("OrganizationLayout", () => {
       "/organization/1/storage",
       "/organization/1/members",
       "/organization/1/groups",
+      "/organization/1/accounts",
+      "/organization/1/users",
       "/organization/1/activity",
     ]);
     const topbar = container.querySelector("[data-topbar]") as HTMLElement;

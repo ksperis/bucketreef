@@ -102,6 +102,18 @@ test("switches between explicitly delegated organizations without exposing an un
   await page.goto(new URL(page.url()).pathname);
   await expect(main.getByText("No members")).toBeVisible();
 
+  // The RGW accounts and users pages derive flat lists from the allocations;
+  // a fresh organization has none, so both show their empty state with the
+  // provisioning CTA pointing at the storage page.
+  await nav.getByRole("link", { name: "RGW Accounts", exact: true }).click();
+  await expect(main.getByText("No RGW accounts")).toBeVisible();
+  await expect(main.getByRole("link", { name: "Add RGW Accounts" })).toHaveAttribute("href", /\/organization\/\d+\/storage$/);
+  await nav.getByRole("link", { name: "RGW Users", exact: true }).click();
+  await expect(main.getByText("No RGW users")).toBeVisible();
+  const organizationId = new URL(page.url()).pathname.split("/")[2];
+  await page.goto(`/organization/${organizationId}/accounts`);
+  await expect(main.getByText("No RGW accounts")).toBeVisible();
+
   // The activity page surfaces the group-creation audit event.
   await nav.getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page.getByText(/organization_group_create/)).toBeVisible();

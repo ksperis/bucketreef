@@ -42,6 +42,8 @@ describe("documentation navigation", () => {
     expect(resolveDocumentationUrl("/organization/7")).toBe(expected);
     expect(resolveDocumentationUrl("/organization/7/storage")).toBe(expected);
     expect(resolveDocumentationUrl("/organization/7/members")).toBe(expected);
+    expect(resolveDocumentationUrl("/organization/7/accounts")).toBe(expected);
+    expect(resolveDocumentationUrl("/organization/7/users")).toBe(expected);
   });
 
   it("uses French Portal documentation and falls back for guides without translations", () => {

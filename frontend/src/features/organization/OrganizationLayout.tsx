@@ -33,6 +33,8 @@ const ORGANIZATION_NAV_PAGES: Array<{ page: OrganizationPageId; iconName?: Sideb
   { page: "storage", iconName: "stack" },
   { page: "members", iconName: "user" },
   { page: "groups", iconName: "group" },
+  { page: "accounts", iconName: "bucket" },
+  { page: "users", iconName: "key" },
   { page: "activity", iconName: "audit" },
 ];
 

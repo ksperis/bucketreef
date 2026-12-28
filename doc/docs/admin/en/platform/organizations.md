@@ -13,10 +13,11 @@ the allocation is empty.
 The delegated workspace keeps one deep-linkable URL per organization.
 `/organization` opens the organization selected last, or the first delegated
 one, and lands on its **Dashboard**. The workspace navigation offers
-**Dashboard**, **Storage**, **Members**, **Groups** and **Activity**, and the
-organization selector in the header switches between the organizations you
-are delegated to. A URL naming an organization outside your effective
-delegations shows an explicit refusal and never another organization's data.
+**Dashboard**, **Storage**, **Members**, **Groups**, **RGW Accounts**, **RGW
+Users** and **Activity**, and the organization selector in the header switches
+between the organizations you are delegated to. A URL naming an organization
+outside your effective delegations shows an explicit refusal and never another
+organization's data.
 
 The dashboard summarizes each allocation — capacity, assigned, reserved,
 available and measured usage — flags allocations requiring reconciliation or
@@ -33,6 +34,15 @@ groups with their members. **New group** and **Edit** open the full editor
 for the name, description and members on the existing delegated endpoints;
 membership of a group managed by the provider stays read-only, and deleting a
 group also removes its workspace grants.
+
+The **RGW Accounts** and **RGW Users** pages list the native identities of
+the organization in a flat inventory derived from its allocations: name,
+storage quota, allocation endpoint and usage state, with a filter when several
+allocations carry the kind. Each identity offers the same actions as the
+storage page — name and description, storage quota changes applied as
+tracked operations within the available capacity, and workspace access
+grants. Native deletion and key management stay provider operations; the
+provisioning action leads to the storage page form.
 
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the

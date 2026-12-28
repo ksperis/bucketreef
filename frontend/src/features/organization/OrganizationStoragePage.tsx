@@ -35,7 +35,8 @@ export default function OrganizationStoragePage() {
         return <OrganizationAllocationPanel key={allocation.id} allocation={allocation} path={path}
           busy={busy} canProvision={provisionKinds.length > 0} provisionKinds={provisionKinds} perform={perform}
           usage={report?.allocations.find((row) => row.allocation_id === allocation.id)?.usage}
-          resourceActions={(resource) => <OrganizationResourceEditor resource={resource} organization={organization}
+          resourceActions={(resource) => <OrganizationResourceEditor resource={resource} allocation={allocation}
+            organization={organization}
             path={allocationResourcePath(path, resource.kind, resource.id)} busy={busy} perform={perform} />} />;
       })}
     </div>

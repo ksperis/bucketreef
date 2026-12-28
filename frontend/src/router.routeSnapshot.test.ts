@@ -28,6 +28,8 @@ describe("route snapshot", () => {
       "/organization/:organizationId/storage",
       "/organization/:organizationId/members",
       "/organization/:organizationId/groups",
+      "/organization/:organizationId/accounts",
+      "/organization/:organizationId/users",
       "/organization/:organizationId/activity",
       "/organization/:organizationId/*",
       "/admin",

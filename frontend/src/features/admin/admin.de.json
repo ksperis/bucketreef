@@ -2172,5 +2172,7 @@
   "No workspace grants": "Keine Arbeitsbereichsberechtigungen",
   "Via {group}": "Über {group}",
   "Edit group": "Gruppe bearbeiten",
-  "Could not load workspace grants.": "Arbeitsbereichsberechtigungen konnten nicht geladen werden."
+  "Could not load workspace grants.": "Arbeitsbereichsberechtigungen konnten nicht geladen werden.",
+  "No RGW accounts": "Keine RGW-Konten",
+  "No RGW users": "Keine RGW-Benutzer"
 }
