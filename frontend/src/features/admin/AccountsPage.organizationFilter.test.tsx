@@ -146,29 +146,21 @@ describe("AccountsPage organization filter", () => {
     });
   });
 
-  it("shows the organization chip in the active filters summary and clears it together with the search", async () => {
+  it("renders no active filters summary while filtering by organization or search", async () => {
     organizationsEnabled = true;
 
     renderPage(["/admin/s3-accounts?organization_id=7"]);
 
-    expect(await screen.findByText("Organization: Acme")).toBeInTheDocument();
+    await screen.findByLabelText("Organization");
+    expect(screen.queryByText("Organization: Acme")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
+
     const search = screen.getByPlaceholderText("Search by name, RGW ID, user email, group, or tag");
     fireEvent.change(search, { target: { value: "acc" } });
     await waitFor(() =>
       expect(listS3AccountsMock).toHaveBeenCalledWith(expect.objectContaining({ search: "acc" })),
     );
-    expect(screen.getByText("Search contains: acc")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
-
-    expect((search as HTMLInputElement).value).toBe("");
-    expect(screen.queryByText("Organization: Acme")).not.toBeInTheDocument();
     expect(screen.queryByText("Search contains: acc")).not.toBeInTheDocument();
-    await waitFor(() => {
-      const lastRequest = listS3AccountsMock.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
-      expect(lastRequest?.organization_id).toBeUndefined();
-      expect(lastRequest?.search).toBeUndefined();
-    });
   });
 
   it("hides the Organization filter and skips the organization fetch when the feature is disabled", async () => {

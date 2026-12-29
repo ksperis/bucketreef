@@ -6,15 +6,12 @@ import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
 import { useAdminI18n } from "./adminI18n";
 
-/** Organization filter prepared for an Admin list toolbar and active-filters summary. */
+/** Organization filter prepared for an Admin list toolbar. */
 export type AdminOrganizationListFilter = {
   /** Compact select rendered in the list toolbar filters slot. */
   control: ReactNode;
   /** True when an organization filter is applied. */
   active: boolean;
-  /** Active-filters chip label, for example "Organization: Acme". Lists without an
-   *  active-filters summary ignore it. */
-  chipLabel?: ReactNode;
   /** Removes the organization filter from the URL. */
   onClear: () => void;
 };
@@ -67,11 +64,6 @@ export default function useAdminOrganizationFilter(resetPage: () => void) {
   const listFilter: AdminOrganizationListFilter | undefined = control ? {
     control,
     active: organizationId !== undefined,
-    chipLabel: organizationId !== undefined
-      ? text("Organization: {name}", {
-        name: organizations.find((org) => org.id === organizationId)?.name ?? `#${organizationId}`,
-      })
-      : undefined,
     onClear: clear,
   } : undefined;
 

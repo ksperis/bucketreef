@@ -72,10 +72,9 @@ describe("useAdminOrganizationFilter", () => {
     expect(screen.getByRole("option", { name: "Acme" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Beta" })).toBeInTheDocument();
     expect(latest?.listFilter?.active).toBe(false);
-    expect(latest?.listFilter?.chipLabel).toBeUndefined();
   });
 
-  it("reads the selected organization from the URL and resolves its name", async () => {
+  it("reads the selected organization from the URL", async () => {
     listOrganizationsMock.mockResolvedValue([organizationFixture(7, "Acme")]);
 
     renderHarness(["/admin/users?organization_id=7"]);
@@ -83,7 +82,6 @@ describe("useAdminOrganizationFilter", () => {
     await screen.findByLabelText("Organization");
     expect(latest?.organizationId).toBe(7);
     expect(latest?.listFilter?.active).toBe(true);
-    expect(latest?.listFilter?.chipLabel).toBe("Organization: Acme");
     expect((screen.getByLabelText("Organization") as HTMLSelectElement).value).toBe("7");
   });
 
@@ -94,7 +92,6 @@ describe("useAdminOrganizationFilter", () => {
 
     await screen.findByLabelText("Organization");
     expect(latest?.listFilter?.active).toBe(true);
-    expect(latest?.listFilter?.chipLabel).toBe("Organization: #999");
     expect(screen.getByRole("option", { name: "#999" })).toBeInTheDocument();
   });
 
@@ -105,7 +102,7 @@ describe("useAdminOrganizationFilter", () => {
 
     await screen.findByLabelText("Organization");
     expect(latest?.organizationId).toBe(7);
-    expect(latest?.listFilter?.chipLabel).toBe("Organization: #7");
+    expect(screen.getByRole("option", { name: "#7" })).toBeInTheDocument();
   });
 
   it("updates the URL selection and resets the page when the control changes", async () => {
@@ -119,7 +116,6 @@ describe("useAdminOrganizationFilter", () => {
     expect(resetPageMock).toHaveBeenCalled();
     expect(latest?.organizationId).toBe(7);
     expect(latest?.listFilter?.active).toBe(true);
-    expect(latest?.listFilter?.chipLabel).toBe("Organization: Acme");
 
     fireEvent.change(screen.getByLabelText("Organization"), { target: { value: "" } });
 

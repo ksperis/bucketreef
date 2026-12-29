@@ -15,7 +15,6 @@ import {
   listS3Accounts,
 } from "../../api/accounts";
 import { listStorageEndpoints } from "../../api/storageEndpoints";
-import ActiveFiltersBar from "../../components/ActiveFiltersBar";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import SettingsForm from "../../components/settings/SettingsForm";
 import { SettingsDialog } from "../../components/settings/SettingsControls";
@@ -190,10 +189,6 @@ export default function S3AccountsPage() {
     formatError: formatAccountsLoadError,
   });
 
-  const clearAllFilters = () => {
-    handleFilterChange("");
-    setQuickFilterMode("contains");
-  };
   const toggleQuickFilterMode = () => {
     setQuickFilterMode((prev) => (prev === "contains" ? "exact" : "contains"));
     resetPage();
@@ -715,32 +710,6 @@ export default function S3AccountsPage() {
               matchMode={quickFilterMode}
               onToggleMatchMode={toggleQuickFilterMode}
             />
-          }
-          activeFilters={
-            quickFilterActive || organizationFilter?.active ? (
-              <ActiveFiltersBar
-                label={adminText("Active filters summary")}
-                items={[
-                  ...(quickFilterActive
-                    ? [{
-                        id: "search",
-                        label: `Search ${quickFilterMode === "exact" ? "exact" : "contains"}: ${filter.trim()}`,
-                      }]
-                    : []),
-                  ...(organizationFilter?.active
-                    ? [{
-                        id: "organization",
-                        label: organizationFilter.chipLabel,
-                        onRemove: organizationFilter.onClear,
-                      }]
-                    : []),
-                ]}
-                onClearAll={() => {
-                  clearAllFilters();
-                  organizationFilter?.onClear();
-                }}
-              />
-            ) : null
           }
           filters={organizationFilter?.control}
           activeFilterCount={organizationFilter?.active ? 1 : 0}

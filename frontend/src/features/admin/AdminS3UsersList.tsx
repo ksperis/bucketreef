@@ -2,7 +2,6 @@
 import { useMemo } from "react";
 
 import type { S3User } from "../../api/s3Users";
-import ActiveFiltersBar from "../../components/ActiveFiltersBar";
 import DataTableShell, {
   dataTableDefaultActionProps,
   type DataTableColumn,
@@ -231,33 +230,6 @@ export default function AdminS3UsersList({
             onQuickFilterModeChange(quickFilterMode === "contains" ? "exact" : "contains")
           }
         />
-      }
-      activeFilters={
-        quickFilterActive || organizationFilter?.active ? (
-          <ActiveFiltersBar
-            label={adminText("Active filters summary")}
-            items={[
-              ...(quickFilterActive
-                ? [{
-                    id: "search",
-                    label: `Search ${quickFilterMode === "exact" ? "exact" : "contains"}: ${filter.trim()}`,
-                  }]
-                : []),
-              ...(organizationFilter?.active
-                ? [{
-                    id: "organization",
-                    label: organizationFilter.chipLabel,
-                    onRemove: organizationFilter.onClear,
-                  }]
-                : []),
-            ]}
-            onClearAll={() => {
-              onFilterChange("");
-              onQuickFilterModeChange("contains");
-              organizationFilter?.onClear();
-            }}
-          />
-        ) : null
       }
       filters={organizationFilter?.control}
       activeFilterCount={organizationFilter?.active ? 1 : 0}
