@@ -185,68 +185,73 @@ export function updateMemberGrants(state: Pick<DemoState, "users" | "accounts" |
     .map(group => ({ id: group.id, name: group.name }));
 }
 
+// Migrations keyed by the source version they upgrade from. Saved demo data
+// older than the ladder keeps its format; the caller offers an explicit reset.
+const DEMO_MIGRATIONS: Record<number, (state: StoredState) => void> = {
+  5: state => {
+    updateAdministratorGrants(state);
+    updateMemberGrants(state);
+  },
+  6: state => {
+    for (const bucket of state.buckets) {
+      bucket.config.cors = enableDemoBrowserCors(bucket.config.cors);
+    }
+  },
+  7: state => {
+    const { accounts, groups, users } = state;
+    for (const account of accounts) {
+      for (const link of [...account.user_links, ...account.group_links]) {
+        if (link.portal_role) link.browser_mode = "portal";
+      }
+    }
+    for (const principal of [...users, ...groups]) {
+      for (const link of principal.account_links) {
+        if (link.portal_role) link.browser_mode = "portal";
+      }
+    }
+  },
+  8: state => {
+    for (const principal of [...state.users, ...state.groups]) {
+      for (const link of principal.s3_user_links) {
+        link.manager_access ??= true;
+      }
+    }
+  },
+  9: state => {
+    for (const connection of state.connections) {
+      for (const link of [...connection.user_details, ...connection.group_details]) {
+        link.manager_access ??= true;
+        link.browser_access ??= false;
+      }
+    }
+    refreshConnectionDetails(state);
+  },
+  10: state => {
+    disableManagerBrowserAssociationGrants(state);
+  },
+  11: state => {
+    removeRedundantPrincipalStorageDetails(state);
+  },
+  12: state => {
+    revokeAdministratorBrowserGrants(state);
+  },
+};
+
 export async function loadState(): Promise<DemoState | null> {
   const saved = await transaction<Envelope | undefined>("readwrite", store => {
     const request = store.get("state") as IDBRequest<Envelope | undefined>;
     request.onsuccess = () => {
       const envelope = request.result;
-      if (envelope?.demoDataVersion === 5) {
-        updateAdministratorGrants(envelope.state);
-        updateMemberGrants(envelope.state);
-        envelope.demoDataVersion = 6;
+      if (!envelope) return;
+      let version = envelope.demoDataVersion;
+      while (version < demoDataVersion) {
+        const migrate: ((state: StoredState) => void) | undefined = DEMO_MIGRATIONS[version];
+        if (!migrate) break;
+        migrate(envelope.state);
+        version += 1;
       }
-      if (envelope?.demoDataVersion === 6) {
-        for (const bucket of envelope.state.buckets) {
-          bucket.config.cors = enableDemoBrowserCors(bucket.config.cors);
-        }
-        envelope.demoDataVersion = 7;
-      }
-      if (envelope?.demoDataVersion === 7) {
-        const { accounts, groups, users } = envelope.state;
-        for (const account of accounts) {
-          for (const link of [...account.user_links, ...account.group_links]) {
-            if (link.portal_role) link.browser_mode = "portal";
-          }
-        }
-        for (const principal of [...users, ...groups]) {
-          for (const link of principal.account_links) {
-            if (link.portal_role) link.browser_mode = "portal";
-          }
-        }
-        envelope.demoDataVersion = 8;
-      }
-      if (envelope?.demoDataVersion === 8) {
-        for (const principal of [...envelope.state.users, ...envelope.state.groups]) {
-          for (const link of principal.s3_user_links) {
-            link.manager_access ??= true;
-          }
-        }
-        envelope.demoDataVersion = 9;
-      }
-      if (envelope?.demoDataVersion === 9) {
-        const { connections } = envelope.state;
-        for (const connection of connections) {
-          for (const link of [...connection.user_details, ...connection.group_details]) {
-            link.manager_access ??= true;
-            link.browser_access ??= false;
-          }
-        }
-        refreshConnectionDetails(envelope.state);
-        envelope.demoDataVersion = 10;
-        store.put(envelope, "state");
-      }
-      if (envelope?.demoDataVersion === 10) {
-        disableManagerBrowserAssociationGrants(envelope.state);
-        envelope.demoDataVersion = 11;
-      }
-      if (envelope?.demoDataVersion === 11) {
-        removeRedundantPrincipalStorageDetails(envelope.state);
-        envelope.demoDataVersion = 12;
-        store.put(envelope, "state");
-      }
-      if (envelope?.demoDataVersion === 12) {
-        revokeAdministratorBrowserGrants(envelope.state);
-        envelope.demoDataVersion = 13;
+      if (version !== envelope.demoDataVersion) {
+        envelope.demoDataVersion = version;
         store.put(envelope, "state");
       }
     };
