@@ -29,7 +29,7 @@ import {
   ProvenanceSummary,
 } from "./MultisiteCommon";
 import MultisitePage from "./MultisitePage";
-import { formatTimestamp } from "./multisiteUtils";
+import { displayTimestamp } from "./multisiteUtils";
 
 type FlowFamily = "metadata" | "data";
 type FlowSelection = {
@@ -139,7 +139,7 @@ function FlowDrawer({
     {
       id: "timestamp",
       label: text("Ceph timestamp"),
-      render: (row) => <span title={row.timestamp ?? undefined}>{formatTimestamp(row.timestamp)}</span>,
+      render: (row) => <span title={row.timestamp ?? undefined}>{displayTimestamp(row.timestamp)}</span>,
     },
   ];
 

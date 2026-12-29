@@ -12,7 +12,7 @@ import UiDrawer, {
 } from "../../../components/ui/UiDrawer";
 import UiInlineMessage from "../../../components/ui/UiInlineMessage";
 import { type UiTone, uiMutedTextClass } from "../../../components/ui/styles";
-import { formatTimestamp, observationAvailabilityLabel, safeJson, type MultisiteText } from "./multisiteUtils";
+import { displayTimestamp, observationAvailabilityLabel, safeJson, type MultisiteText } from "./multisiteUtils";
 
 function availabilityTone(observation: Pick<MultisiteObservation<unknown>, "availability" | "stale">): UiTone {
   if (observation.stale) return "warning";
@@ -56,7 +56,7 @@ export function ObservationNotice({
             : text("No additional reason was returned.")}
         </span>
         {observation.last_success_at ? (
-          <span>{text("Last successful collection: {time}", { time: formatTimestamp(observation.last_success_at) })}</span>
+          <span>{text("Last successful collection: {time}", { time: displayTimestamp(observation.last_success_at) })}</span>
         ) : null}
       </div>
     </UiInlineMessage>
@@ -164,7 +164,7 @@ export function ProvenanceSummary({
     <dl className="grid gap-2 ui-caption sm:grid-cols-2">
       <div>
         <dt className={uiMutedTextClass}>{text("Collected at")}</dt>
-        <dd>{formatTimestamp(observation.collected_at)}</dd>
+        <dd>{displayTimestamp(observation.collected_at)}</dd>
       </div>
       <div>
         <dt className={uiMutedTextClass}>{text("Endpoint ID")}</dt>

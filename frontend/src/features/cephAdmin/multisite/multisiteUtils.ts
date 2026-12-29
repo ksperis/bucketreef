@@ -74,7 +74,7 @@ export function getBucketReplicationRoutes(topology: MultisiteTopology | null): 
   return routes;
 }
 
-export function formatTimestamp(value: string | null | undefined): string {
+export function displayTimestamp(value: string | null | undefined): string {
   if (!value) return "—";
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed) || parsed <= 0) return "—";

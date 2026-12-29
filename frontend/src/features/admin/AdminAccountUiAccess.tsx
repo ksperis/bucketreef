@@ -20,7 +20,7 @@ import AdminPrincipalIdentity, { type AdminPrincipalPresentation } from "./Admin
 import { useAdminI18n } from "./adminI18n";
 
 type Principal = { id: number; label: string; presentation: AdminPrincipalPresentation };
-type PrincipalKind = "users" | "groups";
+type UiAccessPrincipalKind = "users" | "groups";
 
 type Props = {
   userLinks: AccountUserLink[];
@@ -76,7 +76,7 @@ export default function AdminAccountUiAccess({
   onPendingChange,
 }: Props) {
   const { text } = useAdminI18n();
-  const [activeKind, setActiveKind] = useState<PrincipalKind | null>(null);
+  const [activeKind, setActiveKind] = useState<UiAccessPrincipalKind | null>(null);
   const [selected, setSelected] = useState<Map<number, Principal>>(() => new Map());
   const [choices, setChoices] = useState<Record<number, AccountAccessGrant>>({});
   const [advancedDirty, setAdvancedDirty] = useState(false);
@@ -96,7 +96,7 @@ export default function AdminAccountUiAccess({
     setActiveKind(null);
     clearPending();
   };
-  const openPicker = (kind: PrincipalKind) => {
+  const openPicker = (kind: UiAccessPrincipalKind) => {
     clearPending();
     setActiveKind(kind);
   };

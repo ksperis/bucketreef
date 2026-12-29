@@ -19,7 +19,7 @@ import { useCephAdminI18n } from "../cephAdminI18n";
 import { JsonDetails, MultisiteDetailDrawer, ObservationNotice, ProvenanceSummary } from "./MultisiteCommon";
 import MultisitePage from "./MultisitePage";
 import { advanceLogCursor, canAdvanceToNextLog, retreatLogCursor, type LogCursorHistory } from "./multisiteLogState";
-import { displayRecordValue, formatTimestamp, getDeclaredEndpointOptions, lookupRecordValue, matchesLoadedEntry, parseNonNegativeInteger, recordsToCsv, safeJson } from "./multisiteUtils";
+import { displayRecordValue, displayTimestamp, getDeclaredEndpointOptions, lookupRecordValue, matchesLoadedEntry, parseNonNegativeInteger, recordsToCsv, safeJson } from "./multisiteUtils";
 import { useMultisiteTopology } from "./useMultisiteTopology";
 
 type LogForm = {
@@ -278,9 +278,9 @@ export default function MultisiteLogExplorerPage() {
             <InlineSummary label={text("Loaded log page")} items={[
               { label: text("Family"), value: page.family },
               { label: text("Endpoint ID"), value: visibleObservation.provenance.endpoint_id },
-              { label: text("Collected at"), value: formatTimestamp(visibleObservation.collected_at) },
+              { label: text("Collected at"), value: displayTimestamp(visibleObservation.collected_at) },
               { label: text("Loaded entries"), value: page.entries.length },
-              { label: text("Journal last update"), value: formatTimestamp(page.last_update) },
+              { label: text("Journal last update"), value: displayTimestamp(page.last_update) },
               { label: text("Page truncated"), value: page.truncated ? text("Yes") : text("No") },
             ]} />
             <ListPageSection

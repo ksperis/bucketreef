@@ -31,7 +31,7 @@ import {
 } from "./MultisiteCommon";
 import MultisitePage from "./MultisitePage";
 import { initialBucketScopeForm, resolveBucketScope, type BucketScopeForm } from "./multisiteBucketScope";
-import { buildMultisiteHref, formatTimestamp, getBucketReplicationRoutes } from "./multisiteUtils";
+import { buildMultisiteHref, displayTimestamp, getBucketReplicationRoutes } from "./multisiteUtils";
 import { useMultisiteTopology } from "./useMultisiteTopology";
 
 type BucketTab = "shards" | "generations";
@@ -277,7 +277,7 @@ export default function BucketReplicationPage() {
     },
     { id: "phase", label: text("Phase"), render: (row) => <PhaseBadge phase={row.phase} text={text} /> },
     { id: "marker", label: text("Destination marker"), cellClassName: "max-w-[24rem] truncate font-mono", render: (row) => <span title={row.marker ?? undefined}>{row.marker ?? "—"}</span> },
-    { id: "timestamp", label: text("Ceph timestamp"), render: (row) => formatTimestamp(row.timestamp) },
+    { id: "timestamp", label: text("Ceph timestamp"), render: (row) => displayTimestamp(row.timestamp) },
   ];
 
   const generationRows = visibleResult?.bilog.data?.generations ?? [];
@@ -402,7 +402,7 @@ export default function BucketReplicationPage() {
               { label: text("Shard"), value: selectedShard.shard_id },
               { label: text("Phase"), value: selectedShard.phase || text("Unknown") },
               { label: text("Raw status"), value: selectedShard.raw_status ?? "—" },
-              { label: text("Ceph timestamp"), value: formatTimestamp(selectedShard.timestamp) },
+              { label: text("Ceph timestamp"), value: displayTimestamp(selectedShard.timestamp) },
             ]}
           />
           <div>
