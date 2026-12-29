@@ -236,6 +236,7 @@ describe("OrganizationDashboardPage", () => {
 
     expect(screen.getByText("1 RGW account · 1 RGW user")).toBeVisible();
     expect(screen.getByText("1 membership")).toBeVisible();
+    expect(screen.getByText("1 member")).toBeVisible();
   });
 
   it("hides the available capacity and warns while reconciliation is required", async () => {

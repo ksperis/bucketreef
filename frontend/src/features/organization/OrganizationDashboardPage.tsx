@@ -300,7 +300,7 @@ function GroupsCard({ rows, groupsPath }: {
                 <span className="ui-dashboard-label">{group.name}</span>
               </div>
               <span className={cx("shrink-0 ui-dashboard-note", uiMutedTextClass)}>
-                {text("{count} members", { count: group.memberCount })}
+                {text(group.memberCount === 1 ? "{count} member" : "{count} members", { count: group.memberCount })}
               </span>
             </div>
           ))}
@@ -447,6 +447,8 @@ export default function OrganizationDashboardPage() {
   const totalAssignedBytes = organization.allocations.reduce((total, allocation) => total + allocation.assigned_bytes, 0);
   const resources = organization.allocations.flatMap((allocation) => allocation.resources);
   const accountCount = resources.filter((resource) => resource.kind === "account").length;
+  const s3UserCount = resources.length - accountCount;
+  const membershipCount = countOrganizationGroupMemberships(organization.groups);
   const assignedPercent = clampedPercentageOf(totalAssignedBytes, totalCapacityBytes);
   const usedPercent = usage == null ? null : clampedPercentageOf(usage.used_bytes, totalCapacityBytes);
 
@@ -480,10 +482,14 @@ export default function OrganizationDashboardPage() {
     {
       label: text("Resources"),
       value: formatNumber(resources.length, intlLocale),
-      detail: text("{accounts} RGW accounts · {users} RGW users", {
-        accounts: accountCount,
-        users: resources.length - accountCount,
-      }),
+      detail: [
+        accountCount === 1
+          ? text("{count} RGW account", { count: accountCount })
+          : text("{count} RGW accounts", { count: accountCount }),
+        s3UserCount === 1
+          ? text("{count} RGW user", { count: s3UserCount })
+          : text("{count} RGW users", { count: s3UserCount }),
+      ].join(" · "),
       tone: "amber",
       icon: <FileIcon className="h-7 w-7" />,
       to: organizationPagePath(organizationId, "accounts"),
@@ -499,7 +505,7 @@ export default function OrganizationDashboardPage() {
     {
       label: text("Groups"),
       value: formatNumber(organization.groups.length, intlLocale),
-      detail: text("{count} memberships", { count: countOrganizationGroupMemberships(organization.groups) }),
+      detail: text(membershipCount === 1 ? "{count} membership" : "{count} memberships", { count: membershipCount }),
       tone: "emerald",
       icon: <GroupIcon className="h-7 w-7" />,
       to: organizationPagePath(organizationId, "groups"),
