@@ -1,20 +1,17 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { useEffect, useState } from "react";
 import {
-  downloadOrganizationReport, getOrganizationReport, listOrganizationAudit, listOrganizationEffectiveAccess,
+  getOrganizationReport, listOrganizationAudit, listOrganizationEffectiveAccess,
   type DelegatedOrganization, type OrganizationAuditEvent, type OrganizationReport,
 } from "../../api/organizations";
 import type { AccessAuditRow } from "../../api/accessAudit";
 import type { PaginatedResponse } from "../../api/types";
-import InlineSummary from "../../components/InlineSummary";
 import PaginationControls from "../../components/PaginationControls";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError } from "../../utils/apiError";
-import { triggerBlobDownload } from "../../utils/download";
 import { formatBytes } from "../../utils/format";
 import { useAccessAuditI18n } from "../admin/accessAuditMessage";
 import { useAdminI18n } from "../admin/adminI18n";
@@ -40,60 +37,33 @@ export function useOrganizationReport(id: number, month: string, revision: numbe
   return { report, error };
 }
 
-export function OrganizationReportSummary({ id, report, month, onMonth }: {
-  id: number;
-  report: OrganizationReport;
-  month: string;
-  onMonth: (month: string) => void;
-}) {
-  const { text, intlLocale } = useAdminI18n();
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
-  const date = new Intl.DateTimeFormat(intlLocale, { dateStyle: "medium", timeStyle: "short" });
-  const usage = report.usage;
-  const currency = report.currency && new Intl.NumberFormat(intlLocale, { style: "currency", currency: report.currency });
-  return (
-    <SettingsSection presentation="compact" title={text("Organization report")}>
-      <div className="space-y-3">
-        <InlineSummary items={[
-          { label: text("Usage"), value: usage.used_bytes != null ? formatBytes(usage.used_bytes, intlLocale) : text("Unavailable") },
-          { label: text("Resources with usage"), value: `${usage.observed_resources} / ${usage.total_resources}` },
-          { label: text("Resources with recent usage"), value: `${usage.fresh_resources} / ${usage.total_resources}` },
-          { label: text("Oldest sample"), value: usage.oldest_sample_at ? date.format(new Date(usage.oldest_sample_at)) : null },
-          ...(report.cost_enabled ? [{
-            label: text("Estimated cost"),
-            value: currency && report.estimated_cost != null ? currency.format(report.estimated_cost) : text("Unavailable"),
-          }] : []),
-        ]} />
-        {report.cost_enabled && report.allocations.some((row) =>
-          row.cost_storage_resource_days < row.cost_expected_resource_days ||
-          row.cost_traffic_resource_days < row.cost_expected_resource_days
-        ) && <UiInlineMessage tone="warning">{text("Cost coverage is incomplete")}</UiInlineMessage>}
-        {report.cost_enabled && !!report.allocations.length && <ul className="space-y-2">
-          {report.allocations.map((row) => <li key={row.allocation_id}>
-            <InlineSummary label={row.endpoint_name} items={[
-              { label: text("Estimated cost"),
-                value: currency && row.cost?.total_cost != null ? currency.format(row.cost.total_cost) : text("Unavailable") },
-              { label: text("Storage coverage"), value: `${row.cost_storage_resource_days} / ${row.cost_expected_resource_days}` },
-              { label: text("Traffic coverage"), value: `${row.cost_traffic_resource_days} / ${row.cost_expected_resource_days}` },
-            ]} />
-          </li>)}
-        </ul>}
-        <div className="flex flex-wrap items-end gap-2">
-          {report.cost_enabled && <UiInput label={text("Cost month")} type="month" value={month || report.month}
-            onChange={(event) => onMonth(event.target.value)} />}
-          <UiButton variant="secondary" disabled={downloading} onClick={() => {
-            setDownloading(true);
-            setDownloadError(null);
-            void downloadOrganizationReport(id, month).then((data) => triggerBlobDownload("organization-report.csv", data))
-              .catch((cause) => setDownloadError(extractApiError(cause, text("Could not export organization report"))))
-              .finally(() => setDownloading(false));
-          }}>{text("Export CSV")}</UiButton>
-        </div>
-        {downloadError && <UiInlineMessage tone="error">{downloadError}</UiInlineMessage>}
-      </div>
-    </SettingsSection>
-  );
+/** Recent control-plane audit events for the delegated dashboard. */
+export function useOrganizationAuditEvents(id: number, revision: number, limit = 5) {
+  const { text } = useAdminI18n();
+  const [events, setEvents] = useState<OrganizationAuditEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (id <= 0) return;
+    const abort = new AbortController();
+    void listOrganizationAudit(id, { limit }, abort.signal).then((rows) => {
+      if (!abort.signal.aborted) {
+        setEvents(rows);
+        setError(null);
+      }
+    }).catch((cause) => {
+      if (!abort.signal.aborted) {
+        setEvents(null);
+        setError(extractApiError(cause, text("Unable to load audit logs")));
+      }
+    });
+    return () => abort.abort();
+  }, [id, limit, revision, retry, text]);
+  return {
+    events,
+    error,
+    reload: () => setRetry((value) => value + 1),
+  };
 }
 
 export default function OrganizationAudit({ organization, revision }: { organization: DelegatedOrganization; revision: number }) {

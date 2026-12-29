@@ -1,0 +1,147 @@
+/* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { describe, expect, it } from "vitest";
+import type { DelegatedOrganization, OrganizationReport, StorageAllocation } from "../../api/organizations";
+import {
+  buildOrganizationAllocationRows,
+  buildOrganizationGroupRows,
+  buildOrganizationMemberRows,
+  buildOrganizationResourceRows,
+  countOrganizationActiveMembers,
+  countOrganizationGroupMemberships,
+  formatOrganizationDashboardRelativeTime,
+  type OrganizationDashboardTextFunction,
+} from "./organizationDashboardModel";
+
+const GIB = 1024 * 1024 * 1024;
+
+const text: OrganizationDashboardTextFunction = (message, values) =>
+  message.replace("{count}", String(values?.count ?? ""));
+
+function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocation {
+  return {
+    id: 5,
+    storage_endpoint_id: 3,
+    storage_endpoint_name: "Ceph canonical",
+    capacity_bytes: 4 * GIB,
+    scope_kind: "zone",
+    scope_key: "zone-5",
+    assigned_bytes: GIB,
+    reserved_bytes: 0,
+    available_bytes: 3 * GIB,
+    reconciliation_required: false,
+    resources: [],
+    ...overrides,
+  };
+}
+
+function organization(overrides: Partial<DelegatedOrganization> = {}): DelegatedOrganization {
+  return {
+    id: 1,
+    name: "Research",
+    description: null,
+    is_active: true,
+    allocations: [allocation()],
+    users: [],
+    groups: [],
+    can_provision_accounts: true,
+    can_provision_s3_users: false,
+    ...overrides,
+  };
+}
+
+function reportRow(allocationId: number): OrganizationReport["allocations"][number] {
+  return {
+    allocation_id: allocationId,
+    endpoint_name: "Ceph canonical",
+    usage: {
+      used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+      oldest_sample_at: null, latest_sample_at: null, state: "fresh",
+    },
+    cost: null,
+    cost_storage_resource_days: 0,
+    cost_traffic_resource_days: 0,
+    cost_expected_resource_days: 0,
+  };
+}
+
+describe("organization dashboard model", () => {
+  it("joins allocation capacity with report usage and hides available capacity on reconciliation", () => {
+    const rows = buildOrganizationAllocationRows(
+      [allocation({ reconciliation_required: true, available_bytes: 987654321 })],
+      [reportRow(5)],
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 5,
+      name: "Ceph canonical",
+      capacityBytes: 4 * GIB,
+      assignedBytes: GIB,
+      assignedPercent: 25,
+      availableBytes: null,
+      reconciliationRequired: true,
+    });
+    expect(rows[0].usage?.used_bytes).toBe(GIB / 4);
+  });
+
+  it("leaves usage undefined when the report has no row for the allocation", () => {
+    const [row] = buildOrganizationAllocationRows([allocation()], []);
+    expect(row.usage).toBeUndefined();
+    expect(row.availableBytes).toBe(3 * GIB);
+  });
+
+  it("ranks native resources by quota and keeps at most the limit", () => {
+    const base = organization({
+      allocations: [
+        allocation({
+          id: 5,
+          resources: [
+            { kind: "account", id: 1, name: "big", description: null, rgw_identifier: "big", rgw_tenant: "t", quota_bytes: 3 * GIB },
+            { kind: "account", id: 2, name: "small", description: null, rgw_identifier: "small", rgw_tenant: "t", quota_bytes: GIB },
+          ],
+        }),
+        allocation({
+          id: 6,
+          storage_endpoint_name: "Ceph secondary",
+          resources: [
+            { kind: "s3_user", id: 3, name: "middle", description: null, rgw_identifier: "middle", rgw_tenant: "t", quota_bytes: 2 * GIB },
+            { kind: "s3_user", id: 4, name: "tiny", description: null, rgw_identifier: "tiny", rgw_tenant: "t", quota_bytes: GIB / 2 },
+          ],
+        }),
+      ],
+    });
+
+    expect(buildOrganizationResourceRows(base, 3).map((row) => row.resource.name))
+      .toEqual(["big", "middle", "small"]);
+    expect(buildOrganizationResourceRows(base, 10).map((row) => row.allocationName))
+      .toEqual(["Ceph canonical", "Ceph secondary", "Ceph canonical", "Ceph secondary"]);
+  });
+
+  it("orders members and groups by name and counts memberships", () => {
+    const org = organization({
+      users: [
+        { id: 1, name: "Zoe", is_active: true, can_disable: true },
+        { id: 2, name: "Adam", is_active: false, can_disable: false },
+      ],
+      groups: [
+        { id: 3, name: "Lab B", description: null, user_ids: [1, 2], membership_editable: true },
+        { id: 4, name: "Lab A", description: null, user_ids: [1], membership_editable: true },
+      ],
+    });
+
+    expect(buildOrganizationMemberRows(org).map((row) => row.name)).toEqual(["Adam", "Zoe"]);
+    expect(buildOrganizationGroupRows(org).map((row) => row.name)).toEqual(["Lab A", "Lab B"]);
+    expect(countOrganizationActiveMembers(org.users)).toBe(1);
+    expect(countOrganizationGroupMemberships(org.groups)).toBe(3);
+  });
+
+  it("formats relative activity time without UI dependencies", () => {
+    const now = Date.parse("2026-11-02T12:00:00Z");
+
+    expect(formatOrganizationDashboardRelativeTime("2026-11-02T12:00:00Z", text, now)).toBe("just now");
+    expect(formatOrganizationDashboardRelativeTime("2026-11-02T11:42:00Z", text, now)).toBe("18m ago");
+    expect(formatOrganizationDashboardRelativeTime("2026-11-02T09:00:00Z", text, now)).toBe("3h ago");
+    expect(formatOrganizationDashboardRelativeTime("2026-10-30T12:00:00Z", text, now)).toBe("3d ago");
+    expect(formatOrganizationDashboardRelativeTime(null, text, now)).toBe("");
+  });
+});

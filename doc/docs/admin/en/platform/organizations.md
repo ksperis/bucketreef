@@ -19,10 +19,17 @@ between the organizations you are delegated to. A URL naming an organization
 outside your effective delegations shows an explicit refusal and never another
 organization's data.
 
-The dashboard summarizes each allocation — capacity, assigned, reserved,
-available and measured usage — flags allocations requiring reconciliation or
-operations pending verification, and links to the member, group and storage
-pages. Provisioning and quota changes stay on the storage page.
+The dashboard opens with a compact overview of the organization: measured
+storage against total allocated capacity, assigned capacity, native RGW
+resources, members and groups. The **Storage allocations** card then repeats
+the per-allocation capacity state — capacity, assigned, reserved, available
+and measured usage — and flags allocations requiring reconciliation or
+operations pending verification. The **Organization report** card carries the
+usage coverage, the oldest sample, the cost estimate when cost is enabled,
+the cost month selector and the CSV export. Member, group and native resource
+summaries, recent control-plane activity and quick links to the delegated
+pages complete the page, and the header refreshes the report and audit.
+Provisioning and quota changes stay on the storage page.
 
 The **Members** page lists the organization's ordinary users with their
 status. Opening a member shows the workspace grants they received, directly

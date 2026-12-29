@@ -121,6 +121,8 @@ export type OrganizationUsage = {
 };
 
 export type OrganizationReport = {
+  organization_id: number;
+  generated_at: string;
   month: string;
   usage: OrganizationUsage;
   cost_enabled: boolean;
@@ -184,7 +186,9 @@ export async function downloadOrganizationReport(id: number, month: string): Pro
 }
 
 export async function listOrganizationAudit(
-  id: number, params: { allocation_id?: number; outcome?: string; cursor?: number }, signal: AbortSignal,
+  id: number,
+  params: { allocation_id?: number; outcome?: string; cursor?: number; limit?: number },
+  signal: AbortSignal,
 ): Promise<OrganizationAuditEvent[]> {
   return (await client.get<OrganizationAuditEvent[]>(`${organizationPath(id)}/audit`, { params, signal })).data;
 }

@@ -67,6 +67,8 @@ function allocation(id: number, endpoint: string, resources: OrganizationResourc
 
 function report(allocations: OrganizationReport["allocations"]): OrganizationReport {
   return {
+    organization_id: 1,
+    generated_at: "2026-12-28T10:00:00.000Z",
     month: "2026-12",
     usage: {
       used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,

@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
-  DelegatedOrganization, OrganizationReport, OrganizationSummary, StorageAllocation,
+  DelegatedOrganization, OrganizationAuditEvent, OrganizationReport, OrganizationSummary,
+  OrganizationUsage, StorageAllocation,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import { formatBytes } from "../../utils/format";
@@ -13,9 +14,12 @@ import { OrganizationWorkspaceProvider } from "./OrganizationContext";
 const mocks = vi.hoisted(() => ({
   organization: null as DelegatedOrganization | null,
   report: null as OrganizationReport | null,
+  auditEvents: [] as OrganizationAuditEvent[],
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
   getOrganizationReport: vi.fn(),
+  listOrganizationAudit: vi.fn(),
+  downloadOrganizationReport: vi.fn(),
 }));
 
 vi.mock("../../api/organizations", () => ({
@@ -23,8 +27,8 @@ vi.mock("../../api/organizations", () => ({
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
   getOrganizationReport: mocks.getOrganizationReport,
-  downloadOrganizationReport: vi.fn(),
-  listOrganizationAudit: vi.fn(),
+  downloadOrganizationReport: mocks.downloadOrganizationReport,
+  listOrganizationAudit: mocks.listOrganizationAudit,
   listOrganizationEffectiveAccess: vi.fn(),
   allocationResourcePath: (path: string, kind: string, id: number) => `${path}/resources/${kind}/${id}`,
 }));
@@ -54,7 +58,9 @@ function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocati
     reserved_bytes: 0,
     available_bytes: 3 * GIB,
     reconciliation_required: false,
-    resources: [],
+    resources: [
+      { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: GIB },
+    ],
     ...overrides,
   };
 }
@@ -77,17 +83,39 @@ function allocationUsage(overrides: Partial<AllocationUsageRow> = {}): Allocatio
   };
 }
 
-function report(allocations: OrganizationReport["allocations"]): OrganizationReport {
+function usageRow(overrides: Partial<OrganizationUsage> = {}): OrganizationUsage {
   return {
+    used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+    oldest_sample_at: null, latest_sample_at: null, state: "fresh",
+    ...overrides,
+  };
+}
+
+function report(
+  allocations: OrganizationReport["allocations"],
+  overrides: Partial<OrganizationReport> = {},
+): OrganizationReport {
+  return {
+    organization_id: 1,
+    generated_at: "2026-12-28T10:00:00.000Z",
     month: "2026-12",
-    usage: {
-      used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
-      oldest_sample_at: null, latest_sample_at: null, state: "fresh",
-    },
+    usage: usageRow(),
     cost_enabled: false,
     estimated_cost: null,
     currency: null,
     allocations,
+    ...overrides,
+  };
+}
+
+function auditEvent(overrides: Partial<OrganizationAuditEvent> = {}): OrganizationAuditEvent {
+  return {
+    id: 31, created_at: "2026-12-28T09:30:00.000Z", action: "organization_quota_update",
+    actor_id: 7, actor_kind: "delegate", status: "success",
+    allocation_id: 5, principal_id: null, principal_kind: null,
+    resource_id: null, resource_kind: null, operation_id: null,
+    previous_bytes: null, target_bytes: null, previous_state: null, outcome: "applied",
+    ...overrides,
   };
 }
 
@@ -107,8 +135,18 @@ function renderDashboard() {
   );
 }
 
-async function allocationSection(name = "Ceph canonical") {
-  const heading = await screen.findByRole("heading", { name });
+async function allocationRow(id = 5) {
+  return screen.findByTestId(`organization-allocation-${id}`);
+}
+
+function kpiRow() {
+  const row = document.querySelector('[data-workspace-dashboard-kpi-row="true"]');
+  expect(row).not.toBeNull();
+  return within(row as HTMLElement);
+}
+
+async function cardSection(headingName: string) {
+  const heading = await screen.findByRole("heading", { name: headingName });
   const section = heading.closest("section");
   expect(section).not.toBeNull();
   return within(section as HTMLElement);
@@ -116,46 +154,65 @@ async function allocationSection(name = "Ceph canonical") {
 
 describe("OrganizationDashboardPage", () => {
   beforeEach(() => {
+    Object.defineProperty(window.URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:org-report") });
+    Object.defineProperty(window.URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     mocks.organization = {
       ...summary(1, "Research"),
       allocations: [allocation()],
-      users: [],
-      groups: [],
+      users: [
+        { id: 10, name: "Marie Curie", is_active: true, can_disable: true },
+        { id: 11, name: "Louis Leight", is_active: false, can_disable: false },
+      ],
+      groups: [
+        { id: 20, name: "Lab alpha", description: null, user_ids: [10, 11], membership_editable: true },
+      ],
       can_provision_accounts: true,
       can_provision_s3_users: false,
     };
     mocks.report = report([allocationUsage()]);
+    mocks.auditEvents = [];
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
     mocks.getOrganizationReport.mockImplementation(() => Promise.resolve(mocks.report!));
+    mocks.listOrganizationAudit.mockImplementation(() => Promise.resolve(mocks.auditEvents));
+    mocks.downloadOrganizationReport.mockImplementation(() => Promise.resolve(new Blob()));
   });
 
   afterEach(() => {
     window.localStorage.clear();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
-  it("shows the per-allocation capacity state, honest usage coverage and shortcuts", async () => {
+  it("shows the per-allocation capacity state and honest usage coverage", async () => {
     renderDashboard();
 
     expect(await screen.findByRole("heading", { name: "Research" })).toBeVisible();
-    expect(await screen.findByRole("heading", { name: "Organization report" })).toBeVisible();
-    const section = await allocationSection();
+    const row = await allocationRow();
     for (const label of ["Capacity", "Assigned", "Reserved", "Available", "Usage"]) {
-      expect(section.getByText(label, { exact: true })).toBeVisible();
+      expect(within(row).getByText(label, { exact: true })).toBeVisible();
     }
-    expect(section.getByText(formatBytes(4 * GIB))).toBeVisible();
-    expect(section.getByText(formatBytes(3 * GIB))).toBeVisible();
-    expect(section.getByText("Recent usage")).toBeVisible();
+    expect(within(row).getByText(formatBytes(4 * GIB))).toBeVisible();
+    expect(within(row).getByText(formatBytes(3 * GIB))).toBeVisible();
+    expect(within(row).getByText("Recent usage")).toBeVisible();
     expect(screen.queryByText("Reconciliation required")).toBeNull();
     expect(screen.queryByText(/Pending operations/)).toBeNull();
-    for (const [label, href] of [
-      ["Members", "/organization/1/members"],
-      ["Groups", "/organization/1/groups"],
-      ["Storage", "/organization/1/storage"],
-    ] as const) {
-      expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", href);
+  });
+
+  it("shows the organization KPI overview", async () => {
+    renderDashboard();
+    await allocationRow();
+
+    const kpis = kpiRow();
+    for (const label of ["Storage used", "Assigned", "Resources", "Members", "Groups"]) {
+      expect(kpis.getByText(label, { exact: true })).toBeVisible();
     }
+    expect(kpis.getByText(formatBytes(GIB / 4))).toBeVisible();
+    expect(kpis.getByText(formatBytes(GIB))).toBeVisible();
+    expect(screen.getByText("1 RGW accounts · 0 RGW users")).toBeVisible();
+    expect(screen.getByText("1 active")).toBeVisible();
+    expect(screen.getByText("2 memberships")).toBeVisible();
   });
 
   it("hides the available capacity and warns while reconciliation is required", async () => {
@@ -164,6 +221,7 @@ describe("OrganizationDashboardPage", () => {
 
     expect(await screen.findByText("Reconciliation required")).toBeVisible();
     expect(screen.queryByText(formatBytes(987654321))).toBeNull();
+    expect(within(await allocationRow()).getByText("Unavailable")).toBeVisible();
   });
 
   it("surfaces pending operations from the reserved capacity", async () => {
@@ -189,14 +247,15 @@ describe("OrganizationDashboardPage", () => {
     expect(screen.queryByText("0 B")).toBeNull();
   });
 
-  it("shows the empty allocation state without allocation sections", async () => {
+  it("shows the empty allocation state with a storage call to action", async () => {
     mocks.organization!.allocations = [];
     mocks.report = report([]);
     renderDashboard();
 
     expect(await screen.findByText("No storage allocations")).toBeVisible();
     expect(await screen.findByRole("heading", { name: "Organization report" })).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Ceph canonical" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Open storage/ })).toHaveAttribute("href", "/organization/1/storage");
+    expect(screen.queryByTestId("organization-allocation-5")).toBeNull();
     expect(screen.queryByRole("button", { name: "Provision" })).toBeNull();
   });
 
@@ -213,6 +272,150 @@ describe("OrganizationDashboardPage", () => {
     expect(await screen.findByRole("heading", { name: "Organization report" })).toBeVisible();
     await waitFor(() => {
       expect(screen.queryByText("Could not load organization report")).toBeNull();
+    });
+  });
+
+  it("shows cost estimate, month selector and CSV export when cost is enabled", async () => {
+    mocks.report = report([allocationUsage()], { cost_enabled: true, estimated_cost: 12.5, currency: "EUR" });
+    renderDashboard();
+
+    const section = await cardSection("Organization report");
+    expect(section.getByText("Estimated cost")).toBeVisible();
+    expect(section.getByLabelText("Cost month")).toBeVisible();
+    await userEvent.setup().click(section.getByRole("button", { name: "Export CSV" }));
+    await waitFor(() => {
+      expect(mocks.downloadOrganizationReport).toHaveBeenCalledWith(1, "");
+    });
+  });
+
+  it("warns when cost coverage is incomplete", async () => {
+    mocks.report = report(
+      [allocationUsage({ cost_storage_resource_days: 1, cost_expected_resource_days: 5 })],
+      { cost_enabled: true },
+    );
+    renderDashboard();
+
+    expect(await screen.findByText("Cost coverage is incomplete")).toBeVisible();
+  });
+
+  it("summarizes members, groups and native resources with links", async () => {
+    renderDashboard();
+    await allocationRow();
+
+    const members = await cardSection("Members");
+    expect(members.getByText("Marie Curie")).toBeVisible();
+    expect(members.getByText("Louis Leight")).toBeVisible();
+    expect(members.getByText("Inactive")).toBeVisible();
+    expect(members.getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/organization/1/members");
+
+    const groups = screen.getByRole("heading", { name: "Groups" }).closest("section");
+    expect(groups).not.toBeNull();
+    expect(within(groups as HTMLElement).getByText("Lab alpha")).toBeVisible();
+    expect(within(groups as HTMLElement).getByText("2 members")).toBeVisible();
+    expect(within(groups as HTMLElement).getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/organization/1/groups");
+
+    const resources = screen.getByRole("heading", { name: "Native resources" }).closest("section");
+    expect(resources).not.toBeNull();
+    expect(within(resources as HTMLElement).getByText("lab-account")).toBeVisible();
+    expect(within(resources as HTMLElement).getByText("RGW Account · Ceph canonical")).toBeVisible();
+    expect(within(resources as HTMLElement).getByRole("link", { name: /lab-account/ })).toHaveAttribute("href", "/organization/1/accounts");
+  });
+
+  it("shows empty states for members, groups and native resources", async () => {
+    mocks.organization!.users = [];
+    mocks.organization!.groups = [];
+    mocks.organization!.allocations = [allocation({ resources: [] })];
+    mocks.report = report([allocationUsage({
+      usage: {
+        used_bytes: null, observed_resources: 0, fresh_resources: 0, total_resources: 0,
+        oldest_sample_at: null, latest_sample_at: null, state: "empty",
+      },
+    })]);
+    renderDashboard();
+    await allocationRow();
+
+    expect((await cardSection("Members")).getByText("No members")).toBeVisible();
+    const groups = screen.getByRole("heading", { name: "Groups" }).closest("section");
+    expect(within(groups as HTMLElement).getByText("No groups")).toBeVisible();
+    const resources = screen.getByRole("heading", { name: "Native resources" }).closest("section");
+    expect(within(resources as HTMLElement).getByText("No resources")).toBeVisible();
+  });
+
+  it("lists recent organization activity with raw actions and outcomes", async () => {
+    mocks.auditEvents = [
+      auditEvent(),
+      auditEvent({
+        id: 32, created_at: "2026-12-28T09:00:00.000Z", action: "organization_member_disable",
+        actor_id: null, actor_kind: "provider", status: "failure", outcome: null,
+        allocation_id: null, principal_id: 3, principal_kind: "user",
+      }),
+    ];
+    renderDashboard();
+
+    expect(await screen.findByText("organization_quota_update")).toBeVisible();
+    expect(screen.getByText("organization_member_disable")).toBeVisible();
+    expect(screen.getByText("applied")).toBeVisible();
+    expect(screen.getByText("failure")).toBeVisible();
+    expect(screen.getByText(/delegate #7 · Allocation #5/)).toBeVisible();
+    expect(screen.getAllByRole("link", { name: /View all/ }).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(mocks.listOrganizationAudit).toHaveBeenCalledWith(1, { limit: 5 }, expect.anything());
+    });
+  });
+
+  it("shows the recent activity empty state and no-events wording", async () => {
+    renderDashboard();
+    await allocationRow();
+
+    expect((await cardSection("Recent activity")).getByText("No recent activity")).toBeVisible();
+  });
+
+  it("retries a failed audit load", async () => {
+    let failAudit = true;
+    mocks.listOrganizationAudit.mockImplementation(() => (
+      failAudit ? Promise.reject(new Error("Network error")) : Promise.resolve([auditEvent()])
+    ));
+    renderDashboard();
+
+    expect(await screen.findByText("Unable to load audit logs")).toBeVisible();
+    failAudit = false;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("organization_quota_update")).toBeVisible();
+  });
+
+  it("links the dashboard to the delegated pages", async () => {
+    renderDashboard();
+    await allocationRow();
+
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    for (const path of [
+      "/organization/1/storage",
+      "/organization/1/members",
+      "/organization/1/groups",
+      "/organization/1/accounts",
+      "/organization/1/users",
+      "/organization/1/activity",
+    ]) {
+      expect(hrefs).toContain(path);
+    }
+    expect(screen.getAllByRole("link", { name: /View all/ })).toHaveLength(4);
+  });
+
+  it("refreshes the organization, report and audit on demand", async () => {
+    renderDashboard();
+    await allocationRow();
+    await waitFor(() => {
+      expect(mocks.getOrganizationReport).toHaveBeenCalled();
+    });
+    const reportCalls = mocks.getOrganizationReport.mock.calls.length;
+    const detailCalls = mocks.getDelegatedOrganization.mock.calls.length;
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => {
+      expect(mocks.getOrganizationReport.mock.calls.length).toBeGreaterThan(reportCalls);
+      expect(mocks.getDelegatedOrganization.mock.calls.length).toBeGreaterThan(detailCalls);
+      expect(mocks.listOrganizationAudit.mock.calls.length).toBeGreaterThan(1);
     });
   });
 });

@@ -64,6 +64,7 @@ function usageRow() {
 
 function report(allocations: OrganizationReport["allocations"]): OrganizationReport {
   return {
+    organization_id: 1, generated_at: "2026-12-28T10:00:00.000Z",
     month: "2026-12", usage: usageRow(), cost_enabled: false,
     estimated_cost: null, currency: null, allocations,
   };
