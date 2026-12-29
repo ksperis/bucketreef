@@ -18802,7 +18802,7 @@
       "name": "cost_models",
       "schema": null,
       "x": 2520,
-      "y": 8884,
+      "y": 8794,
       "fields": [
         {
           "id": "field:cost_models.id",
@@ -21150,48 +21150,6 @@
           "check": null
         },
         {
-          "id": "field:endpoint_health_latest.check_type",
-          "name": "check_type",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "availability",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:endpoint_health_latest.scope",
-          "name": "scope",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "endpoint",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:endpoint_health_latest.checked_at",
           "name": "checked_at",
           "type": {
@@ -21405,13 +21363,11 @@
           "comments": null
         },
         {
-          "id": "index:endpoint_health_latest:ix_endpoint_health_latest_endpoint_type_scope_checked",
-          "name": "ix_endpoint_health_latest_endpoint_type_scope_checked",
+          "id": "index:endpoint_health_latest:ix_endpoint_health_latest_endpoint_checked",
+          "name": "ix_endpoint_health_latest_endpoint_checked",
           "unique": false,
           "fieldIds": [
             "field:endpoint_health_latest.storage_endpoint_id",
-            "field:endpoint_health_latest.check_type",
-            "field:endpoint_health_latest.scope",
             "field:endpoint_health_latest.checked_at"
           ],
           "createdAt": 0,
@@ -21452,14 +21408,12 @@
           "comments": null
         },
         {
-          "id": "unique:endpoint_health_latest:uq_endpoint_health_latest_scope",
-          "name": "uq_endpoint_health_latest_scope",
+          "id": "unique:endpoint_health_latest:uq_endpoint_health_latest_endpoint_mode",
+          "name": "uq_endpoint_health_latest_endpoint_mode",
           "unique": true,
           "fieldIds": [
             "field:endpoint_health_latest.storage_endpoint_id",
-            "field:endpoint_health_latest.check_mode",
-            "field:endpoint_health_latest.check_type",
-            "field:endpoint_health_latest.scope"
+            "field:endpoint_health_latest.check_mode"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -21467,11 +21421,6 @@
         }
       ],
       "checkConstraints": [
-        {
-          "id": "check:endpoint_health_latest:ck_endpoint_health_latest_dimensions",
-          "expression": "check_type = 'availability' AND scope = 'endpoint'",
-          "createdAt": 0
-        },
         {
           "id": "check:endpoint_health_latest:ck_endpoint_health_latest_mode",
           "expression": "check_mode IN ('http', 's3')",
@@ -21498,7 +21447,7 @@
       "name": "endpoint_health_status_segments",
       "schema": null,
       "x": 2100,
-      "y": 8884,
+      "y": 8794,
       "fields": [
         {
           "id": "field:endpoint_health_status_segments.id",
@@ -21559,48 +21508,6 @@
           "precision": null,
           "scale": null,
           "default": "http",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:endpoint_health_status_segments.check_type",
-          "name": "check_type",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "availability",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:endpoint_health_status_segments.scope",
-          "name": "scope",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "endpoint",
           "collation": null,
           "comments": null,
           "check": null
@@ -21787,13 +21694,11 @@
           "comments": null
         },
         {
-          "id": "index:endpoint_health_status_segments:ix_endpoint_health_segments_endpoint_type_scope_ended",
-          "name": "ix_endpoint_health_segments_endpoint_type_scope_ended",
+          "id": "index:endpoint_health_status_segments:ix_endpoint_health_segments_endpoint_ended",
+          "name": "ix_endpoint_health_segments_endpoint_ended",
           "unique": false,
           "fieldIds": [
             "field:endpoint_health_status_segments.storage_endpoint_id",
-            "field:endpoint_health_status_segments.check_type",
-            "field:endpoint_health_status_segments.scope",
             "field:endpoint_health_status_segments.ended_at"
           ],
           "createdAt": 0,
@@ -21801,13 +21706,11 @@
           "comments": null
         },
         {
-          "id": "index:endpoint_health_status_segments:ix_endpoint_health_segments_endpoint_type_scope_started",
-          "name": "ix_endpoint_health_segments_endpoint_type_scope_started",
+          "id": "index:endpoint_health_status_segments:ix_endpoint_health_segments_endpoint_started",
+          "name": "ix_endpoint_health_segments_endpoint_started",
           "unique": false,
           "fieldIds": [
             "field:endpoint_health_status_segments.storage_endpoint_id",
-            "field:endpoint_health_status_segments.check_type",
-            "field:endpoint_health_status_segments.scope",
             "field:endpoint_health_status_segments.started_at"
           ],
           "createdAt": 0,
@@ -21882,11 +21785,6 @@
         }
       ],
       "checkConstraints": [
-        {
-          "id": "check:endpoint_health_status_segments:ck_endpoint_health_status_segments_dimensions",
-          "expression": "check_type = 'availability' AND scope = 'endpoint'",
-          "createdAt": 0
-        },
         {
           "id": "check:endpoint_health_status_segments:ck_endpoint_health_status_segments_mode",
           "expression": "check_mode IN ('http', 's3')",
@@ -21974,69 +21872,6 @@
           "precision": null,
           "scale": null,
           "default": "http",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:endpoint_health_rollups.check_type",
-          "name": "check_type",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "availability",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:endpoint_health_rollups.scope",
-          "name": "scope",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "endpoint",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:endpoint_health_rollups.resolution_seconds",
-          "name": "resolution_seconds",
-          "type": {
-            "id": "integer",
-            "name": "integer"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "300",
           "collation": null,
           "comments": null,
           "check": null
@@ -22255,14 +22090,11 @@
           "comments": null
         },
         {
-          "id": "index:endpoint_health_rollups:ix_endpoint_health_rollups_endpoint_type_scope_res_bucket",
-          "name": "ix_endpoint_health_rollups_endpoint_type_scope_res_bucket",
+          "id": "index:endpoint_health_rollups:ix_endpoint_health_rollups_endpoint_bucket",
+          "name": "ix_endpoint_health_rollups_endpoint_bucket",
           "unique": false,
           "fieldIds": [
             "field:endpoint_health_rollups.storage_endpoint_id",
-            "field:endpoint_health_rollups.check_type",
-            "field:endpoint_health_rollups.scope",
-            "field:endpoint_health_rollups.resolution_seconds",
             "field:endpoint_health_rollups.bucket_start"
           ],
           "createdAt": 0,
@@ -22309,9 +22141,6 @@
           "fieldIds": [
             "field:endpoint_health_rollups.storage_endpoint_id",
             "field:endpoint_health_rollups.check_mode",
-            "field:endpoint_health_rollups.check_type",
-            "field:endpoint_health_rollups.scope",
-            "field:endpoint_health_rollups.resolution_seconds",
             "field:endpoint_health_rollups.bucket_start"
           ],
           "createdAt": 0,
@@ -22320,11 +22149,6 @@
         }
       ],
       "checkConstraints": [
-        {
-          "id": "check:endpoint_health_rollups:ck_endpoint_health_rollups_dimensions",
-          "expression": "check_type = 'availability' AND scope = 'endpoint'",
-          "createdAt": 0
-        },
         {
           "id": "check:endpoint_health_rollups:ck_endpoint_health_rollups_mode",
           "expression": "check_mode IN ('http', 's3')",
@@ -30478,7 +30302,7 @@
       "x": 2040,
       "y": 7204,
       "width": 1320,
-      "height": 2206,
+      "height": 2056,
       "color": "#059669",
       "order": 5
     }

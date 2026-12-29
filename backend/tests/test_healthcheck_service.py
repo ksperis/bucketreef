@@ -17,9 +17,6 @@ from app.core.domain_enums import HealthCheckStatus, HealthWindow, StorageProvid
 from app.models.pagination import PaginationRequest
 from app.services import healthcheck_persistence_service, healthcheck_query_service, healthcheck_service
 from app.services.healthcheck_common import (
-    DEFAULT_CHECK_TYPE,
-    DEFAULT_ROLLUP_RESOLUTION_SECONDS,
-    DEFAULT_SCOPE,
     EndpointCheckTarget,
     HealthCheckProfile,
     HealthCheckResult,
@@ -433,8 +430,6 @@ def test_workspace_health_overview_uses_configured_interval_for_stale_counts(db_
             storage_endpoint_id=endpoint.id,
             checked_at=utcnow() - timedelta(seconds=61),
             check_mode="http",
-            check_type="availability",
-            scope="endpoint",
             status=HealthCheckStatus.UP.value,
         )
     )
@@ -466,8 +461,6 @@ def test_workspace_health_overview_projects_ongoing_and_recent_incidents(db_sess
             EndpointHealthStatusSegment(
                 storage_endpoint_id=endpoint.id,
                 check_mode="http",
-                check_type="availability",
-                scope="endpoint",
                 status=HealthCheckStatus.DOWN.value,
                 started_at=now - timedelta(minutes=10),
                 ended_at=None,
@@ -475,8 +468,6 @@ def test_workspace_health_overview_projects_ongoing_and_recent_incidents(db_sess
             EndpointHealthStatusSegment(
                 storage_endpoint_id=endpoint.id,
                 check_mode="s3",
-                check_type="availability",
-                scope="endpoint",
                 status=HealthCheckStatus.DEGRADED.value,
                 started_at=now - timedelta(minutes=20),
                 ended_at=now - timedelta(minutes=5),
@@ -580,24 +571,16 @@ def test_healthcheck_history_pruning_keeps_recent_and_active_rows(db_session, mo
             EndpointHealthRollup(
                 storage_endpoint_id=endpoint.id,
                 check_mode="http",
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
-                resolution_seconds=DEFAULT_ROLLUP_RESOLUTION_SECONDS,
                 bucket_start=old,
             ),
             EndpointHealthRollup(
                 storage_endpoint_id=endpoint.id,
                 check_mode="http",
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
-                resolution_seconds=DEFAULT_ROLLUP_RESOLUTION_SECONDS,
                 bucket_start=recent,
             ),
             EndpointHealthStatusSegment(
                 storage_endpoint_id=endpoint.id,
                 check_mode="http",
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
                 status=HealthCheckStatus.UP.value,
                 started_at=old - timedelta(hours=1),
                 ended_at=old,
@@ -605,8 +588,6 @@ def test_healthcheck_history_pruning_keeps_recent_and_active_rows(db_session, mo
             EndpointHealthStatusSegment(
                 storage_endpoint_id=endpoint.id,
                 check_mode="http",
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
                 status=HealthCheckStatus.UP.value,
                 started_at=old,
                 ended_at=None,
@@ -614,8 +595,6 @@ def test_healthcheck_history_pruning_keeps_recent_and_active_rows(db_session, mo
             EndpointHealthStatusSegment(
                 storage_endpoint_id=endpoint.id,
                 check_mode="http",
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
                 status=HealthCheckStatus.UP.value,
                 started_at=recent - timedelta(hours=1),
                 ended_at=recent,

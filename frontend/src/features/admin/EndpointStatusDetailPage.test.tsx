@@ -73,12 +73,10 @@ describe("EndpointStatusDetailPage latency chart", () => {
       data_points: 3,
       check_mode: "http",
       check_target_url: "https://s3-z2.example.test",
-      check_type: "availability",
-      scope: "endpoint",
       series: [
-        { timestamp: "2026-03-04T00:00:00.000Z", status: "degraded", latency_ms: null, http_status: 503, check_mode: "http", check_type: "availability", scope: "endpoint" },
-        { timestamp: "2026-03-04T00:20:00.000Z", status: "down", latency_ms: null, http_status: null, check_mode: "http", check_type: "availability", scope: "endpoint" },
-        { timestamp: "2026-03-04T00:40:00.000Z", status: "down", latency_ms: null, http_status: null, check_mode: "http", check_type: "availability", scope: "endpoint" },
+        { timestamp: "2026-03-04T00:00:00.000Z", status: "degraded", latency_ms: null, http_status: 503, check_mode: "http" },
+        { timestamp: "2026-03-04T00:20:00.000Z", status: "down", latency_ms: null, http_status: null, check_mode: "http" },
+        { timestamp: "2026-03-04T00:40:00.000Z", status: "down", latency_ms: null, http_status: null, check_mode: "http" },
       ],
       daily: [],
     };
@@ -98,8 +96,6 @@ describe("EndpointStatusDetailPage latency chart", () => {
       endpoint_id: 42,
       window: "week",
       check_mode: "http",
-      check_type: "availability",
-      scope: "endpoint",
       incidents: [],
     });
     fetchHealthRawChecksMock.mockResolvedValue({

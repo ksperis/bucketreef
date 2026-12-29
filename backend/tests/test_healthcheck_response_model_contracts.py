@@ -45,8 +45,6 @@ def test_healthcheck_response_models_require_complete_canonical_payloads() -> No
         "latency_ms",
         "http_status",
         "check_mode",
-        "check_type",
-        "scope",
     }
     assert _required(EndpointHealthDailyPoint) == {
         "day",
@@ -64,8 +62,6 @@ def test_healthcheck_response_models_require_complete_canonical_payloads() -> No
         "data_points",
         "check_mode",
         "check_target_url",
-        "check_type",
-        "scope",
         "series",
         "daily",
     }
@@ -75,15 +71,11 @@ def test_healthcheck_response_models_require_complete_canonical_payloads() -> No
         "duration_minutes",
         "status",
         "check_mode",
-        "check_type",
-        "scope",
     }
     assert _required(EndpointHealthIncidentsResponse) == {
         "endpoint_id",
         "window",
         "check_mode",
-        "check_type",
-        "scope",
         "incidents",
     }
     assert _required(EndpointHealthRawCheck) == {
@@ -132,8 +124,6 @@ def test_healthcheck_response_models_require_complete_canonical_payloads() -> No
         "min_latency_ms",
         "avg_latency_ms",
         "max_latency_ms",
-        "check_type",
-        "scope",
     }
     assert _required(EndpointHealthLatencyOverviewResponse) == {
         "generated_at",
@@ -151,8 +141,6 @@ def test_healthcheck_response_models_require_complete_canonical_payloads() -> No
         "end",
         "duration_minutes",
         "check_mode",
-        "check_type",
-        "scope",
     }
     assert _required(EndpointHealthGlobalIncidentsResponse) == {
         "window",

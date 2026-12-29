@@ -1,5 +1,17 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Healthcheck dimension columns
+
+Apply migration `0298_drop_healthcheck_dimensions` with the matching backend
+and frontend. The endpoint health latest, status segment and rollup tables no
+longer persist the constant `check_type` and `scope` dimensions, and the
+rollup table no longer persists `resolution_seconds` (always 300 seconds).
+Rollup buckets are unique per endpoint, check mode and bucket start. Admin
+healthcheck responses no longer expose `check_type` and `scope`. The migration
+refuses rollup rows that would become duplicate buckets under the narrowed
+key; the downgrade restores the previous columns, constraints and indexes with
+the canonical default values.
+
 ## Organization schema
 
 Apply migrations `0293_organization_foundation` through

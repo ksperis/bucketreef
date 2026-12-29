@@ -2,14 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Optional
 
 from app.models.base import ApiModel
 from app.core.domain_enums import HealthCheckMode, HealthCheckStatus, HealthWindow
-
-
-HealthCheckType = Literal["availability"]
-HealthCheckScope = Literal["endpoint"]
 
 
 class EndpointHealthCurrentStatus(ApiModel):
@@ -58,8 +54,6 @@ class EndpointHealthPoint(ApiModel):
     latency_ms: Optional[int]
     http_status: Optional[int]
     check_mode: HealthCheckMode
-    check_type: HealthCheckType
-    scope: HealthCheckScope
 
 
 class EndpointHealthDailyPoint(ApiModel):
@@ -79,8 +73,6 @@ class EndpointHealthSeries(ApiModel):
     data_points: int
     check_mode: HealthCheckMode
     check_target_url: Optional[str]
-    check_type: HealthCheckType
-    scope: HealthCheckScope
     series: list[EndpointHealthPoint]
     daily: list[EndpointHealthDailyPoint]
 
@@ -91,16 +83,12 @@ class EndpointHealthIncident(ApiModel):
     duration_minutes: Optional[int]
     status: HealthCheckStatus
     check_mode: HealthCheckMode
-    check_type: HealthCheckType
-    scope: HealthCheckScope
 
 
 class EndpointHealthIncidentsResponse(ApiModel):
     endpoint_id: int
     window: HealthWindow
     check_mode: HealthCheckMode
-    check_type: HealthCheckType
-    scope: HealthCheckScope
     incidents: list[EndpointHealthIncident]
 
 
@@ -147,8 +135,6 @@ class EndpointHealthLatencyOverviewEndpoint(EndpointHealthCurrentStatus):
     min_latency_ms: Optional[int]
     avg_latency_ms: Optional[int]
     max_latency_ms: Optional[int]
-    check_type: HealthCheckType
-    scope: HealthCheckScope
 
 
 class EndpointHealthLatencyOverviewResponse(EndpointHealthOverviewResponseFields):
@@ -167,8 +153,7 @@ class EndpointHealthIncidentEntry(ApiModel):
 
 
 class EndpointHealthGlobalIncident(EndpointHealthIncidentEntry):
-    check_type: HealthCheckType
-    scope: HealthCheckScope
+    pass
 
 
 class EndpointHealthGlobalIncidentsResponse(ApiModel):

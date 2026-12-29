@@ -224,7 +224,7 @@ export default function EndpointStatusPage() {
         id: "type",
         label: text("type"),
         cellClassName: "min-w-[14rem] ui-caption text-slate-500 dark:text-slate-400",
-        render: (incident) => `${text("checkTypeAvailability")} · ${text("checkScopeEndpoint")} · ${formatCheckMode(incident.check_mode)}`,
+        render: (incident) => formatCheckMode(incident.check_mode),
       },
       {
         id: "actions",

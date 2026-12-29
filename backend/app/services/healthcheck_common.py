@@ -24,9 +24,7 @@ WINDOW_DELTAS: dict[HealthWindow, timedelta] = {
     HealthWindow.YEAR: timedelta(days=365),
 }
 
-DEFAULT_CHECK_TYPE = "availability"
-DEFAULT_SCOPE = "endpoint"
-DEFAULT_ROLLUP_RESOLUTION_SECONDS = 300
+ROLLUP_BUCKET_SECONDS = 300
 
 
 @dataclass(frozen=True)

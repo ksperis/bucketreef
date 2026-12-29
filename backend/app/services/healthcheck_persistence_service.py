@@ -23,9 +23,7 @@ from app.db import (
 )
 from app.core.domain_enums import HealthCheckStatus
 from app.services.healthcheck_common import (
-    DEFAULT_CHECK_TYPE,
-    DEFAULT_ROLLUP_RESOLUTION_SECONDS,
-    DEFAULT_SCOPE,
+    ROLLUP_BUCKET_SECONDS,
     HealthCheckResult,
     percentile,
 )
@@ -64,7 +62,7 @@ class HealthCheckPersistenceService:
         for result in results:
             self._update_latest_entry(result)
             self._update_status_segment(result)
-            self._update_rollup_bucket(result, resolution_seconds=DEFAULT_ROLLUP_RESOLUTION_SECONDS)
+            self._update_rollup_bucket(result)
 
     def _update_latest_entry(self, result: HealthCheckResult) -> None:
         window_start = result.checked_at - timedelta(days=1)
@@ -92,8 +90,6 @@ class HealthCheckPersistenceService:
             entry = EndpointHealthLatest(
                 storage_endpoint_id=result.endpoint_id,
                 check_mode=result.check_mode,
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
             )
         self._apply_latest_entry_values(entry, result, latencies)
         if created:
@@ -166,8 +162,6 @@ class HealthCheckPersistenceService:
             EndpointHealthStatusSegment(
                 storage_endpoint_id=result.endpoint_id,
                 check_mode=result.check_mode,
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
                 status=result.status.value,
                 started_at=result.checked_at,
                 ended_at=None,
@@ -180,17 +174,18 @@ class HealthCheckPersistenceService:
         )
 
     @staticmethod
-    def _bucket_start(timestamp: datetime, resolution_seconds: int) -> datetime:
+    def _bucket_start(timestamp: datetime, bucket_seconds: int) -> datetime:
         normalized = timestamp.replace(second=0, microsecond=0)
-        if resolution_seconds <= 60:
+        if bucket_seconds <= 60:
             return normalized
-        minutes = resolution_seconds // 60
+        minutes = bucket_seconds // 60
         floored_minute = (normalized.minute // minutes) * minutes
         return normalized.replace(minute=floored_minute)
 
-    def _update_rollup_bucket(self, result: HealthCheckResult, resolution_seconds: int) -> None:
-        bucket_start = self._bucket_start(result.checked_at, resolution_seconds)
-        bucket_end = bucket_start + timedelta(seconds=resolution_seconds)
+    def _update_rollup_bucket(self, result: HealthCheckResult) -> None:
+        bucket_seconds = ROLLUP_BUCKET_SECONDS
+        bucket_start = self._bucket_start(result.checked_at, bucket_seconds)
+        bucket_end = bucket_start + timedelta(seconds=bucket_seconds)
         rows = self.db.execute(
             select(EndpointHealthCheck.status, EndpointHealthCheck.latency_ms).where(
                 EndpointHealthCheck.storage_endpoint_id == result.endpoint_id,
@@ -215,7 +210,6 @@ class HealthCheckPersistenceService:
         entry_statement = select(EndpointHealthRollup).where(
             EndpointHealthRollup.storage_endpoint_id == result.endpoint_id,
             EndpointHealthRollup.check_mode == result.check_mode,
-            EndpointHealthRollup.resolution_seconds == resolution_seconds,
             EndpointHealthRollup.bucket_start == bucket_start,
         )
         entry = self.db.scalars(entry_statement).first()
@@ -224,9 +218,6 @@ class HealthCheckPersistenceService:
             entry = EndpointHealthRollup(
                 storage_endpoint_id=result.endpoint_id,
                 check_mode=result.check_mode,
-                check_type=DEFAULT_CHECK_TYPE,
-                scope=DEFAULT_SCOPE,
-                resolution_seconds=resolution_seconds,
                 bucket_start=bucket_start,
             )
         self._apply_rollup_values(entry, counts, latencies)

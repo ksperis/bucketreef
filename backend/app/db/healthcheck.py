@@ -55,25 +55,17 @@ class EndpointHealthLatest(Base):
             name="ck_endpoint_health_latest_mode",
         ),
         CheckConstraint(
-            "check_type = 'availability' AND scope = 'endpoint'",
-            name="ck_endpoint_health_latest_dimensions",
-        ),
-        CheckConstraint(
             "status IN ('up', 'degraded', 'down', 'unknown')",
             name="ck_endpoint_health_latest_status",
         ),
         UniqueConstraint(
             "storage_endpoint_id",
             "check_mode",
-            "check_type",
-            "scope",
-            name="uq_endpoint_health_latest_scope",
+            name="uq_endpoint_health_latest_endpoint_mode",
         ),
         Index(
-            "ix_endpoint_health_latest_endpoint_type_scope_checked",
+            "ix_endpoint_health_latest_endpoint_checked",
             "storage_endpoint_id",
-            "check_type",
-            "scope",
             "checked_at",
         ),
     )
@@ -86,8 +78,6 @@ class EndpointHealthLatest(Base):
         index=True,
     )
     check_mode = Column(String, nullable=False, default="http", server_default="http")
-    check_type = Column(String, nullable=False, default="availability", server_default="availability")
-    scope = Column(String, nullable=False, default="endpoint", server_default="endpoint")
     checked_at = Column(UTCDateTime(), nullable=False, index=True)
     status = Column(String, nullable=False)
     latency_ms = Column(Integer, nullable=True)
@@ -109,25 +99,17 @@ class EndpointHealthStatusSegment(Base):
             name="ck_endpoint_health_status_segments_mode",
         ),
         CheckConstraint(
-            "check_type = 'availability' AND scope = 'endpoint'",
-            name="ck_endpoint_health_status_segments_dimensions",
-        ),
-        CheckConstraint(
             "status IN ('up', 'degraded', 'down', 'unknown')",
             name="ck_endpoint_health_status_segments_status",
         ),
         Index(
-            "ix_endpoint_health_segments_endpoint_type_scope_started",
+            "ix_endpoint_health_segments_endpoint_started",
             "storage_endpoint_id",
-            "check_type",
-            "scope",
             "started_at",
         ),
         Index(
-            "ix_endpoint_health_segments_endpoint_type_scope_ended",
+            "ix_endpoint_health_segments_endpoint_ended",
             "storage_endpoint_id",
-            "check_type",
-            "scope",
             "ended_at",
         ),
     )
@@ -140,8 +122,6 @@ class EndpointHealthStatusSegment(Base):
         index=True,
     )
     check_mode = Column(String, nullable=False, default="http", server_default="http")
-    check_type = Column(String, nullable=False, default="availability", server_default="availability")
-    scope = Column(String, nullable=False, default="endpoint", server_default="endpoint")
     status = Column(String, nullable=False, index=True)
     started_at = Column(UTCDateTime(), nullable=False, index=True)
     ended_at = Column(UTCDateTime(), nullable=True, index=True)
@@ -161,25 +141,15 @@ class EndpointHealthRollup(Base):
             "check_mode IN ('http', 's3')",
             name="ck_endpoint_health_rollups_mode",
         ),
-        CheckConstraint(
-            "check_type = 'availability' AND scope = 'endpoint'",
-            name="ck_endpoint_health_rollups_dimensions",
-        ),
         UniqueConstraint(
             "storage_endpoint_id",
             "check_mode",
-            "check_type",
-            "scope",
-            "resolution_seconds",
             "bucket_start",
             name="uq_endpoint_health_rollup_bucket",
         ),
         Index(
-            "ix_endpoint_health_rollups_endpoint_type_scope_res_bucket",
+            "ix_endpoint_health_rollups_endpoint_bucket",
             "storage_endpoint_id",
-            "check_type",
-            "scope",
-            "resolution_seconds",
             "bucket_start",
         ),
     )
@@ -192,9 +162,6 @@ class EndpointHealthRollup(Base):
         index=True,
     )
     check_mode = Column(String, nullable=False, default="http", server_default="http")
-    check_type = Column(String, nullable=False, default="availability", server_default="availability")
-    scope = Column(String, nullable=False, default="endpoint", server_default="endpoint")
-    resolution_seconds = Column(Integer, nullable=False, default=300, server_default="300")
     bucket_start = Column(UTCDateTime(), nullable=False, index=True)
     up_count = Column(Integer, nullable=False, default=0, server_default="0")
     degraded_count = Column(Integer, nullable=False, default=0, server_default="0")

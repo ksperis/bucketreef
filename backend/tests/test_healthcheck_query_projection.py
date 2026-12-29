@@ -49,8 +49,6 @@ def test_endpoint_health_snapshot_centralizes_latest_and_default_projection():
         storage_endpoint_id=7,
         checked_at=now - timedelta(seconds=30),
         check_mode="s3",
-        check_type="availability",
-        scope="endpoint",
         status=HealthCheckStatus.DEGRADED.value,
         latency_ms=42,
     )
@@ -90,8 +88,6 @@ def test_build_rollup_series_projects_status_and_counts_samples():
             storage_endpoint_id=1,
             bucket_start=bucket_start,
             check_mode="s3",
-            check_type="availability",
-            scope="endpoint",
             up_count=2,
             degraded_count=1,
             down_count=0,
@@ -110,8 +106,6 @@ def test_build_rollup_series_projects_status_and_counts_samples():
             "latency_ms": 125,
             "http_status": None,
             "check_mode": "s3",
-            "check_type": "availability",
-            "scope": "endpoint",
         }
     ]
 
@@ -122,8 +116,6 @@ def test_incident_payloads_share_canonical_incident_fields():
     row = EndpointHealthStatusSegment(
         storage_endpoint_id=7,
         check_mode="s3",
-        check_type="availability",
-        scope="endpoint",
         status=HealthCheckStatus.DEGRADED.value,
         started_at=started_at,
         ended_at=ended_at,
@@ -137,8 +129,6 @@ def test_incident_payloads_share_canonical_incident_fields():
         "duration_minutes": 15,
         "status": "degraded",
         "check_mode": "s3",
-        "check_type": "availability",
-        "scope": "endpoint",
     }
     assert global_incident_payload(
         row,

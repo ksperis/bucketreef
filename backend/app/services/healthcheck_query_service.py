@@ -20,9 +20,6 @@ from app.db import (
 from app.core.domain_enums import HealthCheckStatus, HealthWindow
 from app.models.pagination import PaginationRequest
 from app.services.healthcheck_common import (
-    DEFAULT_CHECK_TYPE,
-    DEFAULT_ROLLUP_RESOLUTION_SECONDS,
-    DEFAULT_SCOPE,
     WINDOW_DELTAS,
     resolve_healthcheck_profile,
 )
@@ -83,7 +80,6 @@ class HealthCheckQueryService:
             select(EndpointHealthRollup)
             .where(
                 EndpointHealthRollup.storage_endpoint_id == endpoint_id,
-                EndpointHealthRollup.resolution_seconds == DEFAULT_ROLLUP_RESOLUTION_SECONDS,
                 EndpointHealthRollup.bucket_start >= start,
                 EndpointHealthRollup.bucket_start <= now,
             )
@@ -104,8 +100,6 @@ class HealthCheckQueryService:
             "data_points": data_points,
             "check_mode": check_mode,
             "check_target_url": profile.target_url,
-            "check_type": DEFAULT_CHECK_TYPE,
-            "scope": DEFAULT_SCOPE,
             "series": series,
             "daily": daily,
         }
@@ -184,8 +178,6 @@ class HealthCheckQueryService:
                     "min_latency_ms": min_latency_ms,
                     "avg_latency_ms": avg_latency_ms,
                     "max_latency_ms": max_latency_ms,
-                    "check_type": DEFAULT_CHECK_TYPE,
-                    "scope": DEFAULT_SCOPE,
                 }
             )
 
@@ -395,8 +387,6 @@ class HealthCheckQueryService:
             "endpoint_id": endpoint_id,
             "window": window.value,
             "check_mode": check_mode,
-            "check_type": DEFAULT_CHECK_TYPE,
-            "scope": DEFAULT_SCOPE,
             "incidents": incidents,
         }
 
@@ -492,7 +482,6 @@ class HealthCheckQueryService:
             select(EndpointHealthRollup)
             .where(
                 EndpointHealthRollup.storage_endpoint_id.in_(endpoint_ids),
-                EndpointHealthRollup.resolution_seconds == DEFAULT_ROLLUP_RESOLUTION_SECONDS,
                 EndpointHealthRollup.bucket_start >= start,
                 EndpointHealthRollup.bucket_start <= now,
             )

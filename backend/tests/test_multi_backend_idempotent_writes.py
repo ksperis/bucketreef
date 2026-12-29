@@ -21,7 +21,7 @@ from app.db import (
 from app.core.domain_enums import HealthCheckStatus, UserRole
 from app.services.cost_collection_service import CostCollector
 from app.services.healthcheck_common import (
-    DEFAULT_ROLLUP_RESOLUTION_SECONDS,
+    ROLLUP_BUCKET_SECONDS,
     HealthCheckResult,
 )
 from app.services.healthcheck_persistence_service import HealthCheckPersistenceService
@@ -205,12 +205,12 @@ def test_health_latest_and_rollup_upserts_keep_one_row(db_session):
 
     service._update_latest_entry(first)
     service._update_latest_entry(second)
-    service._update_rollup_bucket(first, DEFAULT_ROLLUP_RESOLUTION_SECONDS)
-    service._update_rollup_bucket(second, DEFAULT_ROLLUP_RESOLUTION_SECONDS)
+    service._update_rollup_bucket(first)
+    service._update_rollup_bucket(second)
     db_session.commit()
 
     latest = db_session.scalars(sa.select(EndpointHealthLatest)).one()
     rollup = db_session.scalars(sa.select(EndpointHealthRollup)).one()
     assert latest.status == HealthCheckStatus.DEGRADED.value
     assert latest.latency_ms == 1200
-    assert rollup.bucket_start == service._bucket_start(checked_at, DEFAULT_ROLLUP_RESOLUTION_SECONDS)
+    assert rollup.bucket_start == service._bucket_start(checked_at, ROLLUP_BUCKET_SECONDS)
