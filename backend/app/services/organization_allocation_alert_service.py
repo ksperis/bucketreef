@@ -7,14 +7,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.core.domain_enums import is_admin_ui_role
+from app.core.domain_enums import ALLOCATION_PENDING_STATES, is_admin_ui_role
 from app.db import (
     StorageAllocation, StorageAllocationOperation, UiGroupOrganizationAdminGrant, User,
     UserOrganizationAdminGrant, UserUiGroup,
 )
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.effective_access_service import EffectiveAccessService
-from app.services.storage_allocation_ledger import PENDING_STATES, allocation_budget
+from app.services.storage_allocation_ledger import allocation_budget
 from app.services.user_notifications_service import UserNotificationsService
 from app.utils.time import utcnow
 
@@ -73,7 +73,7 @@ class OrganizationAllocationAlertService:
                     StorageAllocationOperation.allocation_id == allocation.id,
                     or_(
                         StorageAllocationOperation.state == "uncertain",
-                        (StorageAllocationOperation.state.in_(PENDING_STATES)
+                        (StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES)
                          & (StorageAllocationOperation.updated_at <= now - _PENDING_ALERT_AFTER)),
                         (StorageAllocationOperation.state == "failed") & (StorageAllocationOperation.action == "provision")
                         & (StorageAllocationOperation.updated_at >= now - timedelta(days=1)),

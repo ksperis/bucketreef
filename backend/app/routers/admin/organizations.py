@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.domain_enums import is_admin_ui_role
+from app.core.domain_enums import ALLOCATION_PENDING_STATES, is_admin_ui_role
 from app.db import StorageAllocationOperation, User
 from app.models.admin_listing import AdminOptionListingRequest
 from app.models.organization import (
@@ -25,7 +25,6 @@ from app.routers.organization_errors import organization_route_errors
 from app.routers.organization_operation_audit import allocation_operation_audit
 from app.services.audit_service import AuditService
 from app.services.organization_admin_service import OrganizationAdminService
-from app.services.storage_allocation_ledger import PENDING_STATES
 from app.services.storage_allocation_reconciliation_service import StorageAllocationReconciliationService
 
 
@@ -194,7 +193,8 @@ def pending_operations(organization_id: int, allocation_id: int, db: Db, _: Prov
     with organization_route_errors():
         OrganizationAdminService(db).allocation(organization_id, allocation_id)
         return list(db.scalars(select(StorageAllocationOperation).where(
-            StorageAllocationOperation.allocation_id == allocation_id, StorageAllocationOperation.state.in_(PENDING_STATES),
+            StorageAllocationOperation.allocation_id == allocation_id,
+            StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
         ).order_by(StorageAllocationOperation.updated_at.desc())))
 
 

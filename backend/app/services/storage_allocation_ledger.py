@@ -12,14 +12,15 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
+from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.core.domain_errors import ResourceConflictError
 from app.db import S3Account, S3AccountDeletion, S3User, S3UserDeletion, StorageAllocation, StorageAllocationOperation, StorageEndpoint
+from app.db.organization import quota_increase_bytes
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.utils.rgw_payloads import split_rgw_tenant_uid
 
 ResourceKind = Literal["account", "s3_user"]
 AllocationAction = Literal["attach", "provision", "quota", "delete"]
-PENDING_STATES = ("reserved", "applying", "uncertain")
 DELEGATED_REQUEST_PREFIX = "org:"
 _RESOURCE_MODELS = {"account": S3Account, "s3_user": S3User}
 
@@ -73,10 +74,13 @@ def allocation_budget(db: Session, allocation: StorageAllocation) -> AllocationB
         for model in _RESOURCE_MODELS.values()
         for amount in db.scalars(select(model.allocated_quota_bytes).where(model.storage_allocation_id == allocation.id))
     )
-    reserved = sum(db.scalars(select(StorageAllocationOperation.reserved_bytes).where(
+    pending = db.execute(select(
+        StorageAllocationOperation.target_bytes, StorageAllocationOperation.expected_bytes,
+    ).where(
         StorageAllocationOperation.allocation_id == allocation.id,
-        StorageAllocationOperation.state.in_(PENDING_STATES),
-    )))
+        StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
+    ))
+    reserved = sum(quota_increase_bytes(target, expected) for target, expected in pending)
     return AllocationBudget(allocation.capacity_bytes, assigned, reserved)
 
 
@@ -180,13 +184,13 @@ def reserve_allocation_operation(db: Session, request: AllocationOperationReques
                 StorageAllocationOperation.resource_kind == request.kind,
                 StorageAllocationOperation.rgw_identifier == identifier,
                 StorageAllocationOperation.rgw_tenant == tenant,
-                StorageAllocationOperation.state.in_(PENDING_STATES),
+                StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
             )
             .limit(1)
         )
         if pending is not None:
             raise ResourceConflictError("An allocation operation is already pending for this resource.")
-        reserved = max(0, (request.target_bytes or 0) - (expected or 0))
+        reserved = quota_increase_bytes(request.target_bytes, expected)
         if reserved > 0:
             _require_capacity_available_for_changes(write_db, allocation)
             if reserved > allocation_budget(write_db, allocation).available_bytes:
@@ -196,7 +200,7 @@ def reserve_allocation_operation(db: Session, request: AllocationOperationReques
             id=operation_id, allocation_id=allocation.id, requested_by_user_id=request.actor_id,
             resource_kind=request.kind, resource_id=request.resource_id, rgw_identifier=identifier,
             rgw_tenant=tenant, action=request.action, state="reserved", expected_bytes=expected,
-            target_bytes=request.target_bytes, reserved_bytes=reserved, request_fingerprint=request.request_fingerprint,
+            target_bytes=request.target_bytes, request_fingerprint=request.request_fingerprint,
         ))
         return operation_id
 
@@ -225,7 +229,6 @@ def claim_allocation_operation(
                     raise ValueError("A native deletion is already pending for the resource.")
         except ValueError as exc:
             operation.state = "failed"
-            operation.reserved_bytes = 0
             return False, exc
         operation.state = "applying"
         return True, None
@@ -272,7 +275,6 @@ def finish_allocation_operation(
         resource.allocated_quota_bytes = observed_bytes
         operation.resource_id = resource.id
     operation.state = "confirmed"
-    operation.reserved_bytes = 0
 
 
 def record_allocation_failure(
@@ -283,11 +285,7 @@ def record_allocation_failure(
         operation = get_allocation_operation(write_db, allocation_id, operation_id)
         if operation.state != "applying":
             return
-        if effect_possible:
-            operation.state = "uncertain"
-        else:
-            operation.state = "failed"
-            operation.reserved_bytes = 0
+        operation.state = "uncertain" if effect_possible else "failed"
         if drift:
             allocation.reconciliation_required = True
 

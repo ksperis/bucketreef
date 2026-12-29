@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.core.domain_enums import UserRole
+from app.core.domain_enums import ALLOCATION_PENDING_STATES, UserRole
 from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
 from app.core.security import get_password_hash
 from app.db import (
@@ -37,7 +37,7 @@ from app.services.portal_role_sync import (
     require_portal_for_promotion,
 )
 from app.services.s3_account_repository import S3AccountRepository
-from app.services.storage_allocation_ledger import DELEGATED_REQUEST_PREFIX, PENDING_STATES
+from app.services.storage_allocation_ledger import DELEGATED_REQUEST_PREFIX
 from app.services.ui_groups_service import UiGroupsService
 from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
@@ -156,7 +156,7 @@ class OrganizationDelegationService:
         operation = self.db.scalar(select(StorageAllocationOperation.id).where(
             StorageAllocationOperation.allocation_id == allocation_id, StorageAllocationOperation.resource_kind == kind,
             StorageAllocationOperation.resource_id == resource_id, StorageAllocationOperation.action == "delete",
-            StorageAllocationOperation.state.in_(PENDING_STATES),
+            StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
         ).limit(1))
         if operation is not None:
             raise ResourceConflictError("Deletion is pending for this resource.")

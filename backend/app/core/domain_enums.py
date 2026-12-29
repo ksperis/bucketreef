@@ -94,6 +94,9 @@ SortDirection = Literal["asc", "desc"]
 TrendWindow = Literal["day", "week", "month"]
 
 
+ALLOCATION_PENDING_STATES = ("reserved", "applying", "uncertain")
+
+
 MANAGED_PRIVATE_ACCESS_ACTIVE_STATES: tuple[ManagedPrivateAccessActiveState, ...] = (
     "provisioning",
     "active",

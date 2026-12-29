@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
+from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.db import S3Account, S3User, StorageAllocation, StorageAllocationOperation, StorageEndpoint
 from app.services.audit_service import AuditService
 from app.services.rgw_admin import RGWAdminError
@@ -60,7 +61,7 @@ class StorageAllocationReconciliationService:
             lock_storage_allocation(write_db, allocation_id)
             operations = list(write_db.scalars(select(StorageAllocationOperation).where(
                 StorageAllocationOperation.allocation_id == allocation_id,
-                StorageAllocationOperation.state.in_(("reserved", "applying", "uncertain")),
+                StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
             )))
             previous = {operation.id: operation.state for operation in operations}
             stale_before = utcnow() - _STALE_OPERATION
@@ -69,7 +70,6 @@ class StorageAllocationReconciliationService:
                     continue
                 if operation.state == "reserved" or operation.action == "attach":
                     operation.state = "failed"
-                    operation.reserved_bytes = 0
                 elif operation.state == "applying":
                     operation.state = "uncertain"
             return previous
@@ -137,7 +137,6 @@ class StorageAllocationReconciliationService:
             if row.state != "uncertain":
                 raise ValueError("The operation changed while RGW state was checked.")
             row.state = "failed"
-            row.reserved_bytes = 0
 
         run_replayable_db_unit(self.db, finish)
         return get_allocation_operation(self.db, allocation_id, operation_id)

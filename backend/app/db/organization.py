@@ -3,6 +3,7 @@
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
+from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.utils.time import utcnow
 
 from .base import Base
@@ -65,6 +66,10 @@ class UiGroupOrganizationAdminGrant(Base):
     created_at = Column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+def quota_increase_bytes(target_bytes: int | None, expected_bytes: int | None) -> int:
+    return max(0, (target_bytes or 0) - (expected_bytes or 0))
+
+
 class StorageAllocationOperation(Base):
     """Durable, secret-free reservation and Ceph outcome for one allocation mutation."""
 
@@ -76,7 +81,6 @@ class StorageAllocationOperation(Base):
             "state IN ('reserved', 'applying', 'uncertain', 'confirmed', 'failed')",
             name="ck_storage_allocation_op_state",
         ),
-        CheckConstraint("reserved_bytes >= 0", name="ck_storage_allocation_op_reserved_bytes"),
         Index("ix_storage_allocation_op_allocation_state", "allocation_id", "state"),
     )
 
@@ -92,6 +96,11 @@ class StorageAllocationOperation(Base):
     request_fingerprint = Column(String(64), nullable=True)
     expected_bytes = Column(BigInteger, nullable=True)
     target_bytes = Column(BigInteger, nullable=True)
-    reserved_bytes = Column(BigInteger, nullable=False)
     created_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     updated_at = Column(UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow)
+
+    @property
+    def reserved_bytes(self) -> int:
+        if self.state not in ALLOCATION_PENDING_STATES:
+            return 0
+        return quota_increase_bytes(self.target_bytes, self.expected_bytes)

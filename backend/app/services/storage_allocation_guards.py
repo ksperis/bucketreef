@@ -10,10 +10,11 @@ from typing import TYPE_CHECKING
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.db import S3Account, S3User, StorageAllocation, StorageAllocationOperation, StorageEndpoint
 from app.services.operation_lease_service import OperationLeaseService
 from app.services.rgw_account_root_service import RgwAccountRootService
-from app.services.storage_allocation_ledger import PENDING_STATES, ResourceKind
+from app.services.storage_allocation_ledger import ResourceKind
 from app.utils.rgw_payloads import rgw_qualified_uid
 from app.utils.storage_endpoint_features import resolve_admin_endpoint
 
@@ -96,7 +97,7 @@ def require_unallocated_rgw_identity(
     pending = select(StorageAllocationOperation.id).where(
         StorageAllocationOperation.resource_kind == kind,
         StorageAllocationOperation.rgw_identifier == identifier,
-        StorageAllocationOperation.state.in_(PENDING_STATES),
+        StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
     )
     if kind == "s3_user":
         pending = pending.where(StorageAllocationOperation.rgw_tenant == tenant)
@@ -107,7 +108,7 @@ def require_unallocated_rgw_identity(
             StorageAllocationOperation.resource_kind == "account",
             StorageAllocationOperation.action == "provision",
             StorageAllocationOperation.rgw_tenant == tenant,
-            StorageAllocationOperation.state.in_(PENDING_STATES),
+            StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
         ))
         roots = RgwAccountRootService()
         if any(roots.root_uid(account_id) == identifier for account_id in pending_accounts):

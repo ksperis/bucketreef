@@ -1,5 +1,15 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Allocation reservations
+
+Stop older backends and schedulers before applying
+`0302_derive_allocation_reservations`. Reserved bytes are now derived from the
+positive quota increase of each pending operation. The migration verifies the
+stored amounts before dropping `storage_allocation_operations.reserved_bytes`;
+an inconsistent operation stops the upgrade for reconciliation. The API and
+the allocation reports retain their reserved-byte fields. Downgrade recreates
+the column from the recorded operation states and quotas.
+
 ## JSON feature overrides
 
 Apply migration `0301_feature_overrides_json` with the matching backend and

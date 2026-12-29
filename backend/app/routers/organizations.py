@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.db import StorageAllocationOperation, User
 from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAuditResponse
 from app.models.organization import (
@@ -31,7 +32,6 @@ from app.services.audit_service import AuditService
 from app.services.organization_delegation_service import OrganizationDelegationService
 from app.services.organization_reporting_service import OrganizationReportingService
 from app.services.storage_allocation_deletion_service import StorageAllocationDeletionService
-from app.services.storage_allocation_ledger import PENDING_STATES
 from app.services.storage_allocation_provisioning_service import StorageAllocationProvisioningService
 from app.services.storage_allocation_quota_service import StorageAllocationQuotaService
 from app.utils.http_headers import build_attachment_content_disposition
@@ -75,7 +75,7 @@ def _operation(
 ) -> AllocationOperationOut:
     result, action, metadata = allocation_operation_audit(outcome)
     _audit(db, actor, organization_id, action, **metadata)
-    if result.state in PENDING_STATES:
+    if result.state in ALLOCATION_PENDING_STATES:
         response.status_code = status.HTTP_202_ACCEPTED
     return result
 

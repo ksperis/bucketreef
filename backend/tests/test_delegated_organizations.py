@@ -563,7 +563,7 @@ def _record_onboarding(db, allocation, resource, actor, joined):
     db.add(StorageAllocationOperation(
         id=str(uuid4()), allocation_id=allocation.id, requested_by_user_id=actor.id, action="attach",
         resource_kind=kind, resource_id=resource.id, rgw_identifier=identifier, rgw_tenant=resource.rgw_tenant,
-        state="confirmed", target_bytes=resource.allocated_quota_bytes, reserved_bytes=0, updated_at=joined,
+        state="confirmed", target_bytes=resource.allocated_quota_bytes, updated_at=joined,
     ))
 
 

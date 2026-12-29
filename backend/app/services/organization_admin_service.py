@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.core.domain_enums import UserRole
+from app.core.domain_enums import ALLOCATION_PENDING_STATES, UserRole
 from app.core.domain_errors import ResourceNotFoundError
 from app.db import (
     Organization, S3Account, S3User, StorageAllocation, StorageAllocationOperation, StorageEndpoint,
@@ -30,7 +30,7 @@ from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, req
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
-from app.services.storage_allocation_ledger import PENDING_STATES, allocation_budget, lock_storage_allocation
+from app.services.storage_allocation_ledger import allocation_budget, lock_storage_allocation
 from app.services.storage_allocation_quota_service import (
     NativeAllocationQuota, StorageAllocationQuotaService, prepare_native_allocation_target,
 )
@@ -313,7 +313,8 @@ class OrganizationAdminService:
             allocation = lock_storage_allocation(db, allocation_id)
             budget = allocation_budget(db, allocation)
             pending = db.scalar(select(StorageAllocationOperation.id).where(
-                StorageAllocationOperation.allocation_id == allocation_id, StorageAllocationOperation.state.in_(PENDING_STATES),
+                StorageAllocationOperation.allocation_id == allocation_id,
+                StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
             ).limit(1))
             if budget.assigned_bytes or pending is not None:
                 raise ValueError("Only an empty allocation without pending operations can be deleted.")
