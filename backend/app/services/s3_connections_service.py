@@ -44,7 +44,10 @@ from app.services.s3_connection_endpoint_planner import (
 )
 from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.app_settings_service import load_app_settings_for_db
-from app.services.feature_policy_service import validate_manager_overrides
+from app.services.feature_policy_service import (
+    merge_feature_overrides,
+    validate_manager_overrides,
+)
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
 )
@@ -280,8 +283,11 @@ class S3ConnectionsService:
             row.remediation_required = False
             row.remediation_reason = None
             row.is_active = True
-        if "allow_activity_history" in fields_set:
-            row.allow_activity_history = payload.allow_activity_history
+        if payload.feature_overrides is not None:
+            row.feature_overrides = merge_feature_overrides(
+                row.feature_overrides,
+                payload.feature_overrides,
+            )
         return endpoint_changed
 
     @staticmethod

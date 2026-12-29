@@ -10,6 +10,7 @@ import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../..
 import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { adminNumericLimitChanges } from "./adminLimitForm";
 import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
+import { userFeatureFields, userFeatureOverrides } from "../../api/featureOverrides";
 
 export function emptyAdminS3UserForm() {
   return {
@@ -96,17 +97,7 @@ export function adminS3UserForm(user: S3User): AdminS3UserForm {
     quota_max_size_unit: quota.unit,
     quota_max_objects: user.quota_max_objects == null ? "" : String(user.quota_max_objects),
     max_buckets: user.max_buckets == null ? "" : String(user.max_buckets),
-    allow_bucket_quota_management: user.allow_bucket_quota_management,
-    allow_access_key_management: user.allow_access_key_management,
-    allow_access_key_metadata: user.allow_access_key_metadata,
-    allow_access_key_expiration: user.allow_access_key_expiration,
-    allow_activity_history: user.allow_activity_history,
-    allow_rgw_usage_metrics: user.allow_rgw_usage_metrics,
-    allow_cost_estimation: user.allow_cost_estimation,
-    allow_bucket_usage_stats: user.allow_bucket_usage_stats,
-    allow_bucket_usage_stats_collection: user.allow_bucket_usage_stats_collection,
-    allow_multisite_endpoint_switching: user.allow_multisite_endpoint_switching,
-    allow_manager_browser_data_access_for_all_admins: user.allow_manager_browser_data_access_for_all_admins,
+    ...userFeatureFields(user.feature_overrides),
   };
 }
 
@@ -125,19 +116,7 @@ export function adminS3UserPayload(
     tags: normalizeUiTags(form.tags),
     user_links: editableRgwUserLinks(form.user_links, browserVisible).map((link) => ({ ...link })),
     group_links: editableRgwUserLinks(form.group_links, browserVisible).map((link) => ({ ...link })),
-    allow_bucket_usage_stats: form.allow_bucket_usage_stats,
-    allow_bucket_usage_stats_collection: form.allow_bucket_usage_stats_collection,
-    ...(canManageManagerFeatures ? {
-      allow_bucket_quota_management: form.allow_bucket_quota_management,
-      allow_access_key_management: form.allow_access_key_management,
-      allow_access_key_metadata: form.allow_access_key_metadata,
-      allow_access_key_expiration: form.allow_access_key_expiration,
-      allow_activity_history: form.allow_activity_history,
-      allow_rgw_usage_metrics: form.allow_rgw_usage_metrics,
-      allow_cost_estimation: form.allow_cost_estimation,
-      allow_multisite_endpoint_switching: form.allow_multisite_endpoint_switching,
-      allow_manager_browser_data_access_for_all_admins: form.allow_manager_browser_data_access_for_all_admins,
-    } : {}),
+    feature_overrides: userFeatureOverrides(form, canManageManagerFeatures),
     ...(allowQuotaUpdates ? adminQuotaChanges(form, baseline) : {}),
     ...(allowLimitUpdates ? adminNumericLimitChanges(form, baseline, ["max_buckets"]) : {}),
   };

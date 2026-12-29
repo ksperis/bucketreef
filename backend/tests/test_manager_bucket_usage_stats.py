@@ -83,7 +83,7 @@ def test_bucket_composition_stats_use_s3_user_override(monkeypatch, db_session, 
         rgw_access_key="AK",
         rgw_secret_key="SK",
         storage_endpoint_id=3,
-        allow_bucket_usage_stats=override,
+        feature_overrides={"bucket_usage_stats": override},
     )
     context = S3ExecutionContext(
         context_id="s3u-17",

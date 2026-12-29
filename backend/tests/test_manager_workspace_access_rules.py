@@ -125,9 +125,11 @@ def _build_linked_s3_user_context(
         rgw_access_key="AK-S3U",
         rgw_secret_key="SK-S3U",
         storage_endpoint=endpoint,
-        allow_access_key_management=(
-            ceph_keys_access if resource_opt_in is None else resource_opt_in
-        ),
+        feature_overrides={
+            "ceph_s3_user_keys": (
+                ceph_keys_access if resource_opt_in is None else resource_opt_in
+            ),
+        },
     )
     db_session.add_all([user, endpoint, s3_user])
     db_session.commit()
@@ -1023,7 +1025,7 @@ def test_manager_context_s3_user_disables_ceph_keys_without_target_grant(db_sess
         sa.select(S3User).where(S3User.id == getattr(account, "s3_user_id"))
     )
     assert s3_user is not None
-    s3_user.allow_access_key_management = False
+    s3_user.feature_overrides = {"ceph_s3_user_keys": False}
     db_session.add(s3_user)
     db_session.commit()
 

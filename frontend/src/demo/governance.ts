@@ -1,5 +1,7 @@
 import type { ConnectionAccessGrant } from "../api/accountAccess";
 import type { S3Account } from "../api/accounts";
+import type { AccountFeatureOverrides, ConnectionFeatureOverrides } from "../api/featureOverrides";
+import { mergeFeatureOverrides } from "../api/featureOverrides";
 import type { StorageEndpoint } from "../api/storageEndpoints";
 import type { NativeS3Access } from "../api/nativeS3Access";
 import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, refreshConnectionDetails, settings, tools, type DemoConnection, type DemoGroup, type DemoState, type DemoUser } from "./state";
@@ -179,13 +181,19 @@ export function governance(c: DemoRequest): Response | undefined {
         rgw_user_count: null, rgw_user_uids: null, rgw_topic_count: null, rgw_topics: null,
         storage_endpoint_id: endpoint.id, storage_endpoint_name: endpoint.name, storage_endpoint_url: endpoint.endpoint_url,
         storage_endpoint_is_default: endpoint.is_default, storage_endpoint_capabilities: endpoint.capabilities,
-        allow_bucket_quota_management: true, allow_access_key_metadata: null, allow_access_key_expiration: null,
-        allow_activity_history: null, allow_rgw_usage_metrics: null, allow_cost_estimation: null,
-        allow_bucket_usage_stats: null, allow_bucket_usage_stats_collection: null, allow_multisite_endpoint_switching: null,
-        allow_manager_browser_data_access_for_all_admins: null };
+        feature_overrides: { bucket_quota_management: true } };
       state.accounts.push(account); state.iam[id] = emptyIam();
     }
-    if ((creatingAccount || method === "PATCH") && account) { Object.assign(account, body as Partial<S3Account>); synchronizeLinks(c, "accounts"); return json(accountView(c, account), creatingAccount ? 201 : 200); }
+    if ((creatingAccount || method === "PATCH") && account) {
+      const { feature_overrides, ...accountFields } = body;
+      Object.assign(account, accountFields, {
+        feature_overrides: mergeFeatureOverrides(
+          account.feature_overrides,
+          feature_overrides as AccountFeatureOverrides | undefined,
+        ),
+      });
+      synchronizeLinks(c, "accounts"); return json(accountView(c, account), creatingAccount ? 201 : 200);
+    }
     if (method === "DELETE" && account) {
       if (state.buckets.some(b => b.accountId === account.id)) throw new DemoError(409, "Delete this account's buckets first");
       state.accounts = state.accounts.filter(a => a !== account); synchronizeLinks(c, "accounts"); return done();
@@ -261,7 +269,7 @@ export function governance(c: DemoRequest): Response | undefined {
         region: typeof body.region === "string" ? body.region : endpoint?.region ?? null,
         force_path_style: body.force_path_style === true,
         verify_tls: body.verify_tls !== false,
-        allow_activity_history: null,
+        feature_overrides: {},
         created_by_user_id: c.user.id,
         created_by_email: c.user.email,
         created_by_full_name: c.user.full_name,
@@ -284,7 +292,14 @@ export function governance(c: DemoRequest): Response | undefined {
       state.connections.push(created); return json(connectionView(state, created), 201);
     }
     if (method === "PATCH" && connection) {
-      Object.assign(connection, body, { access_key_id: "DEMO_NOT_A_REAL_KEY" });
+      const { feature_overrides, ...connectionFields } = body;
+      Object.assign(connection, connectionFields, {
+        feature_overrides: mergeFeatureOverrides(
+          connection.feature_overrides,
+          feature_overrides as ConnectionFeatureOverrides | undefined,
+        ),
+        access_key_id: "DEMO_NOT_A_REAL_KEY",
+      });
       connection.user_details = delegatedConnectionLinks(connection.user_details, state.users.map(demoConnectionUser),
         body.user_ids, body.browser_user_ids);
       connection.group_details = delegatedConnectionLinks(connection.group_details, state.groups.map(({ id, name, description, avatar }) => ({ id, name, description, avatar })),

@@ -1724,30 +1724,28 @@ def test_update_user_persists_privileged_target_grants(db_session, monkeypatch):
     created = service.create_user(S3UserCreate(name="Privileged", uid="privileged-target", rgw_tenant="", storage_endpoint_id=endpoint.id))
     record = db_session.get(S3User, created.id)
     assert record is not None
-    assert record.allow_bucket_quota_management is None
-    assert record.allow_access_key_management is None
-    assert record.allow_bucket_usage_stats is None
-    assert record.allow_bucket_usage_stats_collection is None
+    assert record.feature_overrides == {}
 
     updated = S3UserUpdateService(db_session).update_user(
         created.id,
         S3UserUpdate(
-            allow_bucket_quota_management=True,
-            allow_access_key_management=True,
-            allow_bucket_usage_stats=True,
-            allow_bucket_usage_stats_collection=True,
+            feature_overrides={
+                "bucket_quota_management": True,
+                "ceph_s3_user_keys": True,
+                "bucket_usage_stats": True,
+                "bucket_usage_stats_collection": True,
+            },
         ),
     )
 
-    assert updated.allow_bucket_quota_management is True
-    assert updated.allow_access_key_management is True
-    assert updated.allow_bucket_usage_stats is True
-    assert updated.allow_bucket_usage_stats_collection is True
+    assert updated.feature_overrides == {
+        "bucket_quota_management": True,
+        "ceph_s3_user_keys": True,
+        "bucket_usage_stats": True,
+        "bucket_usage_stats_collection": True,
+    }
     db_session.refresh(record)
-    assert record.allow_bucket_quota_management is True
-    assert record.allow_access_key_management is True
-    assert record.allow_bucket_usage_stats is True
-    assert record.allow_bucket_usage_stats_collection is True
+    assert record.feature_overrides == updated.feature_overrides
 
 
 def test_update_user_explicit_null_clears_email(db_session, monkeypatch):
@@ -2037,7 +2035,7 @@ def test_update_user_combines_verified_settings_capture_and_compensation(
     monkeypatch.setattr(fake, "get_user_by_access_key", read_admin)
     monkeypatch.setattr(fake, "set_user_quota", write_quota)
     monkeypatch.setattr(fake, "update_user", write_limit)
-    payload = S3UserUpdate(allow_bucket_usage_stats=True, max_buckets=12, quota_max_objects=25)
+    payload = S3UserUpdate(feature_overrides={"bucket_usage_stats": True}, max_buckets=12, quota_max_objects=25)
     if commit_fails:
         with fail_next_transaction_commit(db_session):
             with pytest.raises(RuntimeError, match="commit failed"):
@@ -2056,7 +2054,7 @@ def test_update_user_combines_verified_settings_capture_and_compensation(
     db_session.expire_all()
     record = db_session.get(S3User, created.id)
     assert record is not None
-    assert record.allow_bucket_usage_stats is (None if commit_fails else True)
+    assert record.feature_overrides.get("bucket_usage_stats") is (None if commit_fails else True)
 
 
 def test_update_user_combined_settings_reject_incomplete_limit_before_quota_mutation(db_session, monkeypatch):

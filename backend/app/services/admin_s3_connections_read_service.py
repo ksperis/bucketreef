@@ -141,7 +141,7 @@ class AdminS3ConnectionsReadService:
             region=details.region,
             force_path_style=details.force_path_style,
             verify_tls=details.verify_tls,
-            allow_activity_history=conn.allow_activity_history,
+            feature_overrides=dict(conn.feature_overrides or {}),
             created_by_user_id=conn.created_by_user_id,
             created_by_email=created_by_user.email if created_by_user else None,
             created_by_full_name=created_by_user.full_name if created_by_user else None,

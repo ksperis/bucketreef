@@ -55,7 +55,7 @@ const makeConnection = (
   region: null,
   force_path_style: false,
   verify_tls: true,
-  allow_activity_history: null,
+  feature_overrides: {},
   created_by_user_id: 1,
   created_by_email: "owner@example.test",
   created_by_full_name: null,

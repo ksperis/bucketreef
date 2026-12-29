@@ -4,6 +4,8 @@
  */
 import type { S3UserAccessKey } from "../api/s3Users";
 import type { S3UserAccessGrant } from "../api/accountAccess";
+import type { UserFeatureOverrides } from "../api/featureOverrides";
+import { mergeFeatureOverrides } from "../api/featureOverrides";
 import type { TagColorKey, TagDefinitionSummary, TagScope } from "../api/tags";
 import type { DemoS3User } from "./state";
 import { DemoError, done, json, required, requireRgwUserManagerAccess, type DemoRequest } from "./http";
@@ -15,17 +17,7 @@ const editableFields = [
   "email",
   "quota_max_objects",
   "max_buckets",
-  "allow_bucket_quota_management",
-  "allow_access_key_management",
-  "allow_access_key_metadata",
-  "allow_access_key_expiration",
-  "allow_activity_history",
-  "allow_rgw_usage_metrics",
-  "allow_cost_estimation",
-  "allow_bucket_usage_stats",
-  "allow_bucket_usage_stats_collection",
-  "allow_multisite_endpoint_switching",
-  "allow_manager_browser_data_access_for_all_admins",
+  "feature_overrides",
 ] as const satisfies ReadonlyArray<keyof DemoS3User>;
 
 function updateAssociations(c: DemoRequest, user: DemoS3User): void {
@@ -109,7 +101,14 @@ function updateQuota(user: DemoS3User, body: Record<string, unknown>): void {
 
 function updateUser(c: DemoRequest, user: DemoS3User): Response {
   for (const field of editableFields) {
+    if (field === "feature_overrides") continue;
     if (field in c.body) Object.assign(user, { [field]: c.body[field] });
+  }
+  if ("feature_overrides" in c.body) {
+    user.feature_overrides = mergeFeatureOverrides(
+      user.feature_overrides,
+      c.body.feature_overrides as UserFeatureOverrides | undefined,
+    );
   }
   updateQuota(user, c.body);
   updateTags(c, user);

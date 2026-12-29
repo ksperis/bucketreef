@@ -9,6 +9,7 @@ import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { UserAvatarDescriptor } from "./users";
 import type { AccessKeyMetadata } from "./accessKeyContracts";
+import type { UserFeatureOverrides } from "./featureOverrides";
 
 export type S3User = {
   id: number;
@@ -30,17 +31,7 @@ export type S3User = {
   storage_endpoint_name: string;
   storage_endpoint_url: string;
   bucket_count: number | null;
-  allow_bucket_quota_management: boolean | null;
-  allow_access_key_management: boolean | null;
-  allow_access_key_metadata: boolean | null;
-  allow_access_key_expiration: boolean | null;
-  allow_activity_history: boolean | null;
-  allow_rgw_usage_metrics: boolean | null;
-  allow_cost_estimation: boolean | null;
-  allow_bucket_usage_stats: boolean | null;
-  allow_bucket_usage_stats_collection: boolean | null;
-  allow_multisite_endpoint_switching: boolean | null;
-  allow_manager_browser_data_access_for_all_admins: boolean | null;
+  feature_overrides: UserFeatureOverrides;
 };
 
 export type S3UserUserLink = S3UserAccessGrant & {
@@ -73,17 +64,7 @@ export type S3UserSummary = {
   storage_endpoint_id: number;
   storage_endpoint_name: string;
   storage_endpoint_url: string;
-  allow_bucket_quota_management: boolean | null;
-  allow_access_key_management: boolean | null;
-  allow_access_key_metadata: boolean | null;
-  allow_access_key_expiration: boolean | null;
-  allow_activity_history: boolean | null;
-  allow_rgw_usage_metrics: boolean | null;
-  allow_cost_estimation: boolean | null;
-  allow_bucket_usage_stats: boolean | null;
-  allow_bucket_usage_stats_collection: boolean | null;
-  allow_multisite_endpoint_switching: boolean | null;
-  allow_manager_browser_data_access_for_all_admins: boolean | null;
+  feature_overrides: UserFeatureOverrides;
 };
 
 type CreateS3UserPayload = {
@@ -97,13 +78,6 @@ type CreateS3UserPayload = {
   max_buckets?: number | null;
   storage_endpoint_id: number;
   tags?: TagDefinitionInput[];
-  allow_bucket_quota_management?: boolean | null;
-  allow_access_key_management?: boolean | null;
-  allow_access_key_metadata?: boolean | null;
-  allow_access_key_expiration?: boolean | null;
-  allow_activity_history?: boolean | null;
-  allow_rgw_usage_metrics?: boolean | null;
-  allow_cost_estimation?: boolean | null;
 };
 
 type ImportS3UserPayload = {
@@ -124,17 +98,7 @@ export type UpdateS3UserPayload = {
   quota_max_objects?: number | null;
   max_buckets?: number | null;
   tags?: TagDefinitionInput[];
-  allow_bucket_quota_management?: boolean | null;
-  allow_access_key_management?: boolean | null;
-  allow_access_key_metadata?: boolean | null;
-  allow_access_key_expiration?: boolean | null;
-  allow_activity_history?: boolean | null;
-  allow_rgw_usage_metrics?: boolean | null;
-  allow_cost_estimation?: boolean | null;
-  allow_bucket_usage_stats?: boolean | null;
-  allow_bucket_usage_stats_collection?: boolean | null;
-  allow_multisite_endpoint_switching?: boolean | null;
-  allow_manager_browser_data_access_for_all_admins?: boolean | null;
+  feature_overrides?: UserFeatureOverrides;
 };
 
 export type S3UserAccessKey = AccessKeyMetadata & {

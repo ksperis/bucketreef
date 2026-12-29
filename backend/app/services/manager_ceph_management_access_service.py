@@ -22,6 +22,7 @@ from app.models.storage_endpoint import StorageEndpointAdminOpsPermissions
 from app.services import app_settings_service
 from app.services.effective_access_contracts import ResolvedUserAccess
 from app.services.effective_access_service import EffectiveAccessService
+from app.services.feature_policy_service import resource_feature_override
 from app.services.manager_tool_access import MANAGER_TOOL_ROLES
 from app.services.rgw_admin import get_rgw_admin_client
 from app.services.s3_execution_context import S3ExecutionContext
@@ -95,7 +96,7 @@ class ManagerCephManagementAccessService:
         resource = self.db.scalar(select(S3Account).where(S3Account.id == account_id))
         if resource is None or not resolve_feature_policy(
             policies.bucket_quota_management,
-            resource.allow_bucket_quota_management,
+            resource_feature_override(resource, "bucket_quota_management"),
         ).enabled:
             return self._deny(
                 "Bucket quota management is not enabled for this resource"
@@ -123,7 +124,7 @@ class ManagerCephManagementAccessService:
         if operation == "bucket_quota":
             enabled = resolve_feature_policy(
                 policies.bucket_quota_management,
-                resource.allow_bucket_quota_management,
+                resource_feature_override(resource, "bucket_quota_management"),
             ).enabled
             if not enabled:
                 return self._deny(
@@ -132,7 +133,7 @@ class ManagerCephManagementAccessService:
         else:
             enabled = resolve_feature_policy(
                 policies.ceph_s3_user_keys,
-                resource.allow_access_key_management,
+                resource_feature_override(resource, "ceph_s3_user_keys"),
             ).enabled
             if not enabled:
                 return self._deny(

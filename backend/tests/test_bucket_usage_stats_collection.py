@@ -68,7 +68,7 @@ def test_collection_selects_only_opted_in_due_buckets_oldest_first(db_session, m
         rgw_access_key="ak-1",
         rgw_secret_key="sk-1",
         storage_endpoint_id=7,
-        allow_bucket_usage_stats_collection=True,
+        feature_overrides={"bucket_usage_stats_collection": True},
     )
     targeted_without_opt_in = S3Account(
         id=2,
@@ -87,8 +87,10 @@ def test_collection_selects_only_opted_in_due_buckets_oldest_first(db_session, m
         rgw_access_key="ak-3",
         rgw_secret_key="sk-3",
         storage_endpoint_id=7,
-        allow_bucket_usage_stats=False,
-        allow_bucket_usage_stats_collection=True,
+        feature_overrides={
+            "bucket_usage_stats": False,
+            "bucket_usage_stats_collection": True,
+        },
     )
     opted_in_user = S3User(
         id=4,
@@ -98,8 +100,10 @@ def test_collection_selects_only_opted_in_due_buckets_oldest_first(db_session, m
         rgw_access_key="user-ak",
         rgw_secret_key="user-sk",
         storage_endpoint_id=7,
-        allow_bucket_usage_stats=True,
-        allow_bucket_usage_stats_collection=True,
+        feature_overrides={
+            "bucket_usage_stats": True,
+            "bucket_usage_stats_collection": True,
+        },
     )
     now = utcnow()
     db_session.add_all([
@@ -171,7 +175,7 @@ def test_collection_only_skips_operational_bucket_listing_failures(db_session, m
         rgw_access_key="ak-1",
         rgw_secret_key="sk-1",
         storage_endpoint_id=7,
-        allow_bucket_usage_stats_collection=True,
+        feature_overrides={"bucket_usage_stats_collection": True},
     )
     db_session.add_all([endpoint, account])
     db_session.commit()
@@ -221,7 +225,7 @@ def test_collection_keeps_s3_io_outside_transaction_and_busy_retry_does_not_repe
         rgw_access_key="ak-1",
         rgw_secret_key="sk-1",
         storage_endpoint_id=7,
-        allow_bucket_usage_stats_collection=True,
+        feature_overrides={"bucket_usage_stats_collection": True},
     )
     db_session.add_all([endpoint, account])
     db_session.commit()

@@ -76,7 +76,7 @@ class S3Connection(Base):
     is_active = Column(Boolean, nullable=False, default=True, server_default="1")
     access_manager = Column(Boolean, nullable=False, default=False, server_default="0")
     access_browser = Column(Boolean, nullable=False, default=True, server_default="1")
-    allow_activity_history = Column(Boolean, default=None, nullable=True)
+    feature_overrides = Column(JSON, nullable=False, server_default="{}")
     remediation_required = Column(Boolean, nullable=False, default=False, server_default="0")
     remediation_reason = Column(String, nullable=True)
     server_managed = Column(Boolean, nullable=False, default=False, server_default="0")

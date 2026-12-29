@@ -365,7 +365,7 @@ describe("s3ConnectionFormModel", () => {
         region: "eu-west-3",
         force_path_style: true,
         verify_tls: false,
-        allow_activity_history: true,
+        feature_overrides: { activity_history: true },
       },
     });
     const withoutCredentialRotation = prepareUpdateAdminS3ConnectionPayload({

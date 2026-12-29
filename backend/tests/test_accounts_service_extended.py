@@ -538,19 +538,19 @@ def test_update_account_rejects_endpoint_move_into_name_collision(db_session):
 def test_update_account_persists_privileged_bucket_quota_grant(db_session, monkeypatch):
     endpoint = _seed_endpoint(db_session, name="ceph-target-grant", is_default=True)
     account = _seed_account(db_session, endpoint.id, name="target-grant-acc", rgw_account_id="RGW-TARGET-GRANT")
-    assert account.allow_bucket_quota_management is None
+    assert account.feature_overrides == {}
 
     service = _update_service(db_session)
     monkeypatch.setattr(service.metrics, "get_quota_bytes", lambda *args, **kwargs: (None, None))
 
     updated = service.update_account(
         account.id,
-        S3AccountUpdate(allow_bucket_quota_management=True),
+        S3AccountUpdate(feature_overrides={"bucket_quota_management": True}),
     )
 
-    assert updated.allow_bucket_quota_management is True
+    assert updated.feature_overrides == {"bucket_quota_management": True}
     db_session.refresh(account)
-    assert account.allow_bucket_quota_management is True
+    assert account.feature_overrides == {"bucket_quota_management": True}
 
 
 def test_update_account_persists_project_usage_feature_overrides(db_session, monkeypatch):
@@ -562,19 +562,21 @@ def test_update_account_persists_project_usage_feature_overrides(db_session, mon
     updated = service.update_account(
         account.id,
         S3AccountUpdate(
-            allow_rgw_usage_metrics=False,
-            allow_bucket_usage_stats=True,
-            allow_bucket_usage_stats_collection=True,
+            feature_overrides={
+                "rgw_usage_metrics": False,
+                "bucket_usage_stats": True,
+                "bucket_usage_stats_collection": True,
+            },
         ),
     )
 
-    assert updated.allow_rgw_usage_metrics is False
-    assert updated.allow_bucket_usage_stats is True
-    assert updated.allow_bucket_usage_stats_collection is True
+    assert updated.feature_overrides == {
+        "rgw_usage_metrics": False,
+        "bucket_usage_stats": True,
+        "bucket_usage_stats_collection": True,
+    }
     db_session.refresh(account)
-    assert account.allow_rgw_usage_metrics is False
-    assert account.allow_bucket_usage_stats is True
-    assert account.allow_bucket_usage_stats_collection is True
+    assert account.feature_overrides == updated.feature_overrides
 
 
 def test_update_account_restores_remote_limit_when_combined_local_override_fails(db_session, monkeypatch):
@@ -592,7 +594,7 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
     monkeypatch.setattr(service.rgw_context, "admin_for_endpoint", lambda *_args, **_kwargs: admin)
 
     def fail_local_update(_account, payload: S3AccountUpdate, **_kwargs):
-        assert payload.allow_bucket_usage_stats is True
+        assert payload.feature_overrides == {"bucket_usage_stats": True}
         raise RuntimeError("simulated local update failure")
 
     monkeypatch.setattr(service, "_persist_update", fail_local_update)
@@ -601,7 +603,7 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
         service.update_account(
             account.id,
             S3AccountUpdate(
-                allow_bucket_usage_stats=True,
+                feature_overrides={"bucket_usage_stats": True},
                 max_buckets=12,
             ),
         )
@@ -609,7 +611,7 @@ def test_update_account_restores_remote_limit_when_combined_local_override_fails
     assert admin.limit_calls == [(account.rgw_account_id, {"max_buckets": 12}), (account.rgw_account_id, {"max_buckets": 7})]
     assert admin.account_payload["max_buckets"] == 7
     db_session.refresh(account)
-    assert account.allow_bucket_usage_stats is None
+    assert account.feature_overrides == {}
 
 
 def test_update_account_restores_combined_remote_settings_when_local_commit_fails(db_session, monkeypatch):

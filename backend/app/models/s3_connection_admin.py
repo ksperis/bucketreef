@@ -12,6 +12,7 @@ from pydantic import model_validator
 from app.models.account_access import ConnectionAccessGrant
 from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel, reject_explicit_null_fields
+from app.models.managed_resource_features import ConnectionFeatureKey
 from app.models.pagination import PaginatedResponse
 from app.models.s3_connection import (
     S3ConnectionCreationPayload,
@@ -52,7 +53,7 @@ class S3ConnectionUserDetail(UserAssociationDetail, ConnectionAccessGrant):
 class S3ConnectionAdminItem(S3ConnectionViewFields):
     execution_status: S3ConnectionExecutionStatus
     remediation_reason: Optional[str]
-    allow_activity_history: Optional[bool]
+    feature_overrides: dict[ConnectionFeatureKey, bool | None]
     created_by_email: Optional[str]
     created_by_full_name: Optional[str]
     created_by_avatar: Optional[UserAvatar]
@@ -79,7 +80,7 @@ class S3ConnectionAdminUpdate(S3ConnectionUpdateFields):
     browser_group_ids: Optional[list[int]] = None
     browser_user_ids: Optional[list[int]] = None
     remediation_action: Optional[Literal["activate_manager"]] = None
-    allow_activity_history: Optional[bool] = None
+    feature_overrides: dict[ConnectionFeatureKey, bool | None] | None = None
     credentials: Optional[S3ConnectionCredentialsUpdate] = None
 
     @model_validator(mode="after")

@@ -27,17 +27,7 @@ function makeUser(overrides: Partial<S3User> = {}): S3User {
     storage_endpoint_name: "Ceph",
     storage_endpoint_url: "https://rgw.example.test",
     bucket_count: 0,
-    allow_bucket_quota_management: null,
-    allow_access_key_management: null,
-    allow_access_key_metadata: null,
-    allow_access_key_expiration: null,
-    allow_activity_history: null,
-    allow_rgw_usage_metrics: null,
-    allow_cost_estimation: null,
-    allow_bucket_usage_stats: null,
-    allow_bucket_usage_stats_collection: null,
-    allow_multisite_endpoint_switching: null,
-    allow_manager_browser_data_access_for_all_admins: null,
+    feature_overrides: {},
     ...overrides,
   };
 }
@@ -49,7 +39,7 @@ describe("adminS3UserForm", () => {
       description: "Analytics ingest user",
       quota_max_size_bytes: 0.5 * 1024 ** 3,
       quota_max_objects: 42,
-      allow_access_key_management: true,
+      feature_overrides: { ceph_s3_user_keys: true },
       user_links: [{
         user_id: 7,
         user_email: "ui@example.test",
@@ -99,15 +89,19 @@ describe("adminS3UserForm", () => {
       tags: [],
       user_links: [{ user_id: 7, manager_access: true, allow_manager_browser_data_access: true }],
       group_links: [],
-      allow_bucket_usage_stats: true,
-      allow_bucket_usage_stats_collection: false,
+      feature_overrides: {
+        bucket_usage_stats: true,
+        bucket_usage_stats_collection: false,
+      },
       quota_max_size_bytes: 2 * 1024 ** 3,
       quota_max_objects: 100,
     });
 
     expect(adminS3UserPayload(form, baseline, false, false, true)).toEqual(expect.objectContaining({
-      allow_bucket_quota_management: true,
-      allow_access_key_management: null,
+      feature_overrides: expect.objectContaining({
+        bucket_quota_management: true,
+        ceph_s3_user_keys: null,
+      }),
     }));
     expect(adminS3UserPayload(form, baseline, false, false, true)).not.toHaveProperty("quota_max_size_bytes");
   });

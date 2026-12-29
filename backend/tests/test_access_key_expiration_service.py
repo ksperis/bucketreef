@@ -111,8 +111,10 @@ def _s3_user(db_session, endpoint: StorageEndpoint) -> S3User:
         rgw_access_key="AK-INTERFACE",
         rgw_secret_key="SK-INTERFACE",
         storage_endpoint_id=endpoint.id,
-        allow_access_key_management=False,
-        allow_access_key_expiration=False,
+        feature_overrides={
+            "ceph_s3_user_keys": False,
+            "access_key_expiration": False,
+        },
     )
     db_session.add(user)
     db_session.flush()
@@ -559,7 +561,7 @@ def test_due_iam_key_is_disabled_and_confirmed(db_session, monkeypatch):
         rgw_access_key="AK-ROOT",
         rgw_secret_key="SK-ROOT",
         storage_endpoint_id=endpoint.id,
-        allow_access_key_expiration=False,
+        feature_overrides={"access_key_expiration": False},
     )
     db_session.add(account)
     db_session.flush()

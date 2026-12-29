@@ -171,7 +171,7 @@ def test_manager_rgw_metrics_honor_s3_user_override(monkeypatch, db_session, dep
         rgw_access_key="AK-S3U-METRICS",
         rgw_secret_key="SK-S3U-METRICS",
         storage_endpoint=endpoint,
-        allow_rgw_usage_metrics=False,
+        feature_overrides={"rgw_usage_metrics": False},
     )
     actor = User(
         email="s3-user-metrics-policy@example.com",
@@ -191,7 +191,7 @@ def test_manager_rgw_metrics_honor_s3_user_override(monkeypatch, db_session, dep
     assert exc.value.status_code == 403
     assert str(exc.value.detail) == "RGW traffic and usage metrics are disabled"
 
-    s3_user.allow_rgw_usage_metrics = True
+    s3_user.feature_overrides = {"rgw_usage_metrics": True}
     db_session.commit()
 
     assert dependency(context=context, actor=actor, db=db_session) is actor

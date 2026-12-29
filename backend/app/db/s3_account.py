@@ -78,20 +78,7 @@ class S3Account(Base):
         nullable=False,
         server_default="0",
     )
-    allow_bucket_quota_management = Column(Boolean, default=None, nullable=True)
-    allow_access_key_metadata = Column(Boolean, default=None, nullable=True)
-    allow_access_key_expiration = Column(Boolean, default=None, nullable=True)
-    allow_activity_history = Column(Boolean, default=None, nullable=True)
-    allow_rgw_usage_metrics = Column(Boolean, default=None, nullable=True)
-    allow_cost_estimation = Column(Boolean, default=None, nullable=True)
-    allow_bucket_usage_stats = Column(Boolean, default=None, nullable=True)
-    allow_bucket_usage_stats_collection = Column(Boolean, default=None, nullable=True)
-    allow_multisite_endpoint_switching = Column(Boolean, default=None, nullable=True)
-    allow_manager_browser_data_access_for_all_admins = Column(
-        Boolean,
-        default=None,
-        nullable=True,
-    )
+    feature_overrides = Column(JSON, nullable=False, server_default="{}")
 
     storage_endpoint = relationship("StorageEndpoint", lazy="joined")
 

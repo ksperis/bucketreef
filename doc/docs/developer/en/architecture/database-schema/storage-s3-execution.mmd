@@ -122,16 +122,7 @@ erDiagram
         boolean portal_settings_delegated "NN; default=0"
         boolean portal_collaborator_role_management_delegated "NN; default=0"
         boolean portal_collaborator_addition_delegated "NN; default=0"
-        boolean allow_bucket_quota_management
-        boolean allow_access_key_metadata
-        boolean allow_access_key_expiration
-        boolean allow_activity_history
-        boolean allow_rgw_usage_metrics
-        boolean allow_cost_estimation
-        boolean allow_bucket_usage_stats
-        boolean allow_bucket_usage_stats_collection
-        boolean allow_multisite_endpoint_switching
-        boolean allow_manager_browser_data_access_for_all_admins
+        json feature_overrides "NN; default={}"
     }
     s3_account_import_intents {
         integer id PK "NN"
@@ -198,17 +189,7 @@ erDiagram
         integer storage_endpoint_id FK "NN"
         integer storage_allocation_id FK
         bigint allocated_quota_bytes
-        boolean allow_bucket_quota_management
-        boolean allow_access_key_management
-        boolean allow_access_key_metadata
-        boolean allow_access_key_expiration
-        boolean allow_activity_history
-        boolean allow_rgw_usage_metrics
-        boolean allow_cost_estimation
-        boolean allow_bucket_usage_stats
-        boolean allow_bucket_usage_stats_collection
-        boolean allow_multisite_endpoint_switching
-        boolean allow_manager_browser_data_access_for_all_admins
+        json feature_overrides "NN; default={}"
     }
     s3_user_import_intents {
         integer id PK "NN"
@@ -250,7 +231,7 @@ erDiagram
         boolean is_active "NN; default=1"
         boolean access_manager "NN; default=0"
         boolean access_browser "NN; default=1"
-        boolean allow_activity_history
+        json feature_overrides "NN; default={}"
         boolean remediation_required "NN; default=0"
         varchar remediation_reason
         boolean server_managed "NN; default=0"

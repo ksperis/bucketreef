@@ -10,6 +10,7 @@ import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { UserAvatarDescriptor } from "./users";
 import type { AccountAccessGrant } from "./accountAccess";
+import type { AccountFeatureOverrides } from "./featureOverrides";
 
 export type AccountUserLink = AccountAccessGrant & {
   user_id: number;
@@ -65,16 +66,7 @@ export type S3Account = {
   storage_endpoint_url: string;
   storage_endpoint_is_default: boolean;
   storage_endpoint_capabilities: Record<string, boolean>;
-  allow_bucket_quota_management: boolean | null;
-  allow_access_key_metadata: boolean | null;
-  allow_access_key_expiration: boolean | null;
-  allow_activity_history: boolean | null;
-  allow_rgw_usage_metrics: boolean | null;
-  allow_cost_estimation: boolean | null;
-  allow_bucket_usage_stats: boolean | null;
-  allow_bucket_usage_stats_collection: boolean | null;
-  allow_multisite_endpoint_switching: boolean | null;
-  allow_manager_browser_data_access_for_all_admins: boolean | null;
+  feature_overrides: AccountFeatureOverrides;
 };
 
 export type S3AccountSummary = {
@@ -93,16 +85,7 @@ export type S3AccountSummary = {
   storage_endpoint_url: string;
   storage_endpoint_is_default: boolean;
   storage_endpoint_capabilities: Record<string, boolean>;
-  allow_bucket_quota_management: boolean | null;
-  allow_access_key_metadata: boolean | null;
-  allow_access_key_expiration: boolean | null;
-  allow_activity_history: boolean | null;
-  allow_rgw_usage_metrics: boolean | null;
-  allow_cost_estimation: boolean | null;
-  allow_bucket_usage_stats: boolean | null;
-  allow_bucket_usage_stats_collection: boolean | null;
-  allow_multisite_endpoint_switching: boolean | null;
-  allow_manager_browser_data_access_for_all_admins: boolean | null;
+  feature_overrides: AccountFeatureOverrides;
 };
 
 type PaginatedS3AccountsResponse = PaginatedResponse<S3Account>;
@@ -166,16 +149,7 @@ type UpdateS3AccountPayload = {
   email?: string | null;
   storage_endpoint_id?: number;
   tags?: TagDefinitionInput[];
-  allow_bucket_quota_management?: boolean | null;
-  allow_access_key_metadata?: boolean | null;
-  allow_access_key_expiration?: boolean | null;
-  allow_activity_history?: boolean | null;
-  allow_rgw_usage_metrics?: boolean | null;
-  allow_cost_estimation?: boolean | null;
-  allow_bucket_usage_stats?: boolean | null;
-  allow_bucket_usage_stats_collection?: boolean | null;
-  allow_multisite_endpoint_switching?: boolean | null;
-  allow_manager_browser_data_access_for_all_admins?: boolean | null;
+  feature_overrides?: AccountFeatureOverrides;
 };
 
 export async function updateS3Account(accountId: number, payload: UpdateS3AccountPayload): Promise<S3Account> {

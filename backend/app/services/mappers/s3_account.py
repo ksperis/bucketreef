@@ -66,17 +66,6 @@ def s3_account_from_db(
         storage_endpoint_url=storage_endpoint.endpoint_url,
         storage_endpoint_is_default=storage_endpoint.is_default,
         storage_endpoint_capabilities=storage_endpoint_capabilities,
-        allow_bucket_quota_management=account.allow_bucket_quota_management,
-        allow_access_key_metadata=account.allow_access_key_metadata,
-        allow_access_key_expiration=account.allow_access_key_expiration,
-        allow_activity_history=account.allow_activity_history,
-        allow_rgw_usage_metrics=account.allow_rgw_usage_metrics,
-        allow_cost_estimation=account.allow_cost_estimation,
-        allow_bucket_usage_stats=account.allow_bucket_usage_stats,
-        allow_bucket_usage_stats_collection=account.allow_bucket_usage_stats_collection,
-        allow_multisite_endpoint_switching=account.allow_multisite_endpoint_switching,
-        allow_manager_browser_data_access_for_all_admins=(
-            account.allow_manager_browser_data_access_for_all_admins
-        ),
+        feature_overrides=dict(account.feature_overrides or {}),
         tags=tags,
     )

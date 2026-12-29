@@ -26,16 +26,14 @@ class ResourceFeature:
     """One persisted feature-override axis shared by the resource editors.
 
     ``key`` is the ``feature_overrides`` JSON key and the resolved-state key;
-    ``legacy_column`` is the tri-state ORM column that stores the override
-    until the JSON storage switchover; ``policy_attr`` names the attribute on
-    the policy model of ``policy_group`` when it differs from ``key`` (the
-    project-collection policies expose ``bucket_usage_stats``).
+    ``policy_attr`` names the attribute on the policy model of
+    ``policy_group`` when it differs from ``key`` (the project-collection
+    policies expose ``bucket_usage_stats``).
     """
 
     key: str
     policy_group: str
     resource_kinds: frozenset[str]
-    legacy_column: str
     policy_attr: str | None = None
 
     @property
@@ -63,67 +61,56 @@ RESOURCE_FEATURES: tuple[ResourceFeature, ...] = (
         "bucket_quota_management",
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_bucket_quota_management",
     ),
     ResourceFeature(
         "ceph_s3_user_keys",
         MANAGER_FEATURE_GROUP,
         frozenset({USER_RESOURCE_KIND}),
-        "allow_access_key_management",
     ),
     ResourceFeature(
         "access_key_metadata",
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_access_key_metadata",
     ),
     ResourceFeature(
         "access_key_expiration",
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_access_key_expiration",
     ),
     ResourceFeature(
         "cost_estimation",
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_cost_estimation",
     ),
     ResourceFeature(
         "manager_browser_data_access",
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_manager_browser_data_access_for_all_admins",
     ),
     ResourceFeature(
         "activity_history",
         MANAGER_FEATURE_GROUP,
         ALL_RESOURCE_KINDS,
-        "allow_activity_history",
     ),
     ResourceFeature(
         "rgw_usage_metrics",
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_rgw_usage_metrics",
     ),
     ResourceFeature(
         MULTISITE_ENDPOINT_SWITCHING_FEATURE,
         MANAGER_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_multisite_endpoint_switching",
     ),
     ResourceFeature(
         "bucket_usage_stats",
         PROJECT_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_bucket_usage_stats",
     ),
     ResourceFeature(
         "bucket_usage_stats_collection",
         PROJECT_COLLECTION_FEATURE_GROUP,
         ACCOUNT_AND_USER_KINDS,
-        "allow_bucket_usage_stats_collection",
         policy_attr="bucket_usage_stats",
     ),
 )
@@ -172,14 +159,44 @@ ManagerUsageMetricsResource = ManagerSubjectResource
 ProjectUsageResource = ManagerSubjectResource
 
 
+def resource_feature_override(
+    resource: S3Account | S3User | S3Connection | None,
+    feature_key: str,
+) -> bool | None:
+    """Read one persisted feature override; an absent key inherits the policy."""
+    if resource is None:
+        return None
+    return (resource.feature_overrides or {}).get(feature_key)
+
+
+def merge_feature_overrides(
+    current: dict | None,
+    patch: dict | None,
+) -> dict:
+    """Merge payload entries into the stored overrides.
+
+    A ``null`` (or missing) entry restores platform inheritance and is dropped
+    from the stored dictionary; booleans are explicit overrides.
+    """
+    merged = dict(current or {})
+    for key, value in (patch or {}).items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    return merged
+
+
 def _payload_overrides(
     payload: ApiModel,
     features: Sequence[ResourceFeature],
 ) -> list[tuple[ResourceFeature, bool | None]]:
+    patch = getattr(payload, "feature_overrides", None) or {}
+    features_by_key = {feature.key: feature for feature in features}
     return [
-        (feature, getattr(payload, feature.legacy_column))
-        for feature in features
-        if feature.legacy_column in payload.model_fields_set
+        (features_by_key[key], value)
+        for key, value in patch.items()
+        if key in features_by_key
     ]
 
 
@@ -195,7 +212,7 @@ def _validate_overrides(
         if (
             value is True
             and getattr(policies, feature.policy_attribute) == FeaturePolicy.DISABLED
-            and (current is None or getattr(current, feature.legacy_column) is not True)
+            and resource_feature_override(current, feature.key) is not True
         ):
             raise ValueError(error_message)
 
@@ -205,9 +222,13 @@ def apply_resource_feature_overrides(
     resource: S3Account | S3User | S3Connection,
 ) -> None:
     """Persist only feature overrides explicitly present in an update payload."""
-    for feature in RESOURCE_FEATURES:
-        if feature.legacy_column in payload.model_fields_set:
-            setattr(resource, feature.legacy_column, getattr(payload, feature.legacy_column))
+    patch = getattr(payload, "feature_overrides", None)
+    if patch is None:
+        return
+    resource.feature_overrides = merge_feature_overrides(
+        resource.feature_overrides,
+        patch,
+    )
 
 
 def validate_multisite_endpoint_switching_override(
@@ -215,14 +236,18 @@ def validate_multisite_endpoint_switching_override(
     policies: ManagerFeaturePolicies,
     current: S3Account | S3User,
 ) -> None:
-    if "allow_multisite_endpoint_switching" not in payload.model_fields_set:
+    patch = getattr(payload, "feature_overrides", None) or {}
+    if MULTISITE_ENDPOINT_SWITCHING_FEATURE not in patch:
         return
-    value = getattr(payload, "allow_multisite_endpoint_switching")
+    value = patch[MULTISITE_ENDPOINT_SWITCHING_FEATURE]
     policy = policies.rgw_multisite_endpoint_switching
     if (
         value is True
         and policy == FeaturePolicy.DISABLED
-        and current.allow_multisite_endpoint_switching is not True
+        and resource_feature_override(
+            current,
+            MULTISITE_ENDPOINT_SWITCHING_FEATURE,
+        ) is not True
     ):
         raise ValueError("RGW multisite endpoint switching is disabled by the platform")
 
@@ -231,15 +256,10 @@ def multisite_endpoint_switching_resource_state(
     policies: ManagerFeaturePolicies,
     resource: S3Account | S3User | None,
 ) -> FeatureState:
-    if isinstance(resource, S3Account):
+    if isinstance(resource, (S3Account, S3User)):
         return resolve_feature_policy(
             policies.rgw_multisite_endpoint_switching,
-            resource.allow_multisite_endpoint_switching,
-        )
-    if isinstance(resource, S3User):
-        return resolve_feature_policy(
-            policies.rgw_multisite_endpoint_switching,
-            resource.allow_multisite_endpoint_switching,
+            resource_feature_override(resource, MULTISITE_ENDPOINT_SWITCHING_FEATURE),
         )
     return FeatureState(
         enabled=False,
@@ -268,7 +288,7 @@ def manager_browser_automatic_access_state(
     """Resolve the automatic all-administrators Manager Browser grant."""
     return resolve_feature_policy(
         policies.manager_browser_data_access,
-        resource.allow_manager_browser_data_access_for_all_admins,
+        resource_feature_override(resource, "manager_browser_data_access"),
     )
 
 
@@ -389,7 +409,7 @@ def manager_rgw_usage_metrics_state(
 ) -> FeatureState:
     return resolve_feature_policy(
         policies.rgw_usage_metrics,
-        resource.allow_rgw_usage_metrics if resource is not None else None,
+        resource_feature_override(resource, "rgw_usage_metrics"),
     )
 
 
@@ -399,7 +419,7 @@ def bucket_usage_stats_state(
 ) -> FeatureState:
     return resolve_feature_policy(
         policies.bucket_usage_stats,
-        resource.allow_bucket_usage_stats if resource is not None else None,
+        resource_feature_override(resource, "bucket_usage_stats"),
     )
 
 
@@ -409,7 +429,7 @@ def bucket_usage_stats_collection_state(
 ) -> FeatureState:
     return resolve_feature_policy(
         policies.bucket_usage_stats,
-        resource.allow_bucket_usage_stats_collection if resource is not None else None,
+        resource_feature_override(resource, "bucket_usage_stats_collection"),
     )
 
 
@@ -434,7 +454,10 @@ def manager_activity_state(
 ) -> FeatureState:
     if resource is None:
         return FeatureState(enabled=False, source="platform", blocked_reason="unsupported_context")
-    return resolve_feature_policy(policies.activity_history, resource.allow_activity_history)
+    return resolve_feature_policy(
+        policies.activity_history,
+        resource_feature_override(resource, "activity_history"),
+    )
 
 
 def manager_resource_states(policies: ManagerFeaturePolicies, resource: S3Account | S3User | None,
@@ -444,7 +467,7 @@ def manager_resource_states(policies: ManagerFeaturePolicies, resource: S3Accoun
     for feature in _resource_state_features():
         state = resolve_feature_policy(
             getattr(policies, feature.policy_attribute),
-            getattr(resource, feature.legacy_column, None),
+            resource_feature_override(resource, feature.key),
         )
         if resource is None and state.blocked_reason != "platform_disabled":
             state.enabled = False

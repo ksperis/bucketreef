@@ -254,7 +254,10 @@ def test_manager_activity_respects_resource_override(client, db_session, resourc
         resource = _s3_user("activity-disabled-user", db_session)
     else:
         resource = _connection("activity-disabled-connection", db_session)
-    resource.allow_activity_history = False
+    resource.feature_overrides = {
+        **(resource.feature_overrides or {}),
+        "activity_history": False,
+    }
     db_session.add(resource)
     db_session.commit()
     app.dependency_overrides[manager_activity_router.get_s3_execution_context] = lambda: _context(resource)

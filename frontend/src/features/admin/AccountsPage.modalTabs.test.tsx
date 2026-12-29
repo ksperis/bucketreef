@@ -63,16 +63,7 @@ const makeAccountDetail = (overrides: Record<string, unknown> = {}) => ({
   rgw_user_uids: null,
   rgw_topic_count: null,
   rgw_topics: null,
-  allow_bucket_quota_management: null,
-  allow_access_key_metadata: null,
-  allow_access_key_expiration: null,
-  allow_activity_history: null,
-  allow_rgw_usage_metrics: null,
-  allow_cost_estimation: null,
-  allow_bucket_usage_stats: null,
-  allow_bucket_usage_stats_collection: null,
-  allow_multisite_endpoint_switching: null,
-  allow_manager_browser_data_access_for_all_admins: null,
+  feature_overrides: {},
   ...overrides,
 });
 
@@ -214,6 +205,7 @@ describe("AccountsPage modal tabs", () => {
           storage_endpoint_url: "https://ceph.example.test",
           user_links: [],
           group_links: [],
+          feature_overrides: {},
         },
       ],
       total: 1,
@@ -616,7 +608,9 @@ describe("AccountsPage modal tabs", () => {
     selectFeatureOverride("Bucket composition statistics", "Enabled");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateS3AccountMock).toHaveBeenCalledOnce());
-    expect(updateS3AccountMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ allow_bucket_usage_stats: true }));
+    expect(updateS3AccountMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
+      feature_overrides: expect.objectContaining({ bucket_usage_stats: true }),
+    }));
   });
 
   it("refreshes account usage gauges from the saved quota response", async () => {
@@ -966,6 +960,7 @@ describe("AccountsPage modal tabs", () => {
             portal_role: "portal_manager",
           }],
           group_links: [],
+          feature_overrides: {},
         },
       ],
       total: 1,
@@ -995,6 +990,7 @@ describe("AccountsPage modal tabs", () => {
         portal_role: "portal_manager",
       }],
       group_links: [],
+      feature_overrides: {},
     });
 
     renderPage();
@@ -1065,6 +1061,7 @@ describe("AccountsPage modal tabs", () => {
         },
       ],
       group_links: [],
+      feature_overrides: {},
     };
     listS3AccountsMock.mockResolvedValueOnce({
       items: [accountWithManagerLink],
@@ -1149,9 +1146,11 @@ describe("AccountsPage modal tabs", () => {
     const lastCall = updateS3AccountMock.mock.calls.at(-1);
     expect(lastCall?.[1]).toEqual(
       expect.objectContaining({
-        allow_manager_browser_data_access_for_all_admins: true,
-        allow_bucket_quota_management: true,
-        allow_multisite_endpoint_switching: true,
+        feature_overrides: expect.objectContaining({
+          manager_browser_data_access: true,
+          bucket_quota_management: true,
+          rgw_multisite_endpoint_switching: true,
+        }),
       })
     );
   });
@@ -1177,7 +1176,7 @@ describe("AccountsPage modal tabs", () => {
     const lastCall = updateS3AccountMock.mock.calls.at(-1);
     expect(lastCall?.[1]).toEqual(
       expect.objectContaining({
-        allow_bucket_quota_management: true,
+        feature_overrides: expect.objectContaining({ bucket_quota_management: true }),
       })
     );
   });

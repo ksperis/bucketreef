@@ -474,7 +474,7 @@ def test_account_resource_grant_enables_catalogue_and_execution_without_principa
         rgw_secret_key="RESOURCE-SK",
         storage_endpoint=origin,
         storage_endpoint_id=origin.id,
-        allow_multisite_endpoint_switching=True,
+        feature_overrides={"rgw_multisite_endpoint_switching": True},
     )
     db_session.add_all([user, account])
     db_session.flush()
@@ -527,7 +527,7 @@ def test_disabled_account_resource_policy_masks_override_but_not_principal_grant
         rgw_secret_key="DISABLED-SK",
         storage_endpoint=origin,
         storage_endpoint_id=origin.id,
-        allow_multisite_endpoint_switching=True,
+        feature_overrides={"rgw_multisite_endpoint_switching": True},
     )
     db_session.add_all([user, account])
     db_session.flush()
@@ -587,7 +587,7 @@ def test_s3_user_resource_grant_enables_execution_without_principal_grant(db_ses
         rgw_secret_key="USER-SK",
         storage_endpoint=origin,
         storage_endpoint_id=origin.id,
-        allow_multisite_endpoint_switching=True,
+        feature_overrides={"rgw_multisite_endpoint_switching": True},
     )
     db_session.add_all([user, s3_user])
     db_session.flush()

@@ -35,16 +35,7 @@ function makeAccount(overrides: Partial<S3Account> = {}): S3Account {
     storage_endpoint_url: "https://rgw.example.test",
     storage_endpoint_is_default: true,
     storage_endpoint_capabilities: { admin: true },
-    allow_bucket_quota_management: null,
-    allow_access_key_metadata: null,
-    allow_access_key_expiration: null,
-    allow_activity_history: null,
-    allow_rgw_usage_metrics: null,
-    allow_cost_estimation: null,
-    allow_bucket_usage_stats: null,
-    allow_bucket_usage_stats_collection: null,
-    allow_multisite_endpoint_switching: null,
-    allow_manager_browser_data_access_for_all_admins: null,
+    feature_overrides: {},
     ...overrides,
   };
 }

@@ -59,17 +59,7 @@ function makeS3User(overrides: Partial<S3User> = {}): S3User {
     storage_endpoint_name: "ceph-main",
     storage_endpoint_url: "https://ceph.example.test",
     bucket_count: null,
-    allow_bucket_quota_management: null,
-    allow_access_key_management: null,
-    allow_access_key_metadata: null,
-    allow_access_key_expiration: null,
-    allow_activity_history: null,
-    allow_rgw_usage_metrics: null,
-    allow_cost_estimation: null,
-    allow_bucket_usage_stats: null,
-    allow_bucket_usage_stats_collection: null,
-    allow_multisite_endpoint_switching: null,
-    allow_manager_browser_data_access_for_all_admins: null,
+    feature_overrides: {},
     ...overrides,
   };
 }
@@ -632,7 +622,9 @@ describe("S3UsersPage modal tabs", () => {
     selectFeatureOverride("Bucket composition statistics", "Enabled");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateS3UserMock).toHaveBeenCalledOnce());
-    expect(updateS3UserMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ allow_bucket_usage_stats: true }));
+    expect(updateS3UserMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
+      feature_overrides: expect.objectContaining({ bucket_usage_stats: true }),
+    }));
   });
 
   it("does not mark the create draft dirty when the default endpoint loads after opening", async () => {
@@ -945,11 +937,13 @@ describe("S3UsersPage modal tabs", () => {
     const lastCall = updateS3UserMock.mock.calls.at(-1);
     expect(lastCall?.[1]).toEqual(
       expect.objectContaining({
-        allow_manager_browser_data_access_for_all_admins: true,
-        allow_rgw_usage_metrics: true,
-        allow_bucket_quota_management: true,
-        allow_access_key_management: true,
-        allow_multisite_endpoint_switching: true,
+        feature_overrides: expect.objectContaining({
+          manager_browser_data_access: true,
+          rgw_usage_metrics: true,
+          bucket_quota_management: true,
+          ceph_s3_user_keys: true,
+          rgw_multisite_endpoint_switching: true,
+        }),
       })
     );
   });
@@ -975,8 +969,10 @@ describe("S3UsersPage modal tabs", () => {
     await waitFor(() => expect(updateS3UserMock).toHaveBeenCalled());
     expect(updateS3UserMock.mock.calls.at(-1)?.[1]).toEqual(
       expect.objectContaining({
-        allow_bucket_usage_stats: true,
-        allow_bucket_usage_stats_collection: true,
+        feature_overrides: expect.objectContaining({
+          bucket_usage_stats: true,
+          bucket_usage_stats_collection: true,
+        }),
       }),
     );
   });
@@ -993,10 +989,15 @@ describe("S3UsersPage modal tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateS3UserMock).toHaveBeenCalled());
     expect(updateS3UserMock.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({
-      allow_bucket_quota_management: null, allow_access_key_management: null, allow_access_key_metadata: null,
-      allow_access_key_expiration: null, allow_rgw_usage_metrics: null,
-      allow_manager_browser_data_access_for_all_admins: null,
-      allow_multisite_endpoint_switching: null,
+      feature_overrides: expect.objectContaining({
+        bucket_quota_management: null,
+        ceph_s3_user_keys: null,
+        access_key_metadata: null,
+        access_key_expiration: null,
+        rgw_usage_metrics: null,
+        manager_browser_data_access: null,
+        rgw_multisite_endpoint_switching: null,
+      }),
     }));
   });
 
@@ -1043,8 +1044,10 @@ describe("S3UsersPage modal tabs", () => {
     const lastCall = updateS3UserMock.mock.calls.at(-1);
     expect(lastCall?.[1]).toEqual(
       expect.objectContaining({
-        allow_bucket_quota_management: true,
-        allow_access_key_management: true,
+        feature_overrides: expect.objectContaining({
+          bucket_quota_management: true,
+          ceph_s3_user_keys: true,
+        }),
       })
     );
   });

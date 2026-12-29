@@ -13,7 +13,10 @@ from app.routers.cost_common import raise_cost_disabled
 from app.routers.dependencies import get_s3_execution_context
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.cost_service import CostService
-from app.services.feature_policy_service import manager_subject_resource
+from app.services.feature_policy_service import (
+    manager_subject_resource,
+    resource_feature_override,
+)
 from app.services.s3_execution_context import S3ExecutionContext
 from app.utils.http_errors import raise_http_error_from_value_error
 
@@ -53,7 +56,7 @@ def manager_cost_me(
         )
     state = resolve_feature_policy(
         settings.manager.feature_policies.cost_estimation,
-        resource.allow_cost_estimation,
+        resource_feature_override(resource, "cost_estimation"),
     )
     if not state.enabled:
         raise HTTPException(

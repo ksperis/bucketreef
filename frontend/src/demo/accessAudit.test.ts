@@ -62,7 +62,7 @@ describe("demo access audit", () => {
 
     try {
       settings.manager.feature_policies.manager_browser_data_access = "targeted";
-      account.allow_manager_browser_data_access_for_all_admins = true;
+      account.feature_overrides.manager_browser_data_access = true;
       let row = buildDemoAccessAuditRows(state).find(candidate =>
         candidate.principal.id === manager.id
         && candidate.scope === "rgw_account"
@@ -72,7 +72,7 @@ describe("demo access audit", () => {
         .toEqual([{ kind: "resource", group_id: null, group_name: null }]);
 
       settings.manager.feature_policies.manager_browser_data_access = "default_on";
-      account.allow_manager_browser_data_access_for_all_admins = null;
+      account.feature_overrides.manager_browser_data_access = null;
       row = buildDemoAccessAuditRows(state).find(candidate =>
         candidate.principal.id === manager.id
         && candidate.scope === "rgw_account"

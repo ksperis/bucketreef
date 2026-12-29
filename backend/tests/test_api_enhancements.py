@@ -62,16 +62,7 @@ def test_admin_create_account_delegates_to_service(client: TestClient, monkeypat
                 storage_endpoint_url="https://s3.example.test",
                 storage_endpoint_is_default=True,
                 storage_endpoint_capabilities={"account": True},
-                allow_bucket_quota_management=None,
-                allow_access_key_metadata=None,
-                allow_access_key_expiration=None,
-                allow_activity_history=None,
-                allow_rgw_usage_metrics=None,
-                allow_cost_estimation=None,
-                allow_bucket_usage_stats=None,
-                allow_bucket_usage_stats_collection=None,
-                allow_multisite_endpoint_switching=None,
-                allow_manager_browser_data_access_for_all_admins=None,
+                feature_overrides={},
                 tags=[],
             )
 

@@ -64,7 +64,7 @@ def _seed_s3_user(db_session, endpoint_id: int) -> S3User:
         rgw_access_key="COST-AK",
         rgw_secret_key="COST-SK",
         storage_endpoint_id=endpoint_id,
-        allow_cost_estimation=True,
+        feature_overrides={"cost_estimation": True},
     )
     db_session.add(user)
     db_session.commit()
@@ -234,7 +234,7 @@ def test_manager_cost_requires_targeted_subject_opt_in(db_session, monkeypatch):
 def test_manager_cost_returns_estimate_after_targeted_opt_in(db_session, monkeypatch):
     endpoint = _seed_endpoint(db_session)
     account = _seed_account(db_session, endpoint.id)
-    account.allow_cost_estimation = True
+    account.feature_overrides = {"cost_estimation": True}
     db_session.commit()
     settings = _enabled_cost_settings()
     monkeypatch.setattr(
@@ -1174,7 +1174,7 @@ def test_cost_subjects_merge_endpoints_and_types_with_global_search_pagination_a
         rgw_access_key="SECONDARY-AK",
         rgw_secret_key="SECONDARY-SK",
         storage_endpoint_id=endpoint_b.id,
-        allow_cost_estimation=True,
+        feature_overrides={"cost_estimation": True},
     )
     db_session.add_all([account_b, user_b])
     db_session.flush()
@@ -1298,7 +1298,7 @@ def test_cost_analytics_reconciles_endpoints_pricing_top_ten_and_history(db_sess
         rgw_access_key="IGNORED-AK",
         rgw_secret_key="IGNORED-SK",
         storage_endpoint_id=non_ceph_endpoint.id,
-        allow_cost_estimation=True,
+        feature_overrides={"cost_estimation": True},
     )
     db_session.add(non_ceph_user)
     users = []
@@ -1309,7 +1309,7 @@ def test_cost_analytics_reconciles_endpoints_pricing_top_ten_and_history(db_sess
             rgw_access_key=f"SECONDARY-AK-{index:02d}",
             rgw_secret_key=f"SECONDARY-SK-{index:02d}",
             storage_endpoint_id=endpoint_b.id,
-            allow_cost_estimation=True,
+            feature_overrides={"cost_estimation": True},
         )
         db_session.add(user)
         users.append(user)

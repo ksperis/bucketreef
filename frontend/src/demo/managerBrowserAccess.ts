@@ -48,7 +48,7 @@ export function resolveDemoAccountManagerBrowserAccess(
       ? { kind: "direct" }
       : { kind: "group", group: source.group });
   const automatic = automaticSource(
-    account.allow_manager_browser_data_access_for_all_admins,
+    account.feature_overrides.manager_browser_data_access ?? null,
     resolved.manager_role === "account_administrator",
   );
   const sources = [...explicit, ...automatic];
@@ -74,7 +74,7 @@ export function resolveDemoS3UserManagerBrowserAccess(
       .map(({ group }) => ({ kind: "group" as const, group })),
   ];
   const automatic = automaticSource(
-    rgwUser.allow_manager_browser_data_access_for_all_admins,
+    rgwUser.feature_overrides.manager_browser_data_access ?? null,
     Boolean(direct?.manager_access || inherited.some(({ link }) => link.manager_access)),
   );
   const sources = [...explicit, ...automatic];

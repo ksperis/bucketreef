@@ -80,7 +80,7 @@ describe("demo manager context", () => {
         .toBe(false);
 
       settings.manager.feature_policies.manager_browser_data_access = "targeted";
-      account.allow_manager_browser_data_access_for_all_admins = true;
+      account.feature_overrides.manager_browser_data_access = true;
       expect((await managerContext({ state, contextId: String(account.id) })).manager_browser_enabled)
         .toBe(true);
     } finally {
@@ -96,7 +96,7 @@ describe("demo manager context", () => {
     const rgwUserId = rgwUser.id;
     const previousPolicy = settings.manager.feature_policies.manager_browser_data_access;
     user.s3_user_links = [{ s3_user_id: rgwUserId, manager_access: true, allow_manager_browser_data_access: false }];
-    rgwUser.allow_manager_browser_data_access_for_all_admins = true;
+    rgwUser.feature_overrides.manager_browser_data_access = true;
 
     try {
       settings.manager.feature_policies.manager_browser_data_access = "targeted";

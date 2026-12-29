@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.security import EncryptedString
@@ -42,21 +42,7 @@ class S3User(Base):
         nullable=True, index=True,
     )
     allocated_quota_bytes = Column(BigInteger, nullable=True)
-    allow_bucket_quota_management = Column(Boolean, default=None, nullable=True)
-    allow_access_key_management = Column(Boolean, default=None, nullable=True)
-    allow_access_key_metadata = Column(Boolean, default=None, nullable=True)
-    allow_access_key_expiration = Column(Boolean, default=None, nullable=True)
-    allow_activity_history = Column(Boolean, default=None, nullable=True)
-    allow_rgw_usage_metrics = Column(Boolean, default=None, nullable=True)
-    allow_cost_estimation = Column(Boolean, default=None, nullable=True)
-    allow_bucket_usage_stats = Column(Boolean, default=None, nullable=True)
-    allow_bucket_usage_stats_collection = Column(Boolean, default=None, nullable=True)
-    allow_multisite_endpoint_switching = Column(Boolean, default=None, nullable=True)
-    allow_manager_browser_data_access_for_all_admins = Column(
-        Boolean,
-        default=None,
-        nullable=True,
-    )
+    feature_overrides = Column(JSON, nullable=False, server_default="{}")
 
     user_links = relationship(
         "UserS3User",

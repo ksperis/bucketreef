@@ -52,7 +52,7 @@ def _account(db_session, endpoint: StorageEndpoint, *, enabled: bool) -> S3Accou
         rgw_account_id="80000000000000001",
         rgw_user_uid="80000000000000001-admin",
         storage_endpoint_id=endpoint.id,
-        allow_access_key_metadata=enabled,
+        feature_overrides={"access_key_metadata": enabled},
     )
     db_session.add(account)
     db_session.flush()
@@ -66,7 +66,7 @@ def _s3_user(db_session, endpoint: StorageEndpoint, *, enabled: bool) -> S3User:
         rgw_access_key="AK-ROOT",
         rgw_secret_key="SK-ROOT",
         storage_endpoint_id=endpoint.id,
-        allow_access_key_metadata=enabled,
+        feature_overrides={"access_key_metadata": enabled},
     )
     db_session.add(user)
     db_session.flush()
@@ -84,21 +84,21 @@ def test_access_key_metadata_requires_global_and_resource_opt_in(db_session, mon
     user_context = S3ExecutionContext.from_s3_user(s3_user)
 
     _set_global_feature(monkeypatch, False)
-    account.allow_access_key_metadata = True
-    s3_user.allow_access_key_metadata = True
+    account.feature_overrides = {"access_key_metadata": True}
+    s3_user.feature_overrides = {"access_key_metadata": True}
     db_session.commit()
     assert service.availability_for_context(account_context).metadata is False
     assert service.availability_for_context(user_context).metadata is False
 
     _set_global_feature(monkeypatch, True)
-    account.allow_access_key_metadata = False
-    s3_user.allow_access_key_metadata = False
+    account.feature_overrides = {"access_key_metadata": False}
+    s3_user.feature_overrides = {"access_key_metadata": False}
     db_session.commit()
     assert service.availability_for_context(account_context).metadata is False
     assert service.availability_for_context(user_context).metadata is False
 
-    account.allow_access_key_metadata = True
-    s3_user.allow_access_key_metadata = True
+    account.feature_overrides = {"access_key_metadata": True}
+    s3_user.feature_overrides = {"access_key_metadata": True}
     db_session.commit()
     assert service.availability_for_context(account_context).metadata is True
     assert service.availability_for_context(user_context).metadata is True
@@ -365,10 +365,13 @@ def test_expiration_update_preserves_existing_name_and_notes(db_session):
 def test_expiration_requires_global_resource_and_scheduler_opt_in(db_session, monkeypatch):
     endpoint = _storage_endpoint(db_session)
     account = _account(db_session, endpoint, enabled=True)
-    account.allow_access_key_expiration = True
+    account.feature_overrides = {"access_key_metadata": True, "access_key_expiration": True}
     s3_user = _s3_user(db_session, endpoint, enabled=True)
-    s3_user.allow_access_key_expiration = True
-    s3_user.allow_access_key_management = True
+    s3_user.feature_overrides = {
+        "access_key_metadata": True,
+        "access_key_expiration": True,
+        "ceph_s3_user_keys": True,
+    }
     db_session.commit()
     service = AccessKeyMetadataService(db_session)
     account_context = S3ExecutionContext.from_account(account)
@@ -390,15 +393,19 @@ def test_expiration_requires_global_resource_and_scheduler_opt_in(db_session, mo
     assert service.availability_for_context(account_context).expiration is True
     assert service.availability_for_context(user_context).expiration is True
 
-    s3_user.allow_access_key_management = False
+    s3_user.feature_overrides = {
+        "access_key_metadata": True,
+        "access_key_expiration": True,
+        "ceph_s3_user_keys": False,
+    }
     db_session.commit()
     assert service.availability_for_context(user_context).expiration is False
 
-    account.allow_access_key_expiration = False
+    account.feature_overrides = {"access_key_metadata": True, "access_key_expiration": False}
     db_session.commit()
     assert service.availability_for_context(account_context).expiration is False
 
-    account.allow_access_key_expiration = True
+    account.feature_overrides = {"access_key_metadata": True, "access_key_expiration": True}
     db_session.commit()
     monkeypatch.setattr(
         access_key_metadata_service,
@@ -411,7 +418,7 @@ def test_expiration_requires_global_resource_and_scheduler_opt_in(db_session, mo
 def test_access_key_availability_resolves_independent_gates_from_one_snapshot(db_session, monkeypatch):
     endpoint = _storage_endpoint(db_session)
     account = _account(db_session, endpoint, enabled=True)
-    account.allow_access_key_expiration = True
+    account.feature_overrides = {"access_key_metadata": True, "access_key_expiration": True}
     db_session.commit()
     context = S3ExecutionContext.from_account(account)
     policies = ManagerFeaturePolicies(

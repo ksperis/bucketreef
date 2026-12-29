@@ -5,10 +5,20 @@ import pytest
 from app.db import AppSetting, S3Connection, S3User, User
 from app.core.domain_enums import UserRole
 from app.models.app_settings import AppSettings
-from app.models.feature_policy import FeaturePolicy, resolve_feature_policy
+from app.models.feature_policy import (
+    FeaturePolicy,
+    ManagerFeaturePolicies,
+    ProjectCollectionPolicies,
+    ProjectFeaturePolicies,
+    resolve_feature_policy,
+)
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.portal_service import PortalService
 from app.services.feature_policy_service import (
+    ACCOUNT_RESOURCE_KIND,
+    CONNECTION_RESOURCE_KIND,
+    RESOURCE_FEATURES,
+    USER_RESOURCE_KIND,
     apply_resource_feature_overrides,
     bucket_usage_stats_collection_state,
     bucket_usage_stats_state,
@@ -23,6 +33,11 @@ from app.models.s3_user import S3UserUpdate
 from app.models.app_settings import PortalSettingsOverride
 from app.services.portal.exceptions import PortalForbiddenError
 from tests.s3_account_factory import make_s3_account
+
+
+def _feature_overrides(**entries: bool | None) -> dict[str, bool | None]:
+    """Build a canonical overrides dict; None entries restore inheritance."""
+    return {key: value for key, value in entries.items() if value is not None}
 
 
 @pytest.mark.parametrize("policy,override,enabled,source", [
@@ -77,7 +92,9 @@ def test_rgw_multisite_account_policy_is_additive_with_principal_grant(
     account = make_s3_account(
         db_session,
         name=f"Multisite {policy.value} {override}",
-        allow_multisite_endpoint_switching=override,
+        feature_overrides=_feature_overrides(
+            rgw_multisite_endpoint_switching=override
+        ),
     )
 
     state = multisite_endpoint_switching_resource_state(
@@ -111,9 +128,9 @@ def test_rgw_multisite_resource_override_cannot_enable_disabled_platform_policy(
         )
     )
     payload = (
-        S3AccountUpdate(allow_multisite_endpoint_switching=True)
+        S3AccountUpdate(feature_overrides={"rgw_multisite_endpoint_switching": True})
         if resource_kind == "account"
-        else S3UserUpdate(allow_multisite_endpoint_switching=True)
+        else S3UserUpdate(feature_overrides={"rgw_multisite_endpoint_switching": True})
     )
 
     with pytest.raises(ValueError, match="disabled by the platform"):
@@ -125,7 +142,7 @@ def test_cost_estimation_targeted_overrides_resolve_for_manager_and_portal(db_se
     account = make_s3_account(
         db_session,
         name="Cost opt in",
-        allow_cost_estimation=True,
+        feature_overrides={"cost_estimation": True},
         portal_settings_override={"cost_estimation_enabled": True},
     )
     db_session.add(account)
@@ -164,9 +181,11 @@ def test_project_usage_capabilities_share_account_override_precedence(
     account = make_s3_account(
         db_session,
         name=f"Usage policies {policy.value} {override}",
-        allow_rgw_usage_metrics=override,
-        allow_bucket_usage_stats=override,
-        allow_bucket_usage_stats_collection=override,
+        feature_overrides=_feature_overrides(
+            rgw_usage_metrics=override,
+            bucket_usage_stats=override,
+            bucket_usage_stats_collection=override,
+        ),
     )
 
     metrics = manager_rgw_usage_metrics_state(settings.manager.feature_policies, account)
@@ -228,72 +247,88 @@ def test_portal_lock_masks_preserved_override_and_rejects_new_activation(db_sess
 
 
 def test_account_override_explicit_null_restores_inheritance(client, db_session):
-    account = make_s3_account(db_session, name="Inherited", allow_access_key_metadata=False)
+    account = make_s3_account(
+        db_session,
+        name="Inherited",
+        feature_overrides={"access_key_metadata": False},
+    )
     db_session.add(account)
     db_session.commit()
-    response = client.patch(f"/api/admin/accounts/{account.id}", json={"allow_access_key_metadata": None})
+    response = client.patch(
+        f"/api/admin/accounts/{account.id}",
+        json={"feature_overrides": {"access_key_metadata": None}},
+    )
     assert response.status_code == 200, response.text
-    assert response.json()["allow_access_key_metadata"] is None
+    assert "access_key_metadata" not in response.json()["feature_overrides"]
 
     db_session.refresh(account)
-    assert account.allow_access_key_metadata is None
+    assert "access_key_metadata" not in (account.feature_overrides or {})
     response = client.patch(f"/api/admin/accounts/{account.id}", json={"email": "changed@example.test"})
     assert response.status_code == 200, response.text
-    assert response.json()["allow_access_key_metadata"] is None
+    assert "access_key_metadata" not in response.json()["feature_overrides"]
 
 
 def test_resource_feature_override_application_preserves_patch_semantics(db_session):
     account = make_s3_account(
         db_session,
         name="Policy patch",
-        allow_access_key_metadata=False,
-        allow_rgw_usage_metrics=True,
-        allow_cost_estimation=False,
-        allow_multisite_endpoint_switching=False,
+        feature_overrides={
+            "access_key_metadata": False,
+            "rgw_usage_metrics": True,
+            "cost_estimation": False,
+            "rgw_multisite_endpoint_switching": False,
+        },
     )
     account_payload = S3AccountUpdate(
-        allow_access_key_metadata=None,
-        allow_bucket_usage_stats=False,
-        allow_cost_estimation=True,
-        allow_multisite_endpoint_switching=True,
+        feature_overrides={
+            "access_key_metadata": None,
+            "bucket_usage_stats": False,
+            "cost_estimation": True,
+            "rgw_multisite_endpoint_switching": True,
+        },
     )
     apply_resource_feature_overrides(account_payload, account)
 
-    assert account.allow_access_key_metadata is None
-    assert account.allow_bucket_usage_stats is False
-    assert account.allow_rgw_usage_metrics is True
-    assert account.allow_cost_estimation is True
-    assert account.allow_multisite_endpoint_switching is True
+    assert account.feature_overrides == {
+        "rgw_usage_metrics": True,
+        "bucket_usage_stats": False,
+        "cost_estimation": True,
+        "rgw_multisite_endpoint_switching": True,
+    }
 
     s3_user = S3User(
         name="Policy user",
         rgw_user_uid="policy-user",
         storage_endpoint_id=account.storage_endpoint_id,
-        allow_access_key_expiration=True,
-        allow_activity_history=False,
-        allow_rgw_usage_metrics=False,
-        allow_cost_estimation=False,
-        allow_bucket_usage_stats=False,
-        allow_bucket_usage_stats_collection=False,
-        allow_multisite_endpoint_switching=False,
+        feature_overrides={
+            "access_key_expiration": True,
+            "activity_history": False,
+            "rgw_usage_metrics": False,
+            "cost_estimation": False,
+            "bucket_usage_stats": False,
+            "bucket_usage_stats_collection": False,
+            "rgw_multisite_endpoint_switching": False,
+        },
     )
     user_payload = S3UserUpdate(
-        allow_activity_history=None,
-        allow_rgw_usage_metrics=True,
-        allow_cost_estimation=True,
-        allow_bucket_usage_stats=True,
-        allow_bucket_usage_stats_collection=True,
-        allow_multisite_endpoint_switching=None,
+        feature_overrides={
+            "activity_history": None,
+            "rgw_usage_metrics": True,
+            "cost_estimation": True,
+            "bucket_usage_stats": True,
+            "bucket_usage_stats_collection": True,
+            "rgw_multisite_endpoint_switching": None,
+        },
     )
     apply_resource_feature_overrides(user_payload, s3_user)
 
-    assert s3_user.allow_activity_history is None
-    assert s3_user.allow_access_key_expiration is True
-    assert s3_user.allow_rgw_usage_metrics is True
-    assert s3_user.allow_cost_estimation is True
-    assert s3_user.allow_bucket_usage_stats is True
-    assert s3_user.allow_bucket_usage_stats_collection is True
-    assert s3_user.allow_multisite_endpoint_switching is None
+    assert s3_user.feature_overrides == {
+        "access_key_expiration": True,
+        "rgw_usage_metrics": True,
+        "cost_estimation": True,
+        "bucket_usage_stats": True,
+        "bucket_usage_stats_collection": True,
+    }
 
 
 @pytest.mark.parametrize(
@@ -314,8 +349,10 @@ def test_project_usage_capabilities_support_s3_user_overrides(policy, override, 
         name="Composition policy user",
         rgw_user_uid="composition-policy-user",
         storage_endpoint_id=1,
-        allow_bucket_usage_stats=override,
-        allow_bucket_usage_stats_collection=override,
+        feature_overrides=_feature_overrides(
+            bucket_usage_stats=override,
+            bucket_usage_stats_collection=override,
+        ),
     )
 
     composition = bucket_usage_stats_state(settings.general.project_feature_policies, s3_user)
@@ -344,7 +381,7 @@ def test_rgw_usage_metrics_policy_supports_s3_user_overrides(policy, override, e
         name="Metrics policy user",
         rgw_user_uid="metrics-policy-user",
         storage_endpoint_id=1,
-        allow_rgw_usage_metrics=override,
+        feature_overrides=_feature_overrides(rgw_usage_metrics=override),
     )
 
     state = manager_rgw_usage_metrics_state(settings.manager.feature_policies, s3_user)
@@ -399,7 +436,11 @@ def test_activity_history_policy_is_account_scoped(
 ):
     settings = AppSettings()
     settings.manager.feature_policies.activity_history = policy
-    account = make_s3_account(db_session, name=f"Activity {policy.value} {override}", allow_activity_history=override)
+    account = make_s3_account(
+        db_session,
+        name=f"Activity {policy.value} {override}",
+        feature_overrides=_feature_overrides(activity_history=override),
+    )
 
     state = manager_resource_states(
         settings.manager.feature_policies,
@@ -443,7 +484,7 @@ def test_activity_history_is_supported_for_shared_connections():
         access_browser=False,
         access_key_id="AK",
         secret_access_key="SK",
-        allow_activity_history=False,
+        feature_overrides={"activity_history": False},
     )
 
     state = manager_resource_states(
@@ -459,13 +500,50 @@ def test_activity_history_is_supported_for_shared_connections():
 
 
 def test_activity_history_override_explicit_null_restores_inheritance(client, db_session):
-    account = make_s3_account(db_session, name="Activity inherited", allow_activity_history=False)
+    account = make_s3_account(
+        db_session,
+        name="Activity inherited",
+        feature_overrides={"activity_history": False},
+    )
     db_session.add(account)
     db_session.commit()
 
-    response = client.patch(f"/api/admin/accounts/{account.id}", json={"allow_activity_history": None})
+    response = client.patch(
+        f"/api/admin/accounts/{account.id}",
+        json={"feature_overrides": {"activity_history": None}},
+    )
 
     assert response.status_code == 200, response.text
-    assert response.json()["allow_activity_history"] is None
+    assert "activity_history" not in response.json()["feature_overrides"]
     db_session.refresh(account)
-    assert account.allow_activity_history is None
+    assert "activity_history" not in (account.feature_overrides or {})
+
+
+def test_resource_feature_registry_matches_api_feature_key_literals():
+    from typing import get_args
+
+    from app.models.managed_resource_features import (
+        AccountFeatureKey,
+        ConnectionFeatureKey,
+        UserFeatureKey,
+    )
+
+    literal_keys = {
+        ACCOUNT_RESOURCE_KIND: set(get_args(AccountFeatureKey)),
+        USER_RESOURCE_KIND: set(get_args(UserFeatureKey)),
+        CONNECTION_RESOURCE_KIND: set(get_args(ConnectionFeatureKey)),
+    }
+    policy_models = {
+        "manager": ManagerFeaturePolicies,
+        "project": ProjectFeaturePolicies,
+        "project_collection": ProjectCollectionPolicies,
+    }
+    registry_keys = {kind: set() for kind in literal_keys}
+    for feature in RESOURCE_FEATURES:
+        assert feature.policy_group in policy_models
+        assert feature.resource_kinds, feature.key
+        assert feature.policy_attribute in policy_models[feature.policy_group].model_fields
+        for kind in feature.resource_kinds:
+            assert kind in literal_keys, feature.key
+            registry_keys[kind].add(feature.key)
+    assert registry_keys == literal_keys

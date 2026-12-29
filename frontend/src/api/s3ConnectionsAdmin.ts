@@ -12,6 +12,7 @@ import { PaginatedResponse } from "./types";
 import type { TagDefinitionInput, TagDefinitionSummary } from "./tags";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { UserAvatarDescriptor } from "./users";
+import type { ConnectionFeatureOverrides } from "./featureOverrides";
 
 export type S3ConnectionUserDetail = ConnectionAccessGrant & {
   id: number;
@@ -44,7 +45,7 @@ export type S3ConnectionAdminItem = {
   region: string | null;
   force_path_style: boolean;
   verify_tls: boolean;
-  allow_activity_history: boolean | null;
+  feature_overrides: ConnectionFeatureOverrides;
   created_by_user_id: number;
   created_by_email: string | null;
   created_by_full_name: string | null;
@@ -109,7 +110,7 @@ export type UpdateAdminS3ConnectionPayload = {
   region?: string | null;
   force_path_style?: boolean;
   verify_tls?: boolean;
-  allow_activity_history?: boolean | null;
+  feature_overrides?: ConnectionFeatureOverrides;
   tags?: TagDefinitionInput[];
   credentials?: {
     access_key_id: string;

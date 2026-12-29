@@ -1,5 +1,21 @@
 # Operations: Upgrade and Compatibility Notes
 
+## JSON feature overrides
+
+Apply migration `0301_feature_overrides_json` with the matching backend and
+frontend. The `s3_accounts`, `s3_users` and `s3_connections` tables drop their
+22 tri-state `allow_*` override columns in favour of one `feature_overrides`
+JSON column keyed by feature name: an absent key inherits the platform policy
+and `true`/`false` is an explicit override. The migration backfills one entry
+per non-NULL legacy column before dropping the columns, so existing overrides
+are preserved.
+
+Admin account, RGW user and S3 connection API responses now expose a
+`feature_overrides` dictionary instead of the `allow_*` fields, and update
+payloads merge per key (`null` entries restore platform inheritance). Deploy
+the backend and frontend together. The downgrade restores the legacy columns
+with their values.
+
 ## Unified UI assets
 
 Apply migration `0300_unify_ui_assets` with the matching backend. User

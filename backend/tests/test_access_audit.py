@@ -415,8 +415,14 @@ def test_access_audit_reflects_manager_browser_global_policy(db_session):
 
     settings.manager.feature_policies.manager_browser_data_access = FeaturePolicy.TARGETED
     app_settings.payload = settings.model_dump(mode="json")
-    account.allow_manager_browser_data_access_for_all_admins = True
-    rgw_user.allow_manager_browser_data_access_for_all_admins = True
+    account.feature_overrides = {
+        **(account.feature_overrides or {}),
+        "manager_browser_data_access": True,
+    }
+    rgw_user.feature_overrides = {
+        **(rgw_user.feature_overrides or {}),
+        "manager_browser_data_access": True,
+    }
     db_session.add_all([app_settings, account, rgw_user])
     db_session.commit()
 

@@ -6,6 +6,7 @@ import type {
   updateS3Account,
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
+import { accountFeatureFields, accountFeatureOverrides } from "../../api/featureOverrides";
 import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { adminNumericLimitChanges } from "./adminLimitForm";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
@@ -54,16 +55,7 @@ export function adminAccountForm(account: S3Account) {
     max_users: account.max_users == null ? "" : String(account.max_users),
     max_roles: account.max_roles == null ? "" : String(account.max_roles),
     max_groups: account.max_groups == null ? "" : String(account.max_groups),
-    allow_bucket_quota_management: account.allow_bucket_quota_management,
-    allow_access_key_metadata: account.allow_access_key_metadata,
-    allow_access_key_expiration: account.allow_access_key_expiration,
-    allow_activity_history: account.allow_activity_history,
-    allow_rgw_usage_metrics: account.allow_rgw_usage_metrics,
-    allow_cost_estimation: account.allow_cost_estimation,
-    allow_bucket_usage_stats: account.allow_bucket_usage_stats,
-    allow_bucket_usage_stats_collection: account.allow_bucket_usage_stats_collection,
-    allow_multisite_endpoint_switching: account.allow_multisite_endpoint_switching,
-    allow_manager_browser_data_access_for_all_admins: account.allow_manager_browser_data_access_for_all_admins,
+    ...accountFeatureFields(account.feature_overrides),
     user_links: account.user_links.map<AccountUserLink>(link => ({ ...link })),
     group_links: account.group_links.map<AccountGroupLink>(link => ({ ...link })),
   };
@@ -109,18 +101,7 @@ export function adminAccountPayload(
       allow_manager_browser_data_access,
       browser_mode,
     })),
-    allow_bucket_usage_stats: draft.allow_bucket_usage_stats,
-    allow_bucket_usage_stats_collection: draft.allow_bucket_usage_stats_collection,
-    ...(canManageManagerFeatures ? {
-      allow_bucket_quota_management: draft.allow_bucket_quota_management,
-      allow_access_key_metadata: draft.allow_access_key_metadata,
-      allow_access_key_expiration: draft.allow_access_key_expiration,
-      allow_activity_history: draft.allow_activity_history,
-      allow_rgw_usage_metrics: draft.allow_rgw_usage_metrics,
-      allow_cost_estimation: draft.allow_cost_estimation,
-      allow_multisite_endpoint_switching: draft.allow_multisite_endpoint_switching,
-      allow_manager_browser_data_access_for_all_admins: draft.allow_manager_browser_data_access_for_all_admins,
-    } : {}),
+    feature_overrides: accountFeatureOverrides(draft, canManageManagerFeatures),
     ...(allowQuotaUpdates ? adminQuotaChanges(draft, baseline) : {}),
     ...(allowLimitUpdates ? adminNumericLimitChanges(
       draft,

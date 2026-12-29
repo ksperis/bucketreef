@@ -1594,7 +1594,7 @@ def test_personal_rgw_user_provisioning_preserves_tenant_identity(db_session, mo
         rgw_access_key="TECHNICAL-AK",
         rgw_secret_key="TECHNICAL-SK",
         storage_endpoint_id=endpoint.id,
-        allow_access_key_management=False,
+        feature_overrides={"ceph_s3_user_keys": False},
     )
     db_session.add(s3_user)
     db_session.flush()
@@ -1645,7 +1645,7 @@ def test_personal_rgw_user_key_checkpoint_failure_is_compensated(
         rgw_access_key="TECHNICAL-AK",
         rgw_secret_key="TECHNICAL-SK",
         storage_endpoint_id=endpoint.id,
-        allow_access_key_management=False,
+        feature_overrides={"ceph_s3_user_keys": False},
     )
     db_session.add(s3_user)
     db_session.flush()

@@ -148,7 +148,7 @@ def test_account_automatic_and_explicit_manager_browser_access_are_additive(
         )
     assert exc.value.status_code == 403
 
-    account.allow_manager_browser_data_access_for_all_admins = True
+    account.feature_overrides = {"manager_browser_data_access": True}
     db_session.add(account)
     db_session.commit()
     context = dependencies.get_s3_execution_context(
@@ -159,7 +159,7 @@ def test_account_automatic_and_explicit_manager_browser_access_are_additive(
     )
     assert context.effective_rgw_credentials() == ("ROOT-POLICY-AK", "ROOT-POLICY-SK")
 
-    account.allow_manager_browser_data_access_for_all_admins = False
+    account.feature_overrides = {"manager_browser_data_access": False}
     link.allow_manager_browser_data_access = True
     db_session.add_all([account, link])
     db_session.commit()
@@ -181,7 +181,7 @@ def test_account_automatic_and_explicit_manager_browser_access_are_additive(
     assert context.effective_rgw_credentials() == ("ROOT-POLICY-AK", "ROOT-POLICY-SK")
 
     link.allow_manager_browser_data_access = False
-    account.allow_manager_browser_data_access_for_all_admins = None
+    account.feature_overrides = {}
     db_session.add_all([account, link])
     db_session.commit()
     with pytest.raises(HTTPException) as exc:
@@ -202,7 +202,7 @@ def test_account_automatic_and_explicit_manager_browser_access_are_additive(
     )
     assert context.effective_rgw_credentials() == ("ROOT-POLICY-AK", "ROOT-POLICY-SK")
 
-    account.allow_manager_browser_data_access_for_all_admins = False
+    account.feature_overrides = {"manager_browser_data_access": False}
     db_session.add(account)
     db_session.commit()
     with pytest.raises(HTTPException) as exc:
@@ -379,7 +379,7 @@ def test_rgw_user_automatic_and_explicit_manager_browser_access_are_additive(
         )
     assert exc.value.status_code == 403
 
-    s3_user.allow_manager_browser_data_access_for_all_admins = True
+    s3_user.feature_overrides = {"manager_browser_data_access": True}
     db_session.add(s3_user)
     db_session.commit()
     context = dependencies.get_s3_execution_context(
@@ -390,7 +390,7 @@ def test_rgw_user_automatic_and_explicit_manager_browser_access_are_additive(
     )
     assert context.effective_rgw_credentials() == ("RGW-POLICY-AK", "RGW-POLICY-SK")
 
-    s3_user.allow_manager_browser_data_access_for_all_admins = False
+    s3_user.feature_overrides = {"manager_browser_data_access": False}
     link.allow_manager_browser_data_access = True
     db_session.add_all([s3_user, link])
     db_session.commit()
@@ -412,7 +412,7 @@ def test_rgw_user_automatic_and_explicit_manager_browser_access_are_additive(
     assert context.effective_rgw_credentials() == ("RGW-POLICY-AK", "RGW-POLICY-SK")
 
     link.allow_manager_browser_data_access = False
-    s3_user.allow_manager_browser_data_access_for_all_admins = None
+    s3_user.feature_overrides = {}
     db_session.add_all([s3_user, link])
     db_session.commit()
     with pytest.raises(HTTPException) as exc:
@@ -433,7 +433,7 @@ def test_rgw_user_automatic_and_explicit_manager_browser_access_are_additive(
     )
     assert context.effective_rgw_credentials() == ("RGW-POLICY-AK", "RGW-POLICY-SK")
 
-    s3_user.allow_manager_browser_data_access_for_all_admins = False
+    s3_user.feature_overrides = {"manager_browser_data_access": False}
     db_session.add(s3_user)
     db_session.commit()
     with pytest.raises(HTTPException) as exc:

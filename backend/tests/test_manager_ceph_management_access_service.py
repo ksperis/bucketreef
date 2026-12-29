@@ -77,7 +77,7 @@ def test_quota_policy_revalidates_direct_manager_access_after_revocation(db_sess
         rgw_access_key="ROOT-AK",
         rgw_secret_key="ROOT-SK",
         storage_endpoint=endpoint,
-        allow_bucket_quota_management=True,
+        feature_overrides={"bucket_quota_management": True},
     )
     db_session.add_all([endpoint, account])
     db_session.flush()
@@ -130,7 +130,7 @@ def test_quota_policy_requires_endpoint_buckets_write_capability(db_session, mon
         rgw_access_key="ROOT-AK",
         rgw_secret_key="ROOT-SK",
         storage_endpoint=endpoint,
-        allow_bucket_quota_management=True,
+        feature_overrides={"bucket_quota_management": True},
     )
     db_session.add_all([endpoint, account])
     db_session.flush()
@@ -165,7 +165,7 @@ def test_key_policy_accepts_group_access_and_revalidates_revocation(db_session, 
         rgw_access_key="TECH-AK",
         rgw_secret_key="TECH-SK",
         storage_endpoint=endpoint,
-        allow_access_key_management=True,
+        feature_overrides={"ceph_s3_user_keys": True},
     )
     group = UiGroup(name="Keys group")
     db_session.add_all([endpoint, s3_user, group])
@@ -248,8 +248,10 @@ def test_policy_rejects_each_missing_ceph_admin_capability(
         rgw_access_key="AK",
         rgw_secret_key="SK",
         storage_endpoint=endpoint,
-        allow_bucket_quota_management=True,
-        allow_access_key_management=True,
+        feature_overrides={
+            "bucket_quota_management": True,
+            "ceph_s3_user_keys": True,
+        },
     )
     db_session.add_all([endpoint, s3_user])
     db_session.flush()

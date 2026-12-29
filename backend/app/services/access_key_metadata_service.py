@@ -16,6 +16,7 @@ from app.core.domain_errors import CompensationFailureError
 from app.db import ManagerAccessKeyMetadata, S3Account, S3User
 from app.core.domain_enums import StorageProvider
 from app.models.feature_policy import FeaturePolicy, ManagerFeaturePolicies, resolve_feature_policy
+from app.services.feature_policy_service import resource_feature_override
 from app.models.access_key_metadata import AccessKeyMetadata, AccessKeyMetadataInput
 from app.models.iam import AccessKey
 from app.models.s3_user import S3UserAccessKey, S3UserGeneratedKey
@@ -64,14 +65,17 @@ class AccessKeyMetadataService:
             return AccessKeyMetadataAvailability()
         if isinstance(resource, S3User) and expiration_possible:
             expiration_possible = resolve_feature_policy(
-                policies.ceph_s3_user_keys, resource.allow_access_key_management,
+                policies.ceph_s3_user_keys,
+                resource_feature_override(resource, "ceph_s3_user_keys"),
             ).enabled
         return AccessKeyMetadataAvailability(
             metadata=metadata_possible and resolve_feature_policy(
-                policies.access_key_metadata, resource.allow_access_key_metadata,
+                policies.access_key_metadata,
+                resource_feature_override(resource, "access_key_metadata"),
             ).enabled,
             expiration=expiration_possible and resolve_feature_policy(
-                policies.access_key_expiration, resource.allow_access_key_expiration,
+                policies.access_key_expiration,
+                resource_feature_override(resource, "access_key_expiration"),
             ).enabled,
         )
 

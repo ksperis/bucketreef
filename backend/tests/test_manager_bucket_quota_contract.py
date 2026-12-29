@@ -53,7 +53,7 @@ def _quota_account(db_session, *, allow_target: bool = True) -> S3Account:
         rgw_user_uid="rgw00000000000000033-admin",
         rgw_access_key="account-ak",
         rgw_secret_key="account-sk",
-        allow_bucket_quota_management=allow_target,
+        feature_overrides={"bucket_quota_management": allow_target},
     )
     account.storage_endpoint = endpoint
     db_session.add_all([endpoint, account])

@@ -57,6 +57,7 @@ import {
   type EditAdminS3ConnectionForm,
   type S3ConnectionEndpointMode,
 } from "../shared/s3ConnectionFormModel";
+import { connectionFeatureFields } from "../../api/featureOverrides";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { useSettingsBaseline } from "../../components/settings/useSettingsDraft";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
@@ -480,7 +481,7 @@ export default function S3ConnectionsPage() {
       region: conn.region || "",
       force_path_style: conn.force_path_style,
       verify_tls: conn.verify_tls,
-      allow_activity_history: conn.allow_activity_history ?? null,
+      allow_activity_history: connectionFeatureFields(conn.feature_overrides).allow_activity_history,
     };
     const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.manager_access).map((user) => user.id));
     const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.manager_access).map((group) => group.id));

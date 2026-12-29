@@ -46,18 +46,6 @@ def s3_user_from_db(
         storage_endpoint_name=storage_endpoint.name,
         storage_endpoint_url=storage_endpoint.endpoint_url,
         bucket_count=bucket_count,
-        allow_bucket_quota_management=s3_user.allow_bucket_quota_management,
-        allow_access_key_management=s3_user.allow_access_key_management,
-        allow_access_key_metadata=s3_user.allow_access_key_metadata,
-        allow_access_key_expiration=s3_user.allow_access_key_expiration,
-        allow_activity_history=s3_user.allow_activity_history,
-        allow_rgw_usage_metrics=s3_user.allow_rgw_usage_metrics,
-        allow_cost_estimation=s3_user.allow_cost_estimation,
-        allow_bucket_usage_stats=s3_user.allow_bucket_usage_stats,
-        allow_bucket_usage_stats_collection=s3_user.allow_bucket_usage_stats_collection,
-        allow_multisite_endpoint_switching=s3_user.allow_multisite_endpoint_switching,
-        allow_manager_browser_data_access_for_all_admins=(
-            s3_user.allow_manager_browser_data_access_for_all_admins
-        ),
+        feature_overrides=dict(s3_user.feature_overrides or {}),
         tags=tags,
     )

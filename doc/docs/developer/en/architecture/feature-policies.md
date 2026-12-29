@@ -7,9 +7,14 @@ keep their existing contracts. `resolve_feature_policy` resolves only configurat
 never storage authorization. Existing access, capability and execution services
 remain authoritative and use the same resolution for catalogues and operations.
 
-Account/RGW User override columns are nullable booleans. Missing update fields
-are unchanged, explicit `null` restores inheritance, and booleans are explicit
-choices. Portal retains its single Account JSON override and delegation model.
+Account, RGW User and shared S3 connection feature overrides live in the
+`feature_overrides` JSON column of each resource, keyed by feature name. A
+missing key inherits the platform policy; `true`/`false` are explicit choices.
+Update payloads merge per key: absent keys are unchanged, `null` entries
+restore inheritance, booleans are explicit choices. The `ResourceFeature`
+registry in `app/services/feature_policy_service.py` is the single mapping
+between feature keys, policy groups, resource kinds and policy attributes.
+Portal retains its single Account JSON override and delegation model.
 New activations under a platform prohibition are rejected; unchanged historical
 activations can be retained while their effective value stays disabled.
 
@@ -30,7 +35,11 @@ rows. Manager true/false settings become targeted/disabled; Portal true/false
 defaults become default_on/targeted. Migration
 `0151_project_usage_feature_overrides` separately converts the former
 `bucket_usage_stats_enabled` and `manager_rgw_usage_metrics_enabled` fields
-into their canonical project/Manager policy fields. `APP_SETTINGS_PATH` is only
+into their canonical project/Manager policy fields. Migration
+`0301_feature_overrides_json` replaces the 22 legacy tri-state `allow_*`
+columns on `s3_accounts`, `s3_users` and `s3_connections` with the
+`feature_overrides` JSON column, backfilling one entry per non-NULL legacy
+value. `APP_SETTINGS_PATH` is only
 an initial bootstrap source and must already use the current schema; removed
 settings fields are rejected there just like they are on normal database reads.
 Backend and bundled frontend must be upgraded together.

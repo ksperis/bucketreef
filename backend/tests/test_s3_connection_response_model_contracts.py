@@ -71,7 +71,7 @@ def test_s3_connection_responses_require_complete_canonical_payloads() -> None:
         "region",
         "force_path_style",
         "verify_tls",
-        "allow_activity_history",
+        "feature_overrides",
         "capabilities",
         "created_by_user_id",
         "created_by_email",
@@ -164,7 +164,7 @@ def test_s3_connection_updates_keep_nullable_clear_fields(model_type) -> None:
 
 
 def test_admin_connection_update_keeps_nullable_feature_override() -> None:
-    payload = S3ConnectionAdminUpdate(allow_activity_history=None)
+    payload = S3ConnectionAdminUpdate(feature_overrides={"activity_history": None})
 
-    assert payload.allow_activity_history is None
-    assert payload.model_fields_set == {"allow_activity_history"}
+    assert payload.feature_overrides == {"activity_history": None}
+    assert payload.model_fields_set == {"feature_overrides"}
