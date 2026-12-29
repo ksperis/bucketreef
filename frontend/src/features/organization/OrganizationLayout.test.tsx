@@ -95,7 +95,7 @@ function renderLayout(path: string) {
         <Routes>
           <Route path="/organization/:organizationId" element={<OrganizationLayout />}>
             <Route index element={stub("Dashboard")} />
-            <Route path="storage" element={stub("Storage")} />
+            <Route path="allocations" element={stub("Allocation")} />
             <Route path="members" element={stub("Members")} />
             <Route path="groups" element={stub("Groups")} />
             <Route path="accounts" element={stub("RGW Accounts")} />
@@ -115,7 +115,7 @@ describe("buildOrganizationNav", () => {
     expect(sections).toHaveLength(1);
     expect(sections[0].links.map((link) => [link.to, link.label])).toEqual([
       ["/organization/7", "Dashboard"],
-      ["/organization/7/storage", "Storage"],
+      ["/organization/7/allocations", "Allocation"],
       ["/organization/7/members", "Members"],
       ["/organization/7/groups", "Groups"],
       ["/organization/7/accounts", "RGW Accounts"],
@@ -167,15 +167,15 @@ describe("OrganizationLayout", () => {
     mocks.details.set(1, delegatedOrganization(1, "Research"));
     mocks.details.set(2, delegatedOrganization(2, "Engineering"));
     const user = userEvent.setup();
-    const { container } = renderLayout("/organization/1/storage");
+    const { container } = renderLayout("/organization/1/allocations");
 
-    expect(await screen.findByText("Storage page")).toBeVisible();
+    expect(await screen.findByText("Allocation page")).toBeVisible();
     const nav = screen.getByRole("navigation", { name: "Organization navigation" });
     expect(
       within(nav).getAllByRole("link").map((link) => link.getAttribute("href")),
     ).toEqual([
       "/organization/1",
-      "/organization/1/storage",
+      "/organization/1/allocations",
       "/organization/1/members",
       "/organization/1/groups",
       "/organization/1/accounts",
@@ -201,11 +201,11 @@ describe("OrganizationLayout", () => {
   it("refuses a deep link to an organization outside the effective delegations", async () => {
     mocks.organizations.push(organizationSummary(1, "Research"));
     mocks.details.set(1, delegatedOrganization(1, "Research"));
-    renderLayout("/organization/999/storage");
+    renderLayout("/organization/999/allocations");
 
     expect(await screen.findByText("Organization not found")).toBeVisible();
     expect(mocks.getDelegatedOrganization).not.toHaveBeenCalled();
-    expect(screen.queryByText("Storage page")).not.toBeInTheDocument();
+    expect(screen.queryByText("Allocation page")).not.toBeInTheDocument();
   });
 
   it("refuses a malformed organization identifier", async () => {

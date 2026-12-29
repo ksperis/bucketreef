@@ -465,7 +465,7 @@ export default function OrganizationDashboardPage() {
       progressLabel: text("Storage usage"),
       tone: "blue",
       icon: <BucketIcon className="h-7 w-7" />,
-      to: organizationPagePath(organizationId, "storage"),
+      to: organizationPagePath(organizationId, "allocations"),
     },
     {
       label: text("Assigned"),
@@ -475,7 +475,7 @@ export default function OrganizationDashboardPage() {
       progressLabel: text("Assigned"),
       tone: "indigo",
       icon: <BucketCollectionIcon className="h-7 w-7" />,
-      to: organizationPagePath(organizationId, "storage"),
+      to: organizationPagePath(organizationId, "allocations"),
     },
     {
       label: text("Resources"),
@@ -508,9 +508,9 @@ export default function OrganizationDashboardPage() {
 
   const quickLinks: QuickLink[] = [
     {
-      label: text("Storage"),
-      detail: text("Manage allocations and quotas"),
-      to: organizationPagePath(organizationId, "storage"),
+      label: text("Allocations"),
+      detail: text("See allocation capacity and usage"),
+      to: organizationPagePath(organizationId, "allocations"),
       tone: "emerald",
       icon: <BucketCollectionIcon className="h-4 w-4" />,
     },
@@ -595,7 +595,7 @@ export default function OrganizationDashboardPage() {
           eyebrow={text("Start here")}
           title={text("No storage allocations")}
           description={text("Storage allocations are managed by the platform provider.")}
-          primaryAction={{ label: text("Open storage"), to: organizationPagePath(organizationId, "storage") }}
+          primaryAction={{ label: text("Open allocations"), to: organizationPagePath(organizationId, "allocations") }}
         />
         {report != null && <OrganizationReportCard id={organizationId} report={report} month={month} onMonth={setMonth} />}
       </div>
@@ -609,7 +609,7 @@ export default function OrganizationDashboardPage() {
       <KpiRow metrics={metrics} columns={5} />
       <div className="grid ui-dashboard-equal-row gap-3 lg:grid-cols-2 xl:grid-cols-12">
         <div className="ui-dashboard-equal-cell xl:col-span-7">
-          <StorageAllocationsCard rows={allocationRows} storagePath={organizationPagePath(organizationId, "storage")} />
+          <StorageAllocationsCard rows={allocationRows} storagePath={organizationPagePath(organizationId, "allocations")} />
         </div>
         <div className="ui-dashboard-equal-cell xl:col-span-5">
           {report != null ? (

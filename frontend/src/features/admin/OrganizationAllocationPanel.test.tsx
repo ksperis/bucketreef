@@ -68,14 +68,15 @@ function renderPanel(props: {
   canProvision?: boolean;
   provisionKinds?: ("account" | "s3_user")[];
   usage?: OrganizationUsage;
+  readOnly?: boolean;
 } = {}) {
-  const { allocation: current = allocation(), organizationId, canProvision = false, provisionKinds, usage: usageRow } = props;
+  const { allocation: current = allocation(), organizationId, canProvision = false, provisionKinds, usage: usageRow, readOnly } = props;
   return render(
     <LanguageProvider>
       <MemoryRouter>
         <OrganizationAllocationPanel allocation={current} path={PATH} busy={false}
           canProvision={canProvision} provisionKinds={provisionKinds}
-          organizationId={organizationId} usage={usageRow}
+          organizationId={organizationId} usage={usageRow} readOnly={readOnly}
           perform={async (mutation) => { await mutation(); }} />
       </MemoryRouter>
     </LanguageProvider>,
@@ -210,5 +211,13 @@ describe("OrganizationAllocationPanel", () => {
     expect(screen.queryByText("Restore recorded quota")).toBeNull();
     expect(screen.getByLabelText("Resource type")).toBeVisible();
     expect(screen.getByLabelText("Existing resource")).toBeVisible();
+  });
+
+  it("hides quota editing and provisioning in the delegated read-only mode", () => {
+    renderPanel({ canProvision: true, provisionKinds: ["account"], readOnly: true });
+
+    expect(panel().getByText(/Lab account/)).toBeVisible();
+    expect(panel().queryByRole("button", { name: "Edit quota" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Provision" })).toBeNull();
   });
 });

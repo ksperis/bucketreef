@@ -33,7 +33,6 @@
   "Latest": "最新",
   "List RGW accounts": "列出 RGW 账户",
   "List RGW users": "列出 RGW 用户",
-  "Manage allocations and quotas": "管理分配与配额",
   "Members and administrators": "成员与管理员",
   "Administrator": "管理员",
   "Administrators": "管理员",
@@ -52,7 +51,6 @@
   "No usage samples": "没有用量采样",
   "No pending operations": "没有待处理的操作",
   "No storage allocations": "没有存储分配",
-  "Open storage": "打开存储",
   "Organization administration is disabled": "组织管理已禁用",
   "Organization not found": "未找到组织",
   "Organization report": "组织报告",
@@ -2189,5 +2187,7 @@
   "Email contact": "联系邮箱",
   "No matches": "无匹配结果",
   "Unable to load RGW accounts.": "无法加载 RGW 账户。",
-  "Unable to load RGW users.": "无法加载 RGW 用户。"
+  "Unable to load RGW users.": "无法加载 RGW 用户。",
+  "Open allocations": "打开分配",
+  "See allocation capacity and usage": "查看分配容量与使用情况"
 }

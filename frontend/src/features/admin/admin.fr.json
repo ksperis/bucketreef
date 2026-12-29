@@ -33,7 +33,6 @@
   "Latest": "Les plus récents",
   "List RGW accounts": "Lister les comptes RGW",
   "List RGW users": "Lister les utilisateurs RGW",
-  "Manage allocations and quotas": "Gérer les allocations et les quotas",
   "Manager": "Manager",
   "Members and administrators": "Membres et administrateurs",
   "Administrator": "Administrateur",
@@ -53,7 +52,6 @@
   "No usage samples": "Aucune mesure d’utilisation",
   "No pending operations": "Aucune opération en attente",
   "No storage allocations": "Aucune allocation de stockage",
-  "Open storage": "Ouvrir le stockage",
   "Organization administration is disabled": "L’administration des organisations est désactivée",
   "Organization not found": "Organisation introuvable",
   "Organization report": "Rapport d’organisation",
@@ -2220,5 +2218,7 @@
   "Email contact": "E-mail de contact",
   "No matches": "Aucun résultat",
   "Unable to load RGW accounts.": "Impossible de charger les comptes RGW.",
-  "Unable to load RGW users.": "Impossible de charger les utilisateurs RGW."
+  "Unable to load RGW users.": "Impossible de charger les utilisateurs RGW.",
+  "Open allocations": "Ouvrir les allocations",
+  "See allocation capacity and usage": "Voir la capacité et l’usage des allocations"
 }

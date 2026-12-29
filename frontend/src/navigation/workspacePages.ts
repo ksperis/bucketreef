@@ -123,7 +123,7 @@ export const STORAGE_OPS_PAGE_CONTRACTS = {
  */
 export const ORGANIZATION_PAGE_CONTRACTS = {
   dashboard: { label: "Dashboard", path: "" },
-  storage: { label: "Storage", path: "storage" },
+  allocations: { label: "Allocation", path: "allocations" },
   members: { label: "Members", path: "members" },
   groups: { label: "Groups", path: "groups" },
   accounts: { label: "RGW Accounts", path: "accounts" },

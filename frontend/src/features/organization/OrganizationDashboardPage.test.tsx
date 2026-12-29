@@ -247,14 +247,14 @@ describe("OrganizationDashboardPage", () => {
     expect(screen.queryByText("0 B")).toBeNull();
   });
 
-  it("shows the empty allocation state with a storage call to action", async () => {
+  it("shows the empty allocation state with an allocations call to action", async () => {
     mocks.organization!.allocations = [];
     mocks.report = report([]);
     renderDashboard();
 
     expect(await screen.findByText("No storage allocations")).toBeVisible();
     expect(await screen.findByRole("heading", { name: "Organization report" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /Open storage/ })).toHaveAttribute("href", "/organization/1/storage");
+    expect(screen.getByRole("link", { name: /Open allocations/ })).toHaveAttribute("href", "/organization/1/allocations");
     expect(screen.queryByTestId("organization-allocation-5")).toBeNull();
     expect(screen.queryByRole("button", { name: "Provision" })).toBeNull();
   });
@@ -389,7 +389,7 @@ describe("OrganizationDashboardPage", () => {
 
     const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
     for (const path of [
-      "/organization/1/storage",
+      "/organization/1/allocations",
       "/organization/1/members",
       "/organization/1/groups",
       "/organization/1/accounts",

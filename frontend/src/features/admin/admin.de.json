@@ -33,7 +33,6 @@
   "Latest": "Neueste",
   "List RGW accounts": "RGW-Konten auflisten",
   "List RGW users": "RGW-Benutzer auflisten",
-  "Manage allocations and quotas": "Zuteilungen und Kontingente verwalten",
   "Manager": "Manager",
   "Members and administrators": "Mitglieder und Administratoren",
   "Administrator": "Administrator",
@@ -53,7 +52,6 @@
   "No usage samples": "Keine Nutzungsmessungen",
   "No pending operations": "Keine ausstehenden Vorgänge",
   "No storage allocations": "Keine Speicherzuteilungen",
-  "Open storage": "Speicher öffnen",
   "Organization administration is disabled": "Die Organisationsverwaltung ist deaktiviert",
   "Organization not found": "Organisation nicht gefunden",
   "Organization report": "Organisationsbericht",
@@ -2220,5 +2218,7 @@
   "Email contact": "E-Mail-Kontakt",
   "No matches": "Keine Treffer",
   "Unable to load RGW accounts.": "Die RGW-Konten konnten nicht geladen werden.",
-  "Unable to load RGW users.": "Die RGW-Benutzer konnten nicht geladen werden."
+  "Unable to load RGW users.": "Die RGW-Benutzer konnten nicht geladen werden.",
+  "Open allocations": "Zuteilungen öffnen",
+  "See allocation capacity and usage": "Zuteilungskapazität und Nutzung anzeigen"
 }

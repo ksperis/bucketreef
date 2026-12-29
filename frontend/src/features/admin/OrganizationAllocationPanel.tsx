@@ -34,10 +34,13 @@ type Props = {
   organizationId?: number;
   resourceActions?: (resource: OrganizationResource) => ReactNode;
   usage?: OrganizationUsage;
+  /** Delegated read-only Allocation view: capacity state only, no mutation. */
+  readOnly?: boolean;
 };
 
 export default function OrganizationAllocationPanel({
   allocation, path, busy, canProvision, provisionKinds, perform, organizationId, resourceActions, usage,
+  readOnly = false,
 }: Props) {
   const { text, intlLocale } = useAdminI18n();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
@@ -129,7 +132,7 @@ export default function OrganizationAllocationPanel({
             <li key={`${resource.kind}:${resource.id}`} className="flex flex-wrap items-center justify-between gap-2">
               <span>{resource.name} · {formatBytes(resource.quota_bytes, intlLocale)}</span>
               <div className="flex flex-wrap gap-2">
-                {!provider && <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
+                {!provider && !readOnly && <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
                   setEditing(resource);
                   setQuota(String(resource.quota_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
                   setQuotaUnit("GiB");
@@ -147,7 +150,7 @@ export default function OrganizationAllocationPanel({
           )}>{text("Save")}</UiButton>
           <UiButton variant="secondary" onClick={() => setEditing(null)}>{text("Cancel")}</UiButton>
         </div>}
-        {!provider && canProvision && provisionKind && canIncreaseQuota && <div className="space-y-2">
+        {!provider && !readOnly && canProvision && provisionKind && canIncreaseQuota && <div className="space-y-2">
           <UiSelect label={text("Resource type")} value={provisionKind} onChange={(event) => {
             setResourceKind(event.target.value as NativeResourceKind);
             setSelected(0);

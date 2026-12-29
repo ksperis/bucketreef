@@ -40,7 +40,7 @@ describe("documentation navigation", () => {
     const expected = "https://docs.bucketreef.ksperis.com/admin/en/platform/organizations/";
     expect(resolveDocumentationUrl("/organization")).toBe(expected);
     expect(resolveDocumentationUrl("/organization/7")).toBe(expected);
-    expect(resolveDocumentationUrl("/organization/7/storage")).toBe(expected);
+    expect(resolveDocumentationUrl("/organization/7/allocations")).toBe(expected);
     expect(resolveDocumentationUrl("/organization/7/members")).toBe(expected);
     expect(resolveDocumentationUrl("/organization/7/accounts")).toBe(expected);
     expect(resolveDocumentationUrl("/organization/7/users")).toBe(expected);

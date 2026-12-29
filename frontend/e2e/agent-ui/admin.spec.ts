@@ -84,11 +84,11 @@ test("switches between explicitly delegated organizations without exposing an un
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/members$/);
   await expect(main.getByRole("link", { name: "Groups", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/groups$/);
-  await expect(main.getByRole("link", { name: "Storage", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/storage$/);
+  await expect(main.getByRole("link", { name: "Allocations", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/allocations$/);
 
-  // The storage page shows the empty allocation state for a fresh organization.
+  // The allocation page shows the empty allocation state for a fresh organization.
   const nav = page.getByLabel("Organization navigation");
-  await nav.getByRole("link", { name: "Storage", exact: true }).click();
+  await nav.getByRole("link", { name: "Allocation", exact: true }).click();
   await expect(page.getByText("No storage allocations")).toBeVisible();
 
   // Create a group on the first organization (step-up is satisfied by the fresh e2e session).
@@ -113,11 +113,11 @@ test("switches between explicitly delegated organizations without exposing an un
   await expect(main.getByText("No members")).toBeVisible();
 
   // The RGW accounts and users pages derive flat lists from the allocations;
-  // a fresh organization has none, so both show their empty state with the
-  // provisioning CTA pointing at the storage page.
+  // a fresh organization has no allocation, so both show their empty state
+  // without a creation action (there is no headroom to provision into).
   await nav.getByRole("link", { name: "RGW Accounts", exact: true }).click();
   await expect(main.getByText("No RGW accounts")).toBeVisible();
-  await expect(main.getByRole("link", { name: "Add RGW Accounts" })).toHaveAttribute("href", /\/organization\/\d+\/storage$/);
+  await expect(main.getByRole("button", { name: "Create RGW account" })).toHaveCount(0);
   await nav.getByRole("link", { name: "RGW Users", exact: true }).click();
   await expect(main.getByText("No RGW users")).toBeVisible();
   const organizationId = new URL(page.url()).pathname.split("/")[2];

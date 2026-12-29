@@ -49,7 +49,7 @@ const OrganizationsPage = lazy(() => import("./features/admin/OrganizationsPage"
 const OrganizationRedirect = lazy(() => import("./features/organization/OrganizationRedirect"));
 const OrganizationLayout = lazy(() => import("./features/organization/OrganizationLayout"));
 const OrganizationDashboardPage = lazy(() => import("./features/organization/OrganizationDashboardPage"));
-const OrganizationStoragePage = lazy(() => import("./features/organization/OrganizationStoragePage"));
+const OrganizationAllocationsPage = lazy(() => import("./features/organization/OrganizationAllocationsPage"));
 const OrganizationMembersPage = lazy(() => import("./features/organization/OrganizationMembersPage"));
 const OrganizationGroupsPage = lazy(() => import("./features/organization/OrganizationGroupsPage"));
 const OrganizationResourceList = lazy(() => import("./features/organization/OrganizationResourceList"));
@@ -224,7 +224,7 @@ export function createAppRoutes(runtimeSurfaces: RuntimeSurfaces = DEFAULT_RUNTI
             <Route path="/organization/:organizationId" element={<OrganizationLayout />}>
               <Route element={<Outlet />} errorElement={<RouteErrorPage />}>
                 <Route index element={<OrganizationDashboardPage />} />
-                <Route path="storage" element={<OrganizationStoragePage />} />
+                <Route path="allocations" element={<OrganizationAllocationsPage />} />
                 <Route path="members" element={<OrganizationMembersPage />} />
                 <Route path="groups" element={<OrganizationGroupsPage />} />
                 <Route path="accounts" element={<OrganizationResourceList kind="account" />} />

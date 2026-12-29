@@ -30,7 +30,7 @@ import {
 
 const ORGANIZATION_NAV_PAGES: Array<{ page: OrganizationPageId; iconName?: SidebarLinkIconName; end?: boolean }> = [
   { page: "dashboard", iconName: "home", end: true },
-  { page: "storage", iconName: "stack" },
+  { page: "allocations", iconName: "stack" },
   { page: "members", iconName: "user" },
   { page: "groups", iconName: "group" },
   { page: "accounts", iconName: "bucket" },

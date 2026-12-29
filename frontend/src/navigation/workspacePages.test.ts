@@ -45,7 +45,7 @@ describe("workspace breadcrumb contracts", () => {
 
   it("scopes organization page paths under the selected organization id", () => {
     expect(organizationPagePath(7, "dashboard")).toBe("/organization/7");
-    expect(organizationPagePath(7, "storage")).toBe("/organization/7/storage");
+    expect(organizationPagePath(7, "allocations")).toBe("/organization/7/allocations");
     expect(organizationPagePath(7, "members")).toBe("/organization/7/members");
     expect(organizationPagePath(7, "groups")).toBe("/organization/7/groups");
     expect(organizationPagePath(7, "accounts")).toBe("/organization/7/accounts");

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DelegatedOrganization, OrganizationReport, StorageAllocation } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
-import OrganizationStoragePage from "./OrganizationStoragePage";
+import OrganizationAllocationsPage from "./OrganizationAllocationsPage";
 import { OrganizationWorkspaceProvider } from "./OrganizationContext";
 
 const mocks = vi.hoisted(() => ({
@@ -35,11 +35,12 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
 }));
 
 vi.mock("../admin/OrganizationAllocationPanel", () => ({
-  default: ({ allocation, canProvision, usage }: {
-    allocation: StorageAllocation; canProvision: boolean; usage?: { state: string } | undefined;
+  default: ({ allocation, canProvision, readOnly, usage }: {
+    allocation: StorageAllocation; canProvision: boolean; readOnly?: boolean;
+    usage?: { state: string } | undefined;
   }) => (
     <div data-testid="allocation-panel">
-      {`${allocation.storage_endpoint_name}:${String(canProvision)}:${usage?.state ?? "none"}`}
+      {`${allocation.storage_endpoint_name}:${String(canProvision)}:${String(Boolean(readOnly))}:${usage?.state ?? "none"}`}
     </div>
   ),
 }));
@@ -70,14 +71,14 @@ function report(allocations: OrganizationReport["allocations"]): OrganizationRep
   };
 }
 
-function renderStoragePage() {
+function renderAllocationsPage() {
   return render(
     <LanguageProvider>
-      <MemoryRouter initialEntries={["/organization/1/storage"]}>
+      <MemoryRouter initialEntries={["/organization/1/allocations"]}>
         <Routes>
-          <Route path="/organization/:organizationId/storage" element={(
+          <Route path="/organization/:organizationId/allocations" element={(
             <OrganizationWorkspaceProvider>
-              <OrganizationStoragePage />
+              <OrganizationAllocationsPage />
             </OrganizationWorkspaceProvider>
           )} />
         </Routes>
@@ -86,7 +87,7 @@ function renderStoragePage() {
   );
 }
 
-describe("OrganizationStoragePage", () => {
+describe("OrganizationAllocationsPage", () => {
   beforeEach(() => {
     mocks.organization = {
       id: 1, name: "Research", description: null, is_active: true,
@@ -110,29 +111,27 @@ describe("OrganizationStoragePage", () => {
     vi.clearAllMocks();
   });
 
-  it("renders one allocation panel per storage allocation", async () => {
+  it("renders one read-only panel per storage allocation", async () => {
     mocks.organization!.allocations = [allocation(5, "Ceph canonical"), allocation(6, "Ceph eu")];
-    renderStoragePage();
+    renderAllocationsPage();
 
-    expect(await screen.findByRole("heading", { name: "Storage" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Allocation" })).toBeVisible();
     const panels = await screen.findAllByTestId("allocation-panel");
     expect(panels.map((panel) => panel.textContent)).toEqual([
-      "Ceph canonical:true:fresh", "Ceph eu:true:none",
+      "Ceph canonical:false:true:fresh", "Ceph eu:false:true:none",
     ]);
   });
 
-  it("hides provisioning when the delegation grants no native resource kind", async () => {
-    mocks.organization!.can_provision_accounts = false;
-    mocks.organization!.can_provision_s3_users = false;
-    renderStoragePage();
+  it("never offers provisioning even when the delegation grants a native resource kind", async () => {
+    renderAllocationsPage();
 
-    expect(await screen.findByTestId("allocation-panel")).toHaveTextContent("Ceph canonical:false:fresh");
+    expect(await screen.findByTestId("allocation-panel")).toHaveTextContent("Ceph canonical:false:true:fresh");
   });
 
   it("shows the empty allocation state without panels", async () => {
     mocks.organization!.allocations = [];
     mocks.report = report([]);
-    renderStoragePage();
+    renderAllocationsPage();
 
     expect(await screen.findByText("No storage allocations")).toBeVisible();
     expect(screen.queryByTestId("allocation-panel")).toBeNull();
@@ -143,7 +142,7 @@ describe("OrganizationStoragePage", () => {
     mocks.getOrganizationReport.mockImplementation(() => (
       failReport ? Promise.reject(new Error("offline")) : Promise.resolve(mocks.report!)
     ));
-    renderStoragePage();
+    renderAllocationsPage();
 
     expect(await screen.findByText("Could not load organization report")).toBeVisible();
     failReport = false;
