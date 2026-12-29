@@ -15,7 +15,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import BrowserBulkAttributesModal from "./BrowserBulkAttributesModal";
 import BrowserObjectExplorer from "./BrowserObjectExplorer";
 import BrowserObjectSearchHeader from "./BrowserObjectSearchHeader";
 import BrowserFoldersPanel from "./BrowserFoldersPanel";
@@ -66,27 +65,13 @@ import { useBrowserVersionCleanup } from "./useBrowserVersionCleanup";
 import { useBrowserVersionActions } from "./useBrowserVersionActions";
 import { useBrowserWorkspaceAccountAction } from "./useBrowserWorkspaceAccountAction";
 import { useBrowserWorkspaceSidebarBody } from "./useBrowserWorkspaceSidebarBody";
-import BrowserBulkRestoreModal from "./BrowserBulkRestoreModal";
-import BrowserArchivePreparationDialog from "./BrowserArchivePreparationDialog";
-import BrowserCleanupModal from "./BrowserCleanupModal";
 import { createBrowserActionExecution } from "./browserActionExecution";
 import { useBrowserActionStates } from "./useBrowserActionStates";
-import {
-  BrowserConfirmModal,
-  BrowserCopyValueModal,
-} from "./BrowserDialogModals";
-import {
-  BrowserBucketConfigurationDrawer,
-  BrowserCreateBucketModal,
-  BrowserCreateFolderModal,
-  BrowserSseCustomerKeyModal,
-} from "./BrowserBucketDialogModals";
 import BrowserContextMenu from "./BrowserContextMenu";
 import BrowserObjectDetailsSurface from "./BrowserObjectDetailsSurface";
 import BrowserOperationsSurface from "./BrowserOperationsSurface";
-import BrowserMultipartUploadsModal from "./BrowserMultipartUploadsModal";
 import BrowserMobileSelectionActions from "./BrowserMobileSelectionActions";
-import BrowserPrefixVersionsModal from "./BrowserPrefixVersionsModal";
+import BrowserPageDialogs from "./BrowserPageDialogs";
 import {
   DEFAULT_FOLDERS_PANEL_WIDTH_PX,
 } from "./browserRootUiState";
@@ -95,8 +80,6 @@ import { getSelectionInfo, normalizePrefix } from "./browserUtils";
 import {
   COLUMN_DEFINITIONS,
   SELECTION_COLUMN_WIDTH_PX,
-  buildBrowserItems,
-  buildSearchableStorageClasses,
   type BrowserColumnId,
 } from "./browserObjectTableModel";
 import {
@@ -107,6 +90,7 @@ import type {
   UploadQueueItem,
 } from "./browserTypes";
 import { useBrowserI18n } from "./browserI18n";
+import { useBrowserListPresentation } from "./useBrowserListPresentation";
 import { useBrowserPageRuntimeContext } from "./useBrowserPageRuntimeContext";
 
 const MOBILE_OBJECT_LIST_MEDIA_QUERY = "(max-width: 767px)";
@@ -340,13 +324,9 @@ export default function BrowserPage({
   } = useBrowserNotices({
     scopeKey: JSON.stringify([contextIdForApi, bucketName, prefix]),
   });
-  const {
-    close: closeCopyDialog,
-    dialog: copyDialog,
-    notifyCopySuccess,
-    open: openCopyDialog,
-    openSseCustomerKey: openSseCustomerKeyCopyDialog,
-  } = useBrowserCopyDialog({ onStatus: setStatusMessage });
+  const copyDialogModal = useBrowserCopyDialog({ onStatus: setStatusMessage });
+  const openCopyDialog = copyDialogModal.open;
+  const openSseCustomerKeyCopyDialog = copyDialogModal.openSseCustomerKey;
   const {
     activeSearchStatusChips,
     changeSearchScope,
@@ -425,13 +405,8 @@ export default function BrowserPage({
     typeFilter,
   });
   const currentBucketUnavailable = objectsIssue?.kind === "access_denied";
-  const {
-    close: closeConfirmDialog,
-    dialog: confirmDialog,
-    loading: confirmDialogLoading,
-    open: openConfirmDialog,
-    submit: submitConfirmDialog,
-  } = useBrowserConfirmDialog();
+  const confirmDialogModal = useBrowserConfirmDialog();
+  const openConfirmDialog = confirmDialogModal.open;
   const requestDiscardDrawerChanges = useCallback(
     (onConfirm: () => void) => {
       openConfirmDialog({
@@ -573,7 +548,22 @@ export default function BrowserPage({
     storageEndpointCapabilities: effectiveCaps,
     warningMessage,
   });
-  const normalizedPrefix = useMemo(() => normalizePrefix(prefix), [prefix]);
+  const {
+    items,
+    listItems,
+    normalizedPrefix,
+    searchableStorageClasses,
+  } = useBrowserListPresentation({
+    deletedObjects,
+    deletedPrefixes,
+    objects,
+    prefix,
+    prefixes,
+    searchScope,
+    setStorageFilter,
+    showFolderItems,
+    storageFilter,
+  });
   const { copyPath: handleCopyPath, copyUrl: handleCopyUrl } =
     useBrowserCopyActions({
       bucketName,
@@ -603,37 +593,6 @@ export default function BrowserPage({
     prefix,
     requestOptions: browserRequestOptions,
   });
-  const displayPrefixForItems = useMemo(() => {
-    if (searchScope !== "bucket") {
-      return normalizedPrefix;
-    }
-    return "";
-  }, [normalizedPrefix, searchScope]);
-
-  const items = useMemo(
-    () =>
-      buildBrowserItems(
-        prefixes,
-        deletedPrefixes,
-        objects,
-        deletedObjects,
-        displayPrefixForItems,
-      ),
-    [
-      deletedObjects,
-      deletedPrefixes,
-      displayPrefixForItems,
-      objects,
-      prefixes,
-    ],
-  );
-  const listItems = useMemo(
-    () =>
-      showFolderItems
-        ? items
-        : items.filter((item) => item.type !== "folder"),
-    [items, showFolderItems],
-  );
   const {
     allSelected,
     handleItemCheckboxClick,
@@ -754,23 +713,7 @@ export default function BrowserPage({
     isPortalBrowserSurface,
   });
 
-  const searchableStorageClasses = useMemo(
-    () => buildSearchableStorageClasses(items),
-    [items],
-  );
-
-  const {
-    canLoadMore: canLoadMorePrefixVersions,
-    close: closePrefixVersions,
-    error: prefixVersionsError,
-    loadMore: loadMorePrefixVersions,
-    loading: prefixVersionsLoading,
-    open: openPrefixVersions,
-    refresh: refreshPrefixVersions,
-    refreshIfVisible: refreshPrefixVersionsIfVisible,
-    rows: prefixVersionRows,
-    visible: showPrefixVersions,
-  } = useBrowserPrefixVersions({
+  const prefixVersionsModal = useBrowserPrefixVersions({
     contextId: contextIdForApi,
     bucketName,
     contextEnabled: hasExecutionContext,
@@ -779,6 +722,8 @@ export default function BrowserPage({
     requestOptions: browserRequestOptions,
     versioningEnabled: isVersioningEnabled,
   });
+  const openPrefixVersions = prefixVersionsModal.open;
+  const refreshPrefixVersionsIfVisible = prefixVersionsModal.refreshIfVisible;
   const selectionInfo = getSelectionInfo(selectedItems);
   const selectionFiles = selectionInfo.files;
   const selectionPrimary = selectionInfo.primary;
@@ -899,15 +844,6 @@ export default function BrowserPage({
     });
   };
 
-  useEffect(() => {
-    if (
-      storageFilter !== "all" &&
-      !searchableStorageClasses.includes(storageFilter)
-    ) {
-      setStorageFilter("all");
-    }
-  }, [searchableStorageClasses, setStorageFilter, storageFilter]);
-
   const handleItemNameClick = (
     event: ReactMouseEvent<HTMLElement>,
     item: BrowserItem,
@@ -920,20 +856,7 @@ export default function BrowserPage({
     handleSelectionKeyDown(event, openItemPrimaryAction);
   };
 
-  const {
-    showModal: showCreateBucketModal,
-    name: createBucketNameValue,
-    versioning: createBucketVersioning,
-    loading: createBucketLoading,
-    error: createBucketError,
-    isNameValid: isCreateBucketNameValid,
-    invalidNameMessage: invalidBucketNameMessage,
-    open: openCreateBucketForm,
-    updateName: updateCreateBucketName,
-    setVersioning: setCreateBucketVersioning,
-    submit: submitCreateBucket,
-    close: closeCreateBucket,
-  } = useBrowserCreateBucket({
+  const createBucketModal = useBrowserCreateBucket({
     contextIdForApi,
     currentBucketName: bucketName,
     enabled: bucketManagementEnabled,
@@ -947,6 +870,7 @@ export default function BrowserPage({
     setCorsStatus,
     setStatusMessage,
   });
+  const openCreateBucketForm = createBucketModal.open;
   const {
     openBucketConfiguration: openBucketConfigurationDrawer,
     openCreateBucket: openCreateBucketDialog,
@@ -1057,16 +981,7 @@ export default function BrowserPage({
     await loadObjects({ prefixOverride: prefix });
     loadTreeChildren(prefix);
   };
-  const {
-    showModal: showNewFolderModal,
-    name: newFolderName,
-    loading: newFolderLoading,
-    error: newFolderError,
-    open: handleNewFolder,
-    setName: setNewFolderName,
-    submit: submitNewFolder,
-    close: closeNewFolder,
-  } = useBrowserCreateFolder({
+  const createFolderModal = useBrowserCreateFolder({
     contextIdForApi,
     bucketName,
     hasContext: hasExecutionContext,
@@ -1074,6 +989,7 @@ export default function BrowserPage({
     requestOptions: browserRequestOptions,
     onCreated: handleBrowserFolderCreated,
   });
+  const handleNewFolder = createFolderModal.open;
 
   const openObjectVersionsModal = (item: BrowserItem) => {
     openObjectDetails(item, "versions");
@@ -1125,20 +1041,7 @@ export default function BrowserPage({
     workspaceNoun,
   });
 
-  const {
-    showModal: showMultipartUploadsModal,
-    uploads: multipartUploads,
-    loading: multipartUploadsLoading,
-    loadingMore: multipartUploadsLoadingMore,
-    error: multipartUploadsError,
-    canLoadMore: canLoadMoreMultipartUploads,
-    abortingUploadIds: abortingMultipartUploadIds,
-    open: openMultipartUploadsModal,
-    refresh: refreshMultipartUploads,
-    loadMore: loadMoreMultipartUploads,
-    close: closeMultipartUploadsModal,
-    requestAbort: requestAbortMultipartUpload,
-  } = useBrowserMultipartUploads({
+  const multipartUploadsModal = useBrowserMultipartUploads({
     contextIdForApi,
     bucketName,
     hasContext: hasExecutionContext,
@@ -1147,20 +1050,9 @@ export default function BrowserPage({
     setStatusMessage,
     setWarningMessage,
   });
+  const openMultipartUploadsModal = multipartUploadsModal.open;
 
-  const {
-    apply: handleBulkAttributesApply,
-    close: closeBulkAttributesModal,
-    draft: bulkAttributesDraft,
-    error: bulkAttributesError,
-    fileCount: bulkAttributesFileCount,
-    folderCount: bulkAttributesFolderCount,
-    loading: bulkAttributesLoading,
-    open: showBulkAttributesModal,
-    setDraft: setBulkAttributesDraft,
-    show: openBulkAttributesModal,
-    summary: bulkAttributesSummary,
-  } = useBrowserBulkAttributes({
+  const bulkAttributesModal = useBrowserBulkAttributes({
     contextId: contextIdForApi,
     bucketName,
     clearOperationController,
@@ -1180,6 +1072,7 @@ export default function BrowserPage({
     startOperation,
     updateOperation,
   });
+  const openBulkAttributesModal = bulkAttributesModal.show;
 
   const {
     deleteObjectsInBatches,
@@ -1210,21 +1103,7 @@ export default function BrowserPage({
     updateOperation,
   });
 
-  const {
-    apply: handleBulkRestoreApply,
-    close: closeBulkRestoreModal,
-    draft: bulkRestoreDraft,
-    error: bulkRestoreError,
-    fileCount: bulkRestoreFileCount,
-    folderCount: bulkRestoreFolderCount,
-    loading: bulkRestoreLoading,
-    open: showBulkRestoreModal,
-    preview: bulkRestorePreview,
-    setDraft: setBulkRestoreDraft,
-    show: openBulkRestoreModal,
-    summary: bulkRestoreSummary,
-    targetPath: bulkRestoreTargetPath,
-  } = useBrowserBulkRestore({
+  const bulkRestoreModal = useBrowserBulkRestore({
     contextId: contextIdForApi,
     bucketName,
     clearOperationController,
@@ -1247,18 +1126,9 @@ export default function BrowserPage({
     updateOperation,
     versioningEnabled: isVersioningEnabled,
   });
+  const openBulkRestoreModal = bulkRestoreModal.show;
 
-  const {
-    apply: handleCleanupApply,
-    close: closeCleanupModal,
-    draft: cleanupDraft,
-    error: cleanupError,
-    loading: cleanupLoading,
-    open: showCleanupModal,
-    setDraft: setCleanupDraft,
-    show: openCleanupModal,
-    summary: cleanupSummary,
-  } = useBrowserVersionCleanup({
+  const cleanupModal = useBrowserVersionCleanup({
     contextId: contextIdForApi,
     bucketName,
     clearOperationController,
@@ -1277,6 +1147,7 @@ export default function BrowserPage({
     startOperation,
     versioningEnabled: isVersioningEnabled,
   });
+  const openCleanupModal = cleanupModal.show;
 
   const {
     archivePreparation,
@@ -1320,16 +1191,16 @@ export default function BrowserPage({
   const keyboardShortcutsBlocked =
     Boolean(objectDetailsTarget) ||
     Boolean(archivePreparation) ||
-    showNewFolderModal ||
-    showBulkAttributesModal ||
-    showBulkRestoreModal ||
+    createFolderModal.showModal ||
+    bulkAttributesModal.open ||
+    bulkRestoreModal.open ||
     showOperationsDetailsModal ||
     showSseCustomerModal ||
-    showCleanupModal ||
-    showPrefixVersions ||
-    showMultipartUploadsModal ||
-    Boolean(confirmDialog) ||
-    Boolean(copyDialog);
+    cleanupModal.open ||
+    prefixVersionsModal.visible ||
+    multipartUploadsModal.showModal ||
+    Boolean(confirmDialogModal.dialog) ||
+    Boolean(copyDialogModal.dialog);
   useBrowserKeyboardShortcuts({
     blocked: keyboardShortcutsBlocked,
     canCopyAndCut:
@@ -1903,162 +1774,53 @@ export default function BrowserPage({
           onCopyPath: (path) => void handleCopyPath(path),
         }}
       />
-      {configBucketName && bucketConfigurationEnabled && (
-        <BrowserBucketConfigurationDrawer
-          contextId={contextIdForApi}
-          bucketName={configBucketName}
-          includeStaticWebsite={effectiveCaps?.static_website ?? true}
-          includeUsage={effectiveCaps ? effectiveCaps.metrics !== false : true}
-          workspaceSurface={workspaceSurface}
-          onClose={closeBucketConfigurationDrawer}
-          onDirtyChange={setBucketConfigurationDirty}
-        />
-      )}
-      {showCreateBucketModal && (
-        <BrowserCreateBucketModal
-          name={createBucketNameValue}
-          versioning={createBucketVersioning}
-          loading={createBucketLoading}
-          error={createBucketError}
-          isNameValid={isCreateBucketNameValid}
-          invalidNameMessage={invalidBucketNameMessage}
-          hasExecutionContext={hasExecutionContext}
-          onNameChange={updateCreateBucketName}
-          onVersioningChange={setCreateBucketVersioning}
-          onSubmit={submitCreateBucket}
-          onClose={closeCreateBucket}
-        />
-      )}
-      {showSseCustomerModal && (
-        <BrowserSseCustomerKeyModal
-          value={sseCustomerKeyInput}
-          visible={sseCustomerKeyVisible}
-          error={sseCustomerKeyError}
-          notice={sseCustomerKeyNotice}
-          active={sseActive}
-          canGenerate={canGenerateSseCustomerKey}
-          dirty={sseCustomerDraftDirty}
-          onValueChange={updateSseCustomerKeyInput}
-          onToggleVisibility={toggleSseCustomerKeyVisibility}
-          onGenerate={generateSseCustomerKey}
-          onClear={clearSseCustomerKey}
-          onActivate={activateSseCustomerKey}
-          onClose={closeSseCustomerModal}
-        />
-      )}
-      {showMultipartUploadsModal && bucketName && hasExecutionContext && (
-        <BrowserMultipartUploadsModal
-          bucketName={bucketName}
-          uploads={multipartUploads}
-          loading={multipartUploadsLoading}
-          loadingMore={multipartUploadsLoadingMore}
-          error={multipartUploadsError}
-          canLoadMore={canLoadMoreMultipartUploads}
-          abortingUploadIds={abortingMultipartUploadIds}
-          onRefresh={refreshMultipartUploads}
-          onLoadMore={loadMoreMultipartUploads}
-          onAbort={requestAbortMultipartUpload}
-          onClose={closeMultipartUploadsModal}
-        />
-      )}
-      {showPrefixVersions && isVersioningEnabled && (
-        <BrowserPrefixVersionsModal
-          bucketName={bucketName}
-          normalizedPrefix={normalizedPrefix}
-          prefixVersionsLoading={prefixVersionsLoading}
-          prefixVersionsError={prefixVersionsError}
-          prefixVersionRows={prefixVersionRows}
-          canLoadMore={canLoadMorePrefixVersions}
-          onClose={closePrefixVersions}
-          onRefresh={refreshPrefixVersions}
-          onLoadMore={loadMorePrefixVersions}
-          onDownloadVersion={handleDownloadVersion}
-          onRestoreVersion={handleRestoreVersion}
-          onDeleteVersion={handleDeleteVersion}
-        />
-      )}
-      {showBulkAttributesModal && (
-        <BrowserBulkAttributesModal
-          draft={bulkAttributesDraft}
-          error={bulkAttributesError}
-          fileCount={bulkAttributesFileCount}
-          folderCount={bulkAttributesFolderCount}
-          loading={bulkAttributesLoading}
-          onApply={handleBulkAttributesApply}
-          onClose={closeBulkAttributesModal}
-          setDraft={setBulkAttributesDraft}
-          summary={bulkAttributesSummary}
-        />
-      )}
-      {showBulkRestoreModal && (
-        <BrowserBulkRestoreModal
-          draft={bulkRestoreDraft}
-          error={bulkRestoreError}
-          fileCount={bulkRestoreFileCount}
-          folderCount={bulkRestoreFolderCount}
-          loading={bulkRestoreLoading}
-          onApply={handleBulkRestoreApply}
-          onClose={closeBulkRestoreModal}
-          preview={bulkRestorePreview}
-          setDraft={setBulkRestoreDraft}
-          summary={bulkRestoreSummary}
-          targetPath={bulkRestoreTargetPath}
-        />
-      )}
-      {showCleanupModal && (
-        <BrowserCleanupModal
-          currentPath={currentPath}
-          draft={cleanupDraft}
-          error={cleanupError}
-          loading={cleanupLoading}
-          onApply={handleCleanupApply}
-          onClose={closeCleanupModal}
-          setDraft={setCleanupDraft}
-          summary={cleanupSummary}
-        />
-      )}
-      {showNewFolderModal && (
-        <BrowserCreateFolderModal
-          name={newFolderName}
-          loading={newFolderLoading}
-          error={newFolderError}
-          currentPath={currentPath}
-          bucketName={bucketName}
-          hasExecutionContext={hasExecutionContext}
-          onNameChange={setNewFolderName}
-          onSubmit={submitNewFolder}
-          onClose={closeNewFolder}
-        />
-      )}
-      {archivePreparation && (
-        <BrowserArchivePreparationDialog
-          preparation={archivePreparation}
-          onCancel={cancelArchivePreparation}
-          onConfirm={() => {
-            void savePreparedArchive();
-          }}
-        />
-      )}
-      {confirmDialog && (
-        <BrowserConfirmModal
-          title={confirmDialog.title}
-          message={confirmDialog.message}
-          confirmLabel={confirmDialog.confirmLabel}
-          tone={confirmDialog.tone}
-          loading={confirmDialogLoading}
-          onCancel={closeConfirmDialog}
-          onConfirm={() => void submitConfirmDialog()}
-        />
-      )}
-      {copyDialog && (
-        <BrowserCopyValueModal
-          title={copyDialog.title}
-          label={copyDialog.label}
-          value={copyDialog.value}
-          onCopySuccess={notifyCopySuccess}
-          onClose={closeCopyDialog}
-        />
-      )}
+      <BrowserPageDialogs
+        archivePreparation={archivePreparation}
+        bucketConfiguration={{
+          bucketName: configBucketName,
+          contextId: contextIdForApi,
+          enabled: bucketConfigurationEnabled,
+          endpointCapabilities: effectiveCaps,
+          workspaceSurface,
+          onClose: closeBucketConfigurationDrawer,
+          onDirtyChange: setBucketConfigurationDirty,
+        }}
+        bucketName={bucketName}
+        bulkAttributes={bulkAttributesModal}
+        bulkRestore={bulkRestoreModal}
+        cleanup={cleanupModal}
+        confirmDialog={confirmDialogModal}
+        copyDialog={copyDialogModal}
+        createBucket={createBucketModal}
+        createFolder={createFolderModal}
+        currentPath={currentPath}
+        hasExecutionContext={hasExecutionContext}
+        isVersioningEnabled={isVersioningEnabled}
+        multipartUploads={multipartUploadsModal}
+        normalizedPrefix={normalizedPrefix}
+        onCancelArchivePreparation={cancelArchivePreparation}
+        onDownloadVersion={handleDownloadVersion}
+        onDeleteVersion={handleDeleteVersion}
+        onRestoreVersion={handleRestoreVersion}
+        onSavePreparedArchive={savePreparedArchive}
+        prefixVersions={prefixVersionsModal}
+        showSseCustomerModal={showSseCustomerModal}
+        sseCustomerKey={{
+          value: sseCustomerKeyInput,
+          visible: sseCustomerKeyVisible,
+          error: sseCustomerKeyError,
+          notice: sseCustomerKeyNotice,
+          active: sseActive,
+          canGenerate: canGenerateSseCustomerKey,
+          dirty: sseCustomerDraftDirty,
+          onValueChange: updateSseCustomerKeyInput,
+          onToggleVisibility: toggleSseCustomerKeyVisibility,
+          onGenerate: generateSseCustomerKey,
+          onClear: clearSseCustomerKey,
+          onActivate: activateSseCustomerKey,
+          onClose: closeSseCustomerModal,
+        }}
+      />
       <BrowserOperationsSurface
         overview={operationOverview}
         cancelOperation={cancelOperation}
