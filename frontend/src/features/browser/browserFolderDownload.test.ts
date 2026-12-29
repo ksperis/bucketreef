@@ -1,35 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  memoryEntries: [] as string[],
-  streamEntries: [] as string[],
+  zipEntries: [] as string[],
   triggerBlobDownload: vi.fn(),
   zipClose: vi.fn(),
 }));
 
-vi.mock("jszip", () => ({
-  default: class MockJsZip {
-    file(name: string) {
-      mocks.memoryEntries.push(name);
-    }
-
-    async generateAsync(
-      _options: { type: "blob" },
-      onUpdate: (metadata: { percent: number }) => void,
-    ) {
-      onUpdate({ percent: 50 });
-      return new Blob(["archive"]);
-    }
-  },
-}));
-
 vi.mock("@zip.js/zip.js", () => ({
+  BlobReader: class MockBlobReader {
+    constructor(public blob: Blob) {}
+  },
   ZipWriter: class MockZipWriter {
-    async add(name: string, stream: ReadableStream<Uint8Array>) {
-      mocks.streamEntries.push(name);
-      const reader = stream.getReader();
-      while (!(await reader.read()).done) {
-        // Consume the stream so transfer progress passes through the counter.
+    async add(name: string, source: unknown) {
+      mocks.zipEntries.push(name);
+      if (source instanceof ReadableStream) {
+        const reader = source.getReader();
+        while (!(await reader.read()).done) {
+          // Consume the stream so transfer progress passes through the counter.
+        }
       }
     }
 
@@ -52,8 +40,7 @@ import {
 import { browserText } from "./browserI18n";
 
 beforeEach(() => {
-  mocks.memoryEntries.length = 0;
-  mocks.streamEntries.length = 0;
+  mocks.zipEntries.length = 0;
   mocks.triggerBlobDownload.mockReset();
   mocks.zipClose.mockReset();
   mocks.zipClose.mockResolvedValue(undefined);
@@ -131,7 +118,7 @@ describe("browser folder downloads", () => {
 
     expect(result).toEqual({ cancelled: false, failedKeys: [] });
     expect(maxInFlight).toBe(2);
-    expect(mocks.memoryEntries).toEqual(["reports/a.txt", "reports/b.txt"]);
+    expect(mocks.zipEntries).toEqual(["reports/a.txt", "reports/b.txt"]);
     expect(mocks.triggerBlobDownload).toHaveBeenCalledWith(
       "reports.zip",
       expect.any(Blob),
@@ -173,7 +160,7 @@ describe("browser folder downloads", () => {
       failedKeys: ["a.txt", "b.txt"],
     });
     expect(phases).toEqual([]);
-    expect(mocks.memoryEntries).toEqual([]);
+    expect(mocks.zipEntries).toEqual([]);
     expect(mocks.triggerBlobDownload).not.toHaveBeenCalled();
   });
 
@@ -208,7 +195,7 @@ describe("browser folder downloads", () => {
     });
 
     expect(result).toEqual({ cancelled: false, failedKeys: [] });
-    expect(mocks.streamEntries).toEqual(["reports/a.txt"]);
+    expect(mocks.zipEntries).toEqual(["reports/a.txt"]);
     expect(mocks.triggerBlobDownload).not.toHaveBeenCalled();
     expect(phases).toEqual(["Streaming zip"]);
     expect(progress).toContain(80);

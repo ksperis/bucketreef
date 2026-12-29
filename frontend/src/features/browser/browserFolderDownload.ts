@@ -2,8 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { ZipWriter } from "@zip.js/zip.js";
-import JSZip from "jszip";
+import { BlobReader, ZipWriter } from "@zip.js/zip.js";
 
 import type { BrowserObject } from "../../api/browserContracts";
 import { isCancelledError } from "../../utils/apiError";
@@ -319,12 +318,14 @@ export const downloadBrowserFolderArchive = async ({
     );
   }
 
-  const zip = new JSZip();
+  const downloaded:
+    ({ target: BrowserFolderDownloadTarget; blob: Blob } | undefined)[] =
+      new Array(targets.length);
   let retainedBytes = 0;
   await runWithConcurrency(
     targets,
     parallelism,
-    async (target) => {
+    async (target, index) => {
       if (controller.signal.aborted) {
         aborted = true;
         return;
@@ -341,7 +342,7 @@ export const downloadBrowserFolderArchive = async ({
           );
         }
         retainedBytes += blob.size;
-        zip.file(entryName(target), blob);
+        downloaded[index] = { target, blob };
         succeeded += 1;
         onDetailChange(target.detailId, "done");
       } catch (error) {
@@ -374,10 +375,30 @@ export const downloadBrowserFolderArchive = async ({
     return { cancelled: false, failedKeys };
   }
   onPhaseChange(text("Packaging zip"));
-  const zipBlob = await zip.generateAsync({ type: "blob" }, (metadata) => {
+  // Entries are stored uncompressed like the previous JSZip path; deflate
+  // only happens on the streaming path.
+  const archiveChunks: Uint8Array[] = [];
+  const zipWriter = new ZipWriter<Uint8Array>(
+    new WritableStream<Uint8Array>({
+      write(chunk) {
+        archiveChunks.push(chunk);
+      },
+    }),
+  );
+  let packaged = 0;
+  for (const entry of downloaded) {
+    if (!entry) continue;
     controller.signal.throwIfAborted();
-    onProgress(Math.min(99, 80 + Math.round(metadata.percent * 0.2)));
-  });
+    await zipWriter.add(entryName(entry.target), new BlobReader(entry.blob), {
+      level: 0,
+    });
+    packaged += 1;
+    onProgress(Math.min(99, 80 + Math.round((packaged / succeeded) * 19)));
+  }
+  await zipWriter.close();
+  // zip.js chunks are plain ArrayBuffer-backed views; BlobPart wants the
+  // narrower ArrayBuffer generic that the lib types cannot infer here.
+  const zipBlob = new Blob(archiveChunks as BlobPart[], { type: "application/zip" });
   if (controller.signal.aborted) {
     return { cancelled: true, failedKeys };
   }

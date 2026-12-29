@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe. Licensed under the Apache License, Version 2.0. */
 import { expect, test, type Page } from "@playwright/test";
 import { S3Client, PutObjectCommand, PutBucketCorsCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
-import JSZip from "jszip";
+import { BlobReader, TextWriter, ZipReader } from "@zip.js/zip.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { E2E_BUCKET_NAME, E2E_S3_ENDPOINT, E2E_S3_ACCESS_KEY, E2E_S3_SECRET_KEY, E2E_S3_REGION, E2E_USER_EMAIL, E2E_USER_PASSWORD } from "../helpers/config";
@@ -99,10 +99,12 @@ test("overwrites normally and downloads files plus folders as one ZIP", async ({
   const menu = await more(page);
   for (const name of ["Rename", "Copy to…", "Move to…", "Calculate volume", "Help and shortcuts", "Display", "Transfers and recovery"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toHaveCount(0);
   const [download] = await Promise.all([page.waitForEvent("download"), menu.getByRole("menuitem", { name: "Download as ZIP", exact: true }).click()]);
-  const archive = await JSZip.loadAsync(await readFile((await download.path())!));
-  expect(Object.keys(archive.files).filter(key => !archive.files[key].dir).sort()).toEqual(["data.csv", "nested/readme.txt"]);
-  expect(await archive.file("data.csv")!.async("string")).toBe("name,value\nAlice,43\n");
-  expect(await archive.file("nested/readme.txt")!.async("string")).toBe("nested content");
+  const zipReader = new ZipReader(new BlobReader(new Blob([await readFile((await download.path())!)])));
+  const entries = (await zipReader.getEntries()).filter(entry => !entry.directory);
+  expect(entries.map(entry => entry.filename).sort()).toEqual(["data.csv", "nested/readme.txt"]);
+  expect(await entries.find(entry => entry.filename === "data.csv")!.getData(new TextWriter())).toBe("name,value\nAlice,43\n");
+  expect(await entries.find(entry => entry.filename === "nested/readme.txt")!.getData(new TextWriter())).toBe("nested content");
+  await zipReader.close();
 });
 
 test("previews current CSV and JSON with search and loaded-file navigation", async ({ page }) => {

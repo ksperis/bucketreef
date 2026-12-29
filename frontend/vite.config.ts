@@ -50,7 +50,7 @@ export default defineConfig(({ mode }) => {
               return "aws-sdk";
             }
             if (id.includes("recharts")) return "charts";
-            if (id.includes("jszip") || id.includes("@zip.js")) return "zip";
+            if (id.includes("@zip.js")) return "zip";
             return "vendor";
           },
         },
