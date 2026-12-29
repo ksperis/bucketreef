@@ -13,6 +13,7 @@
 - Admin healthcheck API responses no longer expose the constant `check_type` and `scope` fields. Endpoint health persistence drops those dimensions from the latest, status segment and rollup tables, plus the rollup `resolution_seconds` column (always 300 seconds); rollups are now unique per endpoint, check mode and bucket start.
 - Drop 16 redundant indexes on `user_notifications`, `webhook_deliveries`, `quota_alert_states`, `cost_usage_daily` and `cost_storage_daily` (single-column duplicates of composite index prefixes, plus indexes no query filters alone). Load-bearing indexes for listing, worker dispatch, retention deletes, aggregations and foreign-key cascades are preserved.
 - Unify user avatars, UI group avatars and Portal storage space icons in a single `ui_assets` table keyed by `(owner_kind, owner_id, asset_kind)`. The `users`, `ui_groups` and `portal_storage_space_metadata` tables drop their 14 legacy avatar/icon columns and the three parallel avatar/icon services collapse into one `AssetService`. Avatar and icon API response shapes are unchanged.
+- Factor the repeated "exactly one subject (S3 account or S3 user)" telemetry pattern into a shared `app/db/subject_indexes.py` helper used by `cost_usage_daily`, `cost_storage_daily`, `quota_usage_hourly`, `quota_usage_daily` and `quota_alert_states`. Generated DDL is byte-identical; no schema, API or behaviour change.
 
 ### Fixed
 

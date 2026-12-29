@@ -11,17 +11,16 @@ from sqlalchemy import (
     Column,
     Date,
     ForeignKey,
-    Index,
     Integer,
     JSON,
     Numeric,
     String,
     UniqueConstraint,
-    text,
 )
 from sqlalchemy.orm import relationship
 
 from .base import Base
+from .subject_indexes import subject_query_indexes, subject_unique_indexes
 
 
 COST_MODEL_SINGLETON_ID = 1
@@ -38,37 +37,9 @@ class CostUsageDaily(Base):
             "source",
             name="uq_cost_usage_daily",
         ),
-        Index(
-            "ix_cost_usage_daily_endpoint_day_account",
-            "storage_endpoint_id",
-            "day",
-            "s3_account_id",
-        ),
-        Index(
-            "uq_cost_usage_daily_account",
-            "day",
-            "storage_endpoint_id",
-            "s3_account_id",
-            "source",
-            unique=True,
-            postgresql_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-            sqlite_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-        ),
-        Index(
-            "ix_cost_usage_daily_endpoint_day_user",
-            "storage_endpoint_id",
-            "day",
-            "s3_user_id",
-        ),
-        Index(
-            "uq_cost_usage_daily_user",
-            "day",
-            "storage_endpoint_id",
-            "s3_user_id",
-            "source",
-            unique=True,
-            postgresql_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-            sqlite_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
+        *subject_query_indexes("cost_usage_daily", time_column="day"),
+        *subject_unique_indexes(
+            "cost_usage_daily", time_column="day", extra_columns=("source",)
         ),
     )
 
@@ -114,37 +85,9 @@ class CostStorageDaily(Base):
             "source",
             name="uq_cost_storage_daily",
         ),
-        Index(
-            "ix_cost_storage_daily_endpoint_day_account",
-            "storage_endpoint_id",
-            "day",
-            "s3_account_id",
-        ),
-        Index(
-            "uq_cost_storage_daily_account",
-            "day",
-            "storage_endpoint_id",
-            "s3_account_id",
-            "source",
-            unique=True,
-            postgresql_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-            sqlite_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-        ),
-        Index(
-            "ix_cost_storage_daily_endpoint_day_user",
-            "storage_endpoint_id",
-            "day",
-            "s3_user_id",
-        ),
-        Index(
-            "uq_cost_storage_daily_user",
-            "day",
-            "storage_endpoint_id",
-            "s3_user_id",
-            "source",
-            unique=True,
-            postgresql_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-            sqlite_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
+        *subject_query_indexes("cost_storage_daily", time_column="day"),
+        *subject_unique_indexes(
+            "cost_storage_daily", time_column="day", extra_columns=("source",)
         ),
     )
 

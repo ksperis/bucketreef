@@ -7,59 +7,31 @@ from app.utils.time import utcnow
 
 from sqlalchemy import (
     BigInteger,
-    CheckConstraint,
     Column,
     Date,
     ForeignKey,
-    Index,
     Integer,
     Numeric,
     String,
-    text,
 )
 from sqlalchemy.orm import relationship
 
 from .base import Base
+from .subject_indexes import (
+    subject_kind_check,
+    subject_query_indexes,
+    subject_unique_indexes,
+)
 
 
 class QuotaUsageHourly(Base):
     __tablename__ = "quota_usage_hourly"
     __table_args__ = (
-        CheckConstraint(
-            "(s3_account_id IS NOT NULL AND s3_user_id IS NULL) OR "
-            "(s3_account_id IS NULL AND s3_user_id IS NOT NULL)",
-            name="ck_quota_usage_hourly_subject_kind",
+        subject_kind_check("quota_usage_hourly"),
+        *subject_query_indexes(
+            "quota_usage_hourly", time_column="hour_ts", time_name="hour"
         ),
-        Index(
-            "uq_quota_usage_hourly_account",
-            "hour_ts",
-            "storage_endpoint_id",
-            "s3_account_id",
-            unique=True,
-            postgresql_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-            sqlite_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-        ),
-        Index(
-            "uq_quota_usage_hourly_user",
-            "hour_ts",
-            "storage_endpoint_id",
-            "s3_user_id",
-            unique=True,
-            postgresql_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-            sqlite_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-        ),
-        Index(
-            "ix_quota_usage_hourly_endpoint_hour_account",
-            "storage_endpoint_id",
-            "hour_ts",
-            "s3_account_id",
-        ),
-        Index(
-            "ix_quota_usage_hourly_endpoint_hour_user",
-            "storage_endpoint_id",
-            "hour_ts",
-            "s3_user_id",
-        ),
+        *subject_unique_indexes("quota_usage_hourly", time_column="hour_ts"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -98,41 +70,9 @@ class QuotaUsageHourly(Base):
 class QuotaUsageDaily(Base):
     __tablename__ = "quota_usage_daily"
     __table_args__ = (
-        CheckConstraint(
-            "(s3_account_id IS NOT NULL AND s3_user_id IS NULL) OR "
-            "(s3_account_id IS NULL AND s3_user_id IS NOT NULL)",
-            name="ck_quota_usage_daily_subject_kind",
-        ),
-        Index(
-            "uq_quota_usage_daily_account",
-            "day",
-            "storage_endpoint_id",
-            "s3_account_id",
-            unique=True,
-            postgresql_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-            sqlite_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-        ),
-        Index(
-            "uq_quota_usage_daily_user",
-            "day",
-            "storage_endpoint_id",
-            "s3_user_id",
-            unique=True,
-            postgresql_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-            sqlite_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-        ),
-        Index(
-            "ix_quota_usage_daily_endpoint_day_account",
-            "storage_endpoint_id",
-            "day",
-            "s3_account_id",
-        ),
-        Index(
-            "ix_quota_usage_daily_endpoint_day_user",
-            "storage_endpoint_id",
-            "day",
-            "s3_user_id",
-        ),
+        subject_kind_check("quota_usage_daily"),
+        *subject_query_indexes("quota_usage_daily", time_column="day"),
+        *subject_unique_indexes("quota_usage_daily", time_column="day"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -170,37 +110,9 @@ class QuotaUsageDaily(Base):
 class QuotaAlertState(Base):
     __tablename__ = "quota_alert_states"
     __table_args__ = (
-        CheckConstraint(
-            "(s3_account_id IS NOT NULL AND s3_user_id IS NULL) OR "
-            "(s3_account_id IS NULL AND s3_user_id IS NOT NULL)",
-            name="ck_quota_alert_states_subject_kind",
-        ),
-        Index(
-            "uq_quota_alert_states_account",
-            "storage_endpoint_id",
-            "s3_account_id",
-            unique=True,
-            postgresql_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-            sqlite_where=text("s3_account_id IS NOT NULL AND s3_user_id IS NULL"),
-        ),
-        Index(
-            "uq_quota_alert_states_user",
-            "storage_endpoint_id",
-            "s3_user_id",
-            unique=True,
-            postgresql_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-            sqlite_where=text("s3_user_id IS NOT NULL AND s3_account_id IS NULL"),
-        ),
-        Index(
-            "ix_quota_alert_states_endpoint_account",
-            "storage_endpoint_id",
-            "s3_account_id",
-        ),
-        Index(
-            "ix_quota_alert_states_endpoint_user",
-            "storage_endpoint_id",
-            "s3_user_id",
-        ),
+        subject_kind_check("quota_alert_states"),
+        *subject_query_indexes("quota_alert_states"),
+        *subject_unique_indexes("quota_alert_states"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
