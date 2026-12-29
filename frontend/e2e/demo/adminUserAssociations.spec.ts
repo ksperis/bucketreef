@@ -9,10 +9,12 @@ test("user editor splits direct and group-granted associations into separate row
   await expect(heliosRows).toHaveCount(2);
   const directRow = heliosRows.filter({ hasNotText: "via UI group" });
   await expect(directRow).toHaveCount(1);
+  await expect(directRow.getByRole("combobox").first()).toBeEnabled();
   await expect(directRow.getByRole("button", { name: "Remove" })).toBeVisible();
   await expect(directRow.getByRole("link", { name: /Edit UI group/ })).toHaveCount(0);
   const groupRow = heliosRows.filter({ hasText: "via UI group: Design" });
   await expect(groupRow).toHaveCount(1);
+  await expect(groupRow.getByRole("combobox").first()).toBeDisabled();
   await expect(groupRow.getByRole("link", { name: "Edit UI group Design" })).toBeVisible();
   await expect(groupRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
 });
@@ -25,6 +27,7 @@ test("user editor lists group-only associations as read-only rows with an edit g
   await expect(row).toBeVisible();
   await expect(row).toContainText("Helios Retail");
   await expect(row).toContainText("Account administrator");
+  await expect(row.getByRole("combobox").first()).toBeDisabled();
   await expect(row.getByRole("link", { name: "Edit UI group Design" })).toHaveAttribute(
     "href",
     "/admin/groups?edit=203&search=",

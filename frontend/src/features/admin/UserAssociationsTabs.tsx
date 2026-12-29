@@ -27,7 +27,7 @@ import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociation
 import { associationSummaryText } from "./associationSummaryMessage";
 import { browserAccessModeLabel } from "./AssociationSummary";
 import type { AdminInheritedAssociation, AdminInheritedAssociations } from "./adminInheritedAssociations";
-import { buildInheritedAssociationRow } from "./adminInheritedAssociationRows";
+import { buildInheritedAssociationRow, ReadOnlyAccessSelect } from "./adminInheritedAssociationRows";
 
 type UserAssociationsTabsProps = {
   maxVisibleOptions: number;
@@ -201,23 +201,32 @@ export default function UserAssociationsTabs({
     : [];
 
   const openStackRows: AdminUnifiedAssociationRow[] = openstack
-    ? openstack.selected.map((id) => ({
-        key: `openstack-${id}`,
-        resource: openstack.labelById.get(id) ?? text("cloudById", { id }),
-        type: text("openStackCloud"),
-        manager: text("openStackAccess"),
-        actions: (
-          <ListActionButton
-            type="button"
-            variant="danger"
-            onClick={() =>
-              openstack.setSelected((current) => current.filter((selectedId) => selectedId !== id))
-            }
-          >
-            {text("remove")}
-          </ListActionButton>
-        ),
-      }))
+    ? openstack.selected.map((id) => {
+        const label = openstack.labelById.get(id) ?? text("cloudById", { id });
+        return {
+          key: `openstack-${id}`,
+          resource: label,
+          type: text("openStackCloud"),
+          manager: (
+            <ReadOnlyAccessSelect
+              ariaLabel={`OpenStack access · ${label}`}
+              value={text("openStackAccess")}
+              fieldClassName="w-full md:w-48"
+            />
+          ),
+          actions: (
+            <ListActionButton
+              type="button"
+              variant="danger"
+              onClick={() =>
+                openstack.setSelected((current) => current.filter((selectedId) => selectedId !== id))
+              }
+            >
+              {text("remove")}
+            </ListActionButton>
+          ),
+        };
+      })
     : [];
 
   const open = (kind: StorageAssociationKind) => {

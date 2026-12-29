@@ -492,6 +492,8 @@ describe("UsersPage modal tabs", () => {
     expect(row).not.toBeNull();
     expect(within(row!).getByText("via UI group: ops-group")).toBeInTheDocument();
     expect(within(row!).getByText("Account administrator")).toBeInTheDocument();
+    const managerSelect = within(row!).getByRole("combobox");
+    expect(managerSelect).toBeDisabled();
     expect(within(row!).getByRole("link", { name: "Edit UI group ops-group" })).toHaveAttribute(
       "href",
       "/admin/groups?edit=50&search=",
@@ -551,9 +553,13 @@ describe("UsersPage modal tabs", () => {
       .filter((row): row is HTMLTableRowElement => row !== null);
     expect(rows).toHaveLength(2);
     const [directRow, groupRow] = rows;
+    const directSelects = within(directRow).getAllByRole("combobox");
+    expect(directSelects.length).toBeGreaterThan(0);
+    for (const select of directSelects) expect(select).toBeEnabled();
     expect(within(directRow).getByRole("button", { name: "Remove" })).toBeInTheDocument();
     expect(within(directRow).queryByText(/via UI group/)).toBeNull();
     expect(within(groupRow).getByText("via UI group: ops-group")).toBeInTheDocument();
+    expect(within(groupRow).getByRole("combobox")).toBeDisabled();
     expect(within(groupRow).getByRole("link", { name: "Edit UI group ops-group" })).toHaveAttribute(
       "href",
       "/admin/groups?edit=50&search=",
@@ -638,6 +644,7 @@ describe("UsersPage modal tabs", () => {
     expect(row).not.toBeNull();
     expect(within(row!).getByText("via UI group: ops-group")).toBeInTheDocument();
     expect(within(row!).getByText("Browser access")).toBeInTheDocument();
+    expect(within(row!).getByRole("combobox")).toBeDisabled();
     expect(within(row!).getByRole("link", { name: "Edit UI group ops-group" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Browser" })).toBeInTheDocument();
   });
