@@ -88,11 +88,16 @@
 /* Compact workspace cards opt in independently of the Admin page layout. */
 .ui-dashboard-panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
 .ui-dashboard-panel-heading > .ui-dashboard-title { flex: 1 1 140px; overflow-wrap: anywhere; }
-.ui-dashboard-kpi { display: flex; height: 100%; min-height: 120px; align-items: start; gap: 12px; padding: 12px 16px; min-width: 0; }
+.ui-dashboard-kpi { display: flex; height: 100%; min-height: 120px; align-items: start; gap: 12px; padding: 12px 16px; min-width: 0; container: workspace-kpi-card / inline-size; }
 .ui-dashboard-kpi-icon { width: 32px; height: 32px; margin-top: 18px; }
 .ui-dashboard-kpi-icon > svg { width: 20px; height: 20px; }
 .ui-dashboard-kpi-content { display: grid; flex: 1; min-width: 0; gap: 2px; align-content: center; }
 .ui-dashboard-kpi-content .ui-dashboard-value { overflow-wrap: anywhere; }
+/* Narrow five-column cards keep short word values ("Unavailable") on one line
+ * instead of breaking them mid-word; longer values still wrap anywhere. */
+@container workspace-kpi-card (max-width: 210px) {
+  .ui-dashboard-kpi-content .ui-dashboard-value { font-size: 17px; line-height: 22px; }
+}
 .ui-dashboard-kpi-content p:not(.ui-dashboard-value) { font-size: 12px; line-height: 18px; font-weight: 400; }
 .ui-dashboard-kpi-content p span { white-space: normal; }
 .ui-dashboard-storage-values { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 4px 12px; }
