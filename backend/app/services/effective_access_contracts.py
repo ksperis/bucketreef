@@ -26,6 +26,17 @@ class EffectiveAccessSource:
 BrowserResourceKind = Literal["account", "s3_user", "connection"]
 BrowserResource = tuple[BrowserResourceKind, int]
 
+# Descending mode priority used to summarize persisted Browser grants, shared by
+# workspace mode selection and effective-access projections.
+BROWSER_MODE_PRIORITY: dict[str, int] = {
+    "portal": 1,
+    "personal_iam": 2,
+    "account_root": 3,
+    "personal_key": 1,
+    "shared_key": 2,
+    "connection": 1,
+}
+
 
 @dataclass(frozen=True)
 class BrowserGrant:

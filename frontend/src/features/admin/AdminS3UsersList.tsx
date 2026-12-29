@@ -146,12 +146,14 @@ export default function AdminS3UsersList({
             label: link.user_full_name || link.user_email || `User #${link.user_id}`,
             email: link.user_email,
             avatar: link.user_avatar,
+            browser_mode: link.browser_mode ?? null,
           }));
           const groupItems: AssociationPrincipalItem[] = user.group_links.map((link) => ({
             id: link.group_id,
             kind: "group",
             label: link.group_name || `Group #${link.group_id}`,
             avatar: link.group_avatar,
+            browser_mode: link.browser_mode ?? null,
           }));
           return <AssociationPrincipalStack items={[...userItems, ...groupItems]} />;
         },

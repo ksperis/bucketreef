@@ -128,6 +128,9 @@ function effectiveAccess(
     account_links: accountLinks,
     s3_user_details: [],
     s3_connection_details: [],
+    browser_account_links: [],
+    browser_s3_user_details: [],
+    browser_s3_connection_details: [],
   };
 }
 

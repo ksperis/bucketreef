@@ -18,6 +18,7 @@ const associationSummaryMessage = {
   portalManager: m("Portal manager", "Portal 管理员"),
   portalUser: m("Portal user", "Portal 用户"),
   member: m("Member", "成员"),
+  browserAccess: m("Browser access", "Browser 访问权限"),
   superadmin: m("Superadmin", "超级管理员"),
   admin: m("Admin", "管理员"),
   noUiAccess: m("No UI access", "无 UI 访问权限"),

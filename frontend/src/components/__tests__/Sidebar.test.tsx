@@ -1,10 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Sidebar from "../Sidebar";
 import { resolveSidebarLinkIconName } from "../sidebarIcons";
 import { SIDEBAR_DEFAULT_WIDTH } from "../sidebarSizing";
+
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location-probe">{`${location.pathname}${location.search}`}</span>;
+}
 
 describe("Sidebar", () => {
   beforeEach(() => {
@@ -745,5 +750,92 @@ describe("Sidebar", () => {
     );
 
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  it("reports same-path navigation clicks without re-navigating", () => {
+    const onNavigate = vi.fn();
+    const onSamePathNavigate = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/admin/users"]}>
+        <LocationProbe />
+        <Sidebar
+          sections={[
+            {
+              label: "Identity & Access",
+              links: [
+                { to: "/admin/users", label: "UI Users" },
+                { to: "/admin/groups", label: "UI Groups" },
+              ],
+            },
+          ]}
+          onNavigate={onNavigate}
+          onSamePathNavigate={onSamePathNavigate}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "UI Users" }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/users");
+
+    fireEvent.click(screen.getByRole("link", { name: "UI Groups" }));
+    expect(onNavigate).toHaveBeenCalledTimes(2);
+    expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/groups");
+  });
+
+  it("realigns the address bar when a same-path click carries a different query", () => {
+    const onSamePathNavigate = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/admin/users?edit=2"]}>
+        <LocationProbe />
+        <Sidebar
+          sections={[{ links: [{ to: "/admin/users", label: "UI Users" }] }]}
+          onSamePathNavigate={onSamePathNavigate}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "UI Users" }));
+    expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/users?edit=2");
+    expect(window.location.pathname).toBe("/admin/users");
+    expect(window.location.search).toBe("");
+
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("ignores modified same-path navigation clicks", () => {
+    const onSamePathNavigate = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/admin/users"]}>
+        <Sidebar
+          sections={[{ links: [{ to: "/admin/users", label: "UI Users" }] }]}
+          onSamePathNavigate={onSamePathNavigate}
+        />
+      </MemoryRouter>
+    );
+
+    const usersLink = screen.getByRole("link", { name: "UI Users" });
+    fireEvent.click(usersLink, { metaKey: true });
+    fireEvent.click(usersLink, { ctrlKey: true });
+    fireEvent.click(usersLink, { shiftKey: true });
+    expect(onSamePathNavigate).not.toHaveBeenCalled();
+  });
+
+  it("reports same-path clicks on the profile link", () => {
+    const onSamePathNavigate = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/admin/profile"]}>
+        <Sidebar
+          sections={[{ links: [{ to: "/admin", label: "Dashboard", end: true }] }]}
+          onSamePathNavigate={onSamePathNavigate}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "Profile" }));
+    expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
   });
 });

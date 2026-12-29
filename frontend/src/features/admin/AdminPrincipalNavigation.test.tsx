@@ -70,6 +70,9 @@ const fixtures = vi.hoisted(() => ({
       account_links: [],
       s3_user_details: [],
       s3_connection_details: [],
+      browser_account_links: [],
+      browser_s3_user_details: [],
+      browser_s3_connection_details: [],
     },
     last_login_at: null,
   } satisfies User,
@@ -125,6 +128,9 @@ vi.mock("../../api/groups", () => ({
   deleteGroupAvatar: vi.fn(),
 }));
 vi.mock("../../api/openstack", () => ({ listAdminOpenStackClouds: async () => [] }));
+vi.mock("../../api/accessAudit", () => ({
+  listAccessAudit: async () => ({ items: [], total: 0, page: 1, page_size: 200, has_next: false }),
+}));
 vi.mock("../../api/security", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAdminUserSecurity: async () => ({

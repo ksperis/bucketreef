@@ -313,6 +313,9 @@ describe("demo browser-only persona", () => {
     expect(projected.effective_access.s3_connection_details).not.toContainEqual({
       id: connection.id, name: connection.name,
     });
+    expect(projected.effective_access.browser_s3_connection_details).toContainEqual({
+      id: connection.id, name: connection.name,
+    });
 
     update.body = { group_ids: [group.id] };
     const inherited = await governance(update)!.json();

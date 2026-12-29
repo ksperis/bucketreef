@@ -13,11 +13,21 @@ import {
 
 export type AdminUnifiedAssociationRow = {
   key: string;
+  /**
+   * Stable identity of the underlying resource, shared by the direct row and
+   * its inherited group rows so counters can count distinct resources.
+   */
+  resourceKey?: string;
   resource: ReactNode;
   type: ReactNode;
   manager: ReactNode;
   portal?: ReactNode;
   browser?: ReactNode;
+  /**
+   * Informational browser cells (inherited group grants) stay visible even
+   * when the browser feature toggle hides the browser controls.
+   */
+  browserUngated?: boolean;
   actions: ReactNode;
 };
 
@@ -58,6 +68,9 @@ export default function AdminUnifiedAssociations({
   picker,
 }: AdminUnifiedAssociationsProps) {
   const showBrowser = useShowBrowserRights();
+  const hasBrowserContent = rows.some((row) => row.browser != null);
+  const showBrowserColumn = hasBrowserContent
+    && (showBrowser || rows.some((row) => row.browser != null && row.browserUngated));
   const columns: DataTableColumn<AdminUnifiedAssociationRow>[] = [
     {
       id: "resource",
@@ -81,7 +94,7 @@ export default function AdminUnifiedAssociations({
       label: portalLabel,
       render: (row: AdminUnifiedAssociationRow) => row.portal,
     }] : []),
-    ...(showBrowser && rows.some((row) => row.browser != null) ? [{
+    ...(showBrowserColumn ? [{
       id: "browser",
       label: "Browser",
       render: (row: AdminUnifiedAssociationRow) => row.browser,

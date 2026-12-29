@@ -7,6 +7,7 @@ import UserAssociationsTabs from "./UserAssociationsTabs";
 import UserGroupsSelector from "./UserGroupsSelector";
 import type { AdminUserAssociationDerivedOptions } from "./useAdminUserAssociationDerivedOptions";
 import { MAX_VISIBLE_ASSOCIATION_OPTIONS } from "./adminAssociationOptions";
+import type { AdminInheritedAssociations } from "./adminInheritedAssociations";
 import type { AdminUserAssociationEditorState } from "./useAdminUserAssociationEditorState";
 import type { StorageAssociationKind } from "./useAdminStorageAssociationEditorState";
 import { s3UserMembershipAdapter } from "./adminRgwUserAccessAssociationModel";
@@ -83,6 +84,7 @@ type AdminUserAssociationEditorPanelsProps = {
   editor: AdminUserAssociationEditorState;
   options: AdminUserAssociationDerivedOptions;
   resources: AdminUserAssociationEditorResources;
+  inheritedAssociations?: AdminInheritedAssociations | null;
 };
 
 export default function AdminUserAssociationEditorPanels({
@@ -90,6 +92,7 @@ export default function AdminUserAssociationEditorPanels({
   editor,
   options,
   resources,
+  inheritedAssociations,
 }: AdminUserAssociationEditorPanelsProps) {
   if (panel === "groups") {
     return (
@@ -127,6 +130,7 @@ export default function AdminUserAssociationEditorPanels({
       accountsEnabled={resources.accountsEnabled}
       s3UsersEnabled={resources.s3UsersEnabled}
       connectionsEnabled={resources.connectionsEnabled}
+      inherited={inheritedAssociations}
       onOpenPicker={editor.openPicker}
       onEnsureOptions={(kind) => {
         void resources.ensureAssociationOptions(kind, { retryOnError: true });

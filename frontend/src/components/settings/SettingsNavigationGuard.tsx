@@ -3,6 +3,7 @@ import ConfirmActionDialog from "../ConfirmActionDialog";
 import { useContext, useEffect } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router-dom";
 import { readStoredUser } from "../../utils/workspaces";
+import { useUnsavedViewGuard } from "../unsavedViewRegistry";
 
 type Props = {
   dirty: boolean;
@@ -54,6 +55,7 @@ function RouteGuard({
 
 export default function SettingsNavigationGuard(props: Props) {
   const hasDataRouter = Boolean(useContext(UNSAFE_DataRouterContext));
+  useUnsavedViewGuard(props.dirty, Boolean(props.discardDisabled));
   useEffect(() => {
     if (!props.dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();

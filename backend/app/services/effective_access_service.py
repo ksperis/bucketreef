@@ -22,8 +22,13 @@ from app.db import (
 from app.models.app_settings import GeneralSettings
 from app.models.user import EffectiveUserAccess, ManagerToolAccess
 from app.services.access_context_contracts import BucketMigrationAccessScope, EffectiveAccountLink
-from app.services.association_names import load_s3_user_names, load_shared_s3_connection_names
+from app.services.association_names import (
+    load_s3_account_names,
+    load_s3_user_names,
+    load_shared_s3_connection_names,
+)
 from app.services.effective_access_contracts import (
+    BROWSER_MODE_PRIORITY,
     BrowserAccessDecision, BrowserGrant, BrowserResource, EffectiveAccessSource, ResolvedUserAccess,
 )
 from app.services.effective_access_loader import EffectiveAccessLoader
@@ -32,16 +37,6 @@ from app.services.manager_tool_access import MANAGER_TOOL_COLUMNS, MANAGER_TOOL_
 from app.services.mappers.effective_access import effective_user_access_from_resolved
 from app.utils.storage_endpoint_features import resolve_feature_flags
 from app.utils.time import utcnow
-
-
-BROWSER_MODE_PRIORITY = {
-    "portal": 1,
-    "personal_iam": 2,
-    "account_root": 3,
-    "personal_key": 1,
-    "shared_key": 2,
-    "connection": 1,
-}
 
 
 def standalone_browser_enabled(general: GeneralSettings) -> bool:
@@ -594,27 +589,44 @@ class EffectiveAccessService:
     def to_users_effective_access(self, users: list[User]) -> dict[int, EffectiveUserAccess]:
         """Project effective access and associated names for all requested users."""
         resolved_by_user = self.resolve_users(users)
+
+        def browser_resource_ids(kind: str) -> list[int]:
+            return sorted(
+                resource_id
+                for resolved in resolved_by_user.values()
+                for (resource_kind, resource_id) in resolved.browser_access
+                if resource_kind == kind
+            )
+
         s3_user_names = load_s3_user_names(
             self.db,
-            (
-                s3_user_id
-                for resolved in resolved_by_user.values()
-                for s3_user_id in resolved.s3_user_ids
-            ),
+            [
+                *(
+                    s3_user_id
+                    for resolved in resolved_by_user.values()
+                    for s3_user_id in resolved.s3_user_ids
+                ),
+                *browser_resource_ids("s3_user"),
+            ],
         )
         shared_connection_names = load_shared_s3_connection_names(
             self.db,
-            (
-                connection_id
-                for resolved in resolved_by_user.values()
-                for connection_id in resolved.s3_connection_ids
-            ),
+            [
+                *(
+                    connection_id
+                    for resolved in resolved_by_user.values()
+                    for connection_id in resolved.s3_connection_ids
+                ),
+                *browser_resource_ids("connection"),
+            ],
         )
+        account_names = load_s3_account_names(self.db, browser_resource_ids("account"))
         return {
             user_id: effective_user_access_from_resolved(
                 resolved,
                 s3_user_names=s3_user_names,
                 shared_connection_names=shared_connection_names,
+                account_names=account_names,
             )
             for user_id, resolved in resolved_by_user.items()
         }

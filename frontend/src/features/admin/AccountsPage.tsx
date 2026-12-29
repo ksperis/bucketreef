@@ -450,6 +450,7 @@ export default function S3AccountsPage() {
         avatar: link.user_avatar,
         manager_role: link.manager_role,
         portal_role: link.portal_role,
+        browser_mode: link.browser_mode ?? null,
       };
     });
     const groupItems: AssociationPrincipalItem[] = account.group_links.map((link) => {
@@ -460,6 +461,7 @@ export default function S3AccountsPage() {
         avatar: link.group_avatar,
         manager_role: link.manager_role,
         portal_role: link.portal_role,
+        browser_mode: link.browser_mode ?? null,
       };
     });
     return <AssociationPrincipalStack items={[...userItems, ...groupItems]} />;

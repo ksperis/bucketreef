@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { governance } from "./governance";
 import { currentUser, type DemoRequest } from "./http";
-import { createSeed, settings } from "./state";
+import { createSeed, demoConnectionUser, settings } from "./state";
 import { demoUserView } from "./userProjection";
 
 function request(state: ReturnType<typeof createSeed>, path: string): DemoRequest {
@@ -149,6 +149,67 @@ describe("demo user projection", () => {
       user_full_name: user.full_name,
       user_avatar: user.avatar,
     })]);
+  });
+
+  it("projects persisted browser grants from direct and group links", () => {
+    const state = createSeed();
+    const user = state.users[5];
+    const group = state.groups.find(candidate => candidate.name === "Platform")!;
+    const account = state.accounts[0];
+    const rgwUser = state.s3Users[0];
+    const connection = state.connections.find(candidate => candidate.is_shared)!;
+
+    // Direct Browser-only account grant; the group adds a lower-priority mode.
+    user.account_links = [{
+      account_id: account.id,
+      manager_role: null,
+      portal_role: null,
+      allow_manager_browser_data_access: false,
+      browser_mode: "personal_iam",
+    }];
+    group.account_links = [{
+      account_id: account.id,
+      manager_role: null,
+      portal_role: null,
+      allow_manager_browser_data_access: false,
+      browser_mode: "portal",
+    }];
+    // Direct personal key plus inherited shared key: the highest mode wins.
+    user.s3_user_links = [{
+      s3_user_id: rgwUser.id,
+      manager_access: false,
+      browser_mode: "personal_key",
+      allow_manager_browser_data_access: false,
+    }];
+    group.s3_user_links = [{
+      s3_user_id: rgwUser.id,
+      manager_access: false,
+      browser_mode: "shared_key",
+      allow_manager_browser_data_access: false,
+    }];
+    // Browser-only shared connection access.
+    connection.user_details = [
+      ...connection.user_details.filter(member => member.id !== user.id),
+      { ...demoConnectionUser(user), manager_access: false, browser_access: true },
+    ];
+
+    const projected = demoUserView(state, user);
+
+    // The Manager axis stays manager-grant-only.
+    expect(projected.effective_access.account_links).toEqual([]);
+    expect(projected.effective_access.s3_user_details).toEqual([]);
+    expect(projected.effective_access.s3_connection_details).toEqual([]);
+    // The Browser axis projects persisted direct and group grants,
+    // resolving names and keeping the highest-priority mode.
+    expect(projected.effective_access.browser_account_links).toEqual([
+      { account_id: account.id, name: account.name, browser_mode: "personal_iam" },
+    ]);
+    expect(projected.effective_access.browser_s3_user_details).toEqual([
+      { id: rgwUser.id, name: rgwUser.name, browser_mode: "shared_key" },
+    ]);
+    expect(projected.effective_access.browser_s3_connection_details).toContainEqual({
+      id: connection.id, name: connection.name,
+    });
   });
 
   it("serves canonical user DTOs while keeping the options endpoint summarized", async () => {

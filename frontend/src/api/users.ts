@@ -6,11 +6,13 @@ import client, { timeoutForRequestProfile } from "./client";
 import { PaginatedResponse } from "./types";
 import type {
   AccountAccessGrant,
+  AccountBrowserMode,
   AccountRoleGrant,
   ConnectionAccessGrant,
   ManagerAccountRole,
   PortalAccountRole,
   S3UserAccessGrant,
+  S3UserBrowserMode,
 } from "./accountAccess";
 
 export type UiRole = "ui_superadmin" | "ui_admin" | "ui_user" | "ui_none";
@@ -98,6 +100,23 @@ export type UserAvatarDescriptor = {
   updated_at: string | null;
 };
 
+export type EffectiveBrowserAccountLink = {
+  account_id: number;
+  name: string;
+  browser_mode: AccountBrowserMode;
+};
+
+export type EffectiveBrowserS3User = {
+  id: number;
+  name: string;
+  browser_mode: S3UserBrowserMode;
+};
+
+export type EffectiveBrowserS3Connection = {
+  id: number;
+  name: string;
+};
+
 export type EffectiveUserAccess = PlatformAccessFields & {
   group_can_access_ceph_admin: boolean;
   group_can_access_storage_ops: boolean;
@@ -109,6 +128,9 @@ export type EffectiveUserAccess = PlatformAccessFields & {
   account_links: EffectiveAccountMembership[];
   s3_user_details: { id: number; name: string }[];
   s3_connection_details: { id: number; name: string }[];
+  browser_account_links: EffectiveBrowserAccountLink[];
+  browser_s3_user_details: EffectiveBrowserS3User[];
+  browser_s3_connection_details: EffectiveBrowserS3Connection[];
 };
 
 export type User = PlatformAccessFields & UiPrincipalStorageAssociationsOut & {

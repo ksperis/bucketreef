@@ -166,6 +166,9 @@
   "Account API: {error}": "账户 API：{error}",
   "Account ID prefix": "账户 ID 前缀",
   "Account administrator": "账户管理员",
+  "Choose at least one role for this association.": "请为此关联选择至少一个角色。",
+  "No Manager access": "无访问权限",
+  "No Portal access": "无访问权限",
   "Account details": "账户详情",
   "Account search": "账户搜索",
   "Account settings saved.": "账户设置已保存。",
@@ -573,8 +576,10 @@
   "Edit RGW account": "编辑 RGW 账户",
   "Edit RGW user": "编辑 RGW 用户",
   "Edit UI group": "编辑 UI 用户组",
+  "Edit UI group {name}": "编辑 UI 用户组 {name}",
   "Edit UI user": "编辑 UI 用户",
   "Edit connection · {name}": "编辑连接 · {name}",
+  "Edit group": "编辑用户组",
   "Edit S3 connection": "编辑 S3 连接",
   "Edit storage endpoint": "编辑存储端点",
   "Edit user": "编辑用户",
@@ -2140,7 +2145,6 @@
   "Received grants": "收到的权限",
   "No workspace grants": "无工作区权限。",
   "Via {group}": "通过 {group}",
-  "Edit group": "编辑组",
   "Could not load workspace grants.": "无法加载工作区权限。",
   "No RGW accounts": "无 RGW 账户",
   "No RGW users": "无 RGW 用户",
@@ -2149,5 +2153,6 @@
   "Organization configuration sections": "组织配置部分",
   "Attach": "关联",
   "Quota": "配额",
-  "Could not load organization": "无法加载组织"
+  "Could not load organization": "无法加载组织",
+  "via UI group: {name}": "经由 UI 用户组：{name}"
 }

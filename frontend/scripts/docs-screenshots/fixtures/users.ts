@@ -1,5 +1,5 @@
 import type { AuthUser } from "../../../src/api/auth";
-import type { AccountMembership, EffectiveUserAccess, ManagerToolAccess } from "../../../src/api/users";
+import type { AccountMembership, EffectiveBrowserAccountLink, EffectiveBrowserS3Connection, EffectiveBrowserS3User, EffectiveUserAccess, ManagerToolAccess } from "../../../src/api/users";
 
 const managerTools: ManagerToolAccess = {
   bucket_compare: true,
@@ -25,6 +25,9 @@ function effectiveAccess({
   accountLinks = [],
   s3UserDetails = [],
   s3ConnectionDetails = [],
+  browserAccountLinks = [],
+  browserS3UserDetails = [],
+  browserS3ConnectionDetails = [],
 }: {
   canAccessCephAdmin?: boolean;
   canAccessStorageOps?: boolean;
@@ -33,6 +36,9 @@ function effectiveAccess({
   accountLinks?: AccountMembership[];
   s3UserDetails?: { id: number; name: string }[];
   s3ConnectionDetails?: { id: number; name: string }[];
+  browserAccountLinks?: EffectiveBrowserAccountLink[];
+  browserS3UserDetails?: EffectiveBrowserS3User[];
+  browserS3ConnectionDetails?: EffectiveBrowserS3Connection[];
 } = {}): EffectiveUserAccess {
   return {
     can_access_ceph_admin: canAccessCephAdmin,
@@ -64,6 +70,9 @@ function effectiveAccess({
     })),
     s3_user_details: s3UserDetails,
     s3_connection_details: s3ConnectionDetails,
+    browser_account_links: browserAccountLinks,
+    browser_s3_user_details: browserS3UserDetails,
+    browser_s3_connection_details: browserS3ConnectionDetails,
   };
 }
 
@@ -187,5 +196,6 @@ export const storageUser = fixtureUser({
     accountLinks: portalAccountLinks,
     s3UserDetails: storageS3Users,
     s3ConnectionDetails: sharedConnections,
+    browserS3UserDetails: [{ id: 904, name: "storage-user-helios", browser_mode: "personal_key" }],
   }),
 });

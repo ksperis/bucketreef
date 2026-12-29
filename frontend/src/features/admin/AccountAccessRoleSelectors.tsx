@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import {
   MANAGER_ACCOUNT_ROLE_OPTIONS,
   PORTAL_ACCOUNT_ROLE_OPTIONS,
-  getAccountAccessRequiredMessage,
   hasAccountAccessRole,
   parseManagerAccountRole,
   parsePortalAccountRole,
@@ -11,6 +10,7 @@ import {
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
 import BrowserAccessModeSelect, { ACCOUNT_BROWSER_MODES } from "./BrowserAccessModeSelect";
+import { useAdminI18n } from "./adminI18n";
 
 const privilegedAccessClass =
   "border-amber-300 bg-amber-50 font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100";
@@ -52,6 +52,7 @@ export function ManagerAccountRoleSelect({
   describedBy,
   error,
 }: ManagerAccountRoleSelectProps) {
+  const { text } = useAdminI18n();
   return (
     <UiSelect
       label={showLabel ? "Manager" : undefined}
@@ -75,7 +76,7 @@ export function ManagerAccountRoleSelect({
     >
       {MANAGER_ACCOUNT_ROLE_OPTIONS.map((option) => (
         <option key={option.value || "none"} value={option.value}>
-          {option.label}
+          {option.value === "" ? text("No Manager access") : text("Account administrator")}
         </option>
       ))}
     </UiSelect>
@@ -93,6 +94,7 @@ export function PortalAccountRoleSelect({
   invalid = false,
   describedBy,
 }: PortalAccountRoleSelectProps) {
+  const { text } = useAdminI18n();
   const { generalSettings } = useGeneralSettings();
   const portalEnabled = generalSettings.portal_enabled;
   if (!portalEnabled && !value.portal_role) return null;
@@ -118,7 +120,11 @@ export function PortalAccountRoleSelect({
     >
       {options.map((option) => (
         <option key={option.value || "none"} value={option.value}>
-          {option.label}
+          {option.value === ""
+            ? text("No Portal access")
+            : option.value === "portal_manager"
+              ? text("Portal manager")
+              : text("Portal user")}
         </option>
       ))}
     </UiSelect>
@@ -134,11 +140,12 @@ export function AccountAccessRoleValidationMessage({
   id,
   value,
 }: AccountAccessRoleValidationMessageProps) {
+  const { text } = useAdminI18n();
   if (hasAccountAccessRole(value)) return null;
 
   return (
     <p id={id} role="alert" className="mt-1 max-w-56 ui-caption font-semibold text-rose-600 dark:text-rose-300">
-      {getAccountAccessRequiredMessage()}
+      {text("Choose at least one role for this association.")}
     </p>
   );
 }
@@ -176,6 +183,7 @@ export default function AccountAccessRoleSelectors({
   label,
   showValidation = false,
 }: AccountAccessRoleSelectorsProps) {
+  const { text } = useAdminI18n();
   const missingRole = showValidation && !hasAccountAccessRole(value);
 
   return (
@@ -184,7 +192,7 @@ export default function AccountAccessRoleSelectors({
         label={label}
         value={value}
         onChange={onChange}
-        error={missingRole ? getAccountAccessRequiredMessage() : undefined}
+        error={missingRole ? text("Choose at least one role for this association.") : undefined}
       />
       <PortalAccountRoleSelect
         label={label}
