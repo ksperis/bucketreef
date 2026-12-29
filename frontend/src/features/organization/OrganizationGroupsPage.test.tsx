@@ -34,6 +34,7 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
     runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
     verificationDialog: null,
   }),
+  isRecentWebAuthnVerificationCancelled: () => false,
 }));
 
 const editableGroup: OrganizationGroup = {

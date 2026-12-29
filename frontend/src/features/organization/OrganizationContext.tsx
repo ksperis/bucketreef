@@ -7,7 +7,7 @@ import {
   getDelegatedOrganization, listDelegatedOrganizations,
   type DelegatedOrganization, type OrganizationSummary,
 } from "../../api/organizations";
-import { useRecentWebAuthnStepUp } from "../../auth/useRecentWebAuthnStepUp";
+import { isRecentWebAuthnVerificationCancelled, useRecentWebAuthnStepUp } from "../../auth/useRecentWebAuthnStepUp";
 import { CLIENT_STORAGE_KEYS, writeClientStorage } from "../../utils/clientStorage";
 import { extractApiError } from "../../utils/apiError";
 import { useAdminI18n } from "../admin/adminI18n";
@@ -122,7 +122,11 @@ export function OrganizationWorkspaceProvider({ children }: { children: ReactNod
       await runWithStepUp(mutation);
       setRevision((value) => value + 1);
     } catch (cause) {
-      onError(extractApiError(cause, text("Could not save changes")));
+      // Cancelling the passkey prompt is the user's own choice, not a
+      // mutation failure; every other step-up consumer stays silent too.
+      if (!isRecentWebAuthnVerificationCancelled(cause)) {
+        onError(extractApiError(cause, text("Could not save changes")));
+      }
     } finally {
       setBusy(false);
     }

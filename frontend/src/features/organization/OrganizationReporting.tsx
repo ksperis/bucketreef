@@ -86,9 +86,15 @@ export default function OrganizationAudit({ organization, revision }: { organiza
     const abort = new AbortController();
     const params = { allocation_id: allocationId || undefined, outcome: outcome || undefined, cursor };
     void listOrganizationAudit(organization.id, params, abort.signal).then((rows) => {
-      if (!abort.signal.aborted) setEvents(rows);
+      if (abort.signal.aborted) return;
+      setEvents(rows);
+      setError(null);
     }).catch((cause) => {
-      if (!abort.signal.aborted) setError(extractApiError(cause, text("Unable to load audit logs")));
+      if (abort.signal.aborted) return;
+      // A revision-triggered refetch replaces the whole view: stale rows
+      // under an error banner (or the reverse) would contradict each other.
+      setEvents(null);
+      setError(extractApiError(cause, text("Unable to load audit logs")));
     });
     return () => abort.abort();
   }, [allocationId, cursor, organization.id, outcome, revision, retry, text]);

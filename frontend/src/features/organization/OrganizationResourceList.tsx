@@ -87,6 +87,11 @@ export default function OrganizationResourceList({ kind }: Props) {
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
   const canSubmitCreation = Boolean(createAllocation) && Boolean(name.trim()) && quotaBytes !== null
     && quotaBytes > 0 && quotaBytes <= (createAllocation?.available_bytes ?? 0);
+  // A non-final ledger operation stays pinned to the allocation it was
+  // submitted against: "Refresh status" queries the operation under that
+  // allocation id, so switching the selection while it is pending would
+  // mix two ids and 404.
+  const pendingCreation = operation !== null && !["confirmed", "failed"].includes(operation.state);
 
   const openCreate = () => {
     setCreateAllocationId(provisionableAllocations[0]?.id ?? null);
@@ -277,7 +282,7 @@ export default function OrganizationResourceList({ kind }: Props) {
             submitLabel={text(isAccount ? "Create RGW account" : "Create RGW user")} busyLabel={text("Creating...")}
             submitDisabled={!canSubmitCreation}>
             {dialogError && <UiInlineMessage tone="error" role="alert">{dialogError}</UiInlineMessage>}
-            <UiSelect label={text("Allocation")} value={createAllocation.id} disabled={busy}
+            <UiSelect label={text("Allocation")} value={createAllocation.id} disabled={busy || pendingCreation}
               onChange={(event) => setCreateAllocationId(Number(event.target.value))}>
               {provisionableAllocations.map((allocation) => (
                 <option key={allocation.id} value={allocation.id}>{allocation.storage_endpoint_name}</option>
@@ -298,7 +303,7 @@ export default function OrganizationResourceList({ kind }: Props) {
                 <UiInlineMessage tone={operation.state === "confirmed" ? "success" : "warning"}>
                   {text(operation.state)} ({operation.id})
                 </UiInlineMessage>
-                {!["confirmed", "failed"].includes(operation.state) && (
+                {pendingCreation && (
                   <UiButton size="sm" variant="secondary" disabled={busy} onClick={refreshCreationOperation}>
                     {text("Refresh status")}
                   </UiButton>

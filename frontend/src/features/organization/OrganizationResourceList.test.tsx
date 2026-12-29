@@ -45,6 +45,7 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
     runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
     verificationDialog: null,
   }),
+  isRecentWebAuthnVerificationCancelled: () => false,
 }));
 
 vi.mock("../../components/GeneralSettingsContext", () => ({
@@ -269,6 +270,30 @@ describe("OrganizationResourceList", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Create RGW account" })).toBeNull();
     });
+  });
+
+  it("keeps a pending creation pinned to its allocation", async () => {
+    mocks.clientPost.mockResolvedValue({
+      data: {
+        id: "op-9", resource_id: 3, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
+        action: "provision", state: "applying", target_bytes: GIB, reserved_bytes: GIB,
+      },
+    });
+    const user = userEvent.setup();
+    renderList("account");
+
+    await user.click(await screen.findByRole("button", { name: "Create RGW account" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create RGW account" });
+    await user.type(within(dialog).getByLabelText("Name"), "Pending account");
+    await user.clear(within(dialog).getByLabelText("Storage quota"));
+    await user.type(within(dialog).getByLabelText("Storage quota"), "1");
+    await user.click(within(dialog).getByRole("button", { name: "Create RGW account" }));
+
+    expect(await within(dialog).findByText(/op-9/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Refresh status" })).toBeEnabled();
+    // Switching allocations while the operation is pending would query the
+    // operation under the wrong allocation id.
+    expect(within(dialog).getByLabelText("Allocation")).toBeDisabled();
   });
 
   it("blocks the creation submit above the allocation available capacity", async () => {

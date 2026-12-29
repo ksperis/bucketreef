@@ -37,6 +37,7 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
     runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
     verificationDialog: null,
   }),
+  isRecentWebAuthnVerificationCancelled: () => false,
 }));
 
 const GIB = 1024 * 1024 * 1024;
@@ -215,9 +216,26 @@ describe("OrganizationDashboardPage", () => {
     }
     expect(kpis.getByText(formatBytes(GIB / 4))).toBeVisible();
     expect(kpis.getByText(formatBytes(GIB))).toBeVisible();
-    expect(screen.getByText("1 RGW accounts · 0 RGW users")).toBeVisible();
+    expect(screen.getByText("1 RGW account · 0 RGW users")).toBeVisible();
     expect(screen.getByText("1 active")).toBeVisible();
     expect(screen.getByText("2 memberships")).toBeVisible();
+  });
+
+  it("keeps singular KPI details for one resource kind and one membership", async () => {
+    mocks.organization!.groups = [
+      { id: 21, name: "Lab beta", description: null, user_ids: [10], membership_editable: true },
+    ];
+    mocks.organization!.allocations = [allocation({
+      resources: [
+        { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: GIB },
+        { kind: "s3_user", id: 2, name: "lab-user", description: null, rgw_identifier: "lab-user", rgw_tenant: "research", quota_bytes: GIB / 4 },
+      ],
+    })];
+    renderDashboard();
+    await allocationRow();
+
+    expect(screen.getByText("1 RGW account · 1 RGW user")).toBeVisible();
+    expect(screen.getByText("1 membership")).toBeVisible();
   });
 
   it("hides the available capacity and warns while reconciliation is required", async () => {

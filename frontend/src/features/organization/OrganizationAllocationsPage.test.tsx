@@ -31,6 +31,7 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
     runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
     verificationDialog: null,
   }),
+  isRecentWebAuthnVerificationCancelled: () => false,
 }));
 
 vi.mock("../admin/OrganizationAllocationPanel", () => ({

@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   getDelegatedOrganization: vi.fn(),
   listOrganizationMemberGrants: vi.fn(),
   clientPost: vi.fn(),
+  cancelStepUp: false,
+  stepUpAttempts: 0,
 }));
 
 vi.mock("../../api/organizations", () => ({
@@ -31,9 +33,17 @@ vi.mock("../../api/client", () => ({
 
 vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
   useRecentWebAuthnStepUp: () => ({
-    runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
+    runWithStepUp: (mutation: () => Promise<unknown>) => {
+      mocks.stepUpAttempts += 1;
+      if (!mocks.cancelStepUp) return mutation();
+      return Promise.reject(Object.assign(new Error("Passkey verification cancelled"), {
+        name: "RecentWebAuthnVerificationCancelledError",
+      }));
+    },
     verificationDialog: null,
   }),
+  isRecentWebAuthnVerificationCancelled: (error: unknown) =>
+    error instanceof Error && error.name === "RecentWebAuthnVerificationCancelledError",
 }));
 
 function member(overrides: Partial<OrganizationMember> = {}): OrganizationMember {
@@ -107,6 +117,8 @@ describe("OrganizationMembersPage", () => {
 
   afterEach(() => {
     window.localStorage.clear();
+    mocks.cancelStepUp = false;
+    mocks.stepUpAttempts = 0;
     vi.clearAllMocks();
   });
 
@@ -205,6 +217,25 @@ describe("OrganizationMembersPage", () => {
 
     expect(await within(dialog).findByText("User already exists")).toBeVisible();
     expect(mocks.clientPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent when the passkey step-up is cancelled", async () => {
+    mocks.cancelStepUp = true;
+    const user = userEvent.setup();
+    renderMembers();
+
+    await user.click(await screen.findByRole("button", { name: "Create member" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create member" });
+    await user.type(within(dialog).getByLabelText("Email"), "new.member@example.com");
+    await user.type(within(dialog).getByLabelText("Password"), "a-long-initial-password");
+    await user.click(within(dialog).getByRole("button", { name: "Create member" }));
+
+    await waitFor(() => {
+      expect(mocks.stepUpAttempts).toBe(1);
+    });
+    expect(mocks.clientPost).not.toHaveBeenCalled();
+    expect(within(dialog).queryByText("Passkey verification cancelled")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows direct and group-inherited grants in the member detail", async () => {

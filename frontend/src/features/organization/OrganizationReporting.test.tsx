@@ -146,6 +146,56 @@ describe("OrganizationAudit", () => {
     expect(await screen.findByText("organization_group_create")).toBeVisible();
   });
 
+  it("clears a stale load error when a later revision refetches", async () => {
+    let failLoad = true;
+    mocks.listOrganizationAudit.mockImplementation(() => (
+      failLoad ? Promise.reject(new Error("offline")) : Promise.resolve([event()])
+    ));
+    const { rerender } = render(
+      <LanguageProvider>
+        <OrganizationAudit organization={organization} revision={0} />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    failLoad = false;
+    rerender(
+      <LanguageProvider>
+        <OrganizationAudit organization={organization} revision={1} />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("organization_group_create")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    });
+  });
+
+  it("drops stale rows when a revision-triggered refetch fails", async () => {
+    let failLoad = false;
+    mocks.listOrganizationAudit.mockImplementation(() => (
+      failLoad ? Promise.reject(new Error("offline")) : Promise.resolve([event()])
+    ));
+    const { rerender } = render(
+      <LanguageProvider>
+        <OrganizationAudit organization={organization} revision={0} />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("organization_group_create")).toBeVisible();
+    failLoad = true;
+    rerender(
+      <LanguageProvider>
+        <OrganizationAudit organization={organization} revision={1} />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByText("organization_group_create")).toBeNull();
+    });
+  });
+
   it("follows the ledger cursor to older events and back", async () => {
     const page = Array.from({ length: 25 }, (_, index) => event({ id: 100 - index }));
     mocks.listOrganizationAudit.mockResolvedValue(page);
