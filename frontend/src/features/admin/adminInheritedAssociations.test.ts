@@ -42,7 +42,7 @@ function right(code: AccessAuditRight["code"], sources: AccessAuditRight["source
 }
 
 describe("buildAdminInheritedAssociations", () => {
-  it("maps group-sourced account rights to an inherited account association", () => {
+  it("maps group-sourced account rights to one entry per group", () => {
     const result = buildAdminInheritedAssociations([
       auditRow("rgw_account", { id: 101, name: "acc-101" }, [
         right("account_administrator", [groupSource(50, "ops-group")]),
@@ -54,10 +54,14 @@ describe("buildAdminInheritedAssociations", () => {
     expect(result.accounts.get(101)).toEqual({
       id: 101,
       label: "acc-101",
-      groups: [{ id: 50, name: "ops-group" }],
-      manager: true,
-      portalRole: "portal_user",
-      browserMode: "account_root",
+      entries: [
+        {
+          group: { id: 50, name: "ops-group" },
+          manager: true,
+          portalRole: "portal_user",
+          browserMode: "account_root",
+        },
+      ],
     });
     expect(result.s3Users.size).toBe(0);
     expect(result.connections.size).toBe(0);
@@ -70,7 +74,28 @@ describe("buildAdminInheritedAssociations", () => {
         right("portal_manager", [groupSource(50, "ops-group")]),
       ]),
     ]);
-    expect(result.accounts.get(101)?.portalRole).toBe("portal_manager");
+    expect(result.accounts.get(101)?.entries[0]?.portalRole).toBe("portal_manager");
+  });
+
+  it("attributes a right to every group listed in its sources", () => {
+    const result = buildAdminInheritedAssociations([
+      auditRow("rgw_account", { id: 104, name: "acc-104" }, [
+        right("account_administrator", [groupSource(50, "ops-group"), groupSource(51, "backup-group")]),
+        right("browser_portal", [groupSource(50, "ops-group")]),
+      ]),
+    ]);
+    expect(result.accounts.get(104)?.entries).toEqual([
+      {
+        group: { id: 50, name: "ops-group" },
+        manager: true,
+        browserMode: "portal",
+      },
+      {
+        group: { id: 51, name: "backup-group" },
+        manager: true,
+        browserMode: null,
+      },
+    ]);
   });
 
   it("ignores direct-only resources and platform rows", () => {
@@ -85,7 +110,7 @@ describe("buildAdminInheritedAssociations", () => {
     expect(result.accounts.size).toBe(0);
   });
 
-  it("keeps the highest-priority persisted browser mode for RGW users", () => {
+  it("splits browser modes across the group rows of one RGW user", () => {
     const result = buildAdminInheritedAssociations([
       auditRow("rgw_user", { id: 21, name: "s3-user-21" }, [
         right("rgw_user_access", [groupSource(50, "ops-group")]),
@@ -93,13 +118,28 @@ describe("buildAdminInheritedAssociations", () => {
         right("browser_shared_key", [groupSource(51, "backup-group")]),
       ]),
     ]);
-    const entry = result.s3Users.get(21);
-    expect(entry?.manager).toBe(true);
-    expect(entry?.browserMode).toBe("shared_key");
-    expect(entry?.groups).toEqual([
-      { id: 50, name: "ops-group" },
-      { id: 51, name: "backup-group" },
+    expect(result.s3Users.get(21)?.entries).toEqual([
+      {
+        group: { id: 50, name: "ops-group" },
+        manager: true,
+        browserMode: "personal_key",
+      },
+      {
+        group: { id: 51, name: "backup-group" },
+        manager: false,
+        browserMode: "shared_key",
+      },
     ]);
+  });
+
+  it("keeps the highest-priority persisted browser mode within one group row", () => {
+    const result = buildAdminInheritedAssociations([
+      auditRow("rgw_user", { id: 22, name: "s3-user-22" }, [
+        right("browser_personal_key", [groupSource(50, "ops-group")]),
+        right("browser_shared_key", [groupSource(50, "ops-group")]),
+      ]),
+    ]);
+    expect(result.s3Users.get(22)?.entries[0]?.browserMode).toBe("shared_key");
   });
 
   it("maps shared connection rights to an inherited connection association", () => {
@@ -112,9 +152,13 @@ describe("buildAdminInheritedAssociations", () => {
     expect(result.connections.get(201)).toEqual({
       id: 201,
       label: "conn-201",
-      groups: [{ id: 50, name: "ops-group" }],
-      manager: true,
-      browserMode: "connection",
+      entries: [
+        {
+          group: { id: 50, name: "ops-group" },
+          manager: true,
+          browserMode: "connection",
+        },
+      ],
     });
   });
 
@@ -125,6 +169,12 @@ describe("buildAdminInheritedAssociations", () => {
         right("browser_portal", [groupSource(50, "ops-group")]),
       ]),
     ]);
-    expect(result.accounts.get(103)?.groups).toEqual([{ id: 50, name: "ops-group" }]);
+    expect(result.accounts.get(103)?.entries).toEqual([
+      {
+        group: { id: 50, name: "ops-group" },
+        manager: true,
+        browserMode: "portal",
+      },
+    ]);
   });
 });

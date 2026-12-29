@@ -2047,6 +2047,5 @@
   "The catalogue is unavailable.": "目录不可用。",
   "User access": "用户访问权限",
   "principals": "主体",
-  "also via UI group: {name}": "也经由 UI 用户组：{name}",
   "via UI group: {name}": "经由 UI 用户组：{name}"
 }

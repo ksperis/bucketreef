@@ -2076,6 +2076,5 @@
   "The catalogue is unavailable.": "Le catalogue est indisponible.",
   "User access": "Accès utilisateur",
   "principals": "identités",
-  "also via UI group: {name}": "également via le groupe UI : {name}",
   "via UI group: {name}": "via le groupe UI : {name}"
 }

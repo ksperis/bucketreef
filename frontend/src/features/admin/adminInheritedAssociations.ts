@@ -10,15 +10,20 @@ export type AdminInheritedGroupSource = {
   name: string | null;
 };
 
+/** Rights a single UI group grants to one resource; rendered as its own row. */
+export type AdminInheritedGroupAssociation = {
+  group: AdminInheritedGroupSource;
+  manager: boolean;
+  portalRole?: "portal_manager" | "portal_user";
+  /** Highest-priority persisted browser mode granted by this group, if any. */
+  browserMode?: BrowserAccessMode | null;
+};
+
 export type AdminInheritedAssociation = {
   id: number;
   /** Label resolved by the access audit; callers prefer their own catalog labels. */
   label: string;
-  groups: AdminInheritedGroupSource[];
-  manager: boolean;
-  portalRole?: "portal_manager" | "portal_user";
-  /** Highest-priority persisted browser mode granted through a UI group, if any. */
-  browserMode?: BrowserAccessMode | null;
+  entries: AdminInheritedGroupAssociation[];
 };
 
 export type AdminInheritedAssociations = {
@@ -61,7 +66,7 @@ function keepHighestPriority<T extends string>(
 }
 
 function applyAuditRight(
-  entry: AdminInheritedAssociation,
+  entry: AdminInheritedGroupAssociation,
   scope: AccessAuditScope,
   code: AccessAuditRightCode,
 ): void {
@@ -91,8 +96,9 @@ function applyAuditRight(
 
 /**
  * Projects access-audit rows of a single UI user into per-resource inherited
- * (group-sourced) associations. Resources granted only through direct links
- * are omitted: the association editor already renders those.
+ * (group-sourced) associations, one entry per contributing UI group. Resources
+ * granted only through direct links are omitted: the association editor
+ * already renders those.
  */
 export function buildAdminInheritedAssociations(
   rows: readonly AccessAuditRow[],
@@ -124,20 +130,25 @@ export function buildAdminInheritedAssociations(
     if (rowGroups.size === 0) continue;
     let entry = bucket.get(targetId);
     if (!entry) {
-      entry = { id: targetId, label: row.target.name, groups: [], manager: false, browserMode: null };
+      entry = { id: targetId, label: row.target.name, entries: [] };
       bucket.set(targetId, entry);
     }
-    for (const right of row.rights) {
-      const hasGroupSource = right.sources.some((source) => source.kind === "group" && source.group_id != null);
-      if (!hasGroupSource) continue;
-      applyAuditRight(entry, row.scope, right.code);
-    }
-    const merged = new Map(entry.groups.map((group) => [group.id, group]));
     for (const group of rowGroups.values()) {
-      const existing = merged.get(group.id);
-      if (!existing || (!existing.name && group.name)) merged.set(group.id, group);
+      let groupEntry = entry.entries.find((candidate) => candidate.group.id === group.id);
+      if (!groupEntry) {
+        groupEntry = { group, manager: false, browserMode: null };
+        entry.entries.push(groupEntry);
+      } else if (!groupEntry.group.name && group.name) {
+        groupEntry.group = group;
+      }
+      for (const right of row.rights) {
+        const granted = right.sources.some(
+          (source) => source.kind === "group" && source.group_id === group.id,
+        );
+        if (!granted) continue;
+        applyAuditRight(groupEntry, row.scope, right.code);
+      }
     }
-    entry.groups = [...merged.values()];
     if (!entry.label && row.target.name) entry.label = row.target.name;
   }
   return buckets;

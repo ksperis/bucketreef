@@ -499,7 +499,7 @@ describe("UsersPage modal tabs", () => {
     expect(within(row!).queryByRole("button", { name: "Remove" })).toBeNull();
   });
 
-  it("marks direct associations that a UI group also grants", async () => {
+  it("splits direct and group-granted associations into separate rows", async () => {
     listUsersMock.mockResolvedValue({
       items: [{
         id: 12,
@@ -543,11 +543,23 @@ describe("UsersPage modal tabs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.click(screen.getByRole("tab", { name: "Resource access" }));
 
-    const row = (await screen.findByText("Shared Account")).closest("tr");
-    expect(row).not.toBeNull();
-    expect(within(row!).getByText("also via UI group: ops-group")).toBeInTheDocument();
-    expect(within(row!).getByRole("button", { name: "Remove" })).toBeInTheDocument();
-    expect(within(row!).queryByRole("link", { name: /Edit UI group/ })).toBeNull();
+    // Wait for the inherited row so findAllByText does not resolve on the
+    // direct row alone before the audit response lands.
+    await screen.findByText("via UI group: ops-group");
+    const rows = (await screen.findAllByText("Shared Account"))
+      .map((node) => node.closest("tr"))
+      .filter((row): row is HTMLTableRowElement => row !== null);
+    expect(rows).toHaveLength(2);
+    const [directRow, groupRow] = rows;
+    expect(within(directRow).getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(within(directRow).queryByText(/via UI group/)).toBeNull();
+    expect(within(groupRow).getByText("via UI group: ops-group")).toBeInTheDocument();
+    expect(within(groupRow).getByRole("link", { name: "Edit UI group ops-group" })).toHaveAttribute(
+      "href",
+      "/admin/groups?edit=50&search=",
+    );
+    expect(within(groupRow).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.getByText("1 linked")).toBeInTheDocument();
   });
 
   it("still allows adding an association already granted through a UI group", async () => {

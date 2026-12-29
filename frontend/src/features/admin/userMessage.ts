@@ -43,7 +43,6 @@ const userMessage = {
   cloud: m("Cloud", "云"),
   linkedCount: m("{count} linked", "已关联 {count} 项"),
   viaUiGroup: m("via UI group: {name}", "经由 UI 用户组：{name}"),
-  alsoViaUiGroup: m("also via UI group: {name}", "也经由 UI 用户组：{name}"),
   editGroup: m("Edit group", "编辑用户组"),
   editGroupAria: m("Edit UI group {name}", "编辑 UI 用户组 {name}"),
   groupById: m("Group #{id}", "用户组 #{id}"),

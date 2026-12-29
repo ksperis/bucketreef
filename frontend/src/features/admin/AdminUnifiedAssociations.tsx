@@ -13,6 +13,11 @@ import {
 
 export type AdminUnifiedAssociationRow = {
   key: string;
+  /**
+   * Stable identity of the underlying resource, shared by the direct row and
+   * its inherited group rows so counters can count distinct resources.
+   */
+  resourceKey?: string;
   resource: ReactNode;
   type: ReactNode;
   manager: ReactNode;
