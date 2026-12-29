@@ -136,12 +136,14 @@ export default function AdminS3ConnectionsList({
       label: user.full_name || user.email || `User #${user.id}`,
       email: user.email,
       avatar: user.avatar,
+      browser_access: user.browser_access,
     }));
     const groupItems: AssociationPrincipalItem[] = connection.group_details.map((group) => ({
       id: group.id,
       kind: "group",
       label: group.name,
       avatar: group.avatar,
+      browser_access: group.browser_access,
     }));
     return <AssociationPrincipalStack items={[...userItems, ...groupItems]} />;
   };

@@ -1,5 +1,18 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Browser associations in admin listings
+
+Deploy the matching frontend and backend together. The user projection
+`effective_access` payload gains three additive fields:
+`browser_account_links`, `browser_s3_user_details` and
+`browser_s3_connection_details`. They expose persisted Browser-axis grants
+(direct and inherited from groups) with resolved resource names and the
+highest-priority Browser mode, independently of the standalone Browser
+workspace toggles. The UI Users and UI Groups association columns now display
+these grants, and the reverse association columns label Browser-only links.
+Strict API consumers that reject unknown response fields must accept the new
+additive fields. No database migration is required.
+
 ## Dashboard transfer availability
 
 Deploy the matching frontend and backend together. The Manager context response

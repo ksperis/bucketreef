@@ -1087,6 +1087,68 @@ def test_paginate_users_batches_effective_access_without_mixing_grants(db_sessio
     assert [item.name for item in bob_access.s3_connection_details] == [connection_b.name]
 
 
+def test_user_projection_exposes_browser_axis_grants_without_mixing_manager_axis(db_session):
+    user = _seed_user(db_session, "browser-axis@example.com")
+    account = _seed_account(db_session, "browser-axis-account", "RGW-BROWSER-AXIS")
+    s3_user = _seed_s3_user(db_session, "browser-axis-s3-user")
+    browser_only_connection = _seed_connection(
+        db_session, created_by_user_id=user.id, name="browser-axis-browser-only", is_shared=True
+    )
+    combined_connection = _seed_connection(
+        db_session, created_by_user_id=user.id, name="browser-axis-combined", is_shared=True
+    )
+    inherited_connection = _seed_connection(
+        db_session, created_by_user_id=user.id, name="browser-axis-inherited", is_shared=True
+    )
+    group = UiGroup(name="Browser axis operators")
+    db_session.add(group)
+    db_session.flush()
+    db_session.add_all([
+        UserUiGroup(user_id=user.id, group_id=group.id),
+        UserS3Account(user_id=user.id, account_id=account.id, browser_mode="personal_iam"),
+        UserS3User(user_id=user.id, s3_user_id=s3_user.id, manager_access=False, browser_mode="personal_key"),
+        UserS3Connection(
+            user_id=user.id,
+            s3_connection_id=browser_only_connection.id,
+            manager_access=False,
+            browser_access=True,
+        ),
+        UserS3Connection(
+            user_id=user.id,
+            s3_connection_id=combined_connection.id,
+            manager_access=True,
+            browser_access=True,
+        ),
+        UiGroupS3Account(group_id=group.id, account_id=account.id, browser_mode="portal"),
+        UiGroupS3Connection(
+            group_id=group.id,
+            s3_connection_id=inherited_connection.id,
+            manager_access=False,
+            browser_access=True,
+        ),
+    ])
+    db_session.commit()
+
+    access = UserOutputService(db_session).to_out(user).effective_access
+    # The Manager axis keeps its manager-access-only projection.
+    assert access.account_links == []
+    assert access.s3_user_details == []
+    assert [item.name for item in access.s3_connection_details] == [combined_connection.name]
+    # The Browser axis projects persisted grants from direct and group links,
+    # selecting the highest-priority mode and resolving resource names.
+    assert [
+        (link.account_id, link.name, link.browser_mode) for link in access.browser_account_links
+    ] == [(account.id, account.name, "personal_iam")]
+    assert [
+        (item.id, item.name, item.browser_mode) for item in access.browser_s3_user_details
+    ] == [(s3_user.id, s3_user.name, "personal_key")]
+    assert [(item.id, item.name) for item in access.browser_s3_connection_details] == [
+        (browser_only_connection.id, browser_only_connection.name),
+        (combined_connection.id, combined_connection.name),
+        (inherited_connection.id, inherited_connection.name),
+    ]
+
+
 def test_paginate_users_searches_and_sorts_by_canonical_name(db_session):
     alpha = _seed_user(db_session, "z-email-canonical@example.com")
     alpha.full_name = "Alpha Canonical"

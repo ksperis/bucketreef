@@ -21,6 +21,8 @@ import {
   AssociationPrincipalStack,
   CompactAssociationSummary,
   accountAssociationRoleLabels,
+  connectionBrowserRoleLabels,
+  s3UserBrowserRoleLabels,
   uiPrincipalRoleLabel,
   type AssociationAccountItem,
   type AssociationPrincipalItem,
@@ -68,7 +70,7 @@ export default function AdminGroupsList({
   onEdit,
   onDelete,
 }: AdminGroupsListProps) {
-  const { text } = useGroupsI18n();
+  const { locale, text } = useGroupsI18n();
   const status = resolveListTableStatus({
     loading,
     error,
@@ -174,6 +176,7 @@ export default function AdminGroupsList({
                 label: link.name,
                 manager_role: link.manager_role,
                 portal_role: link.portal_role,
+                browser_mode: link.browser_mode ?? null,
               };
             },
           );
@@ -182,6 +185,7 @@ export default function AdminGroupsList({
             return {
               id: s3UserId,
               label: link.name,
+              role_labels: s3UserBrowserRoleLabels(link.browser_mode, locale),
             };
           });
           const connectionItems = group.s3_connection_details.map((details) => {
@@ -192,6 +196,7 @@ export default function AdminGroupsList({
                 details.name ??
                 connectionLabelById.get(connectionId) ??
                 text("connectionNumber", { id: connectionId }),
+              role_labels: connectionBrowserRoleLabels(details.browser_access, locale),
             };
           });
           const openStackItems = group.openstack_cloud_details.map((cloud) => ({
@@ -206,7 +211,7 @@ export default function AdminGroupsList({
               items: accountItems.map((account) => ({
                 id: account.id,
                 label: account.label,
-                role_labels: accountAssociationRoleLabels(account),
+                role_labels: accountAssociationRoleLabels(account, locale),
               })),
             },
             {
@@ -270,6 +275,7 @@ export default function AdminGroupsList({
     [
       busyId,
       connectionLabelById,
+      locale,
       onDelete,
       onEdit,
       text,
