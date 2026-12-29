@@ -31,7 +31,6 @@ import {
 } from "../../api/storageOps";
 import { RefreshIcon } from "../browser/browserIcons";
 import CephAdminAdminOpsModal, {
-  type CephAdminAdminOpsAction,
   type BucketAdminOpsKind,
 } from "../cephAdmin/CephAdminAdminOpsModal";
 import { useCephAdminEndpoint } from "../cephAdmin/CephAdminEndpointContext";
@@ -96,6 +95,7 @@ import { useBucketOpsSelection } from "./useBucketOpsSelection";
 import { getBucketOpsSelectionKey } from "./bucketOpsSelectionModel";
 import { useBucketOpsSelectionActions } from "./useBucketOpsSelectionActions";
 import { useBucketOpsStorageScopeFilters } from "./useBucketOpsStorageScopeFilters";
+import { useBucketOpsWorkbenchModals } from "./useBucketOpsWorkbenchModals";
 import {
   createBucketUiTagTarget,
   useBucketUiTags,
@@ -385,12 +385,27 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
       return next.length === current.length ? current : next;
     });
   }, [availableUiTags, setTagFilters, uiTagsReady]);
-  const [adminOpsAction, setAdminOpsAction] = useState<Extract<CephAdminAdminOpsAction, { bucket: CephAdminBucket }> | null>(null);
-  const [showCompareModal, setShowCompareModal] = useState(false);
-  const [showIntegrityModal, setShowIntegrityModal] = useState(false);
-  const [showPurgeModal, setShowPurgeModal] = useState(false);
-  const [showUsageStatsModal, setShowUsageStatsModal] = useState(false);
-  const [showConfigBackupModal, setShowConfigBackupModal] = useState(false);
+  const {
+    adminOpsAction,
+    adminRunModalsOpen,
+    closeAdminOpsAction,
+    closeCompareModal,
+    closeConfigBackupModal,
+    closeIntegrityModal,
+    closePurgeModal,
+    closeUsageStatsModal,
+    openAdminOpsAction,
+    openCompareModal,
+    openConfigBackupModal,
+    openIntegrityModal,
+    openPurgeModal,
+    openUsageStatsModal,
+    showCompareModal,
+    showConfigBackupModal,
+    showIntegrityModal,
+    showPurgeModal,
+    showUsageStatsModal,
+  } = useBucketOpsWorkbenchModals();
   const bulkFormController = useBucketOpsBulkForm();
   const {
     bulkCopyFeatures,
@@ -694,7 +709,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     resetBulkPreview();
     resetBulkApply();
     resetSelectionActions();
-    setShowConfigBackupModal(false);
+    closeConfigBackupModal();
   };
 
   const {
@@ -1071,7 +1086,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
         }}
         onAdminOps={(currentBucket, kind: BucketAdminOpsKind) => {
           if (isStorageOps) return;
-          setAdminOpsAction({ kind, bucket: currentBucket });
+          openAdminOpsAction({ kind, bucket: currentBucket });
         }}
         onOpenInManager={(currentBucket) =>
           navigateToBucketAction("manager", currentBucket)
@@ -1137,10 +1152,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     <div
       className={workflowPageHostClass(
         Boolean(
-          showCompareModal ||
-            showIntegrityModal ||
-            showPurgeModal ||
-            showUsageStatsModal ||
+          adminRunModalsOpen ||
             showBulkUpdateModal ||
             Boolean(indexCheckTargets)
         )
@@ -1257,16 +1269,16 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
             exportSelectedBuckets={exportSelectedBuckets}
             selectionActionProgress={selectionActionProgress}
             isStorageOps={isStorageOps}
-            onShowConfigBackupModal={!isStorageOps ? () => setShowConfigBackupModal(true) : undefined}
-            onShowCompareModal={!isDemo ? () => setShowCompareModal(true) : undefined}
+            onShowConfigBackupModal={!isStorageOps ? openConfigBackupModal : undefined}
+            onShowCompareModal={!isDemo ? openCompareModal : undefined}
             onShowIndexCheckModal={!isDemo && !isStorageOps ? () => void openSelectedBucketIndexChecks() : undefined}
-            onShowIntegrityModal={() => setShowIntegrityModal(true)}
+            onShowIntegrityModal={openIntegrityModal}
             onShowPurgeModal={
               isFeaturePolicyAvailable(generalSettings.manager_feature_policies.bucket_purge)
-                ? () => setShowPurgeModal(true)
+                ? openPurgeModal
                 : undefined
             }
-            onShowUsageStatsModal={() => setShowUsageStatsModal(true)}
+            onShowUsageStatsModal={openUsageStatsModal}
             openBulkUpdateModal={openBulkUpdateModal}
           />
 
@@ -1319,7 +1331,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
           endpointName={selectedEndpoint?.name}
           action={adminOpsAction}
           canAccounts={Boolean(selectedEndpointAccess?.can_accounts)}
-          onClose={() => setAdminOpsAction(null)}
+          onClose={closeAdminOpsAction}
           onSuccess={() => {
             clearBucketListingUiCaches();
             void refreshBuckets();
@@ -1335,7 +1347,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
             tenant: target.tenant ?? "",
           }))}
           endpoints={endpoints}
-          onClose={() => setShowCompareModal(false)}
+          onClose={closeCompareModal}
         />
       )}
       {!isDemo && !isStorageOps && indexCheckTargets && selectedEndpointId && (
@@ -1350,9 +1362,9 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
         endpointId={selectedEndpointId}
         endpointName={selectedEndpoint?.name}
         isStorageOps={isStorageOps}
-        onCloseIntegrity={() => setShowIntegrityModal(false)}
-        onClosePurge={() => setShowPurgeModal(false)}
-        onCloseUsageStats={() => setShowUsageStatsModal(false)}
+        onCloseIntegrity={closeIntegrityModal}
+        onClosePurge={closePurgeModal}
+        onCloseUsageStats={closeUsageStatsModal}
         showIntegrity={showIntegrityModal}
         showPurge={showPurgeModal}
         showUsageStats={showUsageStatsModal}
@@ -1362,7 +1374,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
         <BucketConfigBackupModal
           bucketCount={selectedBucketList.length}
           featureOptions={configBackupFeatureOptions}
-          onClose={() => setShowConfigBackupModal(false)}
+          onClose={closeConfigBackupModal}
           onCreate={createConfigBackup}
         />
       )}
