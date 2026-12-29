@@ -175,5 +175,6 @@ describe("storage endpoint form model", () => {
       has_admin_secret: true,
     }));
     expect(createFormFromEndpoint({ ...endpoint, realm_id: null, zonegroup_id: null, zone_id: null }).multisite_enabled).toBe(false);
+    expect(createFormFromEndpoint({ ...endpoint, realm_id: null, zonegroup_id: null }).multisite_enabled).toBe(true);
   });
 });

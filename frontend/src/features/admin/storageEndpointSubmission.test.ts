@@ -158,6 +158,44 @@ describe("feature-dependent Ceph service credentials", () => {
     expect(buildStorageEndpointSubmission(form, false).errors).toBeUndefined();
   });
 
+  it("accepts a standalone Ceph zone registered with its zone ID alone", () => {
+    const form = createEmptyForm();
+    Object.assign(form, {
+      name: "Ceph standalone zone",
+      endpoint_url: "https://ceph-standalone.example.test",
+      service_identity_mode: "external",
+      multisite_enabled: true,
+      zone_id: "zone-a",
+    });
+    form.features.metrics.enabled = false;
+    form.features.usage.enabled = false;
+    form.features.healthcheck.enabled = false;
+
+    const standalone = buildStorageEndpointSubmission(form, false);
+    expect(standalone.errors).toBeUndefined();
+    expect(standalone.payload).toMatchObject({
+      realm_id: null, zonegroup_id: null, zone_id: "zone-a",
+    });
+  });
+
+  it("rejects a Ceph zonegroup and zone without a realm ID", () => {
+    const form = createEmptyForm();
+    Object.assign(form, {
+      name: "Ceph partial topology",
+      endpoint_url: "https://ceph-partial.example.test",
+      service_identity_mode: "external",
+      multisite_enabled: true,
+      zonegroup_id: "zonegroup-a",
+      zone_id: "zone-a",
+    });
+    form.features.metrics.enabled = false;
+    form.features.usage.enabled = false;
+    form.features.healthcheck.enabled = false;
+
+    const partial = buildStorageEndpointSubmission(form, false);
+    expect(partial.errors).toHaveProperty("realm_id");
+  });
+
   it("normalizes enabled Ceph multisite topology and clears it when disabled", () => {
     const form = createEmptyForm();
     Object.assign(form, {

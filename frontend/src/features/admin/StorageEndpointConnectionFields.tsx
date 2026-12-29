@@ -78,10 +78,10 @@ export default function StorageEndpointConnectionFields({
             ariaLabel={text("enableRgwMultisiteEndpointSwitching")} checked={form.multisite_enabled} disabled={readOnly}
             onChange={value => setForm(previous => ({ ...previous, multisite_enabled: value }))} />} />
           {form.multisite_enabled && <div className="settings-fields sm:grid-cols-2">
-            <UiInput label={text("realmId")} value={form.realm_id} readOnly={readOnly} required error={errors.realm_id}
+            <UiInput label={text("realmId")} value={form.realm_id} readOnly={readOnly} error={errors.realm_id}
               placeholder={text("realmIdPlaceholder")}
               onChange={event => setForm(previous => ({ ...previous, realm_id: event.target.value }))} />
-            <UiInput label={text("zonegroupId")} value={form.zonegroup_id} readOnly={readOnly} required error={errors.zonegroup_id}
+            <UiInput label={text("zonegroupId")} value={form.zonegroup_id} readOnly={readOnly} error={errors.zonegroup_id}
               placeholder={text("zonegroupIdPlaceholder")}
               onChange={event => setForm(previous => ({ ...previous, zonegroup_id: event.target.value }))} />
             <UiInput label={text("zoneId")} value={form.zone_id} readOnly={readOnly} required error={errors.zone_id}

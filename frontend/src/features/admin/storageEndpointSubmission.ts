@@ -22,9 +22,11 @@ export function buildStorageEndpointSubmission(form: FormState, editing: boolean
   const zonegroupId = multisiteEnabled ? form.zonegroup_id.trim() : "";
   const zoneId = multisiteEnabled ? form.zone_id.trim() : "";
   if (multisiteEnabled) {
-    if (!realmId) errors.realm_id = "Realm ID is required when RGW multisite is enabled.";
-    if (!zonegroupId) errors.zonegroup_id = "Zonegroup ID is required when RGW multisite is enabled.";
-    if (!zoneId) errors.zone_id = "Zone ID is required when RGW multisite is enabled.";
+    if (!zoneId) errors.zone_id = "Zone ID is required when RGW topology is declared.";
+    if (realmId || zonegroupId) {
+      if (!realmId) errors.realm_id = "Realm ID is required when RGW multisite topology is declared.";
+      if (!zonegroupId) errors.zonegroup_id = "Zonegroup ID is required when RGW multisite topology is declared.";
+    }
   }
   let latitude: number | null = null;
   let longitude: number | null = null;

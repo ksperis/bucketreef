@@ -157,11 +157,13 @@ service configuration and probe settings. Required-field errors open the relevan
 tab and focus the first invalid field. Enter submits the form. Cancel, navigation
 and browser history protect unsaved changes; controls remain locked during saving.
 
-Ceph endpoints can also declare their RGW multisite topology in **Connection**.
-Set both **Realm ID** and **Zonegroup ID** to associate endpoints that represent
-different zones of the same RGW zonegroup. **Zone ID** is optional descriptive
-metadata. Realm and zonegroup must be configured together; BucketReef never
-groups an endpoint from another provider, realm, or zonegroup.
+Ceph endpoints can also declare their RGW topology in **Connection**. Set the
+**Realm ID**, **Zonegroup ID**, and **Zone ID** together to associate endpoints
+that represent different zones of the same RGW zonegroup. Realm and zonegroup
+must be configured together; BucketReef never groups an endpoint from another
+provider, realm, or zonegroup. Alternatively, set the **Zone ID** alone to
+register a standalone zone, the canonical scope that
+[organizations](organizations.md) allocate storage against.
 
 This association is deliberately declarative. BucketReef does not use RGW
 multisite system/synchronization credentials, `zone=read`, or `metadata=read` to

@@ -242,10 +242,14 @@ def _normalize_multisite_ids(
     realm_id = normalize_optional_string(payload.realm_id)
     zonegroup_id = normalize_optional_string(payload.zonegroup_id)
     zone_id = normalize_optional_string(payload.zone_id)
-    multisite_ids = (realm_id, zonegroup_id, zone_id)
-    if any(multisite_ids) and not all(multisite_ids):
-        raise ValueError("Realm ID, zonegroup ID, and zone ID must be configured together.")
-    return multisite_ids
+    if realm_id or zonegroup_id:
+        # Multisite destinations are keyed by realm and zonegroup; the zone
+        # completes the topology declaration.
+        if not (realm_id and zonegroup_id and zone_id):
+            raise ValueError("Realm ID, zonegroup ID, and zone ID must be configured together.")
+    # A zone ID alone declares a standalone zone, the canonical scope that
+    # storage allocations admit.
+    return realm_id, zonegroup_id, zone_id
 
 
 def _normalize_endpoint_feature_policy(

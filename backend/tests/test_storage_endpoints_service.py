@@ -566,6 +566,33 @@ def test_normalize_ceph_multisite_topology_requires_all_ids_together():
                 realm_id="realm-a",
             )
         )
+    with pytest.raises(
+        ValueError,
+        match="Realm ID, zonegroup ID, and zone ID must be configured together",
+    ):
+        normalize_storage_endpoint_state(
+            StorageEndpointCreate(
+                name="Zone without realm",
+                endpoint_url="https://zone-without-realm.example.test",
+                provider=StorageProvider.CEPH,
+                zonegroup_id="zonegroup-a",
+                zone_id="zone-a",
+            )
+        )
+
+
+def test_normalize_ceph_standalone_zone_accepts_zone_id_alone():
+    state = normalize_storage_endpoint_state(
+        StorageEndpointCreate(
+            name="Standalone zone",
+            endpoint_url="https://standalone-zone.example.test",
+            provider=StorageProvider.CEPH,
+            zone_id="zone-a",
+        )
+    )
+    assert state.realm_id is None
+    assert state.zonegroup_id is None
+    assert state.zone_id == "zone-a"
 
 
 def test_update_ceph_endpoint_requires_runtime_identity(db_session):
@@ -719,10 +746,15 @@ def test_ceph_multisite_topology_requires_all_ids_together(db_session):
     endpoint.zonegroup_id = None
     endpoint.zone_id = None
     db_session.commit()
+    standalone = service.update_endpoint(
+        endpoint.id,
+        StorageEndpointUpdate(zone_id="zone-a"),
+    )
+    assert (standalone.realm_id, standalone.zonegroup_id, standalone.zone_id) == (None, None, "zone-a")
     with pytest.raises(ValueError, match="Realm ID, zonegroup ID, and zone ID must be configured together"):
         service.update_endpoint(
             endpoint.id,
-            StorageEndpointUpdate(zone_id="zone-a"),
+            StorageEndpointUpdate(zonegroup_id="zonegroup-a"),
         )
 
 

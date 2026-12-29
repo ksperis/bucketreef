@@ -138,7 +138,12 @@ export const storageEndpointMessages = {
   noTags: m("No tags", "Aucun tag", "Keine Tags", "无标签"),
   connectionDescription: m("Choose the provider and how BucketReef reaches it.", "Choisissez le fournisseur et la manière dont BucketReef y accède.", "Wählen Sie den Anbieter und den Zugriffsweg von BucketReef.", "选择提供方以及 BucketReef 访问它的方式。"),
   rgwMultisite: m("RGW multisite", "RGW multisite", "RGW Multisite", "RGW 多站点"),
-  rgwMultisiteDescription: m("Declare the Ceph topology used to identify compatible execution destinations.", "Déclarez la topologie Ceph utilisée pour identifier les destinations d’exécution compatibles.", "Deklarieren Sie die Ceph-Topologie zur Ermittlung kompatibler Ausführungsziele.", "声明用于识别兼容执行目标的 Ceph 拓扑。"),
+  rgwMultisiteDescription: m(
+    "Declare the Ceph topology used to identify compatible execution destinations. Configure the realm, zonegroup, and zone together for multisite endpoint switching, or the zone ID alone to register a standalone zone for storage allocations.",
+    "Déclarez la topologie Ceph utilisée pour identifier les destinations d’exécution compatibles. Configurez le realm, le zonegroup et la zone ensemble pour le changement d’endpoint multisite, ou l’ID de zone seul pour enregistrer une zone autonome destinée aux allocations de stockage.",
+    "Deklarieren Sie die Ceph-Topologie zur Ermittlung kompatibler Ausführungsziele. Konfigurieren Sie Realm-ID, Zonegroup-ID und Zonen-ID zusammen für den Multisite-Endpunktwechsel oder nur die Zonen-ID für eine autonome Zone für Storage-Zuweisungen.",
+    "声明用于识别兼容执行目标的 Ceph 拓扑。同时配置 realm、zonegroup 和 zone 以启用多站点端点切换，或仅配置 zone ID 以注册用于存储分配的独立区域。",
+  ),
   enableRgwMultisiteEndpointSwitching: m("Enable multisite endpoint switching", "Activer le changement d’endpoint multisite", "Multisite-Endpunktwechsel aktivieren", "启用多站点端点切换"),
   realmId: m("Realm ID", "ID du realm", "Realm-ID", "Realm ID"),
   realmIdPlaceholder: m("RGW realm UUID", "UUID du realm RGW", "RGW-Realm-UUID", "RGW Realm UUID"),

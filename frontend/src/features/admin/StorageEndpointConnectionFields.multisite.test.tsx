@@ -37,8 +37,8 @@ describe("StorageEndpointConnectionFields RGW multisite", () => {
     await user.click(multisiteSwitch);
 
     expect(multisiteSwitch).toBeChecked();
-    expect(screen.getByLabelText("Realm ID")).toBeRequired();
-    expect(screen.getByLabelText("Zonegroup ID")).toBeRequired();
     expect(screen.getByLabelText("Zone ID")).toBeRequired();
+    expect(screen.getByLabelText("Realm ID")).not.toBeRequired();
+    expect(screen.getByLabelText("Zonegroup ID")).not.toBeRequired();
   });
 });

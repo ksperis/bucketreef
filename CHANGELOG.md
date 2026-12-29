@@ -6,6 +6,10 @@
 
 - Add Organizations and Delegated Storage Administration as an opt-in pilot. Providers can allocate capacity on qualified standalone Ceph RGW zones, verify quotas and reconcile incomplete operations. Scoped delegates can manage native resources, member access and usage reports from the Organization workspace.
 
+### Fixed
+
+- Allow registering a standalone Ceph RGW endpoint with its zone ID alone, so organizations can allocate storage on a qualified canonical zone. Realm and zonegroup IDs remain required together for multisite endpoint switching.
+
 ### Upgrade notes
 
 - Apply migrations `0293` through `0296` with the matching backend, frontend and scheduler. Existing resources and grants remain unassigned and organization administration defaults to disabled.
