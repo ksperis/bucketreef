@@ -1,6 +1,5 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
-from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
@@ -22,12 +21,11 @@ from app.models.organization import (
 )
 from app.routers.dependencies import get_audit_service, get_current_ui_admin
 from app.routers.identity_security_policy import require_admin_sensitive_action
+from app.routers.organization_errors import organization_route_errors
 from app.services.audit_service import AuditService
 from app.services.organization_admin_service import OrganizationAdminService
-from app.services.rgw_admin import RGWAdminError
 from app.services.storage_allocation_ledger import PENDING_STATES
 from app.services.storage_allocation_reconciliation_service import StorageAllocationReconciliationService
-from app.utils.http_errors import raise_bad_gateway_from_runtime, raise_http_error_from_value_error
 
 
 router = APIRouter(prefix="/admin/organizations", tags=["admin-organizations"])
@@ -41,16 +39,6 @@ def _provider(actor: User = Depends(get_current_ui_admin)) -> User:
 
 
 Provider = Annotated[User, Depends(_provider)]
-
-
-@contextmanager
-def _errors():
-    try:
-        yield
-    except ValueError as exc:
-        raise_http_error_from_value_error(exc)
-    except (RGWAdminError, TimeoutError) as exc:
-        raise_bad_gateway_from_runtime(exc)
 
 
 @dataclass(frozen=True)
@@ -101,13 +89,13 @@ def list_organization_options(
 
 @router.get("/{organization_id}", response_model=OrganizationDetail)
 def get_organization(organization_id: int, db: Db, _: Provider):
-    with _errors():
+    with organization_route_errors():
         return OrganizationAdminService(db).detail(organization_id)
 
 
 @router.post("", response_model=OrganizationSummary, status_code=status.HTTP_201_CREATED)
 def create_organization(payload: OrganizationWrite, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         organization = OrganizationAdminService(db).save(payload)
         write.record("organization_create", organization.id, is_active=organization.is_active)
         return organization
@@ -115,7 +103,7 @@ def create_organization(payload: OrganizationWrite, db: Db, write: Write):
 
 @router.put("/{organization_id}", response_model=OrganizationSummary)
 def update_organization(organization_id: int, payload: OrganizationWrite, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         organization = OrganizationAdminService(db).save(payload, organization_id)
         write.record("organization_update", organization.id, is_active=organization.is_active)
         return organization
@@ -123,41 +111,41 @@ def update_organization(organization_id: int, payload: OrganizationWrite, db: Db
 
 @router.delete("/{organization_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_organization(organization_id: int, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).delete(organization_id)
         write.record("organization_delete", organization_id)
 
 
 @router.get("/{organization_id}/principals/{kind}/{principal_id}/preview", response_model=AttachmentPreview)
 def preview_principal(organization_id: int, kind: OrganizationPrincipalKind, principal_id: int, db: Db, _: Provider):
-    with _errors():
+    with organization_route_errors():
         return OrganizationAdminService(db).principal_impact(organization_id, kind, principal_id)
 
 
 @router.put("/{organization_id}/principals/{kind}/{principal_id}", status_code=status.HTTP_204_NO_CONTENT)
 def assign_principal(organization_id: int, kind: OrganizationPrincipalKind, principal_id: int, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).assign_principal(organization_id, kind, principal_id)
         write.record("organization_principal_attach", organization_id, principal_kind=kind, principal_id=principal_id)
 
 
 @router.put("/{organization_id}/administrators/{kind}/{principal_id}", status_code=status.HTTP_204_NO_CONTENT)
 def grant_admin(organization_id: int, kind: OrganizationPrincipalKind, principal_id: int, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).set_admin_grant(organization_id, kind, principal_id, True)
         write.record("organization_admin_grant", organization_id, principal_kind=kind, principal_id=principal_id)
 
 
 @router.delete("/{organization_id}/administrators/{kind}/{principal_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_admin(organization_id: int, kind: OrganizationPrincipalKind, principal_id: int, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).set_admin_grant(organization_id, kind, principal_id, False)
         write.record("organization_admin_revoke", organization_id, principal_kind=kind, principal_id=principal_id)
 
 
 @router.post("/{organization_id}/allocations", response_model=StorageAllocationSummary, status_code=status.HTTP_201_CREATED)
 def create_allocation(organization_id: int, payload: AllocationCreate, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         result = OrganizationAdminService(db).add_allocation(organization_id, payload.storage_endpoint_id, payload.capacity_bytes)
         write.record("allocation_create", organization_id, allocation_id=result.id, capacity_bytes=result.capacity_bytes)
         return result
@@ -165,7 +153,7 @@ def create_allocation(organization_id: int, payload: AllocationCreate, db: Db, w
 
 @router.put("/{organization_id}/allocations/{allocation_id}", response_model=StorageAllocationSummary)
 def resize_allocation(organization_id: int, allocation_id: int, payload: AllocationCapacityWrite, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         result = OrganizationAdminService(db).resize_allocation(organization_id, allocation_id, payload.capacity_bytes)
         write.record("allocation_resize", organization_id, allocation_id=allocation_id, capacity_bytes=result.capacity_bytes)
         return result
@@ -173,7 +161,7 @@ def resize_allocation(organization_id: int, allocation_id: int, payload: Allocat
 
 @router.delete("/{organization_id}/allocations/{allocation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_allocation(organization_id: int, allocation_id: int, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).delete_allocation(organization_id, allocation_id)
         write.record("allocation_delete", organization_id, allocation_id=allocation_id)
 
@@ -185,7 +173,7 @@ def delete_allocation(organization_id: int, allocation_id: int, db: Db, write: W
 def preview_resource(
     organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int, db: Db, _: Provider,
 ):
-    with _errors():
+    with organization_route_errors():
         return OrganizationAdminService(db).resource_impact(organization_id, allocation_id, kind, resource_id)
 
 
@@ -197,7 +185,7 @@ def attach_resource(
     organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
     payload: AllocationAttachment, db: Db, write: Write,
 ):
-    with _errors():
+    with organization_route_errors():
         outcome = OrganizationAdminService(db).attach_resource(
             organization_id, allocation_id, kind, resource_id, write.actor.id, payload,
         )
@@ -206,7 +194,7 @@ def attach_resource(
 
 @router.get("/{organization_id}/allocations/{allocation_id}/operations", response_model=list[AllocationOperationOut])
 def pending_operations(organization_id: int, allocation_id: int, db: Db, _: Provider):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).allocation(organization_id, allocation_id)
         return list(db.scalars(select(StorageAllocationOperation).where(
             StorageAllocationOperation.allocation_id == allocation_id, StorageAllocationOperation.state.in_(PENDING_STATES),
@@ -215,7 +203,7 @@ def pending_operations(organization_id: int, allocation_id: int, db: Db, _: Prov
 
 @router.post("/{organization_id}/allocations/{allocation_id}/reconcile", status_code=status.HTTP_204_NO_CONTENT)
 def reconcile_allocation(organization_id: int, allocation_id: int, db: Db, write: Write):
-    with _errors():
+    with organization_route_errors():
         OrganizationAdminService(db).allocation(organization_id, allocation_id)
         StorageAllocationReconciliationService(db).reconcile(allocation_id)
         write.record("allocation_reconcile", organization_id, allocation_id=allocation_id)
@@ -229,7 +217,7 @@ def verify_reverted(
     organization_id: int, allocation_id: int, operation_id: UUID,
     payload: AllocationDeletion, db: Db, write: Write,
 ):
-    with _errors():
+    with organization_route_errors():
         if payload.request_id != operation_id:
             raise ValueError("Confirm the identifier of the operation to resolve.")
         OrganizationAdminService(db).allocation(organization_id, allocation_id)

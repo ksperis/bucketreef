@@ -1,7 +1,6 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 """Interactive, organization-scoped administration API."""
-from contextlib import contextmanager
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -24,17 +23,16 @@ from app.models.s3_user import S3UserCreate
 from app.routers.dependencies import get_current_account_user
 from app.routers.dependencies_internal.auth_session import current_auth_session
 from app.routers.identity_security_policy import require_self_service_security_action
+from app.routers.organization_errors import organization_route_errors
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.access_audit_service import AccessAuditService
 from app.services.audit_service import AuditService
 from app.services.organization_delegation_service import OrganizationDelegationService
 from app.services.organization_reporting_service import OrganizationReportingService
-from app.services.rgw_admin import RGWAdminError
 from app.services.storage_allocation_deletion_service import StorageAllocationDeletionService
 from app.services.storage_allocation_ledger import PENDING_STATES
 from app.services.storage_allocation_provisioning_service import StorageAllocationProvisioningService
 from app.services.storage_allocation_quota_service import StorageAllocationQuotaService
-from app.utils.http_errors import raise_http_error_from_value_error
 from app.utils.http_headers import build_attachment_content_disposition
 
 
@@ -58,16 +56,6 @@ def _sensitive_actor(request: Request, db: Db, actor: Actor) -> User:
 
 
 SensitiveActor = Annotated[User, Depends(_sensitive_actor)]
-
-
-@contextmanager
-def _errors():
-    try:
-        yield
-    except ValueError as exc:
-        raise_http_error_from_value_error(exc)
-    except (RGWAdminError, TimeoutError) as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The storage backend could not complete the request.") from exc
 
 
 def _audit(db: Session, actor: User, organization_id: int, action: str, **data) -> None:
@@ -97,19 +85,19 @@ def _operation(
 
 @router.get("", response_model=list[OrganizationSummary])
 def list_organizations(db: Db, actor: Actor):
-    with _errors():
+    with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).list()
 
 
 @router.get("/{organization_id}", response_model=DelegatedOrganizationDetail)
 def get_organization(organization_id: int, db: Db, actor: Actor):
-    with _errors():
+    with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).detail(organization_id)
 
 
 @router.get("/{organization_id}/allocations/{allocation_id}/operations/{operation_id}", response_model=AllocationOperationOut)
 def get_operation(organization_id: int, allocation_id: int, operation_id: UUID, db: Db, actor: Actor):
-    with _errors():
+    with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).operation(organization_id, allocation_id, operation_id)
 
 
@@ -124,7 +112,7 @@ def get_report(
     allocation_id: Annotated[int | None, Query(gt=0)] = None,
     month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
 ):
-    with _errors():
+    with organization_route_errors():
         return _report(db, actor, organization_id, allocation_id, month)
 
 
@@ -134,7 +122,7 @@ def export_report(
     allocation_id: Annotated[int | None, Query(gt=0)] = None,
     month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
 ):
-    with _errors():
+    with organization_route_errors():
         report = _report(db, actor, organization_id, allocation_id, month)
         return Response(
             content=OrganizationReportingService.export_csv(report), media_type="text/csv",
@@ -147,7 +135,7 @@ def export_report(
 def list_effective_access(
     organization_id: int, query: Annotated[AccessAuditListingRequest, Query()], db: Db, actor: Actor,
 ):
-    with _errors():
+    with organization_route_errors():
         allocations = OrganizationDelegationService(db, actor.id).allocation_summaries(organization_id, None)
         targets = {
             ("rgw_account" if resource.kind == "account" else "rgw_user", resource.id)
@@ -164,7 +152,7 @@ def list_audit(
     outcome: Literal["success", "failure", "partial"] | None = None,
     limit: Annotated[int, Query(gt=0, le=100)] = 25,
 ):
-    with _errors():
+    with organization_route_errors():
         service = OrganizationDelegationService(db, actor.id)
         if allocation_id is None:
             service.organization(organization_id)
@@ -188,7 +176,7 @@ def list_audit(
 
 @router.post("/{organization_id}/groups", response_model=OrganizationGroup, status_code=status.HTTP_201_CREATED)
 def create_group(organization_id: int, payload: DelegatedGroupWrite, db: Db, actor: SensitiveActor):
-    with _errors():
+    with organization_route_errors():
         group = OrganizationDelegationService(db, actor.id).save_group(organization_id, payload)
         _audit(db, actor, organization_id, "organization_group_create", principal_kind="group", principal_id=group.id)
         return group
@@ -196,7 +184,7 @@ def create_group(organization_id: int, payload: DelegatedGroupWrite, db: Db, act
 
 @router.put("/{organization_id}/groups/{group_id}", response_model=OrganizationGroup)
 def update_group(organization_id: int, group_id: int, payload: DelegatedGroupWrite, db: Db, actor: SensitiveActor):
-    with _errors():
+    with organization_route_errors():
         group = OrganizationDelegationService(db, actor.id).save_group(organization_id, payload, group_id)
         _audit(
             db, actor, organization_id, "organization_group_update",
@@ -207,14 +195,14 @@ def update_group(organization_id: int, group_id: int, payload: DelegatedGroupWri
 
 @router.delete("/{organization_id}/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_group(organization_id: int, group_id: int, payload: OrganizationActionConfirmation, db: Db, actor: SensitiveActor):
-    with _errors():
+    with organization_route_errors():
         OrganizationDelegationService(db, actor.id).delete_group(organization_id, group_id)
         _audit(db, actor, organization_id, "organization_group_delete", principal_kind="group", principal_id=group_id)
 
 
 @router.post("/{organization_id}/users", response_model=OrganizationMember, status_code=status.HTTP_201_CREATED)
 def create_member(organization_id: int, payload: DelegatedMemberCreate, db: Db, actor: SensitiveActor):
-    with _errors():
+    with organization_route_errors():
         member = OrganizationDelegationService(db, actor.id).create_member(organization_id, payload)
         _audit(db, actor, organization_id, "organization_member_create", principal_kind="user", principal_id=member.id)
         return member
@@ -222,7 +210,7 @@ def create_member(organization_id: int, payload: DelegatedMemberCreate, db: Db, 
 
 @router.post("/{organization_id}/users/{user_id}/disable", response_model=OrganizationMember)
 def disable_user(organization_id: int, user_id: int, payload: OrganizationActionConfirmation, db: Db, actor: SensitiveActor):
-    with _errors():
+    with organization_route_errors():
         member = OrganizationDelegationService(db, actor.id).disable_member(organization_id, user_id)
         _audit(db, actor, organization_id, "organization_member_disable", principal_kind="user", principal_id=member.id)
         return member
@@ -230,7 +218,7 @@ def disable_user(organization_id: int, user_id: int, payload: OrganizationAction
 
 @router.get("/{organization_id}/users/{user_id}/grants", response_model=list[OrganizationMemberGrant])
 def list_member_grants(organization_id: int, user_id: int, db: Db, actor: Actor):
-    with _errors():
+    with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).member_grants(organization_id, user_id)
 
 
@@ -238,7 +226,7 @@ def _provision(
     organization_id: int, allocation_id: int, payload: DelegatedProvision, db: Session, actor: User,
     schema: type[S3AccountCreate] | type[S3UserCreate], response: Response,
 ):
-    with _errors():
+    with organization_route_errors():
         allocation = OrganizationDelegationService(db, actor.id).allocation(organization_id, allocation_id)
         # The endpoint and the empty tenant stay derived from the allocation:
         # the delegate never chooses where or under which tenant it provisions.
@@ -275,7 +263,7 @@ def update_resource(
     organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
     payload: DelegatedResourceWrite, db: Db, actor: SensitiveActor,
 ):
-    with _errors():
+    with organization_route_errors():
         result = OrganizationDelegationService(db, actor.id).update_resource(
             organization_id, allocation_id, kind, resource_id, payload,
         )
@@ -289,7 +277,7 @@ def change_quota(
     organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
     payload: AllocationQuotaWrite, db: Db, actor: SensitiveActor, response: Response,
 ):
-    with _errors():
+    with organization_route_errors():
         service = OrganizationDelegationService(db, actor.id)
         service.allocation(organization_id, allocation_id)
         service.resource(organization_id, allocation_id, kind, resource_id)
@@ -305,7 +293,7 @@ def delete_resource(
     organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
     payload: AllocationDeletion, db: Db, actor: SensitiveActor, response: Response,
 ):
-    with _errors():
+    with organization_route_errors():
         service = OrganizationDelegationService(db, actor.id)
         service.allocation(organization_id, allocation_id)
         service.resource(organization_id, allocation_id, kind, resource_id)
@@ -319,7 +307,7 @@ def delete_resource(
 def list_grants(
     organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int, db: Db, actor: Actor,
 ):
-    with _errors():
+    with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).grants(organization_id, allocation_id, kind, resource_id)
 
 
@@ -329,7 +317,7 @@ def set_grant(
     principal_kind: OrganizationPrincipalKind, principal_id: int, payload: DelegatedAccountGrant | DelegatedUserGrant,
     db: Db, actor: SensitiveActor,
 ):
-    with _errors():
+    with organization_route_errors():
         OrganizationDelegationService(db, actor.id).set_grant(
             organization_id, allocation_id, kind, resource_id, principal_kind, principal_id, payload,
         )
