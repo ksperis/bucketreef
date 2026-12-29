@@ -61,18 +61,26 @@ def test_feature_overrides_json_migration_backfills_entries_and_round_trips():
             assert "feature_overrides" in columns
             assert columns.isdisjoint(migration.FEATURE_COLUMNS[table_name])
 
-        assert json.loads(connection.execute(sa.text(
+        account_overrides = json.loads(connection.execute(sa.text(
             "SELECT feature_overrides FROM s3_accounts WHERE id = 1"
-        )).scalar_one()) == {
+        )).scalar_one())
+        assert account_overrides == {
             "bucket_quota_management": True,
             "manager_browser_data_access": False,
         }
-        assert json.loads(connection.execute(sa.text(
+        # sqlite3 reads Boolean columns as ints; the stored JSON must still
+        # carry real booleans for the `is True`/`is False` policy checks.
+        assert account_overrides["bucket_quota_management"] is True
+        assert account_overrides["manager_browser_data_access"] is False
+        user_overrides = json.loads(connection.execute(sa.text(
             "SELECT feature_overrides FROM s3_users WHERE id = 2"
-        )).scalar_one()) == {
+        )).scalar_one())
+        assert user_overrides == {
             "ceph_s3_user_keys": True,
             "bucket_usage_stats_collection": False,
         }
+        assert user_overrides["ceph_s3_user_keys"] is True
+        assert user_overrides["bucket_usage_stats_collection"] is False
         assert json.loads(connection.execute(sa.text(
             "SELECT feature_overrides FROM s3_connections WHERE id = 3"
         )).scalar_one()) == {}

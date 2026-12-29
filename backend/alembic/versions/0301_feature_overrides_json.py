@@ -80,8 +80,11 @@ def upgrade() -> None:
             sa.text(f"SELECT id, {column_list} FROM {table}")
         ).fetchall()
         for row in rows:
+            # sqlite3 reads Boolean columns as ints; persist real JSON booleans
+            # so the `is True`/`is False` identity checks of the feature policy
+            # consumers match rows written later through the ORM.
             overrides = {
-                key: value
+                key: bool(value)
                 for (column, key), value in zip(columns.items(), row[1:])
                 if value is not None
             }
