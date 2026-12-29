@@ -48,6 +48,8 @@ export type S3Account = {
   max_groups: number | null;
   rgw_account_id: string;
   rgw_tenant: string;
+  organization_id?: number | null;
+  organization_name?: string | null;
   email: string | null;
   used_bytes: number | null;
   used_objects: number | null;
@@ -82,6 +84,8 @@ export type S3AccountSummary = {
   tags: TagDefinitionSummary[];
   rgw_account_id: string;
   rgw_tenant: string;
+  organization_id?: number | null;
+  organization_name?: string | null;
   user_links: AccountUserLink[];
   group_links: AccountGroupLink[];
   storage_endpoint_id: number;

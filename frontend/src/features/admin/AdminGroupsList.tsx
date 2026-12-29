@@ -31,6 +31,7 @@ import {
 import { buildAccessAuditHref } from "./accessAuditLink";
 import { useGroupsI18n } from "./groupsMessage";
 import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
+import OrganizationBadge from "./OrganizationBadge";
 
 export type GroupSortField = "name" | "created_at" | "updated_at";
 
@@ -96,7 +97,10 @@ export default function AdminGroupsList({
             <div className="flex w-full items-center gap-2">
               <GroupAvatar avatar={group.avatar} name={group.name} size="md" decorative />
               <span className="min-w-0">
-                <span className="block md:truncate">{displayName}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span className="min-w-0 md:truncate">{displayName}</span>
+                  <OrganizationBadge name={group.organization_name} />
+                </span>
                 {displayDescription && (
                   <span className="mt-0.5 block ui-caption font-normal text-slate-500 md:truncate dark:text-slate-400">
                     {displayDescription}

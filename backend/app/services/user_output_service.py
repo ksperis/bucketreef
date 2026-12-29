@@ -16,6 +16,7 @@ from app.models.user import (
     UserOut,
 )
 from app.services.effective_access_service import EffectiveAccessService
+from app.services.organization_scope import organization_names_by_id
 from app.services.ui_principal_access import read_principal_access
 from app.services.ui_principal_storage_projection import load_principal_storage_associations
 from app.services.user_avatar_service import UserAvatarService
@@ -26,6 +27,7 @@ class UserOutputPreload:
     storage_by_user: dict[int, UiPrincipalStorageAssociationsOut]
     groups_by_user: dict[int, list[LinkedUiGroup]]
     effective_access_by_user: dict[int, EffectiveUserAccess]
+    organization_names_by_id: dict[int, str]
 
 
 class UserOutputService:
@@ -51,8 +53,16 @@ class UserOutputService:
                 groups_by_user[user_id].append(
                     LinkedUiGroup(id=group_id, name=name or f"Group #{group_id}")
                 )
+        organization_names = organization_names_by_id(
+            self.db, [user.organization_id for user in users]
+        )
         effective_access_by_user = EffectiveAccessService(self.db).to_users_effective_access(users)
-        return UserOutputPreload(storage_by_user, groups_by_user, effective_access_by_user)
+        return UserOutputPreload(
+            storage_by_user,
+            groups_by_user,
+            effective_access_by_user,
+            organization_names,
+        )
 
     def to_out(
         self,
@@ -73,6 +83,12 @@ class UserOutputService:
             is_active=user.is_active,
             is_admin=is_admin_ui_role(user.role),
             role=user.role,
+            organization_id=user.organization_id,
+            organization_name=(
+                projection.organization_names_by_id[user.organization_id]
+                if user.organization_id is not None
+                else None
+            ),
             **read_principal_access(user),
             ui_language=user.ui_language,
             quota_alerts_enabled=user.quota_alerts_enabled,

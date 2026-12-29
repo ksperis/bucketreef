@@ -34,6 +34,8 @@ def s3_account_from_db(
     storage_endpoint: StorageEndpoint,
     storage_endpoint_capabilities: dict[str, bool],
     tags: list[TagDefinitionSummary],
+    organization_id: int | None = None,
+    organization_name: str | None = None,
 ) -> S3Account:
     return S3Account(
         id=account.id,
@@ -41,6 +43,8 @@ def s3_account_from_db(
         description=account.description,
         rgw_account_id=account.rgw_account_id,
         rgw_tenant=account.rgw_tenant,
+        organization_id=organization_id,
+        organization_name=organization_name,
         quota_max_size_bytes=quota_max_size_bytes,
         quota_max_objects=quota_max_objects,
         max_buckets=max_buckets,

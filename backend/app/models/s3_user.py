@@ -61,6 +61,8 @@ class S3UserSummary(ManagedS3UserFeatures):
     description: Optional[str]
     rgw_user_uid: str
     rgw_tenant: str
+    organization_id: Optional[int]
+    organization_name: Optional[str]
     storage_endpoint_id: int
     storage_endpoint_name: str
     storage_endpoint_url: str

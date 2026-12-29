@@ -849,6 +849,74 @@ describe("UsersPage modal tabs", () => {
     });
   });
 
+  it("shows the organization badge only for users attached to an organization", async () => {
+    listUsersMock.mockResolvedValue({
+      items: [
+        {
+          id: 12,
+          email: "scoped.user@example.com",
+          full_name: "Scoped User",
+          role: "ui_user",
+          organization_id: 7,
+          organization_name: "Acme",
+          last_login_at: null,
+        },
+        {
+          id: 13,
+          email: "global.user@example.com",
+          full_name: "Global User",
+          role: "ui_user",
+          organization_id: null,
+          organization_name: null,
+          last_login_at: null,
+        },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    await screen.findByText("Scoped User");
+    expect(screen.getByLabelText("Organization: Acme")).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Organization: /)).toHaveLength(1);
+  });
+
+  it("shows the organization in the UI user editor metadata", async () => {
+    window.history.replaceState({}, "", "/admin/users?edit=12&search=linked.user%40example.com");
+    listUsersMock.mockResolvedValue({
+      items: [
+        {
+          id: 12,
+          email: "linked.user@example.com",
+          role: "ui_user",
+          organization_id: 7,
+          organization_name: "Acme",
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    const metadata = await waitFor(() => {
+      const dl = document.querySelector("dl");
+      if (!dl) throw new Error("editor metadata not rendered yet");
+      return dl;
+    }, { timeout: 5_000 });
+    expect(metadata).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Edit user" }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Organization")).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Acme")).toBeInTheDocument();
+  });
+
   it("distinguishes an empty search result from an empty user list", async () => {
     listUsersMock
       .mockResolvedValueOnce({

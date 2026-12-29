@@ -44,6 +44,8 @@ export type UiGroup = PlatformAccessFields & UiPrincipalStorageAssociationsOut &
   name: string;
   system_key: string | null;
   description: string | null;
+  organization_id?: number | null;
+  organization_name?: string | null;
   avatar: UiGroupAvatarDescriptor;
   user_details: UiGroupUserDetail[];
   created_at: string | null;

@@ -6,6 +6,7 @@
 
 - Add Organizations and Delegated Storage Administration as an opt-in pilot. Providers can allocate capacity on qualified standalone Ceph RGW zones or on fully qualified multisite realms, verify quotas and reconcile incomplete operations. Each allocation materializes its storage scope (zone or realm) so one organization holds a single allocation per scope. Scoped delegates can manage native resources, member access and usage reports from the Organization workspace.
 - Replace the endpoint form's multisite endpoint switching toggle with an explicit Ceph topology choice (no topology, standalone zone, or multisite member), and list ineligible Ceph endpoints disabled with their reason in the organization allocation menu.
+- Show the organization affiliation in the Admin UI Users, UI Groups, RGW Accounts and RGW Users lists as a compact badge beside the principal name, and in the header of the matching editors, and expose `organization_id` and `organization_name` in the matching Admin listing and detail responses.
 
 ### Fixed
 
@@ -15,6 +16,7 @@
 
 - Apply migrations `0293` through `0297` with the matching backend, frontend and scheduler. Existing resources and grants remain unassigned and organization administration defaults to disabled. Migration `0297` backfills each existing allocation scope from its canonical endpoint (standalone zone or multisite realm) and enforces one allocation per organization and scope.
 - For a split deployment, opt the user profile into the `organization` runtime surface. The provider keeps allocation governance and scheduled reconciliation on the admin profile.
+- The Admin listing APIs now return `organization_id` and `organization_name` for UI users, UI groups, RGW accounts and RGW users. Deploy the matching backend and frontend together; no new migration is required.
 
 ## 0.4.2 - 2026-12-23
 

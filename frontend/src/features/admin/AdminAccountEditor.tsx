@@ -201,6 +201,9 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
         { label: adminText("RGW ID"), value: account.rgw_account_id },
         { label: adminText("Ceph tenant"), value: account.rgw_tenant || adminText("Default") },
         { label: adminText("Endpoint"), value: account.storage_endpoint_name ?? "—", title: account.storage_endpoint_url },
+        ...(account.organization_name
+          ? [{ label: adminText("Organization"), value: account.organization_name }]
+          : []),
       ]} />}>
       <WorkflowTabs<EditTab> activeTab={tab} onTabChange={next => { if (!controller.locked) setTab(next); }}
         ariaLabel={adminText("RGW account configuration sections")} idPrefix="admin-rgw-account-edit" panelClassName="mt-3 min-w-0"

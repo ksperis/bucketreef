@@ -131,8 +131,11 @@ finishes applying the safety quota and records the verified result even
 if delegation is revoked in the meantime.
 
 Use **Admin → Organizations** to govern which UI principals and storage
-resources belong to an organization. The page opens as the standard Admin
-listing: search by name or description, sortable name and status columns,
+resources belong to an organization. The **UI Users**, **UI Groups**, **RGW
+Accounts**, and **RGW Users** lists mark attached principals and allocated
+native identities with a compact organization badge beside their name, show it
+in the matching editor headers, and filter by organization from their toolbars. The page opens as the standard
+Admin listing: search by name or description, sortable name and status columns,
 activation state and allocation count per row, with pagination. **New
 organization** or a row's **Edit** opens the full-page editor with **General**,
 **Members and administrators**, and **Allocations** tabs. The selected

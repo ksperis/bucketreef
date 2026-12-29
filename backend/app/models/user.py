@@ -306,6 +306,8 @@ class UserOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):
     is_active: bool
     is_admin: bool
     role: UiRole
+    organization_id: Optional[int]
+    organization_name: Optional[str]
     ui_language: Optional[UiLanguage]
     quota_alerts_enabled: bool
     quota_alerts_global_watch: bool

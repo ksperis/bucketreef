@@ -33,7 +33,7 @@ import {
 } from "../../api/accountAccess";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 import GroupAvatar from "../../components/GroupAvatar";
-import WorkflowPage, { workflowPageHostClass } from "../../components/WorkflowPage";
+import WorkflowPage, { WorkflowMetadata, workflowPageHostClass } from "../../components/WorkflowPage";
 import WorkflowTabs from "../../components/WorkflowTabs";
 import PageBanner from "../../components/PageBanner";
 import PageHeader, { type PageBreadcrumb } from "../../components/PageHeader";
@@ -750,6 +750,9 @@ export default function GroupsPage() {
           contentClassName="settings-compact settings-form"
           contentVariant="plain"
           width="wide"
+          metaContent={editingGroup?.organization_name
+            ? <WorkflowMetadata items={[{ label: text("organization"), value: editingGroup.organization_name }]} />
+            : undefined}
         >
           {actionError && (
             <PageBanner tone="error" className="mb-3">

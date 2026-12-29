@@ -143,6 +143,8 @@ export type User = PlatformAccessFields & UiPrincipalStorageAssociationsOut & {
   is_active: boolean;
   is_admin: boolean;
   role: UiRole;
+  organization_id?: number | null;
+  organization_name?: string | null;
   ui_language: "en" | "fr" | "de" | "zh" | null;
   quota_alerts_enabled: boolean;
   quota_alerts_global_watch: boolean;

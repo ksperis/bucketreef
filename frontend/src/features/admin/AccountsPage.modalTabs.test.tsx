@@ -484,6 +484,24 @@ describe("AccountsPage modal tabs", () => {
     expect(within(settingsPanel).queryByLabelText(/Max access keys/i)).not.toBeInTheDocument();
   });
 
+  it("shows the organization in the RGW account editor metadata", async () => {
+    getS3AccountMock.mockResolvedValueOnce(makeAccountDetail({ organization_id: 7, organization_name: "Acme" }));
+    renderPage();
+
+    await screen.findByText("acc-1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+
+    const metadata = await waitFor(() => {
+      const dl = document.querySelector("dl");
+      if (!dl) throw new Error("editor metadata not rendered yet");
+      return dl;
+    }, { timeout: 5_000 });
+    expect(metadata).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Edit acc-1" })).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Organization")).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Acme")).toBeInTheDocument();
+  });
+
   it("uses the storage metrics capability to enable account storage statistics", async () => {
     getS3AccountMock.mockResolvedValueOnce(makeAccountDetail({
       storage_endpoint_capabilities: {

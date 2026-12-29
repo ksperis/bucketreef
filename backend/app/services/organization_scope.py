@@ -3,6 +3,8 @@
 """Organization boundaries for UI principals and allocated RGW resources."""
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from sqlalchemy import and_, literal, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 from sqlalchemy.sql import ColumnElement
@@ -45,6 +47,49 @@ def native_resource_organization_id(db: Session, resource: S3Account | S3User) -
     if organization_id is None:
         raise ValueError("The resource allocation does not match its endpoint.")
     return organization_id
+
+
+def organization_names_by_id(
+    db: Session,
+    organization_ids: Iterable[int | None],
+) -> dict[int, str]:
+    """Batch-resolve organization names so listings avoid per-row lookups."""
+    wanted = {int(organization_id) for organization_id in organization_ids if organization_id is not None}
+    if not wanted:
+        return {}
+    rows = db.execute(
+        select(Organization.id, Organization.name).where(Organization.id.in_(wanted))
+    ).all()
+    return {organization_id: name for organization_id, name in rows}
+
+
+def allocation_organization_scopes(
+    db: Session,
+    allocation_ids: Iterable[int],
+) -> dict[tuple[int, int], tuple[int, str]]:
+    """Map ``(allocation id, endpoint id)`` to ``(organization id, organization name)``.
+
+    The endpoint component mirrors :func:`native_resource_in_scope`: a native
+    resource only resolves to an organization when its allocation matches its
+    current endpoint.
+    """
+    wanted = {int(allocation_id) for allocation_id in allocation_ids}
+    if not wanted:
+        return {}
+    rows = db.execute(
+        select(
+            StorageAllocation.id,
+            StorageAllocation.storage_endpoint_id,
+            StorageAllocation.organization_id,
+            Organization.name,
+        )
+        .join(Organization, Organization.id == StorageAllocation.organization_id)
+        .where(StorageAllocation.id.in_(wanted))
+    ).all()
+    return {
+        (allocation_id, endpoint_id): (organization_id, name)
+        for allocation_id, endpoint_id, organization_id, name in rows
+    }
 
 
 def require_same_organization(actual_id: int | None, expected_id: int | None) -> None:

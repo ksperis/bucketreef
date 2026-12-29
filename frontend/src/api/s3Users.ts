@@ -16,6 +16,8 @@ export type S3User = {
   description?: string | null;
   rgw_user_uid: string;
   rgw_tenant: string;
+  organization_id?: number | null;
+  organization_name?: string | null;
   tags: TagDefinitionSummary[];
   email: string | null;
   created_at: string | null;
@@ -65,6 +67,8 @@ export type S3UserSummary = {
   description?: string | null;
   rgw_user_uid: string;
   rgw_tenant: string;
+  organization_id?: number | null;
+  organization_name?: string | null;
   tags: TagDefinitionSummary[];
   storage_endpoint_id: number;
   storage_endpoint_name: string;

@@ -255,6 +255,11 @@ hover/focus panel exposes the complete bounded list and its roles. **UI Groups**
 also shows up to five member avatars before a `+N` indicator; the same panel
 still exposes up to 20 members.
 
+UI users, UI groups, RGW Accounts, and RGW Users attached to an organization
+carry a compact organization badge beside their name in these lists, and the
+matching editor headers display the organization name; global entries show no
+badge.
+
 The UI User editor uses **Profile and preferences** and **Security**, matching
 the personal profile. Profile and preferences includes identity, avatar,
 language and quota email preferences. Global quota watch is available only for

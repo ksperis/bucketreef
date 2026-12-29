@@ -46,6 +46,7 @@ import {
   type AssociationPrincipalItem,
 } from "./AssociationSummary";
 import AdminAccountEditor from "./AdminAccountEditor";
+import OrganizationBadge from "./OrganizationBadge";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { useSettingsBaseline } from "../../components/settings/useSettingsDraft";
 import { classifyApiError, extractApiError } from "../../utils/apiError";
@@ -270,6 +271,7 @@ export default function S3AccountsPage() {
                     ({account.rgw_tenant})
                   </span>
                 )}
+                <OrganizationBadge name={account.organization_name} />
               </div>
               {tagItems.length > 0 && (
                 <UiTagBadgeList

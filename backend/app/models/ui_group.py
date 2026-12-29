@@ -81,6 +81,8 @@ class UiGroupOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):
     name: str
     system_key: Optional[str]
     description: Optional[str]
+    organization_id: Optional[int]
+    organization_name: Optional[str]
     avatar: UiGroupAvatar
     user_details: list[UserSummary]
     created_at: Optional[datetime]

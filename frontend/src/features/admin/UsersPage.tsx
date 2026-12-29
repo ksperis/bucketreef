@@ -1023,7 +1023,12 @@ export default function UsersPage() {
           contentClassName="settings-compact settings-form"
           contentVariant="plain"
           width="wide"
-          metaContent={<WorkflowMetadata items={[{ label: text("identity"), value: editingUser.email }]} />}
+          metaContent={<WorkflowMetadata items={[
+            { label: text("identity"), value: editingUser.email },
+            ...(editingUser.organization_name
+              ? [{ label: text("organization"), value: editingUser.organization_name }]
+              : []),
+          ]} />}
         >
           {actionError && (
             <PageBanner tone="error" className="mb-3">

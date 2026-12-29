@@ -850,6 +850,9 @@ export default function S3UsersPage() {
                   value: editingUser.storage_endpoint_name,
                   title: editingUser.storage_endpoint_url,
                 },
+                ...(editingUser.organization_name
+                  ? [{ label: adminText("Organization"), value: editingUser.organization_name }]
+                  : []),
               ]}
             />
           }

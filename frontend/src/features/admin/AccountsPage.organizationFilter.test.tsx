@@ -150,6 +150,51 @@ describe("AccountsPage organization filter", () => {
     });
   });
 
+  it("shows the organization badge only for accounts attached to an organization", async () => {
+    listS3AccountsMock.mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          name: "acc-1",
+          description: null,
+          tags: [],
+          rgw_account_id: "RGW000000000000001",
+          organization_id: 7,
+          organization_name: "Acme",
+          storage_endpoint_id: 10,
+          storage_endpoint_name: "ceph-main",
+          storage_endpoint_url: "https://ceph.example.test",
+          user_links: [],
+          group_links: [],
+        },
+        {
+          id: 2,
+          name: "acc-2",
+          description: null,
+          tags: [],
+          rgw_account_id: "RGW000000000000002",
+          organization_id: null,
+          organization_name: null,
+          storage_endpoint_id: 10,
+          storage_endpoint_name: "ceph-main",
+          storage_endpoint_url: "https://ceph.example.test",
+          user_links: [],
+          group_links: [],
+        },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("acc-1")).toBeInTheDocument());
+    expect(screen.getByLabelText("Organization: Acme")).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Organization: /)).toHaveLength(1);
+  });
+
   it("renders no active filters summary while filtering by organization or search", async () => {
     organizationsEnabled = true;
 

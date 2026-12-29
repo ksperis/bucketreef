@@ -21,7 +21,10 @@ from app.models.s3_account import (
 )
 from app.models.admin_listing import AdminSortDir
 from app.services.mappers.s3_account import s3_account_from_db
-from app.services.organization_scope import native_resource_in_scope
+from app.services.organization_scope import (
+    allocation_organization_scopes,
+    native_resource_in_scope,
+)
 from app.services.rgw_account_root_service import RgwAccountRootService
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_account_topics_resolver import RgwAccountTopicsResolver
@@ -109,6 +112,14 @@ class S3AccountQueryService:
         account_ids = [account.id for account in db_accounts]
         user_links_by_account = self.associations.load_user_links(account_ids)
         group_links_by_account = self.associations.load_group_links(account_ids)
+        organization_scopes = allocation_organization_scopes(
+            self.db,
+            [
+                account.storage_allocation_id
+                for account in db_accounts
+                if account.storage_allocation_id is not None
+            ],
+        )
         snapshots = [
             self._prepare_account(
                 account,
@@ -117,6 +128,13 @@ class S3AccountQueryService:
                 include_rgw_details=include_rgw_details,
                 user_links=user_links_by_account.get(account.id, []),
                 group_links=group_links_by_account.get(account.id, []),
+                organization_scope=(
+                    organization_scopes.get(
+                        (account.storage_allocation_id, account.storage_endpoint_id)
+                    )
+                    if account.storage_allocation_id is not None
+                    else None
+                ),
             )
             for account in db_accounts
         ]
@@ -143,6 +161,7 @@ class S3AccountQueryService:
         include_rgw_details: bool,
         user_links: list[AccountUserLink],
         group_links: list[AccountGroupLink],
+        organization_scope: tuple[int, str] | None = None,
     ) -> _AccountReadSnapshot:
         endpoint = self.rgw_context.resolve_storage_endpoint(account.storage_endpoint_id)
         context = S3ExecutionContext.from_account(account)
@@ -155,6 +174,7 @@ class S3AccountQueryService:
             runtime = self.metrics.runtime_client(context, allow_missing=True)
         context.storage_endpoint = None
         context.source_account = None
+        organization_id, organization_name = organization_scope or (None, None)
         response = s3_account_from_db(
             account,
             user_links=user_links,
@@ -162,6 +182,8 @@ class S3AccountQueryService:
             storage_endpoint=endpoint,
             storage_endpoint_capabilities=self.rgw_context.endpoint_capabilities(endpoint),
             tags=self.tags.get_tags(account),
+            organization_id=organization_id,
+            organization_name=organization_name,
         )
         return _AccountReadSnapshot(response, context, admin, runtime)
 

@@ -40,6 +40,8 @@ def test_admin_create_account_delegates_to_service(client: TestClient, monkeypat
                 email=payload.email,
                 rgw_account_id="RGW00000000000000101",
                 rgw_tenant="",
+                organization_id=None,
+                organization_name=None,
                 quota_max_size_bytes=payload.quota_max_size_bytes,
                 quota_max_objects=payload.quota_max_objects,
                 max_buckets=None,

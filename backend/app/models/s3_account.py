@@ -68,6 +68,8 @@ class S3AccountSummary(ManagedS3ResourceFeatures):
     description: Optional[str]
     rgw_account_id: str
     rgw_tenant: str
+    organization_id: Optional[int]
+    organization_name: Optional[str]
     user_links: list[AccountUserLink]
     group_links: list[AccountGroupLink]
     storage_endpoint_id: int

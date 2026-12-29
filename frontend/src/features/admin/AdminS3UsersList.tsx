@@ -25,6 +25,7 @@ import {
 import { buildAccessAuditHref } from "./accessAuditLink";
 import { useAdminI18n } from "./adminI18n";
 import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
+import OrganizationBadge from "./OrganizationBadge";
 
 export type AdminS3UsersSortField = "name" | "uid";
 
@@ -97,6 +98,7 @@ export default function AdminS3UsersList({
                       ({user.rgw_tenant})
                     </span>
                   )}
+                  <OrganizationBadge name={user.organization_name} />
                 </div>
                 {tagItems.length > 0 && (
                   <UiTagBadgeList

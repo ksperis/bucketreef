@@ -305,6 +305,35 @@ describe("S3UsersPage modal tabs", () => {
     expect(within(tenantLabel.closest("td") as HTMLElement).getByText("tenant-user")).toBeInTheDocument();
   });
 
+  it("shows the organization badge only for RGW users attached to an organization", async () => {
+    listS3UsersMock.mockResolvedValueOnce({
+      items: [
+        makeS3User({ name: "scoped-user", organization_id: 7, organization_name: "Acme" }),
+        makeS3User({
+          id: 6,
+          name: "global-user",
+          rgw_user_uid: "global-user",
+          organization_id: null,
+          organization_name: null,
+        }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <S3UsersPage />
+      </MemoryRouter>
+    );
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getByLabelText("Organization: Acme")).toBeInTheDocument();
+    expect(within(table).getAllByLabelText(/^Organization: /)).toHaveLength(1);
+  });
+
   it("renders a truncated description line only when an RGW user has a description", async () => {
     listS3UsersMock.mockResolvedValueOnce({
       items: [
@@ -357,6 +386,28 @@ describe("S3UsersPage modal tabs", () => {
       5,
       expect.objectContaining({ description: "Updated context" }),
     );
+  });
+
+  it("shows the organization in the RGW user editor metadata", async () => {
+    getS3UserMock.mockResolvedValueOnce(makeS3User({ organization_id: 7, organization_name: "Acme" }));
+    render(
+      <MemoryRouter>
+        <S3UsersPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText("rgw-user-1");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    const metadata = await waitFor(() => {
+      const dl = document.querySelector("dl");
+      if (!dl) throw new Error("editor metadata not rendered yet");
+      return dl;
+    }, { timeout: 5_000 });
+    expect(metadata).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Edit rgw-user-1" }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Organization")).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Acme")).toBeInTheDocument();
   });
 
   it("keeps usage and quotas in General and exposes RGW user settings separately", async () => {

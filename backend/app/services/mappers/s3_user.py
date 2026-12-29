@@ -24,6 +24,8 @@ def s3_user_from_db(
     max_buckets: int | None = None,
     bucket_count: int | None = None,
     tags: list[TagDefinitionSummary],
+    organization_id: int | None = None,
+    organization_name: str | None = None,
 ) -> S3User:
     return S3User(
         id=s3_user.id,
@@ -31,6 +33,8 @@ def s3_user_from_db(
         description=s3_user.description,
         rgw_user_uid=s3_user.rgw_user_uid,
         rgw_tenant=s3_user.rgw_tenant,
+        organization_id=organization_id,
+        organization_name=organization_name,
         email=s3_user.email,
         created_at=s3_user.created_at,
         user_links=user_links,

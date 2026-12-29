@@ -25,6 +25,7 @@ import { buildAccessAuditHref } from "./accessAuditLink";
 import type { UsersText } from "./usersMessage";
 import type { UiLanguage } from "../../components/language";
 import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
+import OrganizationBadge from "./OrganizationBadge";
 
 type Props = {
   users: User[];
@@ -162,7 +163,10 @@ export default function AdminUsersList({
           <span className="flex min-w-0 items-center gap-2.5">
             <UserAvatar avatar={user.avatar} name={fullName || user.email} email={user.email} size="md" decorative />
             <span className="min-w-0">
-              <span className="block break-words">{fullName || user.email}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className="min-w-0 break-words">{fullName || user.email}</span>
+                <OrganizationBadge name={user.organization_name} />
+              </span>
               {fullName && (
                 <span className={cx("block break-all text-[11px] font-medium", uiMutedTextClass)}>
                   {user.email}

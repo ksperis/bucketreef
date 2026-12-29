@@ -125,6 +125,7 @@ const usersMessage = {
   editUser: m("Edit user", "编辑用户"),
   editDescription: m("Manage direct access, inherited associations, workspace permissions, and Manager permissions for this UI user.", "管理此 UI 用户的直接访问、继承的关联、工作区权限及 Manager 权限。"),
   identity: m("Identity", "身份信息"),
+  organization: m("Organization", "组织"),
   editUiUser: m("Edit UI user", "编辑 UI 用户"),
   save: m("Save", "保存"),
   saving: m("Saving...", "正在保存…"),

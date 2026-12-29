@@ -29,7 +29,10 @@ from app.services.s3_user_metrics_service import S3UserMetricsService
 from app.services.s3_user_repository import S3UserRepository
 from app.services.s3_user_rgw_context_service import S3UserRgwContextService
 from app.services.sqlalchemy_pagination import paginate_scalars
-from app.services.organization_scope import native_resource_in_scope
+from app.services.organization_scope import (
+    allocation_organization_scopes,
+    native_resource_in_scope,
+)
 from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
 from app.utils.name_ordering import name_order_by
@@ -81,6 +84,14 @@ class S3UserQueryService:
         include_buckets: bool = False,
     ) -> list[S3UserSchema]:
         user_links_map, group_links_map = self.associations.load_links([row.id for row in rows])
+        organization_scopes = allocation_organization_scopes(
+            self.db,
+            [
+                row.storage_allocation_id
+                for row in rows
+                if row.storage_allocation_id is not None
+            ],
+        )
         snapshots = [
             self._prepare_user(
                 row,
@@ -88,6 +99,11 @@ class S3UserQueryService:
                 group_links=group_links_map.get(row.id, []),
                 quota_mode=quota_mode,
                 include_buckets=include_buckets,
+                organization_scope=(
+                    organization_scopes.get((row.storage_allocation_id, row.storage_endpoint_id))
+                    if row.storage_allocation_id is not None
+                    else None
+                ),
             )
             for row in rows
         ]
@@ -106,6 +122,7 @@ class S3UserQueryService:
         group_links: list[S3UserGroupLink],
         quota_mode: _QuotaMode,
         include_buckets: bool,
+        organization_scope: tuple[int, str] | None = None,
     ) -> _UserReadSnapshot:
         context = S3ExecutionContext.from_s3_user(row)
         endpoint = self.rgw_context.endpoint_for_context(context)
@@ -125,12 +142,15 @@ class S3UserQueryService:
             context.access_key = context.secret_key = None
         context.storage_endpoint = None
         context.source_s3_user = None
+        organization_id, organization_name = organization_scope or (None, None)
         response = s3_user_from_db(
             row,
             user_links=user_links,
             group_links=group_links,
             storage_endpoint=endpoint,
             tags=self.tags.get_tags(row),
+            organization_id=organization_id,
+            organization_name=organization_name,
         )
         return _UserReadSnapshot(response, context, admin)
 

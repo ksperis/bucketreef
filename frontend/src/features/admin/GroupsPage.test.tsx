@@ -68,6 +68,8 @@ function canonicalGroup(input: Pick<UiGroup, "id" | "name"> & Partial<UiGroup>):
     name: input.name,
     system_key: input.system_key ?? null,
     description: input.description ?? null,
+    organization_id: input.organization_id ?? null,
+    organization_name: input.organization_name ?? null,
     avatar: {
       source: input.avatar?.source ?? "initials",
       initials: input.avatar?.initials ?? initials,
@@ -1004,6 +1006,52 @@ describe("GroupsPage organization filter", () => {
       const lastRequest = listGroupsMock.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
       expect(lastRequest?.organization_id).toBeUndefined();
     });
+  });
+
+  it("shows the organization badge only for scoped groups", async () => {
+    listGroupsMock.mockResolvedValue({
+      items: [
+        { id: 50, name: "scoped-group", description: null, account_links: [], organization_id: 7, organization_name: "Acme" },
+        { id: 51, name: "global-group", description: null, account_links: [], organization_id: null, organization_name: null },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("scoped-group")).toBeInTheDocument());
+    expect(screen.getByLabelText("Organization: Acme")).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Organization: /)).toHaveLength(1);
+  });
+
+  it("shows the organization in the UI group editor metadata", async () => {
+    listGroupsMock.mockResolvedValue({
+      items: [
+        { id: 50, name: "scoped-group", description: null, account_links: [], organization_id: 7, organization_name: "Acme" },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    const trigger = await screen.findByRole("button", { name: "Edit" });
+    await act(async () => { fireEvent.click(trigger); });
+
+    const metadata = await waitFor(() => {
+      const dl = document.querySelector("dl");
+      if (!dl) throw new Error("editor metadata not rendered yet");
+      return dl;
+    }, { timeout: 5_000 });
+    expect(metadata).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Edit UI group" }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Organization")).toBeInTheDocument();
+    expect(within(metadata as HTMLElement).getByText("Acme")).toBeInTheDocument();
   });
 
   it("hides the Organization filter and skips the organization fetch when the feature is disabled", async () => {

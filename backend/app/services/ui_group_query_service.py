@@ -20,6 +20,7 @@ from app.models.ui_group import (
     UiGroupSummary,
 )
 from app.models.user import UiPrincipalStorageAssociationsOut, UserSummary
+from app.services.organization_scope import organization_names_by_id
 from app.services.ui_principal_access import read_principal_access
 from app.services.ui_principal_storage_projection import load_principal_storage_associations
 from app.services.ui_principal_storage_search import principal_storage_search_filters
@@ -33,6 +34,7 @@ from app.utils.name_ordering import name_order_by
 class _UiGroupOutputPreload:
     storage_by_group: dict[int, UiPrincipalStorageAssociationsOut]
     members_by_group: dict[int, list[UserSummary]]
+    organization_names: dict[int, str]
 
 
 class UiGroupQueryService:
@@ -132,7 +134,7 @@ class UiGroupQueryService:
             page=request.page,
             page_size=request.page_size,
         )
-        preload = self._preload_group_output([int(group.id) for group in rows])
+        preload = self._preload_group_output(list(rows))
         return PaginatedUiGroupsResponse(
             items=[self.group_to_out(group, preloaded=preload) for group in rows],
             total=total,
@@ -141,11 +143,15 @@ class UiGroupQueryService:
             has_next=has_next,
         )
 
-    def _preload_group_output(self, group_ids: list[int]) -> _UiGroupOutputPreload:
+    def _preload_group_output(self, groups: list[UiGroup]) -> _UiGroupOutputPreload:
+        group_ids = [int(group.id) for group in groups]
         members_by_group: dict[int, list[UserSummary]] = {
             group_id: [] for group_id in group_ids
         }
         storage_by_group = load_principal_storage_associations(self.db, UiGroup, group_ids)
+        organization_names = organization_names_by_id(
+            self.db, [group.organization_id for group in groups]
+        )
         if group_ids:
             avatar_service = UserAvatarService(self.db)
             user_rows = self.db.execute(
@@ -164,7 +170,7 @@ class UiGroupQueryService:
                         role=user.role,
                     )
                 )
-        return _UiGroupOutputPreload(storage_by_group, members_by_group)
+        return _UiGroupOutputPreload(storage_by_group, members_by_group, organization_names)
 
     def group_to_out(
         self,
@@ -173,12 +179,18 @@ class UiGroupQueryService:
         preloaded: _UiGroupOutputPreload | None = None,
     ) -> UiGroupOut:
         group_id = int(group.id)
-        preload = preloaded or self._preload_group_output([group_id])
+        preload = preloaded or self._preload_group_output([group])
         return UiGroupOut(
             id=group.id,
             name=group.name,
             system_key=group.system_key,
             description=group.description,
+            organization_id=group.organization_id,
+            organization_name=(
+                preload.organization_names[group.organization_id]
+                if group.organization_id is not None
+                else None
+            ),
             avatar=UiGroupAvatarService(self.db).descriptor(group),
             **read_principal_access(group),
             **dict(preload.storage_by_group[group_id]),
