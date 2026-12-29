@@ -113,6 +113,11 @@ def test_provider_configures_two_allocations_and_checks_attachment_impact(client
     detail = client.get(org_url).json()
     assert [row["id"] for row in detail["user_admins"]] == [member_id]
     assert [row["id"] for row in detail["group_admins"]] == [group_id]
+    user_member = next(row for row in detail["users"] if row["id"] == member_id)
+    assert user_member["email"] == "member@example.test" and user_member["avatar"]["initials"]
+    assert detail["user_admins"][0]["email"] == "member@example.test"
+    group_member = next(row for row in detail["groups"] if row["id"] == group_id)
+    assert group_member["description"] is None and group_member["avatar"]["initials"] == "LG"
     for path in ("users", "groups", "accounts", "s3-users"):
         matching = client.get(f"/api/admin/{path}?organization_id={org_id}")
         assert matching.status_code == 200, matching.json()

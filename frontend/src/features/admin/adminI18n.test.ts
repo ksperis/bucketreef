@@ -130,6 +130,7 @@ const IDENTICAL_KEYS_BY_LOCALE: Record<string, Set<string>> = {
   de: new Set([
     "Admin",
     "Administration",
+    "Administrator",
     "Browser",
     "Buckets",
     "Buckets:",

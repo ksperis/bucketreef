@@ -15,7 +15,7 @@ test("creates an organization from the authenticated provider workspace", async 
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Members and administrators" })).toBeVisible();
   await page.getByRole("tab", { name: "Members and administrators" }).click();
-  const membersPanel = page.getByRole("region", { name: "Members and administrators" });
+  const membersPanel = page.getByRole("tabpanel");
   await expect(membersPanel.getByRole("link", { name: /UI Users/ })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/organizations\?organization_id=\d+$/);
   await page.reload();

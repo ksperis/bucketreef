@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import client from "./client";
 import type { AccessAuditRow } from "./accessAudit";
+import type { UiGroupAvatarDescriptor } from "./groups";
 import type { PaginatedResponse } from "./types";
+import type { UserAvatarDescriptor } from "./users";
 
 export type OrganizationForm = { name: string; description: string | null; is_active: boolean };
 export type OrganizationSummary = OrganizationForm & { id: number };
@@ -9,6 +11,15 @@ export type AdminOrganizationSummary = OrganizationSummary & { allocation_count:
 export type OrganizationSortField = "name" | "is_active";
 export type OrganizationOption = { id: number; name: string };
 export type OrganizationPrincipal = { id: number; name: string };
+export type OrganizationUserPrincipal = OrganizationPrincipal & {
+  full_name: string | null;
+  email: string | null;
+  avatar: UserAvatarDescriptor | null;
+};
+export type OrganizationGroupPrincipal = OrganizationPrincipal & {
+  description: string | null;
+  avatar: UiGroupAvatarDescriptor | null;
+};
 export type PrincipalKind = "user" | "group";
 export type NativeResourceKind = "account" | "s3_user";
 
@@ -38,10 +49,10 @@ export type StorageAllocation = {
 
 export type OrganizationDetail = OrganizationSummary & {
   allocations: StorageAllocation[];
-  users: OrganizationPrincipal[];
-  groups: OrganizationPrincipal[];
-  user_admins: OrganizationPrincipal[];
-  group_admins: OrganizationPrincipal[];
+  users: OrganizationUserPrincipal[];
+  groups: OrganizationGroupPrincipal[];
+  user_admins: OrganizationUserPrincipal[];
+  group_admins: OrganizationGroupPrincipal[];
 };
 
 export type OrganizationMember = OrganizationPrincipal & { is_active: boolean; can_disable: boolean };

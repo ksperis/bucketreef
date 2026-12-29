@@ -14,9 +14,10 @@ from app.db import (
 )
 from app.models.admin_listing import AdminOptionListingRequest
 from app.models.organization import (
-    AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationListingRequest, OrganizationOption,
-    OrganizationPrincipal, OrganizationResource, OrganizationSummary, OrganizationWrite,
-    PaginatedAdminOrganizationsResponse, PaginatedOrganizationOptionsResponse, StorageAllocationSummary,
+    AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationGroupPrincipal,
+    OrganizationListingRequest, OrganizationOption, OrganizationResource, OrganizationSummary,
+    OrganizationUserPrincipal, OrganizationWrite, PaginatedAdminOrganizationsResponse,
+    PaginatedOrganizationOptionsResponse, StorageAllocationSummary,
 )
 from app.services.auth_session_service import AuthSessionService
 from app.services.organization_attachment_service import (
@@ -32,6 +33,8 @@ from app.services.storage_allocation_quota_service import (
     NativeAllocationQuota, StorageAllocationQuotaService, prepare_native_allocation_target,
 )
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
+from app.services.ui_group_avatar_service import UiGroupAvatarService
+from app.services.user_avatar_service import UserAvatarService
 from app.utils.name_ordering import name_order_by
 from app.utils.rgw_payloads import extract_rgw_user_account_aliases, require_rgw_user_identity
 from app.utils.sql_search import text_search_predicate
@@ -41,9 +44,19 @@ _PRINCIPALS = {"user": User, "group": UiGroup}
 _RESOURCES = {"account": S3Account, "s3_user": S3User}
 
 
-def _principal(principal: User | UiGroup) -> OrganizationPrincipal:
-    name = principal.full_name or principal.email if isinstance(principal, User) else principal.name
-    return OrganizationPrincipal(id=principal.id, name=name)
+def _user_principal(user: User, avatars: UserAvatarService) -> OrganizationUserPrincipal:
+    return OrganizationUserPrincipal(
+        id=user.id, name=user.full_name or user.email,
+        full_name=user.full_name, email=user.email,
+        avatar=avatars.descriptor(user),
+    )
+
+
+def _group_principal(group: UiGroup, avatars: UiGroupAvatarService) -> OrganizationGroupPrincipal:
+    return OrganizationGroupPrincipal(
+        id=group.id, name=group.name, description=group.description,
+        avatar=avatars.descriptor(group),
+    )
 
 
 def _organization(db: Session, organization_id: int, *, locked: bool = False) -> Organization:
@@ -182,19 +195,25 @@ class OrganizationAdminService:
         allocations = self.db.scalars(select(StorageAllocation).where(
             StorageAllocation.organization_id == organization_id,
         ).order_by(StorageAllocation.id)).all()
+        user_avatars = UserAvatarService(self.db)
+        group_avatars = UiGroupAvatarService(self.db)
         return OrganizationDetail(
             **OrganizationSummary.model_validate(organization).model_dump(),
             allocations=[allocation_summary(self.db, allocation) for allocation in allocations],
-            users=[_principal(row) for row in self.db.scalars(select(User).where(
+            users=[_user_principal(row, user_avatars) for row in self.db.scalars(select(User).where(
                 User.organization_id == organization_id,
             ).order_by(User.email, User.id))],
-            groups=[_principal(row) for row in self.db.scalars(select(UiGroup).where(
+            groups=[_group_principal(row, group_avatars) for row in self.db.scalars(select(UiGroup).where(
                 UiGroup.organization_id == organization_id,
             ).order_by(UiGroup.name, UiGroup.id))],
-            user_admins=[_principal(row) for row in self.db.scalars(select(User).join(UserOrganizationAdminGrant).where(
+            user_admins=[_user_principal(row, user_avatars) for row in self.db.scalars(select(User).join(
+                UserOrganizationAdminGrant,
+            ).where(
                 UserOrganizationAdminGrant.organization_id == organization_id,
             ).order_by(User.email, User.id))],
-            group_admins=[_principal(row) for row in self.db.scalars(select(UiGroup).join(UiGroupOrganizationAdminGrant).where(
+            group_admins=[_group_principal(row, group_avatars) for row in self.db.scalars(select(UiGroup).join(
+                UiGroupOrganizationAdminGrant,
+            ).where(
                 UiGroupOrganizationAdminGrant.organization_id == organization_id,
             ).order_by(UiGroup.name, UiGroup.id))],
         )

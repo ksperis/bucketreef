@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 from datetime import datetime
-from typing import Annotated, Generic, Literal, TypeVar
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, Field, StringConstraints
@@ -9,6 +9,8 @@ from pydantic import ConfigDict, Field, StringConstraints
 from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel
 from app.models.pagination import PaginatedResponse
+from app.models.ui_group import UiGroupAvatar
+from app.models.user import UserAvatar
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 
@@ -87,12 +89,27 @@ class OrganizationPrincipal(ApiModel):
     name: str
 
 
+class OrganizationUserPrincipal(OrganizationPrincipal):
+    """Member or administrator UI user with the identity needed by association tables."""
+
+    full_name: str | None = None
+    email: str | None = None
+    avatar: UserAvatar | None = None
+
+
+class OrganizationGroupPrincipal(OrganizationPrincipal):
+    """Member or administrator UI group with the identity needed by association tables."""
+
+    description: str | None = None
+    avatar: UiGroupAvatar | None = None
+
+
 class OrganizationDetail(OrganizationSummary):
     allocations: list[StorageAllocationSummary]
-    users: list[OrganizationPrincipal]
-    groups: list[OrganizationPrincipal]
-    user_admins: list[OrganizationPrincipal]
-    group_admins: list[OrganizationPrincipal]
+    users: list[OrganizationUserPrincipal]
+    groups: list[OrganizationGroupPrincipal]
+    user_admins: list[OrganizationUserPrincipal]
+    group_admins: list[OrganizationGroupPrincipal]
 
 
 class OrganizationMember(OrganizationPrincipal):
@@ -181,14 +198,6 @@ class AllocationMutation(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: UUID
-
-
-ProvisionPayload = TypeVar("ProvisionPayload")
-
-
-class ProviderAllocationProvision(ApiModel, Generic[ProvisionPayload]):
-    operation: AllocationMutation
-    payload: ProvisionPayload
 
 
 class AllocationAttachment(AllocationMutation):

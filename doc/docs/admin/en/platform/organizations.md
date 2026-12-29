@@ -127,13 +127,17 @@ through the usual workspace associations.
    sum of confirmed native quotas; reserved capacity covers pending changes.
    Neither number is the current storage usage.
 3. Use the existing **UI Users** and **UI Groups** workflows to create principals.
-   In **Members and administrators**, choose one and preview its assignment.
-   Resolve any incompatible links, then apply the assignment. Assigning a UI
-   user revokes the user's application sessions and tokens.
+   In **Members and administrators**, the **Administrators** and **Members**
+   sections list the linked principals with their identity, type, and state.
+   Use **Add UI users** or **Add UI groups** to search the catalog and link
+   several principals at once; the backend revalidates each principal when the
+   change is applied and reports incompatible links instead of previewing them
+   first. Assigning a UI user revokes the user's application sessions and
+   tokens.
 4. Grant organization administration to a member, a group from the organization,
-   or a global UI user. Global delegates remain outside the organization and can
-   receive separate grants to multiple organizations. Revoke a delegation from
-   the same panel.
+   or a global UI user from the **Administrators** section. Global delegates
+   remain outside the organization and can receive separate grants to multiple
+   organizations. Revoke a delegation from the same section.
 
 ## Onboard existing RGW resources
 
