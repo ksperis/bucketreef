@@ -2,11 +2,12 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { WorkspaceErrorContext } from "./errors/WorkspaceErrorContext";
 import { logout as logoutRequest } from "../api/auth";
 import { broadcastSessionEnded } from "../auth/sessionEvents";
+import ConfirmActionDialog from "./ConfirmActionDialog";
 import Header from "./Header";
 import Sidebar, { SidebarLink, SidebarSection, type SidebarBodyRenderArgs } from "./Sidebar";
 import WorkspaceDocumentationLink from "./WorkspaceDocumentationLink";
@@ -19,6 +20,7 @@ import Topbar from "./Topbar";
 import type { TopbarControlDescriptor } from "./topbarControlsLayout";
 import UiDrawer from "./ui/UiDrawer";
 import { useWorkspaceDrawerAnchor } from "./useWorkspaceDrawerAnchor";
+import { useUnsavedViews } from "./unsavedViewRegistry";
 import {
   CLIENT_STORAGE_KEYS,
   clearSessionClientStorage,
@@ -82,6 +84,16 @@ export default function Layout({
   const [desktopSidebarCompact, setDesktopSidebarCompact] = useState(
     () => readClientStorage(CLIENT_STORAGE_KEYS.sidebarCompact) === "1",
   );
+  const [viewNonce, setViewNonce] = useState(0);
+  const [confirmingViewReset, setConfirmingViewReset] = useState(false);
+  const unsavedViews = useUnsavedViews();
+  const requestViewReset = useCallback(() => {
+    if (unsavedViews.dirty) {
+      setConfirmingViewReset(true);
+      return;
+    }
+    setViewNonce((current) => current + 1);
+  }, [unsavedViews.dirty]);
   const shouldShowSidebar = !hideSidebar;
   const userEmail = getUserEmail();
   const { switcher: workspaceSwitcher, singleWorkspaceLabel } = useWorkspaceNavigation();
@@ -155,6 +167,7 @@ export default function Layout({
           renderSidebarBody={renderSidebarBody}
           compact={desktopSidebarCompact}
           onCollapseToggle={handleDesktopSidebarCollapseToggle}
+          onSamePathNavigate={requestViewReset}
         />
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -199,6 +212,7 @@ export default function Layout({
                   footer={sidebarFooter}
                   renderSidebarBody={renderSidebarBody}
                   onNavigate={() => setMobileSidebarOpen(false)}
+                  onSamePathNavigate={requestViewReset}
                 />
               </div>
             </UiDrawer>
@@ -212,7 +226,7 @@ export default function Layout({
                 inlineAction={heroInlineAction}
               />
             )}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col space-y-4">
+            <div key={viewNonce} className="flex min-h-0 min-w-0 flex-1 flex-col space-y-4">
               <WorkspaceErrorContext.Provider value={`/${location.pathname.split("/")[1]}`}>
                 {children ?? <Outlet />}
               </WorkspaceErrorContext.Provider>
@@ -220,6 +234,21 @@ export default function Layout({
           </main>
         </div>
       </div>
+      {confirmingViewReset ? (
+        <ConfirmActionDialog
+          title={text("discardUnsavedChangesTitle")}
+          description={text("discardUnsavedChangesDescription")}
+          confirmLabel={text("discardChangesAction")}
+          cancelLabel={text("keepEditingAction")}
+          confirmDisabled={unsavedViews.blocked}
+          zIndexClass="z-[120]"
+          onCancel={() => setConfirmingViewReset(false)}
+          onConfirm={() => {
+            setConfirmingViewReset(false);
+            setViewNonce((current) => current + 1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

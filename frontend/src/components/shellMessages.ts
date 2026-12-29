@@ -19,6 +19,15 @@ export const shellMessages = {
   collapseSidebar: m4("Collapse sidebar", "Réduire la barre latérale", "Seitenleiste einklappen", "收起侧边栏"),
   closeMobileNavigation: m4("Close mobile navigation", "Fermer la navigation mobile", "Mobile Navigation schließen", "关闭移动端导航"),
   profile: m4("Profile", "Profil", "Profil", "个人资料"),
+  discardUnsavedChangesTitle: m4("Discard changes?", "Abandonner les modifications ?", "Änderungen verwerfen?", "放弃更改？"),
+  discardUnsavedChangesDescription: m4(
+    "This page has unsaved changes. Returning to the list will discard them.",
+    "Cette page contient des modifications non enregistrées. Le retour à la liste les abandonnera.",
+    "Diese Seite enthält nicht gespeicherte Änderungen. Die Rückkehr zur Liste verwirft sie.",
+    "此页面有未保存的更改。返回列表将放弃这些更改。",
+  ),
+  keepEditingAction: m4("Keep editing", "Continuer à modifier", "Bearbeitung fortsetzen", "继续编辑"),
+  discardChangesAction: m4("Discard changes", "Abandonner les modifications", "Änderungen verwerfen", "放弃更改"),
 
   unknown: m("Unknown", "未知"),
   s3Session: m("S3 Session", "S3 会话"),
