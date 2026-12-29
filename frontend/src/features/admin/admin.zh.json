@@ -1387,6 +1387,8 @@
   "Search by group, member, account, user, or connection": "按用户组、成员、账户、用户或连接搜索",
   "Search by name, RGW ID, user email, group, or tag": "按名称、RGW ID、用户邮箱、组或标签搜索",
   "Search by name, UID, email, group, or tag": "按名称、UID、邮箱、组或标签搜索",
+  "Search by name, description, or RGW ID": "按名称、描述或 RGW ID 搜索",
+  "Search by name, description, or UID": "按名称、描述或 UID 搜索",
   "Search effective access": "搜索有效访问权限",
   "Search event types": "搜索事件类型",
   "Search accounts": "搜索账户",

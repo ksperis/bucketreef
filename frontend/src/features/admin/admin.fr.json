@@ -1348,6 +1348,8 @@
   "Search by group, member, account, user, or connection": "Rechercher par groupe, membre, compte, utilisateur ou connexion",
   "Search by name, RGW ID, user email, group, or tag": "Rechercher par nom, ID RGW, adresse e-mail de l'utilisateur, groupe ou é",
   "Search by name, UID, email, group, or tag": "Rechercher par nom, UID, email, groupe ou tag",
+  "Search by name, description, or RGW ID": "Rechercher par nom, description ou ID RGW",
+  "Search by name, description, or UID": "Rechercher par nom, description ou UID",
   "Search effective access": "Rechercher les accès effectifs",
   "Search event types": "Rechercher les types d'événements",
   "Search accounts": "Rechercher des comptes",

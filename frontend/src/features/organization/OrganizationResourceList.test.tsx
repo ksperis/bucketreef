@@ -199,7 +199,7 @@ describe("OrganizationResourceList", () => {
     renderList("account");
 
     await screen.findByText("Lab account");
-    await user.type(screen.getByPlaceholderText("Search by name, RGW ID, user email, group, or tag"), "archive");
+    await user.type(screen.getByPlaceholderText("Search by name, description, or RGW ID"), "archive");
     expect(screen.getByText("Archive account")).toBeVisible();
     expect(screen.queryByText("Lab account")).toBeNull();
   });

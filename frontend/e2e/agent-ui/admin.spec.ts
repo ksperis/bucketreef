@@ -91,6 +91,7 @@ test("switches between explicitly delegated organizations without exposing an un
 
   // Create a group on the first organization (step-up is satisfied by the fresh e2e session).
   await nav.getByRole("link", { name: "Groups", exact: true }).click();
+  await expect(page.getByRole("button", { name: "New group", exact: true })).toHaveClass(/\bui-list-action\b/);
   await page.getByRole("button", { name: "New group", exact: true }).click();
   await page.getByLabel("Group name", { exact: true }).fill("Lab users");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -107,7 +108,7 @@ test("switches between explicitly delegated organizations without exposing an un
   // reactivation stays provider-only.
   await nav.getByRole("link", { name: "Members", exact: true }).click();
   await expect(main.getByText("No members")).toBeVisible();
-  await expect(main.getByRole("button", { name: "Create member" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Create member" })).toHaveClass(/\bui-list-action\b/);
   await page.goto(new URL(page.url()).pathname);
   await expect(main.getByText("No members")).toBeVisible();
 
@@ -178,6 +179,13 @@ test("switches between explicitly delegated organizations without exposing an un
   await expect(capacity.getByRole("button")).toHaveCount(0);
   await page.reload();
   await expect(capacity.getByText("Capacity", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/organization/${ids[0]}/accounts`);
+  const createAccount = main.getByRole("button", { name: "Create RGW account", exact: true });
+  await expect(createAccount).toBeVisible();
+  expect(await createAccount.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36);
+  await expect(main.getByPlaceholder("Search by name, description, or RGW ID")).toBeVisible();
+  await page.setViewportSize({ width: 1728, height: 972 });
   await page.goto(`/admin/organizations?organization_id=${ids[0]}`);
   await page.getByRole("tab", { name: "Allocations", exact: true }).click();
   await expect(capacity.getByRole("button", { name: "Resize allocation" })).toBeVisible();

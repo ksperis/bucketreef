@@ -234,8 +234,9 @@ behave consistently across workspaces.
   permissions, keyboard operation and meaningful reading order.
 - Use the shared touch-target, field-height and listing-header scales from
   [UI theme guidelines](ui-theme.md#listing-tokens-and-exceptions) instead of
-  page-local values. Keep 44px for primary actions, icon-only controls,
-  selection, menu items, switches and search fields with an embedded action.
+  page-local values. Keep 44px for primary actions outside inventory page
+  headers, icon-only controls, selection, menu items, switches and search fields
+  with an embedded action.
   Preserve visible focus and readable translated labels. Allow wrapping rather
   than clipping or forcing viewport-wide horizontal scrolling. Specialized
   scrollable tables retain their documented behavior.

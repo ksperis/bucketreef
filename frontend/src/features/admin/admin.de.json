@@ -1331,6 +1331,8 @@
   "Search by group, member, account, user, or connection": "Nach Gruppe, Mitglied, Konto, Benutzer oder Verbindung suchen",
   "Search by name, RGW ID, user email, group, or tag": "Nach Name, RGW-ID, Benutzer-E-Mail, Gruppe oder Tag suchen",
   "Search by name, UID, email, group, or tag": "Nach Name, UID, E-Mail, Gruppe oder Tag suchen",
+  "Search by name, description, or RGW ID": "Nach Name, Beschreibung oder RGW-ID suchen",
+  "Search by name, description, or UID": "Nach Name, Beschreibung oder UID suchen",
   "Search effective access": "Effektiven Zugriff durchsuchen",
   "Search event types": "Event-Typen durchsuchen",
   "Search accounts": "Konten suchen",

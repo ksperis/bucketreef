@@ -231,7 +231,8 @@ export default function OrganizationResourceList({ kind }: Props) {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={text(isAccount ? "RGW Accounts" : "RGW Users")} breadcrumbs={breadcrumbs(isAccount ? "accounts" : "users")}
+      <PageHeader actionPresentation="listing"
+        title={text(isAccount ? "RGW Accounts" : "RGW Users")} breadcrumbs={breadcrumbs(isAccount ? "accounts" : "users")}
         actions={canProvision && provisionableAllocations.length > 0
           ? [{ label: text(isAccount ? "Create RGW account" : "Create RGW user"), onClick: openCreate }]
           : undefined} />
@@ -246,8 +247,8 @@ export default function OrganizationResourceList({ kind }: Props) {
         search={(
           <ToolbarSearchInput value={filter} onChange={setFilter}
             placeholder={text(isAccount
-              ? "Search by name, RGW ID, user email, group, or tag"
-              : "Search by name, UID, email, group, or tag")}
+              ? "Search by name, description, or RGW ID"
+              : "Search by name, description, or UID")}
             className="w-full sm:w-64 md:w-72" />
         )}
         filters={filterOptions.length > 1 ? (

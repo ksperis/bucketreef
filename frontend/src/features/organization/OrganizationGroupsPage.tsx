@@ -196,7 +196,7 @@ export default function OrganizationGroupsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={text("Groups")} breadcrumbs={breadcrumbs("groups")}
+      <PageHeader actionPresentation="listing" title={text("Groups")} breadcrumbs={breadcrumbs("groups")}
         actions={[{ label: text("New group"), disabled: busy, onClick: () => setEditor({ draft: emptyDraft(), initial: emptyDraft() }) }]} />
       <ListPageSection
         variant="page"

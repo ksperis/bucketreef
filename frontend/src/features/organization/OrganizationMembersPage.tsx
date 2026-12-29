@@ -154,7 +154,7 @@ export default function OrganizationMembersPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={text("Members")} breadcrumbs={breadcrumbs("members")}
+      <PageHeader actionPresentation="listing" title={text("Members")} breadcrumbs={breadcrumbs("members")}
         actions={[{ label: text("Create member"), onClick: openCreate }]} />
       <ListPageSection
         variant="page"
