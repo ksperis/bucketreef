@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.db import StorageAllocationOperation, User
 from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAuditResponse
 from app.models.organization import (
-    AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupWrite,
+    AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupWrite,
     DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind,
     OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
     OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
@@ -30,6 +30,7 @@ from app.services.audit_service import AuditService
 from app.services.organization_delegation_service import OrganizationDelegationService
 from app.services.organization_reporting_service import OrganizationReportingService
 from app.services.rgw_admin import RGWAdminError
+from app.services.storage_allocation_deletion_service import StorageAllocationDeletionService
 from app.services.storage_allocation_ledger import PENDING_STATES
 from app.services.storage_allocation_provisioning_service import StorageAllocationProvisioningService
 from app.services.storage_allocation_quota_service import StorageAllocationQuotaService
@@ -284,6 +285,21 @@ def change_quota(
         outcome = StorageAllocationQuotaService(db).change(
             allocation_id=allocation_id, kind=kind, resource_id=resource_id, target_bytes=payload.quota_bytes,
             actor_id=actor.id, request_id=payload.request_id, delegated=True,
+        )
+        return _operation(db, actor, organization_id, outcome, response)
+
+
+@router.post(f"{resource_path}/delete", response_model=AllocationOperationOut)
+def delete_resource(
+    organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
+    payload: AllocationDeletion, db: Db, actor: SensitiveActor, response: Response,
+):
+    with _errors():
+        service = OrganizationDelegationService(db, actor.id)
+        service.allocation(organization_id, allocation_id)
+        service.resource(organization_id, allocation_id, kind, resource_id)
+        outcome = StorageAllocationDeletionService(db).delete(
+            allocation_id, kind, resource_id, actor.id, payload.request_id, delegated=True,
         )
         return _operation(db, actor, organization_id, outcome, response)
 

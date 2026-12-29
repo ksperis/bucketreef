@@ -16,10 +16,8 @@ from app.db import (
     Organization, S3Account, S3User, StorageAllocation, StorageAllocationOperation, StorageEndpoint,
     User, UserOrganizationAdminGrant,
 )
-from app.main import app
 from app.models.s3_account import S3AccountCreate
 from app.models.s3_user import S3UserCreate
-from app.routers.dependencies import get_current_ui_admin
 from app.services.app_settings_service import load_app_settings_for_db, save_app_settings_for_db
 from app.services.rgw_endpoint_clients import get_endpoint_admin_rgw_client
 from app.services.sns_client import get_sns_client
@@ -67,7 +65,7 @@ def live_allocation(db_session):
 
 
 @pytest.mark.parametrize("kind", ["account", "s3_user"])
-def test_native_provisioning_quota_and_recovery(client, db_session, live_allocation, monkeypatch, kind):
+def test_native_provisioning_quota_and_recovery(db_session, live_allocation, monkeypatch, kind):
     endpoint_id, allocation_id, actor_id, admin = live_allocation
     suffix = uuid4().hex[:12]
     name = f"Allocation Lab {suffix}"
@@ -78,21 +76,15 @@ def test_native_provisioning_quota_and_recovery(client, db_session, live_allocat
         name=name, rgw_tenant="", storage_endpoint_id=endpoint_id, quota_max_size_bytes=2 * mib,
         quota_max_objects=77,
     )
-    monkeypatch.delitem(app.dependency_overrides, get_current_ui_admin)
-    credentials = authenticate_ui_client(client, db_session, db_session.get(User, actor_id))
-    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
-    organization_id = db_session.get(StorageAllocation, allocation_id).organization_id
-    resources = "accounts" if kind == "account" else "s3-users"
-    url = f"/api/admin/organizations/{organization_id}/allocations/{allocation_id}/{resources}"
-    body = {"operation": {"request_id": str(uuid4())}, "payload": payload.model_dump(mode="json")}
-    assert client.post(url, headers=headers, json={**body, "unknown": True}).status_code == 422
-    created = client.post(url, headers=headers, json=body)
-    assert created.status_code == 200 and created.json()["state"] == "confirmed", created.json()
-    retry = client.post(url, headers=headers, json=body)
-    assert retry.status_code == 200 and retry.json()["id"] == created.json()["id"], retry.json()
-    resource_id = created.json()["resource_id"]
+    provision = StorageAllocationProvisioningService(db_session)
+    request_id = uuid4()
+    created = provision.create(allocation_id, actor_id, request_id, payload)
+    assert created.state == "confirmed"
+    retry = provision.create(allocation_id, actor_id, request_id, payload)
+    assert retry.id == created.id
+    resource_id = created.resource_id
     resource = db_session.get(model, resource_id)
-    identifier = created.json()["rgw_identifier"]
+    identifier = created.rgw_identifier
     s3 = boto3.client(
         "s3", endpoint_url=admin.endpoint, region_name="us-east-1", config=Config(s3={"addressing_style": "path"}),
         aws_access_key_id=resource.rgw_access_key, aws_secret_access_key=resource.rgw_secret_key,

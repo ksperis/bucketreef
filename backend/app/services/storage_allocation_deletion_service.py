@@ -6,22 +6,18 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
-from app.core.domain_enums import is_admin_ui_role
-from app.db import S3Account, S3User, StorageAllocationOperation, User
+from app.core.domain_errors import ResourceNotFoundError
+from app.db import S3Account, S3User, StorageAllocation, StorageAllocationOperation
 from app.services.rgw_endpoint_clients import require_unchanged_admin_rgw_endpoints
 from app.services.s3_accounts_service import S3AccountsService
 from app.services.s3_users_service import S3UsersService
 from app.services.storage_allocation_ledger import (
-    AllocationOperationRequest, ResourceKind, claim_allocation_operation, finish_allocation_operation,
-    get_allocation_operation, record_allocation_failure, reserve_allocation_operation,
+    DELEGATED_REQUEST_PREFIX, AllocationOperationRequest, ResourceKind, claim_allocation_operation,
+    finish_allocation_operation, get_allocation_operation, record_allocation_failure, reserve_allocation_operation,
 )
-from app.services.storage_allocation_quota_service import NativeAllocationQuota, prepare_native_allocation_target
-
-
-def _require_provider(db: Session, actor_id: int | None) -> None:
-    actor = db.get(User, actor_id, populate_existing=True) if actor_id else None
-    if actor is None or not actor.is_active or actor.organization_id is not None or not is_admin_ui_role(actor.role):
-        raise ValueError("Only a platform administrator can delete an allocated resource.")
+from app.services.storage_allocation_quota_service import (
+    NativeAllocationQuota, prepare_native_allocation_target, require_allocation_actor,
+)
 
 
 class StorageAllocationDeletionService:
@@ -30,14 +26,19 @@ class StorageAllocationDeletionService:
 
     def delete(
         self, allocation_id: int, kind: ResourceKind, resource_id: int, actor_id: int, request_id: UUID,
+        *, delegated: bool = False,
     ) -> StorageAllocationOperation:
-        _require_provider(self.db, actor_id)
+        allocation = self.db.get(StorageAllocation, allocation_id, populate_existing=True)
+        if allocation is None:
+            raise ResourceNotFoundError("Storage allocation not found.")
+        require_allocation_actor(self.db, allocation, actor_id, "delete", delegated=delegated)
         operation_id = reserve_allocation_operation(self.db, AllocationOperationRequest(
             request_id, allocation_id, actor_id, kind, "delete", None, resource_id,
+            request_fingerprint=DELEGATED_REQUEST_PREFIX if delegated else None,
         ))
 
         def revalidate(write_db, _allocation, operation):
-            _require_provider(write_db, operation.requested_by_user_id)
+            require_allocation_actor(write_db, _allocation, operation.requested_by_user_id, "delete", delegated=delegated)
 
         if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=revalidate):
             return get_allocation_operation(self.db, allocation_id, operation_id)

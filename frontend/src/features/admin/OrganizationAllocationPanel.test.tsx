@@ -194,9 +194,21 @@ describe("OrganizationAllocationPanel", () => {
     const user = userEvent.setup();
     renderPanel({ organizationId: 1 });
 
-    await user.click(screen.getByText("Provider controls"));
+    expect(screen.getByText("Provider controls")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Pending operations" }));
 
     expect(await screen.findByText("RGW3 · Quota · reserved · op-1")).toBeVisible();
+  });
+
+  it("keeps the provider resource list read-only without provisioning or native deletion", () => {
+    renderPanel({ organizationId: 1, canProvision: true });
+
+    expect(panel().getByText(/Lab account/)).toBeVisible();
+    expect(panel().queryByRole("button", { name: "Edit quota" })).toBeNull();
+    expect(panel().queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Provision" })).toBeNull();
+    expect(screen.queryByText("Restore recorded quota")).toBeNull();
+    expect(screen.getByLabelText("Resource type")).toBeVisible();
+    expect(screen.getByLabelText("Existing resource")).toBeVisible();
   });
 });

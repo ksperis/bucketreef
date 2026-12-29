@@ -15,22 +15,17 @@ from app.db import StorageAllocationOperation, User
 from app.models.admin_listing import AdminOptionListingRequest
 from app.models.organization import (
     AllocationAttachment, AllocationCapacityWrite, AllocationCreate, AllocationDeletion,
-    AllocationMutation, AllocationOperationOut, AllocationQuotaWrite, AttachmentPreview, NativeResourceKind,
+    AllocationOperationOut, AttachmentPreview, NativeResourceKind,
     OrganizationDetail, OrganizationListingRequest, OrganizationPrincipalKind, OrganizationSummary,
     OrganizationWrite, PaginatedAdminOrganizationsResponse, PaginatedOrganizationOptionsResponse,
-    ProviderAllocationProvision, StorageAllocationSummary,
+    StorageAllocationSummary,
 )
-from app.models.s3_account import S3AccountCreate
-from app.models.s3_user import S3UserCreate
 from app.routers.dependencies import get_audit_service, get_current_ui_admin
 from app.routers.identity_security_policy import require_admin_sensitive_action
 from app.services.audit_service import AuditService
 from app.services.organization_admin_service import OrganizationAdminService
 from app.services.rgw_admin import RGWAdminError
-from app.services.storage_allocation_deletion_service import StorageAllocationDeletionService
 from app.services.storage_allocation_ledger import PENDING_STATES
-from app.services.storage_allocation_provisioning_service import StorageAllocationProvisioningService
-from app.services.storage_allocation_quota_service import StorageAllocationQuotaService
 from app.services.storage_allocation_reconciliation_service import StorageAllocationReconciliationService
 from app.utils.http_errors import raise_bad_gateway_from_runtime, raise_http_error_from_value_error
 
@@ -205,80 +200,6 @@ def attach_resource(
     with _errors():
         outcome = OrganizationAdminService(db).attach_resource(
             organization_id, allocation_id, kind, resource_id, write.actor.id, payload,
-        )
-        return write.operation(organization_id, outcome)
-
-
-def _provision(
-    organization_id: int, allocation_id: int, operation: AllocationMutation, payload: S3AccountCreate | S3UserCreate,
-    db: Session, write: ProviderMutation,
-):
-    with _errors():
-        OrganizationAdminService(db).allocation(organization_id, allocation_id)
-        outcome = StorageAllocationProvisioningService(db).create(allocation_id, write.actor.id, operation.request_id, payload)
-        return write.operation(organization_id, outcome)
-
-
-@router.post("/{organization_id}/allocations/{allocation_id}/accounts", response_model=AllocationOperationOut)
-def provision_account(
-    organization_id: int, allocation_id: int, request: ProviderAllocationProvision[S3AccountCreate], db: Db, write: Write,
-):
-    return _provision(organization_id, allocation_id, request.operation, request.payload, db, write)
-
-
-@router.post("/{organization_id}/allocations/{allocation_id}/s3-users", response_model=AllocationOperationOut)
-def provision_user(
-    organization_id: int, allocation_id: int, request: ProviderAllocationProvision[S3UserCreate], db: Db, write: Write,
-):
-    return _provision(organization_id, allocation_id, request.operation, request.payload, db, write)
-
-
-@router.put(
-    "/{organization_id}/allocations/{allocation_id}/resources/{kind}/{resource_id}/quota",
-    response_model=AllocationOperationOut,
-)
-def change_quota(
-    organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
-    payload: AllocationQuotaWrite, db: Db, write: Write,
-):
-    with _errors():
-        OrganizationAdminService(db).allocation(organization_id, allocation_id)
-        outcome = StorageAllocationQuotaService(db).change(
-            allocation_id=allocation_id, kind=kind, resource_id=resource_id, target_bytes=payload.quota_bytes,
-            actor_id=write.actor.id, request_id=payload.request_id,
-        )
-        return write.operation(organization_id, outcome)
-
-
-@router.post(
-    "/{organization_id}/allocations/{allocation_id}/resources/{kind}/{resource_id}/restore-quota",
-    response_model=AllocationOperationOut,
-)
-def restore_quota(
-    organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
-    payload: AllocationQuotaWrite, db: Db, write: Write,
-):
-    with _errors():
-        OrganizationAdminService(db).allocation(organization_id, allocation_id)
-        outcome = StorageAllocationQuotaService(db).change(
-            allocation_id=allocation_id, kind=kind, resource_id=resource_id, target_bytes=payload.quota_bytes,
-            actor_id=write.actor.id, request_id=payload.request_id, restore_confirmed=True,
-        )
-        return write.operation(organization_id, outcome)
-
-
-@router.post(
-    "/{organization_id}/allocations/{allocation_id}/resources/{kind}/{resource_id}/delete",
-    response_model=AllocationOperationOut,
-)
-def delete_resource(
-    organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
-    payload: AllocationDeletion, db: Db, write: Write,
-):
-    with _errors():
-        OrganizationAdminService(db).allocation(organization_id, allocation_id)
-        outcome = StorageAllocationDeletionService(db).delete(
-            allocation_id, kind, resource_id, write.actor.id, payload.request_id,
         )
         return write.operation(organization_id, outcome)
 

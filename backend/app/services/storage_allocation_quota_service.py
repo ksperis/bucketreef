@@ -267,11 +267,9 @@ class StorageAllocationQuotaService:
 
     def change(
         self, *, allocation_id: int, kind: ResourceKind, resource_id: int,
-        target_bytes: int, actor_id: int, request_id: UUID, restore_confirmed: bool = False, delegated: bool = False,
+        target_bytes: int, actor_id: int, request_id: UUID, delegated: bool = False,
     ) -> StorageAllocationOperation:
-        fingerprint = "restore_confirmed" if restore_confirmed else None
-        if delegated:
-            fingerprint = DELEGATED_REQUEST_PREFIX
+        fingerprint = DELEGATED_REQUEST_PREFIX if delegated else None
         request = AllocationOperationRequest(
             request_id, allocation_id, actor_id, kind, "quota", target_bytes, resource_id,
             request_fingerprint=fingerprint,
@@ -279,24 +277,11 @@ class StorageAllocationQuotaService:
         allocation = self.db.get(StorageAllocation, allocation_id)
         if allocation is None:
             raise ValueError("Storage allocation not found or not authorized.")
-        if restore_confirmed:
-            actor = self.db.get(User, actor_id, populate_existing=True)
-            resource = self.db.get(S3Account if kind == "account" else S3User, resource_id, populate_existing=True)
-            if (
-                actor is None or not actor.is_active or actor.organization_id is not None or not is_admin_ui_role(actor.role)
-                or resource is None or resource.storage_allocation_id != allocation_id
-                or resource.allocated_quota_bytes != target_bytes
-            ):
-                raise ValueError("Only a platform administrator can restore the recorded quota.")
         require_allocation_actor(self.db, allocation, actor_id, "quota", delegated=delegated)
         operation_id = reserve_allocation_operation(self.db, request)
 
         def authorize(db: Session, allocation: StorageAllocation, operation: StorageAllocationOperation) -> None:
             authorize_allocation_operation(db, allocation, operation, delegated=delegated)
-            if restore_confirmed:
-                actor = db.get(User, actor_id, populate_existing=True)
-                if actor.organization_id is not None or not is_admin_ui_role(actor.role) or operation.expected_bytes != target_bytes:
-                    raise ValueError("The provider or the recorded quota changed.")
 
         if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize):
             return get_allocation_operation(self.db, allocation_id, operation_id)
@@ -307,13 +292,9 @@ class StorageAllocationQuotaService:
         try:
             target, configuration = prepare_native_allocation_target(self.db, allocation_id, operation)
             native = NativeAllocationQuota(target, write=True)
-            if restore_confirmed:
-                enabled, size, _objects = native.read_state()
-                current = size if enabled is True and size is not None and size > 0 else None
-            else:
-                current = native.read()
-                if expected is None or current != expected:
-                    raise AllocationQuotaDrift("The native quota changed outside the allocation.")
+            current = native.read()
+            if expected is None or current != expected:
+                raise AllocationQuotaDrift("The native quota changed outside the allocation.")
             if current is None or target_bytes < current:
                 native.verify_usage_for_reduction(target_bytes)
             if delegated:

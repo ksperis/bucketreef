@@ -10,7 +10,7 @@ import {
   type OrganizationUsage, type StorageAllocation,
 } from "../../api/organizations";
 import InlineSummary from "../../components/InlineSummary";
-import { SettingsSection } from "../../components/settings/SettingsLayout";
+import { SettingsItem, SettingsSection } from "../../components/settings/SettingsLayout";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
@@ -67,15 +67,12 @@ export default function OrganizationAllocationPanel({
     setCapUnit("GiB");
   }, [allocation.capacity_bytes]);
 
-  function mutate(url: string, method: "post" | "put", body: Record<string, unknown>, provision = false) {
+  function mutate(url: string, method: "post" | "put", body: Record<string, unknown>) {
     return perform(async () => {
       const signature = JSON.stringify([url, method, body]);
       const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
       attempts.current.set(signature, requestId);
-      const data = provision && provider
-        ? { operation: { request_id: requestId }, payload: body }
-        : { ...body, request_id: requestId };
-      const { data: result } = await client[method]<AllocationOperation>(url, data);
+      const { data: result } = await client[method]<AllocationOperation>(url, { ...body, request_id: requestId });
       setOperation(result);
       if (result.state === "confirmed") {
         attempts.current.delete(signature);
@@ -85,14 +82,12 @@ export default function OrganizationAllocationPanel({
     });
   }
 
-  const confirmDeletion = (resource?: OrganizationResource) => {
+  const confirmAllocationDeletion = () => {
     requestConfirmation({
-      title: resource ? text("Delete native resource") : text("Delete allocation"),
-      description: resource ? text("Delete this RGW identity only if it is empty.") : text("Delete this empty allocation?"),
+      title: text("Delete allocation"),
+      description: text("Delete this empty allocation?"),
       confirmLabel: text("Delete"),
-      onConfirm: () => resource
-        ? mutate(`${allocationResourcePath(path, resource.kind, resource.id)}/delete`, "post", { confirmed: true })
-        : perform(() => client.delete(path)),
+      onConfirm: () => perform(() => client.delete(path)),
     });
   };
 
@@ -134,18 +129,11 @@ export default function OrganizationAllocationPanel({
             <li key={`${resource.kind}:${resource.id}`} className="flex flex-wrap items-center justify-between gap-2">
               <span>{resource.name} · {formatBytes(resource.quota_bytes, intlLocale)}</span>
               <div className="flex flex-wrap gap-2">
-                <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
+                {!provider && <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
                   setEditing(resource);
                   setQuota(String(resource.quota_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
                   setQuotaUnit("GiB");
-                }}>{text("Edit quota")}</UiButton>
-                {provider && allocation.reconciliation_required && <UiButton size="sm" variant="secondary" disabled={busy}
-                  onClick={() => void mutate(
-                    `${allocationResourcePath(path, resource.kind, resource.id)}/restore-quota`, "post",
-                    { quota_bytes: resource.quota_bytes },
-                  )}>{text("Restore recorded quota")}</UiButton>}
-                {provider && <UiButton size="sm" variant="danger" disabled={busy}
-                  onClick={() => confirmDeletion(resource)}>{text("Delete")}</UiButton>}
+                }}>{text("Edit quota")}</UiButton>}
                 {resourceActions?.(resource)}
               </div>
             </li>
@@ -154,12 +142,12 @@ export default function OrganizationAllocationPanel({
         {editing && <div className="flex flex-wrap items-end gap-2">
           <OrganizationQuotaInput label={`${text("Storage quota")}: ${editing.name}`} value={quota} unit={quotaUnit}
             onValue={setQuota} onUnit={setQuotaUnit} />
-          <UiButton disabled={busy || (provider ? !quotaBytes : !canSetQuota)} onClick={() => void mutate(
+          <UiButton disabled={busy || !canSetQuota} onClick={() => void mutate(
             `${allocationResourcePath(path, editing.kind, editing.id)}/quota`, "put", { quota_bytes: quotaBytes },
           )}>{text("Save")}</UiButton>
           <UiButton variant="secondary" onClick={() => setEditing(null)}>{text("Cancel")}</UiButton>
         </div>}
-        {(provider || (canProvision && provisionKind && canIncreaseQuota)) && <div className="space-y-2">
+        {!provider && canProvision && provisionKind && canIncreaseQuota && <div className="space-y-2">
           <UiSelect label={text("Resource type")} value={provisionKind} onChange={(event) => {
             setResourceKind(event.target.value as NativeResourceKind);
             setSelected(0);
@@ -169,85 +157,92 @@ export default function OrganizationAllocationPanel({
               {text(kind === "account" ? "RGW Accounts" : "RGW Users")}
             </option>)}
           </UiSelect>
-          {canProvision && !editing && <div className="flex flex-wrap items-end gap-2">
+          {!editing && <div className="flex flex-wrap items-end gap-2">
             <UiInput label={text("Name")} value={name} onChange={(event) => setName(event.target.value)} />
             <OrganizationQuotaInput label={text("Storage quota")} value={quota} unit={quotaUnit}
               onValue={setQuota} onUnit={setQuotaUnit} />
-            <UiButton disabled={!name.trim() || !quotaBytes || busy || (!provider && quotaBytes > allocation.available_bytes)}
+            <UiButton disabled={!name.trim() || !quotaBytes || busy || quotaBytes > allocation.available_bytes}
               onClick={() => void mutate(
               `${path}/${provisionKind === "account" ? "accounts" : "s3-users"}`, "post",
-              provider
-                ? { name, rgw_tenant: "", storage_endpoint_id: allocation.storage_endpoint_id, quota_max_size_bytes: quotaBytes }
-                : { name, quota_bytes: quotaBytes },
-              true,
+              { name, quota_bytes: quotaBytes },
             )}>{text("Provision")}</UiButton>
           </div>}
         </div>}
-        {provider && <details className="space-y-2">
-          <summary>{text("Provider controls")}</summary>
-          <div className="flex flex-wrap items-end gap-2">
-            <OrganizationQuotaInput label={text("Capacity")} value={cap} unit={capUnit}
-              onValue={setCap} onUnit={setCapUnit} />
-            <UiButton variant="secondary" disabled={!capacityBytes || capacityBytes === allocation.capacity_bytes || busy}
-              onClick={() => void perform(() => client.put(path, { capacity_bytes: capacityBytes }))}>
-              {text("Resize allocation")}
-            </UiButton>
-            <UiButton variant="danger" disabled={busy || !!allocation.resources.length || !!allocation.reserved_bytes}
-              onClick={() => confirmDeletion()}>{text("Delete allocation")}</UiButton>
-          </div>
-          <OrganizationInventoryPicker key={resourceKind} label={text("Existing resource")} selected={selected}
-            load={resourceKind === "account" ? listS3Accounts : listS3Users} onSelect={(id) => {
-              setSelected(id);
-              setPreview(null);
-            }} />
-          <UiButton size="sm" variant="secondary" disabled={!selected || busy}
-            onClick={() => void perform(async () => setPreview((await client.get<AttachmentPreview>(`${resourceUrl}/preview`)).data))}>
-            {text("Preview attachment")}
-          </UiButton>
-          {preview && (preview.blockers.length ? (
-            <UiInlineMessage tone="warning">{preview.blockers.join(" ")}</UiInlineMessage>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <span>{text("Storage quota")}: {formatBytes(preview.quota_bytes, intlLocale)}</span>
-              <UiButton size="sm" disabled={busy} onClick={() => void mutate(
-                `${resourceUrl}/attach`, "post", { expected_quota_bytes: preview.quota_bytes },
-              )}>{text("Attach resource")}</UiButton>
+        {provider && <SettingsItem title={text("Provider controls")}>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <OrganizationQuotaInput label={text("Capacity")} value={cap} unit={capUnit}
+                onValue={setCap} onUnit={setCapUnit} />
+              <UiButton variant="secondary" disabled={!capacityBytes || capacityBytes === allocation.capacity_bytes || busy}
+                onClick={() => void perform(() => client.put(path, { capacity_bytes: capacityBytes }))}>
+                {text("Resize allocation")}
+              </UiButton>
+              <UiButton variant="danger" disabled={busy || !!allocation.resources.length || !!allocation.reserved_bytes}
+                onClick={confirmAllocationDeletion}>{text("Delete allocation")}</UiButton>
             </div>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
-              await client.post(`${path}/reconcile`);
-              setOps((await client.get<AllocationOperation[]>(`${path}/operations`)).data);
-            })}>{text("Reconcile")}</UiButton>
-            <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
-              setOps((await client.get<AllocationOperation[]>(`${path}/operations`)).data);
-            })}>{text("Pending operations")}</UiButton>
-          </div>
-          {ops && <ul>
-            {ops.map((op) => (
-              <li key={op.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span>{op.rgw_identifier} · {text(op.action === "attach" ? "Attach"
-                  : op.action === "provision" ? "Provision"
-                  : op.action === "quota" ? "Quota" : "Delete")} · {text(op.state)} · {op.id}</span>
-                {op.state === "uncertain" && op.action !== "delete" && op.action !== "attach" &&
-                  <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => requestConfirmation({
-                    title: text("Verify external recovery"),
-                    description: text("Confirm that no native write is in flight and that the previous RGW state was restored."),
-                    confirmLabel: text("Verify"),
-                    onConfirm: () => perform(async () => {
-                      await client.post(`${path}/operations/${op.id}/verify-reverted`, { confirmed: true, request_id: op.id });
-                      setOps((current) => current?.filter((item) => item.id !== op.id) ?? []);
-                    }),
-                  })}>{text("Verify external recovery")}</UiButton>}
-              </li>
+            <UiSelect label={text("Resource type")} value={provisionKind} onChange={(event) => {
+              setResourceKind(event.target.value as NativeResourceKind);
+              setSelected(0);
+              setPreview(null);
+            }}>
+              {resourceKinds.map((kind) => <option key={kind} value={kind}>
+                {text(kind === "account" ? "RGW Accounts" : "RGW Users")}
+              </option>)}
+            </UiSelect>
+            <OrganizationInventoryPicker key={resourceKind} label={text("Existing resource")} selected={selected}
+              load={resourceKind === "account" ? listS3Accounts : listS3Users} onSelect={(id) => {
+                setSelected(id);
+                setPreview(null);
+              }} />
+            <UiButton size="sm" variant="secondary" disabled={!selected || busy}
+              onClick={() => void perform(async () => setPreview((await client.get<AttachmentPreview>(`${resourceUrl}/preview`)).data))}>
+              {text("Preview attachment")}
+            </UiButton>
+            {preview && (preview.blockers.length ? (
+              <UiInlineMessage tone="warning">{preview.blockers.join(" ")}</UiInlineMessage>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>{text("Storage quota")}: {formatBytes(preview.quota_bytes, intlLocale)}</span>
+                <UiButton size="sm" disabled={busy} onClick={() => void mutate(
+                  `${resourceUrl}/attach`, "post", { expected_quota_bytes: preview.quota_bytes },
+                )}>{text("Attach resource")}</UiButton>
+              </div>
             ))}
-            {!ops.length && <li>{text("No pending operations")}</li>}
-          </ul>}
-          <div className="flex flex-wrap gap-3">
-            <Link to={`/admin/s3-accounts?organization_id=${organizationId}`}>{text("RGW Accounts")}</Link>
-            <Link to={`/admin/s3-users?organization_id=${organizationId}`}>{text("RGW Users")}</Link>
+            <div className="flex flex-wrap gap-2">
+              <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
+                await client.post(`${path}/reconcile`);
+                setOps((await client.get<AllocationOperation[]>(`${path}/operations`)).data);
+              })}>{text("Reconcile")}</UiButton>
+              <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
+                setOps((await client.get<AllocationOperation[]>(`${path}/operations`)).data);
+              })}>{text("Pending operations")}</UiButton>
+            </div>
+            {ops && <ul>
+              {ops.map((op) => (
+                <li key={op.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{op.rgw_identifier} · {text(op.action === "attach" ? "Attach"
+                    : op.action === "provision" ? "Provision"
+                    : op.action === "quota" ? "Quota" : "Delete")} · {text(op.state)} · {op.id}</span>
+                  {op.state === "uncertain" && op.action !== "delete" && op.action !== "attach" &&
+                    <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => requestConfirmation({
+                      title: text("Verify external recovery"),
+                      description: text("Confirm that no native write is in flight and that the previous RGW state was restored."),
+                      confirmLabel: text("Verify"),
+                      onConfirm: () => perform(async () => {
+                        await client.post(`${path}/operations/${op.id}/verify-reverted`, { confirmed: true, request_id: op.id });
+                        setOps((current) => current?.filter((item) => item.id !== op.id) ?? []);
+                      }),
+                    })}>{text("Verify external recovery")}</UiButton>}
+                </li>
+              ))}
+              {!ops.length && <li>{text("No pending operations")}</li>}
+            </ul>}
+            <div className="flex flex-wrap gap-3">
+              <Link to={`/admin/s3-accounts?organization_id=${organizationId}`}>{text("RGW Accounts")}</Link>
+              <Link to={`/admin/s3-users?organization_id=${organizationId}`}>{text("RGW Users")}</Link>
+            </div>
           </div>
-        </details>}
+        </SettingsItem>}
       </div>
       {confirmationDialog}
     </SettingsSection>

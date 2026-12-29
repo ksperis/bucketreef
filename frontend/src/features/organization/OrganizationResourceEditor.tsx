@@ -8,12 +8,14 @@ import type {
 import { organizationPath } from "../../api/organizations";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import { SettingsDialog } from "../../components/settings/SettingsControls";
+import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiButton from "../../components/ui/UiButton";
 import UiCheckboxField from "../../components/ui/UiCheckboxField";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
+import { uiMutedTextClass } from "../../components/ui/styles";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
@@ -29,6 +31,7 @@ type Props = {
 
 export default function OrganizationResourceEditor({ path, resource, allocation, organization, busy, perform }: Props) {
   const { text } = useAdminI18n();
+  const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const [dialog, setDialog] = useState<"details" | "quota" | "access" | null>(null);
   const [grants, setGrants] = useState<DelegatedWorkspaceGrant[]>([]);
   const [name, setName] = useState(resource.name);
@@ -36,6 +39,7 @@ export default function OrganizationResourceEditor({ path, resource, allocation,
   const [quota, setQuota] = useState("");
   const [quotaUnit, setQuotaUnit] = useState<QuotaSizeUnit>("GiB");
   const [operation, setOperation] = useState<AllocationOperation | null>(null);
+  const [deletion, setDeletion] = useState<AllocationOperation | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const attempts = useRef(new Map<string, string>());
   const runInDialog: OrganizationAction = (mutation) => {
@@ -44,6 +48,23 @@ export default function OrganizationResourceEditor({ path, resource, allocation,
   };
   const loadGrants = async () => {
     setGrants((await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`)).data);
+  };
+  const confirmDeletion = () => {
+    requestConfirmation({
+      title: text("Delete native resource"),
+      description: text("Delete this RGW identity only if it is empty."),
+      confirmLabel: text("Delete"),
+      onConfirm: () => perform(async () => {
+        const signature = JSON.stringify([path, "delete"]);
+        const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
+        attempts.current.set(signature, requestId);
+        const { data: result } = await client.post<AllocationOperation>(`${path}/delete`, {
+          confirmed: true, request_id: requestId,
+        });
+        setDeletion(result);
+        if (result.state === "confirmed") attempts.current.delete(signature);
+      }),
+    });
   };
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
   const canSetQuota = canSetAllocationQuota(allocation, resource.quota_bytes, quotaBytes);
@@ -66,6 +87,23 @@ export default function OrganizationResourceEditor({ path, resource, allocation,
         setDialogError(null);
         setDialog("access");
       })}>{text("Workspace access")}</UiButton>
+      <UiButton size="sm" variant="danger" disabled={busy} onClick={confirmDeletion}>{text("Delete")}</UiButton>
+      {deletion && <span className={uiMutedTextClass}>
+        {text(deletion.state)} ({deletion.id})
+        {!["confirmed", "failed"].includes(deletion.state) &&
+          <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
+            const { data } = await client.get<AllocationOperation>(
+              `${organizationPath(organization.id)}/allocations/${allocation.id}/operations/${deletion.id}`,
+            );
+            setDeletion(data);
+            if (data.state === "confirmed" || data.state === "failed") {
+              for (const [signature, id] of attempts.current) {
+                if (id === data.id) attempts.current.delete(signature);
+              }
+            }
+          })}>{text("Refresh status")}</UiButton>}
+      </span>}
+      {confirmationDialog}
       {dialog && <SettingsDialog title={resource.name} onClose={() => setDialog(null)}
         closeLabel={text("Close")} closeDisabled={busy}>
         {dialogError && <UiInlineMessage tone="error">{dialogError}</UiInlineMessage>}

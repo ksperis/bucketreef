@@ -10,10 +10,11 @@ import OrganizationResourceEditor from "./OrganizationResourceEditor";
 const mocks = vi.hoisted(() => ({
   clientGet: vi.fn(),
   clientPut: vi.fn(),
+  clientPost: vi.fn(),
 }));
 
 vi.mock("../../api/client", () => ({
-  default: { get: mocks.clientGet, put: mocks.clientPut },
+  default: { get: mocks.clientGet, put: mocks.clientPut, post: mocks.clientPost },
   isApiError: () => false,
 }));
 
@@ -64,6 +65,13 @@ function operation(state: AllocationOperation["state"]): AllocationOperation {
   return {
     id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGW3", rgw_tenant: "",
     action: "quota", state, target_bytes: 3 * GIB, reserved_bytes: 0,
+  };
+}
+
+function deletionOperation(state: AllocationOperation["state"]): AllocationOperation {
+  return {
+    id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGW3", rgw_tenant: "",
+    action: "delete", state, target_bytes: null, reserved_bytes: 0,
   };
 }
 
@@ -212,5 +220,69 @@ describe("OrganizationResourceEditor", () => {
     expect(within(dialog).getByText("The provider manages this workspace grant.")).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Remove grant" })).toBeNull();
+  });
+
+  it("deletes an empty native resource only after confirmation", async () => {
+    mocks.clientPost.mockResolvedValue({ data: deletionOperation("confirmed") });
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
+    expect(within(dialog).getByText("Delete this RGW identity only if it is empty.")).toBeVisible();
+    expect(mocks.clientPost).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPost).toHaveBeenCalledWith(`${RESOURCE_PATH}/delete`, {
+        confirmed: true, request_id: expect.any(String),
+      });
+    });
+    expect(await screen.findByText("confirmed (op-1)")).toBeVisible();
+  });
+
+  it("follows a pending native deletion and refreshes its status", async () => {
+    mocks.clientPost.mockResolvedValue({ data: deletionOperation("applying") });
+    mocks.clientGet.mockResolvedValue({ data: deletionOperation("confirmed") });
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText("applying (op-1)")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Refresh status" }));
+
+    expect(await screen.findByText("confirmed (op-1)")).toBeVisible();
+    expect(mocks.clientGet).toHaveBeenCalledWith("/organizations/1/allocations/5/operations/op-1");
+  });
+
+  it("surfaces a refused native deletion through the mutation error handler", async () => {
+    const errors: string[] = [];
+    mocks.clientPost.mockRejectedValue(new Error("The native account still holds buckets."));
+    const user = userEvent.setup();
+    render(
+      <LanguageProvider>
+        <OrganizationResourceEditor path={RESOURCE_PATH} resource={resource} allocation={allocation}
+          organization={organization} busy={false}
+          perform={async (mutation, onError) => {
+            try {
+              await mutation();
+            } catch (cause) {
+              (onError ?? ((message: string) => errors.push(message)))((cause as Error).message);
+            }
+          }} />
+      </LanguageProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(errors).toContain("The native account still holds buckets.");
+    });
+    expect(screen.queryByText("applying (op-1)")).toBeNull();
   });
 });

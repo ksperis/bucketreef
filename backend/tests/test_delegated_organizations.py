@@ -1,12 +1,14 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
+from app.core.domain_errors import ResourceConflictError
 from app.db import (
     AuditLog, AuthSession, CostModel, CostStorageDaily, CostUsageDaily, Organization, QuotaUsageHourly,
     S3Account, S3Session, S3User, StorageAllocation, StorageAllocationOperation,
@@ -16,6 +18,7 @@ from app.db import (
 from app.main import app
 from app.routers.dependencies import get_current_ui_admin
 from app.services import storage_allocation_quota_service as quota_service
+from app.services import storage_allocation_deletion_service as deletion_service
 from app.services.api_token_service import ApiTokenService
 from app.services.app_settings_service import load_app_settings_for_db, save_app_settings_for_db
 from app.services.auth_session_service import AuthSessionService
@@ -263,6 +266,132 @@ def test_quota_overcommit_and_revoked_delegate_cannot_rely_on_platform_role(clie
     operation = db_session.get(StorageAllocationOperation, request_id)
     assert (operation.state, operation.reserved_bytes) == ("failed", 0)
     assert allocation_budget(db_session, alloc_a).available_bytes == 30
+
+
+def test_delegated_deletion_requires_grant_scope_confirmation_and_step_up(client, db_session, orgs):
+    a, b, _c, alloc_a, alloc_b, account, foreign_account, _rgw_user, delegate, provider, member, _other, _group, _protected = orgs
+    delete_url = f"/api/organizations/{a.id}/allocations/{alloc_a.id}/resources/account/{account.id}/delete"
+    body = {"confirmed": True, "request_id": str(uuid4())}
+    assert client.post(delete_url, json=body).status_code == 401
+    headers = _session(client, db_session, delegate)
+    assert client.post(delete_url, json=body).status_code == 403
+    assert client.post(delete_url, headers=headers, json={"confirmed": False, "request_id": str(uuid4())}).status_code == 422
+    credentials = authenticate_ui_client(client, db_session, delegate)
+    session = db_session.get(AuthSession, credentials.session.id)
+    session.created_at = utcnow() - timedelta(minutes=get_settings().mfa_recent_minutes + 1)
+    db_session.commit()
+    stale_headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    response = client.post(delete_url, headers=stale_headers, json=body)
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Recent primary authentication required"
+    # Resources outside the allocation or outside the delegated scope stay invisible.
+    headers = _session(client, db_session, delegate)
+    assert client.post(
+        f"/api/organizations/{a.id}/allocations/{alloc_a.id}/resources/account/{foreign_account.id}/delete",
+        headers=headers, json=body,
+    ).status_code == 404
+    assert client.post(
+        f"/api/organizations/{b.id}/allocations/{alloc_b.id}/resources/account/{account.id}/delete",
+        headers=headers, json=body,
+    ).status_code == 404
+    # A platform administrator without a delegation grant and a plain member cannot delete.
+    admin_headers = _session(client, db_session, provider)
+    assert client.post(delete_url, headers=admin_headers, json=body).status_code == 404
+    member_headers = _session(client, db_session, member)
+    assert client.post(delete_url, headers=member_headers, json=body).status_code == 404
+
+
+def test_delegated_deletion_verifies_native_removal_and_releases_capacity(client, db_session, orgs, monkeypatch):
+    a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, rgw_user, delegate, *_rest = orgs
+    calls = []
+
+    class FakeNativeQuota:
+        def __init__(self, target, write=False):
+            self.target = target
+
+        def require_deleted(self, root_uid=None):
+            calls.append(("require_deleted", root_uid))
+
+    class FakeDeletion:
+        def delete_account(self, resource, *, delete_rgw, admin, endpoint, verify_removal, before_remote_write):
+            calls.append(("delete_account", delete_rgw))
+            before_remote_write()
+            verify_removal()
+            db_session.delete(resource)
+            db_session.commit()
+
+        def complete_verified_deletion(self, resource):
+            pytest.fail("A finalized deletion must not finalize twice")
+
+    class FakeAccountsService:
+        def __init__(self, db):
+            self.db = db
+            self.deletion = FakeDeletion()
+            self.rgw_context = SimpleNamespace(
+                admin_for_account=lambda resource: None,
+                resolve_storage_endpoint=lambda endpoint_id: None,
+            )
+
+    monkeypatch.setattr(deletion_service, "NativeAllocationQuota", FakeNativeQuota)
+    monkeypatch.setattr(deletion_service, "S3AccountsService", FakeAccountsService)
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}/allocations/{alloc_a.id}"
+    request_id = str(uuid4())
+    response = client.post(
+        f"{base}/resources/account/{account.id}/delete", headers=headers,
+        json={"confirmed": True, "request_id": request_id},
+    )
+    assert response.status_code == 200, response.json()
+    result = response.json()
+    assert result["state"] == "confirmed" and result["action"] == "delete"
+    operation = db_session.get(StorageAllocationOperation, request_id)
+    assert operation.request_fingerprint == deletion_service.DELEGATED_REQUEST_PREFIX
+    assert client.get(f"{base}/operations/{request_id}").json() == result
+    assert db_session.get(S3Account, account.id) is None
+    assert calls == [("delete_account", True), ("require_deleted", "root-a"), ("require_deleted", None)]
+    assert allocation_budget(db_session, alloc_a).assigned_bytes == rgw_user.allocated_quota_bytes
+    logs = db_session.scalars(select(AuditLog).where(AuditLog.action == "allocation_delete")).all()
+    assert [row.user_id for row in logs] == [delegate.id]
+
+
+def test_delegated_deletion_preflight_refusal_fails_safely(client, db_session, orgs, monkeypatch):
+    a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, _rgw_user, delegate, *_rest = orgs
+
+    class RefusingService:
+        def __init__(self, db):
+            self.db = db
+            self.deletion = self
+            self.rgw_context = SimpleNamespace(
+                admin_for_account=lambda resource: None,
+                resolve_storage_endpoint=lambda endpoint_id: None,
+            )
+
+        def delete_account(self, resource, **kwargs):
+            raise ResourceConflictError("The native account still holds buckets or topics.")
+
+        def complete_verified_deletion(self, resource):
+            pytest.fail("A refused deletion must not finalize locally")
+
+    class FakeNativeQuota:
+        def __init__(self, target, write=False):
+            self.target = target
+
+        def require_deleted(self, root_uid=None):
+            pytest.fail("A refused deletion must not verify native removal")
+
+    monkeypatch.setattr(deletion_service, "NativeAllocationQuota", FakeNativeQuota)
+    monkeypatch.setattr(deletion_service, "S3AccountsService", RefusingService)
+    headers = _session(client, db_session, delegate)
+    request_id = str(uuid4())
+    response = client.post(
+        f"/api/organizations/{a.id}/allocations/{alloc_a.id}/resources/account/{account.id}/delete",
+        headers=headers, json={"confirmed": True, "request_id": request_id},
+    )
+    assert response.status_code == 409, response.json()
+    operation = db_session.get(StorageAllocationOperation, request_id)
+    assert operation.state == "failed" and operation.reserved_bytes == 0
+    assert db_session.get(S3Account, account.id) is not None
+    assert allocation_budget(db_session, alloc_a).assigned_bytes == 170
 
 
 def test_group_delegation_is_effective_and_provider_manages_other_delegates(client, db_session, orgs):

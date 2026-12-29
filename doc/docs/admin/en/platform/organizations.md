@@ -40,9 +40,10 @@ the organization in a flat inventory derived from its allocations: name,
 storage quota, allocation endpoint and usage state, with a filter when several
 allocations carry the kind. Each identity offers the same actions as the
 storage page — name and description, storage quota changes applied as
-tracked operations within the available capacity, and workspace access
-grants. Native deletion and key management stay provider operations; the
-provisioning action leads to the storage page form.
+tracked operations within the available capacity, workspace access grants,
+and a confirmed native deletion that only succeeds while the RGW identity is
+empty. Key management stays a provider operation; the provisioning action
+leads to the storage page form.
 
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
@@ -51,12 +52,13 @@ Admin API tokens or access-key sessions. A global administrator calling
 these routes also needs an explicit organization grant.
 
 Delegated administrators can manage in-scope groups and workspace grants,
-disable existing ordinary members, provision native identities and change
-their finite byte quotas. They cannot change allocation capacity, select an
-endpoint or a tenant, transfer resources, create or reactivate UI identities,
-modify the members of delegation groups, grant shared credentials, or
-delete RGW data or identities. Native deletion and reconciliation remain
-provider operations. An explicit workspace grant is required to use storage.
+disable existing ordinary members, provision native identities, change their
+finite byte quotas, and delete an allocated RGW identity once it is empty.
+They cannot change allocation capacity, select an endpoint or a tenant,
+transfer resources, create or reactivate UI identities, modify the members of
+delegation groups, grant shared credentials, or delete RGW data.
+Reconciliation remains a provider operation. An explicit workspace grant is
+required to use storage.
 To grant one, open **Workspace access** on an Account or User, select the
 organization member or group, and save the Manager, Portal or Browser grant
 appropriate to the resource. The recipient then opens that workspace and
@@ -94,8 +96,8 @@ to see member grants and where they come from. Object activity remains in
 native S3 logs. BucketReef does not move historical activity between
 organizations.
 
-Quota and provisioning requests use a request UUID. An HTTP `202` means
-the outcome is still being verified. The requester can read it using
+Quota, provisioning and deletion requests use a request UUID. An HTTP `202`
+means the outcome is still being verified. The requester can read it using
 `GET /api/organizations/{org}/allocations/{allocation}/operations/{request_id}`.
 Reuse that UUID with the same input after a lost response. Capacity remains
 reserved when the native result is uncertain. BucketReef rechecks the
@@ -151,18 +153,26 @@ identify account members. The API revalidates the preview
 against the current database and RGW state. Attachment does not import the
 identity again, change credentials, move data, or change the native quota.
 
-For new resources, provision directly in the allocation with a finite storage
-quota. BucketReef confirms the quota in RGW before publishing the local resource.
-The existing Admin and Ceph Admin quota paths cannot change an allocated
-resource's aggregate quota; use **Edit quota** on the allocation.
+New native identities are provisioned by the organization's delegated
+administrators from the delegated storage page with a finite storage quota;
+BucketReef confirms the quota in RGW before publishing the local resource. A
+platform administrator without an organization grant cannot provision inside
+an allocation: create the account or user through the native Admin workflows,
+then attach it here — attachment reads the native quota and records it in the
+ledger. The **Allocations** tab keeps the provider actions only: capacity,
+attachment, reconciliation and pending operations. Its resource list is
+read-only; the existing Admin and Ceph Admin quota paths cannot change an
+allocated resource's aggregate quota, and quota edits live on the delegated
+storage page.
 
 ## Recover from drift or partial operations
 
 Use **Pending operations** to identify the native identity and operation ID.
 If RGW already applied the target quota or completed deletion, **Reconcile**
-checks that outcome without issuing the mutation again. If drift affects a
-confirmed resource, **Restore recorded quota** can reapply its recorded limit
-after verifying the current native identity and usage.
+checks that outcome without issuing the mutation again. Drift on a confirmed
+resource has no automatic resync: correct the native quota in RGW back to the
+recorded limit, then **Reconcile** clears the drift flag. Quota increases
+stay blocked until the allocation reconciles.
 
 For an uncertain operation the provider has reverted outside BucketReef, wait
 until there are no native writes in flight and use **Verify external recovery**.
@@ -181,12 +191,15 @@ Organizations disables delegation and preserves scope boundaries and quotas.
 None of these actions deletes RGW data or revokes credentials already issued by
 RGW. Retire external credentials using the provider's normal procedure.
 
-Delete a native identity through the allocation after emptying it. Account
-deletion needs a verified inventory of users and topics; on the qualified RGW
-release, enable IAM and notification APIs so BucketReef can obtain that proof.
-If preflight fails, the confirmed quota stays assigned and the provider can
-submit a new request after correcting the cause. Capacity is released only
-after BucketReef verifies native deletion.
+Delete an allocated native identity after emptying it. Delegated
+administrators use **Delete** on the organization storage, RGW Accounts or
+RGW Users page; the deletion runs as a tracked operation and is refused while
+the RGW identity still holds data. Account deletion needs a verified
+inventory of users and topics; on the qualified RGW release, enable IAM and
+notification APIs so BucketReef can obtain that proof. If preflight fails,
+the confirmed quota stays assigned and the requester can submit a new
+request after correcting the cause. Capacity is released only after
+BucketReef verifies native deletion.
 
 Remove empty allocations and organizations after resolving pending operations.
 The pilot does not allow in-place transfers or detachments.
