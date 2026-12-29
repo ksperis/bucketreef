@@ -3,7 +3,10 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CephAdminListingStreamProgress } from "../../../api/cephAdminEntityListing";
+import type {
+  CephAdminEntityListingParams,
+  CephAdminListingStreamProgress,
+} from "../../../api/cephAdminEntityListing";
 import { extractApiError, isCancelledError } from "../../../utils/apiError";
 import {
   FALLBACK_ADVANCED_PROGRESS,
@@ -14,16 +17,6 @@ import {
 } from "../../shared/advancedFilterShared";
 
 export type CephAdminListingSortDirection = "asc" | "desc";
-
-export type CephAdminEntityListingParams<SortBy extends string = string> = {
-  page: number;
-  page_size: number;
-  search?: string;
-  advanced_filter?: string;
-  sort_by: SortBy;
-  sort_dir: CephAdminListingSortDirection;
-  include?: string[];
-};
 
 export type CephAdminEntityListingResponse<Entity> = {
   items: Entity[];
