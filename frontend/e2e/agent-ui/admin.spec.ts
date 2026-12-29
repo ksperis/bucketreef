@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import type { User } from "../../src/api/users";
 import { E2E_ADMIN_STORAGE_STATE_PATH } from "../helpers/config";
 
 import { collectApplicationErrors } from "../helpers/application-errors";
@@ -399,12 +400,19 @@ for (const mode of ["managed", "external"] as const) {
 test("keeps Ceph Admin usage composition available without supervision metric requests", async ({ page }, testInfo) => {
   const errors = collectApplicationErrors(page);
   const metricRequests: string[] = [];
+  const cephAdminUser = (user: User) => ({
+    ...user, can_access_ceph_admin: true,
+    effective_access: { ...user.effective_access, can_access_ceph_admin: true },
+  });
   await page.route("**/api/auth/session", async route => {
     const response = await route.fetch();
     const session = await response.json();
-    session.user.can_access_ceph_admin = true;
-    session.user.effective_access = { ...session.user.effective_access, can_access_ceph_admin: true };
-    await route.fulfill({ response, json: session });
+    await route.fulfill({ response, json: { ...session, user: cephAdminUser(session.user) } });
+  });
+  // The workspace switcher refreshes the same effective access through /users/me.
+  await page.route("**/api/users/me", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: cephAdminUser(await response.json()) });
   });
   await page.route("**/api/settings/general", async route => {
     const response = await route.fetch();
@@ -415,6 +423,7 @@ test("keeps Ceph Admin usage composition available without supervision metric re
     admin: { available: true, context_count: 0 }, ceph_admin: { available: true, context_count: 1 },
     storage_ops: { available: false, context_count: 0 }, manager: { available: false, context_count: 0 },
     portal: { available: false, context_count: 0 }, browser: { available: true, context_count: 1 },
+    organization: { available: false, context_count: 0 },
   } }));
   await page.route("**/api/ceph-admin/endpoints", route => route.fulfill({ json: [{
     id: 902, name: "Ceph Admin only", endpoint_url: "https://ceph-only.example.test", is_default: true,
@@ -593,14 +602,16 @@ for (const theme of ["light", "dark"] as const) {
           ),
         ).toBeLessThanOrEqual(2);
         if (width === 390) {
-          const heights = await page
-            .locator("main .settings-control, main input[role=switch], main .settings-tristate-option")
-            .evaluateAll((elements) =>
-              elements
-                .filter((element) => element.getBoundingClientRect().width > 0)
-                .map((element) => element.getBoundingClientRect().height),
-            );
-          expect(heights.every((height) => height >= 44)).toBe(true);
+          const undersized = await page
+            .locator("main :is(.settings-control, .settings-switch-target, .settings-tristate-option):visible")
+            .evaluateAll((controls) => controls.flatMap((control) => {
+              const height = control.getBoundingClientRect().height;
+              const minimum = control.matches("input:not([type=file]), select, textarea") ? 38 : 44;
+              if (height >= minimum) return [];
+              const label = control.getAttribute("aria-label") ?? (control.id || control.textContent?.trim());
+              return [{ label, height, minimum }];
+            }));
+          expect(undersized, `Undersized settings controls on ${route}`).toEqual([]);
         }
         await page.screenshot({
           path: testInfo.outputPath(`${route}-${theme}-${width}.png`),
@@ -623,7 +634,7 @@ for (const theme of ["light", "dark"] as const) {
           (element) => element.getBoundingClientRect().height,
         );
         if (width === 1440) expect(controlHeight).toBe(28);
-        else expect(controlHeight).toBeGreaterThanOrEqual(44);
+        else expect(controlHeight).toBeGreaterThanOrEqual(38);
         const sidebar = page.locator(
           `aside[data-sidebar-variant="${width === 390 ? "mobile" : "desktop"}"]`,
         );

@@ -61,7 +61,8 @@ The frontend theme is anchored by the shared shell and UI tokens in
   IDs from its caller. Standard inputs, selects and textareas retain all those
   descriptions and never suppress a field error with an explicit false ARIA
   state. `ui-control[aria-invalid="true"]` uses the semantic danger border;
-  errors must also have visible text. Modal controls keep 44px touch targets.
+  errors must also have visible text. Modal actions keep 44px touch targets;
+  fields in compact settings follow the field scale below.
   For resource identifiers, show format errors immediately for non-empty values,
   defer required-field errors until submission, and clear them as the value is
   corrected. Use the shared `resourceNames` validators and `UiInput`/`UiField`;
@@ -90,8 +91,9 @@ The frontend theme is anchored by the shared shell and UI tokens in
   `size="compact"` on `UiInput`, `UiSelect` and `UiTextarea` uses the shared
   `ui-control-compact` class: 12px text, an 18px line height and a 28px minimum
   height, increasing to 44px on mobile or coarse pointers. This explicit size
-  class takes precedence over the standard `ui-control` typography; do not
-  recreate compact field sizing at individual call sites.
+   class takes precedence over the standard `ui-control` typography. Compact
+   settings use the field scale below; do not recreate compact field sizing at
+   individual call sites.
 - Selection: line tabs use a 3px primary underline and primary `700` text in
   light mode / `200` in dark mode. Tabs remain at least 32px high on desktop
   (1024px and above) and 44px below that breakpoint. `SettingsSwitch` uses a
@@ -175,7 +177,8 @@ description), `--settings-row-padding` (6px) and
 `--settings-control-height` (28px desktop / 44px below 1024px or with a coarse
 pointer). Below 768px, opt-in settings fields use the shared
 `--ui-mobile-field-height` (38px), 4px row padding, 10px section spacing
-and 8px field gaps. Settings buttons and switches retain 44px targets.
+and 8px field gaps. Settings buttons, switches and segmented options retain
+44px targets.
 Change shared tokens instead of copying dimensions into page-specific styles.
 Rows may grow for translated labels; do not clip text.
 
