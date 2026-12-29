@@ -13,8 +13,8 @@ from app.db import StorageAllocationOperation, User
 from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAuditResponse
 from app.models.organization import (
     AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupWrite,
-    DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind,
-    OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
+    DelegatedMemberCreate, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant,
+    NativeResourceKind, OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
     OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
     OrganizationWorkspaceGrant,
 )
@@ -212,6 +212,14 @@ def delete_group(organization_id: int, group_id: int, payload: OrganizationActio
         _audit(db, actor, organization_id, "organization_group_delete", principal_kind="group", principal_id=group_id)
 
 
+@router.post("/{organization_id}/users", response_model=OrganizationMember, status_code=status.HTTP_201_CREATED)
+def create_member(organization_id: int, payload: DelegatedMemberCreate, db: Db, actor: SensitiveActor):
+    with _errors():
+        member = OrganizationDelegationService(db, actor.id).create_member(organization_id, payload)
+        _audit(db, actor, organization_id, "organization_member_create", principal_kind="user", principal_id=member.id)
+        return member
+
+
 @router.post("/{organization_id}/users/{user_id}/disable", response_model=OrganizationMember)
 def disable_user(organization_id: int, user_id: int, payload: OrganizationActionConfirmation, db: Db, actor: SensitiveActor):
     with _errors():
@@ -232,8 +240,11 @@ def _provision(
 ):
     with _errors():
         allocation = OrganizationDelegationService(db, actor.id).allocation(organization_id, allocation_id)
+        # The endpoint and the empty tenant stay derived from the allocation:
+        # the delegate never chooses where or under which tenant it provisions.
         create = schema(
             name=payload.name, description=payload.description, quota_max_size_bytes=payload.quota_bytes,
+            email=payload.email, quota_max_objects=payload.quota_max_objects,
             storage_endpoint_id=allocation.storage_endpoint_id, rgw_tenant="",
         )
         outcome = StorageAllocationProvisioningService(db).create(

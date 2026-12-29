@@ -11,19 +11,21 @@ from sqlalchemy.orm import Session
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_enums import UserRole
 from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
+from app.core.security import get_password_hash
 from app.db import (
     Organization, S3Account, S3User, StorageAllocation, StorageAllocationOperation, UiGroup,
     UiGroupOrganizationAdminGrant, UiGroupS3Account, UiGroupS3User, User, UserS3Account, UserS3User, UserUiGroup,
 )
 from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.organization import (
-    DelegatedAccountGrant, DelegatedGroupWrite, DelegatedOrganizationDetail, DelegatedResourceWrite, DelegatedUserGrant,
-    NativeResourceKind, OrganizationGroup, OrganizationMember, OrganizationMemberGrant, OrganizationPrincipalKind,
-    OrganizationResource, OrganizationSummary, OrganizationWorkspaceGrant, StorageAllocationSummary,
+    DelegatedAccountGrant, DelegatedGroupWrite, DelegatedMemberCreate, DelegatedOrganizationDetail,
+    DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind, OrganizationGroup, OrganizationMember,
+    OrganizationMemberGrant, OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
+    OrganizationWorkspaceGrant, StorageAllocationSummary,
 )
 from app.models.ui_group import UiGroupCreate, UiGroupUpdate
 from app.models.ui_principal_access import ManagerToolAccess, UI_PRINCIPAL_BOOLEAN_ACCESS_FIELD_NAMES
-from app.models.user import UserUpdate
+from app.models.user import UserUpdate, validate_password_policy
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.association_sync import update_workspace_access_link
 from app.services.effective_access_service import EffectiveAccessService, standalone_browser_enabled
@@ -37,6 +39,7 @@ from app.services.portal_role_sync import (
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.storage_allocation_ledger import DELEGATED_REQUEST_PREFIX, PENDING_STATES
 from app.services.ui_groups_service import UiGroupsService
+from app.services.user_avatar_service import UserAvatarService
 from app.services.user_update_service import UserUpdateService
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.rgw_identifiers import validate_rgw_account_name
@@ -256,10 +259,46 @@ class OrganizationDelegationService:
 
     def _member_out(self, user: User, organization_id: int) -> OrganizationMember:
         return OrganizationMember(
-            id=user.id, name=user.full_name or user.email, is_active=user.is_active,
+            id=user.id, name=user.full_name or user.email, email=user.email, full_name=user.full_name,
+            avatar=UserAvatarService(self.db).descriptor(user), is_active=user.is_active,
             can_disable=user.is_active and user.role in (UserRole.UI_USER, UserRole.UI_NONE)
             and not self._provider_manages_member(user, organization_id),
         )
+
+    def create_member(self, organization_id: int, payload: DelegatedMemberCreate) -> OrganizationMember:
+        """Create a local ``ui_user`` member owned by the delegated organization.
+
+        The delegate chooses the identity and the initial password only: the
+        role is fixed, the organization comes from the delegated scope, and no
+        group or workspace association is applied. Email uniqueness stays
+        global so a delegate can never claim an existing platform identity.
+        """
+        organization = self.organization(organization_id)
+        if not organization.is_active:
+            raise ResourceConflictError("The organization is inactive.")
+        validate_password_policy(payload.password)
+        password_hash = get_password_hash(payload.password)
+
+        def persist(db: Session) -> OrganizationMember:
+            service = OrganizationDelegationService(db, self.actor_id)
+            organization = service.organization(organization_id, locked=True)
+            if not organization.is_active:
+                raise ResourceConflictError("The organization is inactive.")
+            if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
+                raise ValueError("User already exists")
+            user = User(
+                email=payload.email,
+                full_name=payload.full_name,
+                hashed_password=password_hash,
+                is_active=True,
+                role=UserRole.UI_USER.value,
+                organization_id=organization_id,
+            )
+            db.add(user)
+            db.flush()
+            return service._member_out(user, organization_id)
+
+        return run_replayable_db_unit(self.db, persist)
 
     def disable_member(self, organization_id: int, user_id: int) -> OrganizationMember:
         self.organization(organization_id)

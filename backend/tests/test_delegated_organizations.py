@@ -13,19 +13,20 @@ from app.db import (
     AuditLog, AuthSession, CostModel, CostStorageDaily, CostUsageDaily, Organization, QuotaUsageHourly,
     S3Account, S3Session, S3User, StorageAllocation, StorageAllocationOperation,
     StorageEndpoint, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3User, User, UserOrganizationAdminGrant,
-    UserS3Account, UserUiGroup,
+    UserS3Account, UserS3User, UserUiGroup,
 )
 from app.main import app
 from app.routers.dependencies import get_current_ui_admin
 from app.services import storage_allocation_quota_service as quota_service
 from app.services import storage_allocation_deletion_service as deletion_service
+from app.services import storage_allocation_provisioning_service as provisioning_service
 from app.services.api_token_service import ApiTokenService
 from app.services.app_settings_service import load_app_settings_for_db, save_app_settings_for_db
 from app.services.auth_session_service import AuthSessionService
 from app.services.audit_service import AuditService
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.organization_allocation_alert_service import OrganizationAllocationAlertService
-from app.services.storage_allocation_ledger import allocation_budget
+from app.services.storage_allocation_ledger import allocation_budget, finish_allocation_operation
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
 from tests.storage_endpoint_features import persisted_endpoint_features
@@ -226,6 +227,133 @@ def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db
     assert client.get(f"/api/organizations/{a.id}/users/{other.id}/grants", headers=headers).status_code == 404
     assert client.get(f"/api/organizations/{a.id}/users/{delegate.id}/grants", headers=headers).status_code == 404
     assert client.get(f"/api/organizations/{c.id}/users/{member.id}/grants", headers=headers).status_code == 404
+
+
+def test_delegate_creates_local_member_with_fixed_role(client, db_session, orgs):
+    (a, b, c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user,
+     delegate, _provider, _member, _other, _group, _protected) = orgs
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    payload = {"email": "new.member@example.com", "full_name": "New member", "password": "correct horse battery staple"}
+    # A sensitive mutation without the CSRF/origin headers is refused.
+    assert client.post(f"{base}/users", json=payload).status_code == 403
+    # The payload cannot carry a role, an organization, a status, or associations.
+    for index, forged in enumerate((
+        {"role": "ui_admin"}, {"organization_id": b.id}, {"is_active": False},
+        {"group_ids": [1]}, {"can_access_ceph_admin": True},
+    )):
+        body = {**payload, "email": f"forged-{index}@example.com", **forged}
+        assert client.post(f"{base}/users", headers=headers, json=body).status_code == 422, forged
+    # Password policy and global email uniqueness stay enforced.
+    weak = client.post(f"{base}/users", headers=headers, json={**payload, "email": "weak@example.com", "password": "short"})
+    assert weak.status_code == 400 and weak.json()["detail"] == "Password must be at least 12 characters long"
+    taken = User(email="taken@example.com", role="ui_user", organization_id=b.id)
+    db_session.add(taken)
+    db_session.commit()
+    duplicate = client.post(f"{base}/users", headers=headers, json={**payload, "email": taken.email})
+    assert duplicate.status_code == 400 and duplicate.json()["detail"] == "User already exists"
+    # Organizations without a delegation grant stay invisible.
+    assert client.post(f"/api/organizations/{c.id}/users", headers=headers, json=payload).status_code == 404
+    response = client.post(f"{base}/users", headers=headers, json=payload)
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert created["email"] == "new.member@example.com" and created["name"] == "New member"
+    assert created["full_name"] == "New member" and created["is_active"] is True and created["can_disable"] is True
+    assert created["avatar"]["initials"]
+    row = db_session.scalar(select(User).where(User.email == "new.member@example.com"))
+    assert row is not None and row.id == created["id"]
+    assert row.role == "ui_user" and row.organization_id == a.id and row.is_active is True
+    assert row.hashed_password and row.hashed_password != payload["password"]
+    # A new member never inherits a group or a workspace grant.
+    assert not db_session.scalars(select(UserUiGroup).where(UserUiGroup.user_id == row.id)).all()
+    assert not db_session.scalars(select(UserS3Account).where(UserS3Account.user_id == row.id)).all()
+    assert not db_session.scalars(select(UserS3User).where(UserS3User.user_id == row.id)).all()
+    detail = client.get(base, headers=headers).json()
+    listed = next(item for item in detail["users"] if item["id"] == row.id)
+    assert listed["email"] == "new.member@example.com" and listed["can_disable"] is True
+    logs = db_session.scalars(select(AuditLog).where(AuditLog.action == "organization_member_create")).all()
+    assert [log.user_id for log in logs] == [delegate.id]
+    assert logs[0].organization_id == a.id and logs[0].status == "success"
+    assert logs[0].audit_metadata["principal_id"] == row.id
+    assert payload["password"] not in str(logs[0].audit_metadata)
+
+
+def test_delegated_provisioning_passes_extended_fields(client, db_session, orgs, monkeypatch):
+    (a, _b, _c, alloc_a, _alloc_b, _account_a, _account_b, _rgw_user,
+     delegate, _provider, *_rest) = orgs
+    captured = []
+
+    class FakeAccountProvisioning:
+        def __init__(self, db):
+            self.db = db
+
+        def ensure_provisioned_account(self, payload, identifier, *, allocation_checkpoint=None):
+            captured.append(payload)
+            allocation_checkpoint.begin_creation()
+            resource = S3Account(
+                name=payload.name, rgw_account_id=identifier, rgw_user_uid=f"root-{identifier}",
+                storage_endpoint_id=payload.storage_endpoint_id, rgw_tenant=payload.rgw_tenant,
+                email=payload.email,
+            )
+            self.db.add(resource)
+            self.db.flush()
+            finish_allocation_operation(
+                self.db, alloc_a.id, allocation_checkpoint.operation_id,
+                resource_id=resource.id, observed_bytes=payload.quota_max_size_bytes,
+            )
+            self.db.commit()
+
+    class FakeUserProvisioning:
+        def __init__(self, db):
+            self.db = db
+
+        def create_user(self, payload, *, allocation_checkpoint=None):
+            captured.append(payload)
+            allocation_checkpoint.begin_creation()
+            resource = S3User(
+                name=payload.name, rgw_user_uid=payload.uid, storage_endpoint_id=payload.storage_endpoint_id,
+                rgw_tenant=payload.rgw_tenant, email=payload.email,
+                rgw_access_key="delegated-access-key", rgw_secret_key="delegated-secret-key",
+            )
+            self.db.add(resource)
+            self.db.flush()
+            finish_allocation_operation(
+                self.db, alloc_a.id, allocation_checkpoint.operation_id,
+                resource_id=resource.id, observed_bytes=payload.quota_max_size_bytes,
+            )
+            self.db.commit()
+
+    monkeypatch.setattr(provisioning_service, "S3AccountProvisioningService", FakeAccountProvisioning)
+    monkeypatch.setattr(provisioning_service, "S3UserProvisioningService", FakeUserProvisioning)
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}/allocations/{alloc_a.id}"
+    response = client.post(f"{base}/accounts", headers=headers, json={
+        "name": "Delegated account", "description": "Extended fields", "quota_bytes": 20,
+        "email": "contact@example.com", "quota_max_objects": 5, "request_id": str(uuid4()),
+    })
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["state"] == "confirmed" and result["action"] == "provision" and result["rgw_tenant"] == ""
+    account_payload = captured[-1]
+    assert account_payload.name == "Delegated account" and account_payload.description == "Extended fields"
+    assert account_payload.email == "contact@example.com" and account_payload.quota_max_objects == 5
+    assert account_payload.storage_endpoint_id == alloc_a.storage_endpoint_id and account_payload.rgw_tenant == ""
+    logs = db_session.scalars(select(AuditLog).where(AuditLog.action == "allocation_provision")).all()
+    assert [log.user_id for log in logs] == [delegate.id]
+    response = client.post(f"{base}/s3-users", headers=headers, json={
+        "name": "Delegated user", "quota_bytes": 5, "email": "rgw-user@example.com",
+        "quota_max_objects": 0, "request_id": str(uuid4()),
+    })
+    assert response.status_code == 200, response.text
+    user_payload = captured[-1]
+    assert user_payload.email == "rgw-user@example.com" and user_payload.quota_max_objects == 0
+    # The durable intent owns the RGW user UID; the delegate only chooses a display name.
+    assert user_payload.uid and user_payload.uid != "Delegated user"
+    # A delegate can never choose the RGW identity of an allocated user.
+    forged = client.post(f"{base}/s3-users", headers=headers, json={
+        "name": "Forged user", "quota_bytes": 1, "uid": "custom-uid", "request_id": str(uuid4()),
+    })
+    assert forged.status_code == 422
 
 
 @pytest.mark.parametrize("revoke_during", ["claim", "preflight"])

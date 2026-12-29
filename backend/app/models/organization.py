@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, EmailStr, Field, StringConstraints
 
 from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel
@@ -113,6 +113,9 @@ class OrganizationDetail(OrganizationSummary):
 
 
 class OrganizationMember(OrganizationPrincipal):
+    email: str
+    full_name: str | None = None
+    avatar: UserAvatar | None = None
     is_active: bool
     can_disable: bool
 
@@ -139,6 +142,19 @@ class DelegatedGroupWrite(ApiModel):
     name: OrganizationName
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
     user_ids: list[Annotated[int, Field(gt=0)]] | None = None
+
+
+class DelegatedMemberCreate(ApiModel):
+    """Delegated local member creation: the role stays fixed to ``ui_user``.
+
+    The provider remains the only authority for identity reactivation and for
+    federated or privileged identities, so the payload cannot carry a role,
+    an organization, or any association (ApiModel rejects unknown fields).
+    """
+
+    email: EmailStr
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] | None = None
+    password: str
 
 
 class DelegatedAccountGrant(ApiModel):
@@ -211,6 +227,10 @@ class AllocationQuotaWrite(AllocationMutation):
 class DelegatedProvision(AllocationQuotaWrite):
     name: OrganizationName
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    email: EmailStr | None = None
+    # The delegated s3 user UID stays system-owned (ApiModel rejects a uid);
+    # only display-level metadata may come from the delegate payload.
+    quota_max_objects: Annotated[int, Field(strict=True, ge=0)] | None = None
 
 
 class DelegatedResourceWrite(ApiModel):
