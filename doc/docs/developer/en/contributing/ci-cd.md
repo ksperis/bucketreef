@@ -34,6 +34,7 @@ integration and changes to CI select all relevant checks conservatively.
 | Web pipeline on main, `CI_MODE=docs` | Strict docs build, screenshot inventory and Cloudflare deployment only |
 | Web pipeline on main, `CI_MODE=recover-release` | Recover GitLab metadata for an existing public release only |
 | Web pipeline on main, `CI_MODE=bootstrap-release-bundles` | Create the immutable OCI bundle package from an already-published stable tag; requires `BUNDLE_BOOTSTRAP_VERSION=X.Y.Z` |
+| Web pipeline on main, `CI_MODE=release-history` | Preview the historical GitHub/GitLab release catalog, or apply it when `RELEASE_HISTORY_APPLY=true`; never builds images or edits tags |
 
 Release preparation compares version fields across the actual push
 (`CI_COMMIT_BEFORE_SHA`), checks consistency/changelog and requires numeric

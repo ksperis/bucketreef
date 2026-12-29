@@ -168,7 +168,7 @@ and spacing rather than mirroring the application's workspace density.
 ## Compact settings tokens
 
 `components/settings/compactSettings.css` owns the opt-in settings geometry:
-`--settings-content-width` (1120px), `--settings-title-width` (190px),
+`--settings-content-width` (1120px), `--settings-title-width` (230px),
 `--settings-section-gap` (12px top/bottom), `--settings-column-gap` (16px),
 `--settings-row-height` (40px minimum, about 48–52px for a short label and
 description), `--settings-row-padding` (6px) and

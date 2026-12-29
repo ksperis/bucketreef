@@ -14,6 +14,8 @@
 - Portal
 - Browser
 - Ceph Admin
+- Storage Ops
+- Organization
 - Internal cron endpoints
 
 ## Feature gating

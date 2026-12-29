@@ -25,6 +25,8 @@ It can also be used solely through the integrated S3 browser for direct object a
 - **Browser**: direct object operations.
 - **Portal**: explicit self-service workspace backed by RGW IAM.
 - **Ceph-admin**: Ceph RGW cluster-wide administration.
+- **Storage Ops**: cross-context operational bucket tooling.
+- **Organization**: delegated administration for explicitly granted organizations.
 
 ## Workspace features
 
@@ -61,6 +63,18 @@ It can also be used solely through the integrated S3 browser for direct object a
 - Self-service dashboard for eligible Ceph RGW accounts with IAM enabled.
 - Access is explicit per account with `portal_user` or `portal_manager`.
 - `/manager` access remains separate and still requires account admin/root links.
+
+### Storage Ops
+
+- Operate buckets across execution contexts under an explicit operational target scope.
+- Run integrity checks, purges, and usage collection on authorized buckets only.
+- Keep bucket UI tags consistent from a single operational surface.
+
+### Organization
+
+- Delegate administration for organizations with an explicit grant.
+- Manage scoped local members, UI groups, and workspace grants.
+- Report allocation capacity read-only; the organization selector never changes the S3 execution context.
 
 ## QuickStart
 

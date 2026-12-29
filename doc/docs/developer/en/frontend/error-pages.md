@@ -2,8 +2,8 @@
 
 `ErrorState` is the shared page-level error view. It uses the application theme,
 shared buttons and disclosure, and three transparent octopus illustrations.
-The copy catalog currently supplies English and French, with English fallback
-for other interface languages. Do not insert raw exception text into its title
+The copy catalog currently supplies English, French, and Simplified Chinese,
+with English fallback for other interface languages. Do not insert raw exception text into its title
 or description.
 
 ## Placement

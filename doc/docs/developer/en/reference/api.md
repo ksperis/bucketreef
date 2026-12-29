@@ -25,6 +25,7 @@ documented integration endpoints keep their own compatibility guarantees.
 | `/api/browser` | object operators | Bucket/object browsing for the selected execution context. |
 | `/api/ceph-admin` | Ceph admins | Endpoint-scoped RGW Admin Ops workflows. |
 | `/api/storage-ops` | storage operators | Cross-context operational bucket views and actions. |
+| `/api/organizations` | delegated organization admins | Organization-scoped members, groups, grants, and allocation operations for explicitly granted organizations. |
 | `/api/internal` | schedulers/automation | Cron-only endpoints protected by `INTERNAL_CRON_TOKEN`. |
 
 ## First-administrator bootstrap

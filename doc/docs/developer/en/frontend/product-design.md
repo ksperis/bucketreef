@@ -445,7 +445,8 @@ The default rendering remains unchanged for existing settings consumers.
   choices. Retain drafts on failure and protect dialog closure, tab changes,
   route navigation and browser history with the shared confirmation pattern.
 - Translate the profile header, two personal tabs, dialogs, errors and
-  accessible controls using `useI18n` in English, French and German. Preserve
+  accessible controls using `useI18n` in English, French, German and
+  Simplified Chinese. Preserve
   automatic language selection. Use `Intl` for local dates, numbers and plurals.
   Classify security errors before translating their display text.
 - Explain actual revocation effects, including the current session and personal
@@ -718,8 +719,10 @@ translated or long text at the shared compact KPI scale documented in
 `WorkspaceDashboardStorageOverview` for the common storage presentation;
 callers own calculations, formatting, chart points and unavailable states.
 `wrapHeading` permits action/title wrapping on adopting cards without changing
-other compact panels. Navigation, health and data-type cards opt in separately.
-Portal retains its existing three languages; other dashboards remain English.
+other compact panels. Navigation, health and data-type cards opt in separately. Card copy follows
+each surface localization boundary: Portal inline messages and the Admin,
+Manager, Browser and Ceph Admin catalogs supply English, French, German and
+Simplified Chinese.
 
 Manager and Portal align card heights within each responsive row through the
 shared `ui-dashboard-equal-row` / `ui-dashboard-equal-cell` classes documented
