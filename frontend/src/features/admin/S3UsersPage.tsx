@@ -44,6 +44,9 @@ import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { equalSettings, useSettingsBaseline } from "../../components/settings/useSettingsDraft";
+import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
+import { settingsLabels } from "../../components/settings/settingsLabels";
+import { useI18n } from "../../i18n";
 import { useTagCatalog } from "../../hooks/useTagCatalog";
 import useLazyListLoader from "../../hooks/useLazyListLoader";
 import { extractApiError } from "../../utils/apiError";
@@ -89,6 +92,8 @@ type EditTab = "general" | "ui_access" | "keys" | "settings" | "manager";
 export default function S3UsersPage() {
   const showBrowserRights = useShowBrowserRights();
   const { intlLocale, text: adminText } = useAdminI18n();
+  const { t } = useI18n();
+  const discardLabels = settingsLabels(t);
   const adminBreadcrumbs = useAdminPageBreadcrumbs();
   const { generalSettings } = useGeneralSettings();
   const managedTenantCreationEnabled = generalSettings.allow_managed_rgw_tenant_creation;
@@ -712,6 +717,15 @@ export default function S3UsersPage() {
 
   return (
     <div className={workflowPageHostClass(Boolean(editingUser))}>
+      <SettingsNavigationGuard title={discardLabels.discardTitle} description={discardLabels.discardDescription}
+        cancelLabel={discardLabels.keepEditing} confirmLabel={discardLabels.discard}
+        dirty={(showCreateModal && createDraftDirty) || (showImportModal && importDraftDirty) || editDirty}
+        discardDisabled={creating || importBusy || editBusy}
+        onDiscard={() => {
+          if (showCreateModal) setShowCreateModal(false);
+          if (showImportModal) setShowImportModal(false);
+          if (editingUser) closeEditModal();
+        }} />
       <PageHeader actionPresentation="listing"
         title={adminText("RGW Users")}
         description={adminText("Manage standalone RGW users for direct access to Manager.")}

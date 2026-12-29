@@ -59,6 +59,9 @@ import {
 } from "../shared/s3ConnectionFormModel";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { useSettingsBaseline } from "../../components/settings/useSettingsDraft";
+import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
+import { settingsLabels } from "../../components/settings/settingsLabels";
+import { useI18n } from "../../i18n";
 import { useAdminI18n } from "./adminI18n";
 import useAdminAssociationPickerState from "./useAdminAssociationPickerState";
 import useAdminPaginationState from "./useAdminPaginationState";
@@ -75,6 +78,8 @@ type EditTab = "general" | "ui_access";
 export default function S3ConnectionsPage() {
   const showBrowserRights = useShowBrowserRights();
   const { text: adminText } = useAdminI18n();
+  const { t } = useI18n();
+  const discardLabels = settingsLabels(t);
   const adminBreadcrumbs = useAdminPageBreadcrumbs();
   const { generalSettings } = useGeneralSettings();
   const { runWithStepUp, verificationDialog } = useRecentWebAuthnStepUp();
@@ -573,6 +578,14 @@ export default function S3ConnectionsPage() {
 
   return (
     <div className={workflowPageHostClass(showCreateModal || Boolean(editing))}>
+      <SettingsNavigationGuard title={discardLabels.discardTitle} description={discardLabels.discardDescription}
+        cancelLabel={discardLabels.keepEditing} confirmLabel={discardLabels.discard}
+        dirty={(showCreateModal && createDraftDirty) || (Boolean(editing) && editDraftDirty)}
+        discardDisabled={creating || editBusy}
+        onDiscard={() => {
+          if (showCreateModal) setShowCreateModal(false);
+          if (editing) closeEditModal();
+        }} />
       <PageHeader actionPresentation="listing"
         title={adminText("S3 Connections")}
         description={adminText("Credential-based S3 contexts assigned to linked UI users and groups.")}
