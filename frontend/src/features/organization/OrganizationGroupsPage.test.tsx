@@ -64,6 +64,13 @@ function renderGroups() {
   );
 }
 
+/** One inventory row holds the name, the description and the member stack. */
+function row(name: string): HTMLElement {
+  const cell = screen.getByText(name, { exact: true }).closest("tr");
+  expect(cell).not.toBeNull();
+  return cell!;
+}
+
 describe("OrganizationGroupsPage", () => {
   beforeEach(() => {
     mocks.organization = {
@@ -93,11 +100,23 @@ describe("OrganizationGroupsPage", () => {
     renderGroups();
 
     expect(await screen.findByText("Lab group")).toBeVisible();
-    expect(screen.getByText(/Lab member/)).toBeVisible();
+    expect(row("Lab group").textContent).toContain("Lab access");
+    expect(row("Lab group").textContent).toContain("Lab member");
     expect(screen.getByText("Protected group")).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "New group" })).toBeVisible();
+  });
+
+  it("narrows the list with the search box", async () => {
+    const user = userEvent.setup();
+    renderGroups();
+
+    await screen.findByText("Lab group");
+    await user.type(screen.getByPlaceholderText("Search by name or description"), "protected");
+    expect(screen.getByText("Protected group")).toBeVisible();
+    expect(screen.queryByText("Lab group")).toBeNull();
+    expect(screen.getByText("1 entry")).toBeVisible();
   });
 
   it("shows the empty groups state", async () => {
@@ -131,10 +150,8 @@ describe("OrganizationGroupsPage", () => {
     const user = userEvent.setup();
     renderGroups();
 
-    const rows = await screen.findAllByRole("listitem");
-    const protectedRow = rows.find((row) => row.textContent?.includes("Protected group"));
-    expect(protectedRow).toBeDefined();
-    await user.click(within(protectedRow as HTMLElement).getByRole("button", { name: "Edit" }));
+    await screen.findByText("Protected group");
+    await user.click(within(row("Protected group")).getByRole("button", { name: "Edit" }));
 
     expect(await screen.findByRole("heading", { name: "Edit group" })).toBeVisible();
     expect(screen.getByLabelText("Group name")).toHaveValue("Protected group");
@@ -156,9 +173,8 @@ describe("OrganizationGroupsPage", () => {
     const user = userEvent.setup();
     renderGroups();
 
-    const rows = await screen.findAllByRole("listitem");
-    const editableRow = rows.find((row) => row.textContent?.includes("Lab group"));
-    await user.click(within(editableRow as HTMLElement).getByRole("button", { name: "Edit" }));
+    await screen.findByText("Lab group");
+    await user.click(within(row("Lab group")).getByRole("button", { name: "Edit" }));
     expect(await screen.findByRole("heading", { name: "Edit group" })).toBeVisible();
 
     await user.clear(screen.getByLabelText("Group name"));
