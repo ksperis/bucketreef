@@ -69,7 +69,10 @@ describe("OrganizationGroupsPage", () => {
     mocks.organization = {
       ...summary(1, "Research"),
       allocations: [],
-      users: [{ id: 7, name: "Lab member", is_active: true, can_disable: true }],
+      users: [{
+        id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
+        is_active: true, can_disable: true,
+      }],
       groups: [editableGroup, providerGroup],
       can_provision_accounts: true,
       can_provision_s3_users: false,

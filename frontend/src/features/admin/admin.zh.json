@@ -2168,7 +2168,6 @@
   "The catalogue is unavailable.": "目录不可用。",
   "User access": "用户访问权限",
   "principals": "主体",
-  "The provider creates and re-enables members.": "提供商创建并重新启用成员。",
   "Received grants": "收到的权限",
   "No workspace grants": "无工作区权限。",
   "Via {group}": "通过 {group}",
@@ -2189,5 +2188,9 @@
   "Unable to load RGW accounts.": "无法加载 RGW 账户。",
   "Unable to load RGW users.": "无法加载 RGW 用户。",
   "Open allocations": "打开分配",
-  "See allocation capacity and usage": "查看分配容量与使用情况"
+  "See allocation capacity and usage": "查看分配容量与使用情况",
+  "Create member": "创建成员",
+  "Search by name or email": "按名称或电子邮件检索",
+  "Unable to load members.": "无法加载成员。",
+  "The provider re-enables inactive members.": "提供商重新启用停用的成员。"
 }

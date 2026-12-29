@@ -36,7 +36,12 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
   }),
 }));
 
-const member: OrganizationMember = { id: 7, name: "Lab member", is_active: true, can_disable: true };
+function member(overrides: Partial<OrganizationMember> = {}): OrganizationMember {
+  return {
+    id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
+    is_active: true, can_disable: true, ...overrides,
+  };
+}
 
 const directGrant: OrganizationMemberGrant = {
   resource_kind: "account", resource_id: 3, resource_name: "Lab account",
@@ -71,6 +76,13 @@ function renderMembers() {
   );
 }
 
+/** One inventory row holds the identity, the email and the status. */
+function row(name: string): HTMLElement {
+  const cell = screen.getByText(name, { exact: true }).closest("tr");
+  expect(cell).not.toBeNull();
+  return cell!;
+}
+
 async function openDetail() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "View" }));
@@ -82,7 +94,7 @@ describe("OrganizationMembersPage", () => {
     mocks.organization = {
       ...summary(1, "Research"),
       allocations: [],
-      users: [member],
+      users: [member()],
       groups: [],
       can_provision_accounts: true,
       can_provision_s3_users: false,
@@ -90,7 +102,7 @@ describe("OrganizationMembersPage", () => {
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
     mocks.listOrganizationMemberGrants.mockImplementation(() => Promise.resolve([directGrant, inheritedGrant]));
-    mocks.clientPost.mockImplementation(() => Promise.resolve({ data: {} }));
+    mocks.clientPost.mockImplementation(() => Promise.resolve({ data: member({ id: 8 }) }));
   });
 
   afterEach(() => {
@@ -98,22 +110,101 @@ describe("OrganizationMembersPage", () => {
     vi.clearAllMocks();
   });
 
-  it("lists members with the provider-only creation message", async () => {
+  it("lists members with the identity, the email and the status", async () => {
     renderMembers();
 
-    expect(await screen.findByText("Lab member · Active")).toBeVisible();
-    expect(screen.getByText("The provider creates and re-enables members.")).toBeVisible();
+    expect(await screen.findByText("Lab member")).toBeVisible();
+    expect(row("Lab member").textContent).toContain("lab.member@example.com");
+    expect(row("Lab member").textContent).toContain("Active");
     expect(screen.getByRole("button", { name: "View" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Disable" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create member" })).toBeVisible();
   });
 
-  it("shows the empty members state", async () => {
+  it("shows the inactive status without a disable action", async () => {
+    mocks.organization!.users = [member({ is_active: false, can_disable: false })];
+    renderMembers();
+
+    expect(await screen.findByText("Inactive")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
+  });
+
+  it("narrows the list with the search box", async () => {
+    mocks.organization!.users = [
+      member(),
+      member({ id: 8, name: "Other member", email: "other@example.com", full_name: "Other member" }),
+    ];
+    const user = userEvent.setup();
+    renderMembers();
+
+    await screen.findByText("Lab member");
+    await user.type(screen.getByPlaceholderText("Search by name or email"), "other");
+    expect(screen.getByText("Other member")).toBeVisible();
+    expect(screen.queryByText("Lab member")).toBeNull();
+    expect(screen.getByText("1 entry")).toBeVisible();
+  });
+
+  it("shows the empty members state with the creation action", async () => {
     mocks.organization!.users = [];
     renderMembers();
 
     expect(await screen.findByText("No members")).toBeVisible();
-    expect(screen.getByText("The provider creates and re-enables members.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create member" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "View" })).toBeNull();
+  });
+
+  it("creates a local member with the delegate-chosen password", async () => {
+    const user = userEvent.setup();
+    renderMembers();
+
+    await user.click(await screen.findByRole("button", { name: "Create member" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create member" });
+    expect(within(dialog).getByText("Create the UI user with a BucketReef password.")).toBeVisible();
+    expect(within(dialog).getByText("At least 12 characters.")).toBeVisible();
+    await user.type(within(dialog).getByLabelText("Email"), "new.member@example.com");
+    await user.type(within(dialog).getByLabelText("Full name"), "New member");
+    await user.type(within(dialog).getByLabelText("Password"), "a-long-initial-password");
+    await user.click(within(dialog).getByRole("button", { name: "Create member" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/users", {
+        email: "new.member@example.com", full_name: "New member", password: "a-long-initial-password",
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Create member" })).toBeNull();
+    });
+  });
+
+  it("blocks the creation submit until the email and the password are filled", async () => {
+    const user = userEvent.setup();
+    renderMembers();
+
+    await user.click(await screen.findByRole("button", { name: "Create member" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create member" });
+    const submit = () => within(dialog).getByRole("button", { name: "Create member" });
+    expect(submit()).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText("Email"), "new.member@example.com");
+    expect(submit()).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText("Password"), "a-long-initial-password");
+    expect(submit()).toBeEnabled();
+  });
+
+  it("surfaces a refused creation through the dialog error and keeps the dialog open", async () => {
+    mocks.clientPost.mockRejectedValue(new Error("User already exists"));
+    const user = userEvent.setup();
+    renderMembers();
+
+    await user.click(await screen.findByRole("button", { name: "Create member" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create member" });
+    await user.type(within(dialog).getByLabelText("Email"), "taken@example.com");
+    await user.type(within(dialog).getByLabelText("Password"), "a-long-initial-password");
+    await user.click(within(dialog).getByRole("button", { name: "Create member" }));
+
+    expect(await within(dialog).findByText("User already exists")).toBeVisible();
+    expect(mocks.clientPost).toHaveBeenCalledTimes(1);
   });
 
   it("shows direct and group-inherited grants in the member detail", async () => {
@@ -121,6 +212,7 @@ describe("OrganizationMembersPage", () => {
     const user = await openDetail();
 
     expect(await screen.findByRole("heading", { name: "Lab member" })).toBeVisible();
+    expect(screen.getByText("lab.member@example.com")).toBeVisible();
     expect(screen.getByText("Received grants")).toBeVisible();
     expect(await screen.findByText(/Lab account/)).toBeVisible();
     expect(screen.getByText(/Account administrator/)).toBeVisible();
@@ -134,6 +226,16 @@ describe("OrganizationMembersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "View" })).toBeVisible();
+  });
+
+  it("explains the provider-only reactivation for an inactive member", async () => {
+    mocks.organization!.users = [member({ is_active: false, can_disable: false })];
+    renderMembers();
+    const user = await openDetail();
+
+    expect(await screen.findByText("The provider re-enables inactive members.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back" }));
   });
 
   it("shows the empty grants state without any received grant", async () => {

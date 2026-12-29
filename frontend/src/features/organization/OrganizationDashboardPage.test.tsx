@@ -161,8 +161,14 @@ describe("OrganizationDashboardPage", () => {
       ...summary(1, "Research"),
       allocations: [allocation()],
       users: [
-        { id: 10, name: "Marie Curie", is_active: true, can_disable: true },
-        { id: 11, name: "Louis Leight", is_active: false, can_disable: false },
+        {
+          id: 10, name: "Marie Curie", email: "marie.curie@example.com", full_name: "Marie Curie", avatar: null,
+          is_active: true, can_disable: true,
+        },
+        {
+          id: 11, name: "Louis Leight", email: "louis.leight@example.com", full_name: "Louis Leight", avatar: null,
+          is_active: false, can_disable: false,
+        },
       ],
       groups: [
         { id: 20, name: "Lab alpha", description: null, user_ids: [10, 11], membership_editable: true },

@@ -55,7 +55,13 @@ export type OrganizationDetail = OrganizationSummary & {
   group_admins: OrganizationGroupPrincipal[];
 };
 
-export type OrganizationMember = OrganizationPrincipal & { is_active: boolean; can_disable: boolean };
+export type OrganizationMember = OrganizationPrincipal & {
+  email: string;
+  full_name: string | null;
+  avatar: UserAvatarDescriptor | null;
+  is_active: boolean;
+  can_disable: boolean;
+};
 export type OrganizationGroup = OrganizationPrincipal & {
   description: string | null;
   user_ids: number[];

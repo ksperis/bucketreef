@@ -80,7 +80,10 @@ function delegatedOrganization(id: number, name: string): DelegatedOrganization 
   return {
     ...organizationSummary(id, name),
     allocations: [],
-    users: [{ id: 11, name: "Member One", is_active: true, can_disable: true }],
+    users: [{
+      id: 11, name: "Member One", email: "member.one@example.com", full_name: "Member One", avatar: null,
+      is_active: true, can_disable: true,
+    }],
     groups: [],
     can_provision_accounts: true,
     can_provision_s3_users: false,

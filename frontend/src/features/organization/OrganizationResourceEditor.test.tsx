@@ -63,7 +63,10 @@ const allocation: StorageAllocation = {
 const organization: DelegatedOrganization = {
   id: 1, name: "Research", description: null, is_active: true,
   allocations: [allocation],
-  users: [{ id: 9, name: "Lab user", is_active: true, can_disable: false }],
+  users: [{
+    id: 9, name: "Lab user", email: "lab.user@example.com", full_name: "Lab user", avatar: null,
+    is_active: true, can_disable: false,
+  }],
   groups: [],
   can_provision_accounts: true, can_provision_s3_users: false,
 };

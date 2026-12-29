@@ -105,10 +105,11 @@ test("switches between explicitly delegated organizations without exposing an un
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(main.getByText("Lab users updated")).toBeVisible();
 
-  // The members page is scoped and explains the provider-only member lifecycle (D2).
+  // The members page is scoped and offers delegated local member creation (D2);
+  // reactivation stays provider-only.
   await nav.getByRole("link", { name: "Members", exact: true }).click();
   await expect(main.getByText("No members")).toBeVisible();
-  await expect(page.getByText("The provider creates and re-enables members.")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Create member" })).toBeVisible();
   await page.goto(new URL(page.url()).pathname);
   await expect(main.getByText("No members")).toBeVisible();
 

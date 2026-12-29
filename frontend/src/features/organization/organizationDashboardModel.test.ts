@@ -120,8 +120,14 @@ describe("organization dashboard model", () => {
   it("orders members and groups by name and counts memberships", () => {
     const org = organization({
       users: [
-        { id: 1, name: "Zoe", is_active: true, can_disable: true },
-        { id: 2, name: "Adam", is_active: false, can_disable: false },
+        {
+          id: 1, name: "Zoe", email: "zoe@example.com", full_name: "Zoe", avatar: null,
+          is_active: true, can_disable: true,
+        },
+        {
+          id: 2, name: "Adam", email: "adam@example.com", full_name: "Adam", avatar: null,
+          is_active: false, can_disable: false,
+        },
       ],
       groups: [
         { id: 3, name: "Lab B", description: null, user_ids: [1, 2], membership_editable: true },

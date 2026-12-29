@@ -2199,7 +2199,6 @@
   "The catalogue is unavailable.": "Le catalogue est indisponible.",
   "User access": "Accès utilisateur",
   "principals": "identités",
-  "The provider creates and re-enables members.": "Le fournisseur crée et réactive les membres.",
   "Received grants": "Droits reçus",
   "No workspace grants": "Aucun droit d’accès.",
   "Via {group}": "Via {group}",
@@ -2220,5 +2219,9 @@
   "Unable to load RGW accounts.": "Impossible de charger les comptes RGW.",
   "Unable to load RGW users.": "Impossible de charger les utilisateurs RGW.",
   "Open allocations": "Ouvrir les allocations",
-  "See allocation capacity and usage": "Voir la capacité et l’usage des allocations"
+  "See allocation capacity and usage": "Voir la capacité et l’usage des allocations",
+  "Create member": "Créer un membre",
+  "Search by name or email": "Rechercher par nom ou e-mail",
+  "Unable to load members.": "Impossible de charger les membres.",
+  "The provider re-enables inactive members.": "Le fournisseur réactive les membres inactifs."
 }
