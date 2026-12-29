@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 
 import Layout from "../Layout";
+import { useUnsavedChangesGuard } from "../useUnsavedChangesGuard";
 import { SIDEBAR_COMPACT_WIDTH, SIDEBAR_DEFAULT_WIDTH } from "../sidebarSizing";
 import { CLIENT_STORAGE_KEYS } from "../../utils/clientStorage";
 
@@ -351,5 +353,97 @@ describe("Layout", () => {
     expect(container.querySelector('[data-sidebar-variant="desktop"]')).not.toBeInTheDocument();
     expect(screen.getByTestId("layout-topbar")).toHaveAttribute("data-show-workspace-switcher", "true");
     expect(screen.getByText("Browser content")).toBeInTheDocument();
+  });
+
+  function renderMetricsWorkspace(content: React.ReactNode) {
+    return render(
+      <MemoryRouter initialEntries={["/metrics"]}>
+        <Routes>
+          <Route
+            element={
+              <Layout
+                headerTitle="Manager"
+                navSections={[{ links: [{ to: "/metrics", label: "Metrics" }] }]}
+              />
+            }
+          >
+            <Route path="metrics" element={content} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  function CountingContent() {
+    const [count, setCount] = useState(0);
+    return (
+      <button type="button" onClick={() => setCount((current) => current + 1)}>
+        count:{count}
+      </button>
+    );
+  }
+
+  function DraftContent() {
+    const [draft, setDraft] = useState("");
+    useUnsavedChangesGuard({
+      hasUnsavedChanges: draft.length > 0,
+      onClose: () => setDraft(""),
+    });
+    return (
+      <label>
+        Draft
+        <input value={draft} onChange={(event) => setDraft(event.target.value)} />
+      </label>
+    );
+  }
+
+  function BusyDraftContent() {
+    useUnsavedChangesGuard({
+      hasUnsavedChanges: true,
+      disabled: true,
+      onClose: vi.fn(),
+    });
+    return <div>busy content</div>;
+  }
+
+  it("returns the page view to its initial state when the current navigation entry is clicked", () => {
+    renderMetricsWorkspace(<CountingContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "count:0" }));
+    expect(screen.getByRole("button", { name: "count:1" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+    expect(screen.getByRole("button", { name: "count:0" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
+  });
+
+  it("confirms before discarding unsaved changes when the current navigation entry is clicked", () => {
+    renderMetricsWorkspace(<DraftContent />);
+
+    fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "unsaved" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+    expect(screen.getByRole("dialog", { name: "Discard changes?" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Draft")).toHaveValue("unsaved");
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Draft")).toHaveValue("unsaved");
+
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Draft")).toHaveValue("");
+  });
+
+  it("keeps the page view when discarding is blocked by a running operation", () => {
+    renderMetricsWorkspace(<BusyDraftContent />);
+
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+    const dialog = screen.getByRole("dialog", { name: "Discard changes?" });
+    expect(within(dialog).getByRole("button", { name: "Discard changes" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByText("busy content")).toBeInTheDocument();
   });
 });

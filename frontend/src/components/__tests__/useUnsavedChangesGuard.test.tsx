@@ -4,6 +4,17 @@ import { useState } from "react";
 import { vi } from "vitest";
 import Modal from "../Modal";
 import { useUnsavedChangesGuard } from "../useUnsavedChangesGuard";
+import { useUnsavedViews } from "../unsavedViewRegistry";
+
+function UnsavedViewsProbe() {
+  const views = useUnsavedViews();
+  return (
+    <>
+      <span data-testid="unsaved-dirty">{String(views.dirty)}</span>
+      <span data-testid="unsaved-blocked">{String(views.blocked)}</span>
+    </>
+  );
+}
 
 function GuardHarness({ onClose = vi.fn() }: { onClose?: () => void }) {
   const [value, setValue] = useState("");
@@ -77,4 +88,50 @@ describe("useUnsavedChangesGuard", () => {
     expect(screen.getByRole("dialog", { name: "Discard changes?" })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("publishes the draft state to the shared unsaved-view registry", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <GuardHarness />
+        <UnsavedViewsProbe />
+      </>,
+    );
+
+    expect(screen.getByTestId("unsaved-dirty")).toHaveTextContent("false");
+    expect(screen.getByTestId("unsaved-blocked")).toHaveTextContent("false");
+
+    await user.type(screen.getByLabelText("Name"), "draft");
+    expect(screen.getByTestId("unsaved-dirty")).toHaveTextContent("true");
+    expect(screen.getByTestId("unsaved-blocked")).toHaveTextContent("false");
+  });
+
+  it("publishes the blocked state while the guard is disabled", () => {
+    render(
+      <>
+        <BusyGuardHarness />
+        <UnsavedViewsProbe />
+      </>,
+    );
+
+    expect(screen.getByTestId("unsaved-dirty")).toHaveTextContent("true");
+    expect(screen.getByTestId("unsaved-blocked")).toHaveTextContent("true");
+  });
 });
+
+function BusyGuardHarness() {
+  const guard = useUnsavedChangesGuard({
+    hasUnsavedChanges: true,
+    disabled: true,
+    onClose: vi.fn(),
+  });
+
+  return (
+    <Modal title="Busy editor" onClose={guard.requestClose}>
+      <button type="button" onClick={guard.requestClose}>
+        Cancel
+      </button>
+      {guard.confirmationDialog}
+    </Modal>
+  );
+}

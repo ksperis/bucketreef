@@ -372,6 +372,13 @@ or permissions validation.
   navigation and the icon state when collapsed.
 - Desktop sidebar compact/expanded state is a persisted client preference. Keep
   the active navigation entry scrolled into view in both states.
+- Clicking the sidebar entry of the current page returns that view to its list
+  state instead of doing nothing. The shared shell intercepts the plain primary
+  click, realigns the address bar with the link target when it carries a
+  different query (context or deep-link parameters), and remounts the page
+  content, which refetches the list and resets local filters and scroll. When a
+  registered editor holds unsaved changes, the shell asks for confirmation
+  first, and a running operation blocks the discard.
 - Topbar workspace/account/endpoint selectors use interactive shell controls
   only when they can change context. Fixed context values use the static shell
   presentation without hover, focus, or button semantics.
@@ -532,6 +539,11 @@ This is not a schema-driven form engine. `SettingsNavigationGuard` protects
 router navigation and browser unload, while `useSettingsCloseGuard` protects
 explicit cancellation. Register one route guard for the whole page, including
 any dialog subdraft, so a navigation asks only once.
+The guard hooks (`useUnsavedChangesGuard`, `useSettingsCloseGuard`,
+`SettingsNavigationGuard`) also publish their dirty and blocked state to the
+shared unsaved-view registry. The shell consumes that registry to offer the
+same discard confirmation when the user clicks the sidebar entry of the current
+page; a `disabled` guard blocks that shell confirmation.
 
 Admin UI User and Group editors share the same dirty state for explicit closing,
 route navigation and browser unload. Include pending association selections and

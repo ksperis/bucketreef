@@ -4,6 +4,7 @@
  */
 import { ReactNode, useCallback, useMemo, useState } from "react";
 import ConfirmActionDialog from "./ConfirmActionDialog";
+import { useUnsavedViewGuard } from "./unsavedViewRegistry";
 
 type UseUnsavedChangesGuardOptions = {
   hasUnsavedChanges: boolean;
@@ -29,6 +30,7 @@ export function useUnsavedChangesGuard({
   zIndexClass = "z-[70]",
 }: UseUnsavedChangesGuardOptions) {
   const [confirmingClose, setConfirmingClose] = useState(false);
+  useUnsavedViewGuard(hasUnsavedChanges, disabled);
 
   const requestClose = useCallback(() => {
     if (disabled) return;

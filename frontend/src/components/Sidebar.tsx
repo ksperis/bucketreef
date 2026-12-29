@@ -2,8 +2,8 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { matchPath, NavLink, useLocation } from "react-router-dom";
+import { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { matchPath, NavLink, parsePath, useLocation } from "react-router-dom";
 import { PRODUCT_NAME } from "../constants/product";
 import { resolveWorkspaceProfilePath } from "../navigation/workspacePages";
 import {
@@ -86,6 +86,13 @@ type SidebarProps = {
   variant?: "desktop" | "mobile";
   className?: string;
   onNavigate?: () => void;
+  /**
+   * Called for a plain primary click on a link whose pathname already matches
+   * the current location. The click is prevented (and the address bar realigned
+   * with the link target when it carries a different query), so the shell can
+   * reset the current view instead of re-navigating.
+   */
+  onSamePathNavigate?: () => void;
   compact?: boolean;
   onCollapseToggle?: () => void;
 };
@@ -119,6 +126,36 @@ function storedSidebarSectionState(
 function sidebarLinkMatchesPath(link: SidebarLink, pathname: string) {
   const path = link.to.split(/[?#]/, 1)[0] || "/";
   return Boolean(matchPath({ path, end: link.end ?? false }, pathname));
+}
+
+type SidebarSamePathNavigation = {
+  /**
+   * True when the link target carries a different query or hash than the
+   * current URL (for example a ?ctx= context or a ?edit= deep link), so the
+   * shell must realign the address bar before resetting the view.
+   */
+  syncUrl: boolean;
+};
+
+function resolveSamePathNavigation(
+  to: string,
+  location: { pathname: string; search: string; hash: string },
+): SidebarSamePathNavigation | null {
+  const parsed = parsePath(to);
+  if ((parsed.pathname ?? location.pathname) !== location.pathname) return null;
+  return {
+    syncUrl: (parsed.search ?? "") !== location.search || (parsed.hash ?? "") !== location.hash,
+  };
+}
+
+function isPlainPrimaryClick(event: ReactMouseEvent<HTMLAnchorElement>) {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }
 
 function CompactSidebarHint({
@@ -178,6 +215,7 @@ export default function Sidebar({
   variant = "desktop",
   className,
   onNavigate,
+  onSamePathNavigate,
   compact = false,
   onCollapseToggle,
 }: SidebarProps) {
@@ -188,6 +226,21 @@ export default function Sidebar({
   );
   const location = useLocation();
   const profilePath = resolveWorkspaceProfilePath(location.pathname);
+  const handleNavigationClick = (event: ReactMouseEvent<HTMLAnchorElement>, to: string) => {
+    onNavigate?.();
+    if (!onSamePathNavigate) return;
+    if (!isPlainPrimaryClick(event)) return;
+    const samePath = resolveSamePathNavigation(to, location);
+    if (!samePath) return;
+    event.preventDefault();
+    if (samePath.syncUrl) {
+      // Realign the address bar without a router navigation: while a page-level
+      // unsaved-changes guard is dirty it would block the navigation, and the
+      // remounted view would otherwise re-read the deep-link query (?edit=).
+      window.history.replaceState(window.history.state, "", to);
+    }
+    onSamePathNavigate();
+  };
   const collapsedStorageKey = useMemo(
     () => sidebarSectionStorageKey(title, location.pathname),
     [location.pathname, title],
@@ -482,7 +535,7 @@ export default function Sidebar({
                                 <NavLink
                                   to={link.to}
                                   end={link.end}
-                                  onClick={onNavigate}
+                                  onClick={(event) => handleNavigationClick(event, link.to)}
                                   aria-label={compact ? compactLinkLabel(link) : undefined}
                                   className={({ isActive }) =>
                                     [baseLinkClasses, isActive ? activeLinkClasses : inactiveLinkClasses].join(" ")
@@ -530,7 +583,7 @@ export default function Sidebar({
           <CompactSidebarHint label={text("profile")}>
             <NavLink
               to={profilePath}
-              onClick={onNavigate}
+              onClick={(event) => handleNavigationClick(event, profilePath)}
               aria-label={text("profile")}
               className={({ isActive }) =>
                 `${baseLinkClasses} mx-auto w-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${isActive ? activeLinkClasses : inactiveLinkClasses}`
@@ -542,7 +595,7 @@ export default function Sidebar({
         ) : (
           <NavLink
           to={profilePath}
-          onClick={onNavigate}
+          onClick={(event) => handleNavigationClick(event, profilePath)}
           className={({ isActive }) =>
             `${baseLinkClasses} w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${isActive ? activeLinkClasses : inactiveLinkClasses}`
           }
