@@ -72,12 +72,26 @@ export default function StorageEndpointConnectionFields({
       </div>
     </SettingsSection>
     {form.provider === "ceph" && (
-      <SettingsSection title={text("rgwMultisite")} description={text("rgwMultisiteDescription")} presentation="compact">
+      <SettingsSection title={text("cephTopology")} description={text("cephTopologyDescription")} presentation="compact">
         <div className="settings-fields">
-          <SettingsItem title={text("enableRgwMultisiteEndpointSwitching")} compact action={<SettingsSwitch
-            ariaLabel={text("enableRgwMultisiteEndpointSwitching")} checked={form.multisite_enabled} disabled={readOnly}
-            onChange={value => setForm(previous => ({ ...previous, multisite_enabled: value }))} />} />
-          {form.multisite_enabled && <div className="settings-fields sm:grid-cols-2">
+          <fieldset aria-label={text("cephTopology")} className="min-w-0">
+            <legend className="settings-label mb-1">{text("topologyMode")}</legend>
+            {([
+              ["none", text("topologyNone"), text("topologyNoneDescription")],
+              ["standalone", text("topologyStandalone"), text("topologyStandaloneDescription")],
+              ["multisite", text("topologyMultisite"), text("topologyMultisiteDescription")],
+            ] as const).map(([value, title, description]) =>
+              <SettingsChoiceRow key={value} title={title} description={description} type="radio" name="ceph-topology"
+                checked={form.topology === value} disabled={readOnly}
+                onChange={() => setForm(previous => ({ ...previous, topology: value }))} />)}
+          </fieldset>
+          {form.topology === "standalone" && <div className="settings-fields sm:grid-cols-2">
+            <UiInput label={text("zoneId")} value={form.zone_id} readOnly={readOnly} required error={errors.zone_id}
+              placeholder={text("zoneIdPlaceholder")}
+              hint={text("zoneIdHint")}
+              onChange={event => setForm(previous => ({ ...previous, zone_id: event.target.value }))} />
+          </div>}
+          {form.topology === "multisite" && <div className="settings-fields sm:grid-cols-2">
             <UiInput label={text("realmId")} value={form.realm_id} readOnly={readOnly} error={errors.realm_id}
               placeholder={text("realmIdPlaceholder")}
               onChange={event => setForm(previous => ({ ...previous, realm_id: event.target.value }))} />

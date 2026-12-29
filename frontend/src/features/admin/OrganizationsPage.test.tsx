@@ -174,7 +174,7 @@ describe("OrganizationsPage", () => {
     expect(screen.getByRole("button", { name: "Add allocation" })).toBeDisabled();
   });
 
-  it("offers realm-scoped endpoints and disables scopes already allocated", async () => {
+  it("offers realm-scoped endpoints, disables allocated scopes, and explains ineligible topologies", async () => {
     const user = userEvent.setup();
     mocks.listStorageEndpoints.mockImplementation(() => Promise.resolve([
       { id: 21, name: "Zone one", endpoint_url: "https://z1.example.test", provider: "ceph", realm_id: "realm-one", zonegroup_id: "group-one", zone_id: "z1" },
@@ -182,6 +182,7 @@ describe("OrganizationsPage", () => {
       { id: 23, name: "Standalone zone", endpoint_url: "https://standalone.example.test", provider: "ceph", realm_id: null, zonegroup_id: null, zone_id: "zone-17" },
       { id: 24, name: "Partial topology", endpoint_url: "https://partial.example.test", provider: "ceph", realm_id: "realm-two", zonegroup_id: null, zone_id: "z9" },
       { id: 25, name: "Foreign provider", endpoint_url: "https://foreign.example.test", provider: "s3", realm_id: null, zonegroup_id: null, zone_id: null },
+      { id: 26, name: "Plain endpoint", endpoint_url: "https://plain.example.test", provider: "ceph", realm_id: null, zonegroup_id: null, zone_id: null },
     ]));
     renderPage(["/admin/organizations?organization_id=7"]);
 
@@ -193,9 +194,13 @@ describe("OrganizationsPage", () => {
       "Zone one (realm-one · group-one · z1)",
       "Zone two (realm-one · group-one · z2)",
       "Standalone zone (zone-17) — Already allocated",
+      "Partial topology — Partial identity",
+      "Plain endpoint — No topology declared",
     ]);
     expect(within(select).getByRole("option", { name: "Zone one (realm-one · group-one · z1)" })).toBeEnabled();
     expect(within(select).getByRole("option", { name: /Standalone zone/ })).toBeDisabled();
+    expect(within(select).getByRole("option", { name: /Partial topology/ })).toBeDisabled();
+    expect(within(select).getByRole("option", { name: /Plain endpoint/ })).toBeDisabled();
   });
 
   it("explains when no registered endpoint is eligible for allocations", async () => {
@@ -210,6 +215,8 @@ describe("OrganizationsPage", () => {
     expect(screen.getByText(
       "No eligible Ceph endpoint is registered. An allocation endpoint must declare a standalone zone, or a realm with its zonegroup and zone.",
     )).toBeVisible();
+    const select = screen.getByLabelText("S3 Endpoint");
+    expect(within(select).getByRole("option", { name: "Partial topology — Partial identity" })).toBeDisabled();
   });
 
   it("reports a refused deep link to an organization outside the provider scope", async () => {

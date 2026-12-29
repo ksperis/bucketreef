@@ -382,6 +382,14 @@ Branche : `wip-organizations-and-delegation`. Références :
 - L’interface fournisseur liste les deux formes admissibles avec leur
   périmètre, désactive les périmètres déjà alloués à l’organisation et
   explique l’absence d’endpoint admissible. Trois clés i18n (fr/de/zh).
+- Ergonomie de suite : le formulaire d’endpoint remplace l’interrupteur
+  « Activer le changement d’endpoint multisite » par un choix explicite de
+  topologie Ceph (aucune topologie déclarée / zone autonome / membre
+  multisite) — même payload soumis, validation backend inchangée, choix
+  reconstruit depuis les identités stockées. Le menu d’allocation liste
+  désormais tous les endpoints Ceph : les non admissibles y restent
+  visibles, désactivés avec la raison (« Aucune topologie déclarée »,
+  « Identité partielle ») ; deux clés i18n supplémentaires (fr/de/zh).
 - Le scénario fonctionnel
   `tests_ceph_functional/test_multisite_allocation_flow.py` qualified le
   périmètre realm sur un lab RGW multisite (unicité par realm ; cycle

@@ -31,11 +31,13 @@ type FeatureState = {
 
 export type FeaturesState = Record<FeatureKey, FeatureState>;
 
+export type StorageEndpointTopology = "none" | "standalone" | "multisite";
+
 export type FormState = {
   name: string;
   endpoint_url: string;
   region: string;
-  multisite_enabled: boolean;
+  topology: StorageEndpointTopology;
   realm_id: string;
   zonegroup_id: string;
   zone_id: string;
@@ -339,7 +341,7 @@ export function createEmptyForm(): FormState {
     name: "",
     endpoint_url: "",
     region: "",
-    multisite_enabled: false,
+    topology: "none",
     realm_id: "",
     zonegroup_id: "",
     zone_id: "",
@@ -410,6 +412,16 @@ export function resolveFeatureState(
   );
 }
 
+// Reconstruct the topology choice from the persisted identities. The backend
+// only accepts a zone alone (standalone) or the complete trio (multisite), so
+// any partial declaration reopens in the multisite shape for correction.
+function resolveEndpointTopology(endpoint: StorageEndpoint): StorageEndpointTopology {
+  if (endpoint.provider !== "ceph") return "none";
+  if (endpoint.realm_id && endpoint.zonegroup_id && endpoint.zone_id) return "multisite";
+  if (endpoint.zone_id && !endpoint.realm_id && !endpoint.zonegroup_id) return "standalone";
+  return endpoint.realm_id || endpoint.zonegroup_id || endpoint.zone_id ? "multisite" : "none";
+}
+
 export function createFormFromEndpoint(endpoint: StorageEndpoint): FormState {
   const runtimeIdentity = endpoint.service_identities.find(
     (identity) => identity.kind === "runtime",
@@ -430,9 +442,7 @@ export function createFormFromEndpoint(endpoint: StorageEndpoint): FormState {
     name: endpoint.name ?? "",
     endpoint_url: endpoint.endpoint_url ?? "",
     region: endpoint.region ?? "",
-    multisite_enabled: endpoint.provider === "ceph" && Boolean(
-      endpoint.realm_id || endpoint.zonegroup_id || endpoint.zone_id,
-    ),
+    topology: resolveEndpointTopology(endpoint),
     realm_id: endpoint.realm_id ?? "",
     zonegroup_id: endpoint.zonegroup_id ?? "",
     zone_id: endpoint.zone_id ?? "",

@@ -5,6 +5,7 @@
 ### Added
 
 - Add Organizations and Delegated Storage Administration as an opt-in pilot. Providers can allocate capacity on qualified standalone Ceph RGW zones or on fully qualified multisite realms, verify quotas and reconcile incomplete operations. Each allocation materializes its storage scope (zone or realm) so one organization holds a single allocation per scope. Scoped delegates can manage native resources, member access and usage reports from the Organization workspace.
+- Replace the endpoint form's multisite endpoint switching toggle with an explicit Ceph topology choice (no topology, standalone zone, or multisite member), and list ineligible Ceph endpoints disabled with their reason in the organization allocation menu.
 
 ### Fixed
 

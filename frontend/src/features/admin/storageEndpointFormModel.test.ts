@@ -130,12 +130,12 @@ describe("storage endpoint form model", () => {
     first.features.iam.enabled = false;
 
     expect(first.provider).toBe("ceph");
-    expect(first.multisite_enabled).toBe(false);
+    expect(first.topology).toBe("none");
     expect(first.verify_tls).toBe(true);
     expect(second.features.iam.enabled).toBe(true);
   });
 
-  it("derives the multisite switch from persisted Ceph topology metadata", () => {
+  it("reconstructs the topology choice from persisted Ceph topology metadata", () => {
     const features = buildFeaturesPayload(defaultFeaturesForProvider("ceph"));
     const endpoint = {
       id: 1,
@@ -169,12 +169,13 @@ describe("storage endpoint form model", () => {
     } satisfies StorageEndpoint;
 
     expect(createFormFromEndpoint(endpoint)).toEqual(expect.objectContaining({
-      multisite_enabled: true,
+      topology: "multisite",
       admin_access_key: "",
       admin_secret_key: "",
       has_admin_secret: true,
     }));
-    expect(createFormFromEndpoint({ ...endpoint, realm_id: null, zonegroup_id: null, zone_id: null }).multisite_enabled).toBe(false);
-    expect(createFormFromEndpoint({ ...endpoint, realm_id: null, zonegroup_id: null }).multisite_enabled).toBe(true);
+    expect(createFormFromEndpoint({ ...endpoint, realm_id: null, zonegroup_id: null, zone_id: null }).topology).toBe("none");
+    expect(createFormFromEndpoint({ ...endpoint, realm_id: null, zonegroup_id: null }).topology).toBe("standalone");
+    expect(createFormFromEndpoint({ ...endpoint, zonegroup_id: null }).topology).toBe("multisite");
   });
 });

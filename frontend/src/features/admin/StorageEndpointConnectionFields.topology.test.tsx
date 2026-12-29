@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import StorageEndpointConnectionFields from "./StorageEndpointConnectionFields";
 import { createEmptyForm } from "./storageEndpointFormModel";
 
-describe("StorageEndpointConnectionFields RGW multisite", () => {
-  it("hides topology fields until multisite endpoint switching is enabled", async () => {
+describe("StorageEndpointConnectionFields Ceph topology", () => {
+  it("declares the topology explicitly: none, standalone zone, or multisite member", async () => {
     const user = userEvent.setup();
 
     function Fields() {
@@ -28,15 +28,21 @@ describe("StorageEndpointConnectionFields RGW multisite", () => {
 
     render(<Fields />);
 
-    const multisiteSwitch = screen.getByRole("switch", { name: "Enable multisite endpoint switching" });
-    expect(multisiteSwitch).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /No topology declared/ })).toBeChecked();
     expect(screen.queryByLabelText("Realm ID")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Zonegroup ID")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Zone ID")).not.toBeInTheDocument();
 
-    await user.click(multisiteSwitch);
+    await user.click(screen.getByRole("radio", { name: /Standalone zone/ }));
 
-    expect(multisiteSwitch).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Standalone zone/ })).toBeChecked();
+    expect(screen.getByLabelText("Zone ID")).toBeRequired();
+    expect(screen.queryByLabelText("Realm ID")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Zonegroup ID")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /Multisite member/ }));
+
+    expect(screen.getByRole("radio", { name: /Multisite member/ })).toBeChecked();
     expect(screen.getByLabelText("Zone ID")).toBeRequired();
     expect(screen.getByLabelText("Realm ID")).not.toBeRequired();
     expect(screen.getByLabelText("Zonegroup ID")).not.toBeRequired();

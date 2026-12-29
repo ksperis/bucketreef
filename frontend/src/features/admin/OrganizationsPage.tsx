@@ -38,12 +38,18 @@ type OrganizationEditorTab = "general" | "members" | "allocations";
 
 // Mirror the backend allocation admission rules: a standalone zone endpoint
 // scopes by zone; a fully qualified multisite endpoint scopes by realm.
+// Ineligible Ceph endpoints stay listed in the allocation menu, disabled with
+// the reason, so the admission rule is visible at the point of use.
 function allocationEndpointScope(endpoint: StorageEndpoint): { kind: "zone" | "realm"; key: string } | null {
   if (endpoint.provider !== "ceph") return null;
   if (endpoint.realm_id) {
     return endpoint.zonegroup_id && endpoint.zone_id ? { kind: "realm", key: endpoint.realm_id } : null;
   }
   return endpoint.zone_id && !endpoint.zonegroup_id ? { kind: "zone", key: endpoint.zone_id } : null;
+}
+
+function allocationIneligibilityReason(endpoint: StorageEndpoint): "No topology declared" | "Partial identity" {
+  return endpoint.realm_id || endpoint.zonegroup_id || endpoint.zone_id ? "Partial identity" : "No topology declared";
 }
 
 function allocationScopeLabel(scope: { kind: "zone" | "realm"; key: string }, endpoint: StorageEndpoint): string {
@@ -111,7 +117,7 @@ export default function OrganizationsPage() {
     ]).then(([organizations, storageEndpoints, organization]) => {
       if (!active) return;
       setOrgs(organizations);
-      setEndpoints(storageEndpoints.filter((endpoint) => allocationEndpointScope(endpoint) !== null));
+      setEndpoints(storageEndpoints.filter((endpoint) => endpoint.provider === "ceph"));
       setDetail(organization);
       acceptForm(organization ? {
         name: organization.name, description: organization.description, is_active: organization.is_active,
@@ -237,7 +243,13 @@ export default function OrganizationsPage() {
                           <option value={0}>{text("Select")}</option>
                           {endpoints.map((endpoint) => {
                             const scope = allocationEndpointScope(endpoint);
-                            if (!scope) return null;
+                            if (!scope) {
+                              return (
+                                <option key={endpoint.id} value={endpoint.id} disabled>
+                                  {`${endpoint.name} — ${text(allocationIneligibilityReason(endpoint))}`}
+                                </option>
+                              );
+                            }
                             const allocated = detail.allocations.some(
                               (allocation) => allocation.scope_kind === scope.kind
                                 && allocation.scope_key === scope.key,
@@ -256,7 +268,7 @@ export default function OrganizationsPage() {
                           setCapacity("");
                         })}>{text("Add allocation")}</UiButton>
                       </div>
-                      {endpoints.length === 0 && (
+                      {!endpoints.some((endpoint) => allocationEndpointScope(endpoint) !== null) && (
                         <p className={uiMutedTextClass}>
                           {text("No eligible Ceph endpoint is registered. An allocation endpoint must declare a standalone zone, or a realm with its zonegroup and zone.")}
                         </p>

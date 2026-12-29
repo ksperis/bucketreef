@@ -118,7 +118,9 @@ the usual workspace associations.
 1. Create a named, active organization. In **General → Managed Tenants**, turn
    on **Organizations** when you are ready to enable delegated administration.
 2. Register each [qualified Ceph endpoint](../storage/backends/ceph-rgw.md#ceph-compatibility-for-storage-allocations)
-   and add a finite capacity allocation. An allocation scopes either a
+   and add a finite capacity allocation. The allocation menu lists every Ceph
+   endpoint: ineligible ones stay visible, disabled with their reason (no
+   topology declared or partial identity). An allocation scopes either a
    standalone zone or a multisite realm; an organization can have one
    allocation per backend endpoint and one per realm. Assigned capacity is the
    sum of confirmed native quotas; reserved capacity covers pending changes.

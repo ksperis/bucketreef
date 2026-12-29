@@ -17,16 +17,18 @@ export function buildStorageEndpointSubmission(form: FormState, editing: boolean
   const endpoint = aws ? awsS3EndpointForRegion(region) : form.endpoint_url.trim();
   if (!form.name.trim()) errors.name = "Endpoint name is required.";
   if (!endpoint) errors.endpoint_url = "Endpoint URL is required.";
-  const multisiteEnabled = form.provider === "ceph" && form.multisite_enabled;
-  const realmId = multisiteEnabled ? form.realm_id.trim() : "";
-  const zonegroupId = multisiteEnabled ? form.zonegroup_id.trim() : "";
-  const zoneId = multisiteEnabled ? form.zone_id.trim() : "";
-  if (multisiteEnabled) {
-    if (!zoneId) errors.zone_id = "Zone ID is required when RGW topology is declared.";
+  const topology = form.provider === "ceph" ? form.topology : "none";
+  const realmId = topology === "multisite" ? form.realm_id.trim() : "";
+  const zonegroupId = topology === "multisite" ? form.zonegroup_id.trim() : "";
+  const zoneId = topology === "none" ? "" : form.zone_id.trim();
+  if (topology === "multisite") {
+    if (!zoneId) errors.zone_id = "Zone ID is required when the RGW topology is declared.";
     if (realmId || zonegroupId) {
-      if (!realmId) errors.realm_id = "Realm ID is required when RGW multisite topology is declared.";
-      if (!zonegroupId) errors.zonegroup_id = "Zonegroup ID is required when RGW multisite topology is declared.";
+      if (!realmId) errors.realm_id = "Realm ID is required when the RGW multisite topology is declared.";
+      if (!zonegroupId) errors.zonegroup_id = "Zonegroup ID is required when the RGW multisite topology is declared.";
     }
+  } else if (topology === "standalone" && !zoneId) {
+    errors.zone_id = "Zone ID is required for a standalone zone.";
   }
   let latitude: number | null = null;
   let longitude: number | null = null;
