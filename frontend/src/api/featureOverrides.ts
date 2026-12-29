@@ -13,7 +13,7 @@
  * fields and the API dictionaries, at read and at write time.
  */
 
-export const ACCOUNT_FEATURE_KEYS = [
+const ACCOUNT_FEATURE_KEYS = [
   "bucket_quota_management",
   "access_key_metadata",
   "access_key_expiration",
@@ -26,7 +26,7 @@ export const ACCOUNT_FEATURE_KEYS = [
   "manager_browser_data_access",
 ] as const;
 
-export const USER_FEATURE_KEYS = [
+const USER_FEATURE_KEYS = [
   "bucket_quota_management",
   "ceph_s3_user_keys",
   "access_key_metadata",
@@ -40,7 +40,7 @@ export const USER_FEATURE_KEYS = [
   "manager_browser_data_access",
 ] as const;
 
-export const CONNECTION_FEATURE_KEYS = ["activity_history"] as const;
+const CONNECTION_FEATURE_KEYS = ["activity_history"] as const;
 
 export type AccountFeatureKey = (typeof ACCOUNT_FEATURE_KEYS)[number];
 export type UserFeatureKey = (typeof USER_FEATURE_KEYS)[number];
@@ -54,7 +54,7 @@ export type ConnectionFeatureOverrides = Partial<
   Record<ConnectionFeatureKey, boolean | null>
 >;
 
-export type AccountFeatureFields = {
+type AccountFeatureFields = {
   allow_bucket_quota_management: boolean | null;
   allow_access_key_metadata: boolean | null;
   allow_access_key_expiration: boolean | null;
@@ -67,11 +67,11 @@ export type AccountFeatureFields = {
   allow_manager_browser_data_access_for_all_admins: boolean | null;
 };
 
-export type UserFeatureFields = AccountFeatureFields & {
+type UserFeatureFields = AccountFeatureFields & {
   allow_access_key_management: boolean | null;
 };
 
-export type ConnectionFeatureFields = {
+type ConnectionFeatureFields = {
   allow_activity_history: boolean | null;
 };
 
