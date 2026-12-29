@@ -22,10 +22,9 @@ import {
   normalizeUploadPath,
 } from "./browserUtils";
 import type { OperationItem, UploadCandidate, UploadQueueItem } from "./browserTypes";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import { useBrowserI18n } from "./browserI18n";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 type UseBrowserUploadQueueOptions = {
   contextId: S3ExecutionContextSelector;

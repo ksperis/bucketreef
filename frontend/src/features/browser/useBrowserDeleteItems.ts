@@ -21,12 +21,11 @@ import {
   chunkItems,
   normalizePrefix,
 } from "./browserUtils";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import type { ListAllBrowserObjectsForPrefix } from "./useBrowserRecursiveObjectListing";
 import type { BrowserConfirmDialogRequest } from "./useBrowserConfirmDialog";
 import { useBrowserI18n } from "./browserI18n";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 type UseBrowserDeleteItemsOptions = {
   contextId: S3ExecutionContextSelector;

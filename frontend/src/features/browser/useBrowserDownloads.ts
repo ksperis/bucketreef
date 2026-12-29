@@ -32,12 +32,11 @@ import type {
   DownloadDetailStatus,
   OperationCompletionStatus,
 } from "./browserTypes";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import type { ListAllBrowserObjectsForPrefix } from "./useBrowserRecursiveObjectListing";
 import { useBrowserI18n } from "./browserI18n";
 import { useBrowserArchiveDownload } from "./useBrowserArchiveDownload";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 type UseBrowserDownloadsOptions = {
   contextId: S3ExecutionContextSelector;

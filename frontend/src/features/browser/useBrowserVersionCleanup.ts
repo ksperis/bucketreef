@@ -7,10 +7,9 @@ import type { BrowserRequestOptions } from "../../api/browserWorkspace";
 import type { S3ExecutionContextSelector } from "../../api/accountParams";
 import { cleanupObjectVersions } from "../../api/browserObjects";
 import type { OperationCompletionStatus } from "./browserTypes";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import { useBrowserI18n } from "./browserI18n";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 export type BrowserVersionCleanupDraft = {
   deleteOrphanMarkers: boolean;

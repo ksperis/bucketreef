@@ -31,10 +31,9 @@ import type { UploadQueueItem } from "./browserTypes";
 import { isLikelyCorsError } from "./browserUtils";
 import { browserTransferScope, createBrowserDirectFetch } from "./browserDirectTransfer";
 import type { BrowserUploadMode } from "./sseBrowserLogic";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import { useBrowserI18n } from "./browserI18n";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 type UseBrowserQueuedUploadOptions = {
   clearOperationController: OperationRegistry["clearOperationController"];

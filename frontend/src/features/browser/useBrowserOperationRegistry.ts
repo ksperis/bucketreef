@@ -251,3 +251,5 @@ export function useBrowserOperationRegistry() {
     updateOperation,
   };
 }
+
+export type BrowserOperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;

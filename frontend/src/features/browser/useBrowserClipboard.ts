@@ -47,12 +47,11 @@ import type {
   CopyDetailStatus,
 } from "./browserTypes";
 import { shortName } from "./browserUtils";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import type { ListAllBrowserObjectsForPrefix } from "./useBrowserRecursiveObjectListing";
 import { useBrowserI18n } from "./browserI18n";
 import { browserTransferScope, createBrowserDirectFetch } from "./browserDirectTransfer";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 type ClipboardTransferParameters = Parameters<
   typeof transferClipboardObjectBetweenContexts
 >[0];

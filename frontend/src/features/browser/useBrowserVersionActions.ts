@@ -13,10 +13,9 @@ import type { BrowserObjectVersion } from "../../api/browserContracts";
 import { formatBrowserOperationError } from "./browserOperationErrors";
 import type { OperationCompletionStatus } from "./browserTypes";
 import type { BrowserConfirmDialogRequest } from "./useBrowserConfirmDialog";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import { useBrowserI18n } from "./browserI18n";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 type UseBrowserVersionActionsOptions = {
   contextId: S3ExecutionContextSelector;

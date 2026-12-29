@@ -15,7 +15,7 @@ import {
 import { runWithConcurrency } from "../../utils/concurrency";
 import { dateTimeLocalInputToIsoString } from "../../utils/dateTime";
 import { roundedClampedPercentageOf } from "../../utils/numbers";
-import type { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
+import type { BrowserOperationRegistry as OperationRegistry } from "./useBrowserOperationRegistry";
 import type { ListAllBrowserObjectsForPrefix } from "./useBrowserRecursiveObjectListing";
 import type {
   BrowserItem,
@@ -28,7 +28,6 @@ import {
 } from "./browserUtils";
 import { useBrowserI18n, type BrowserTextFn } from "./browserI18n";
 
-type OperationRegistry = ReturnType<typeof useBrowserOperationRegistry>;
 
 export type BrowserBulkAttributesDraft = {
   applyAcl: boolean;
