@@ -8,7 +8,6 @@ import {
 } from "../../api/organizations";
 import { listStorageEndpoints, type StorageEndpoint } from "../../api/storageEndpoints";
 import { useRecentWebAuthnStepUp } from "../../auth/useRecentWebAuthnStepUp";
-import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import PageBanner from "../../components/PageBanner";
 import PageHeader from "../../components/PageHeader";
 import ToolbarSearchInput from "../../components/ToolbarSearchInput";
@@ -73,7 +72,6 @@ function allocationScopeLabel(scope: { kind: "zone" | "realm"; key: string }, en
 export default function OrganizationsPage() {
   const { text } = useAdminI18n();
   const breadcrumbs = useAdminPageBreadcrumbs();
-  const { generalSettings } = useGeneralSettings();
   const { runWithStepUp, verificationDialog } = useRecentWebAuthnStepUp();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const [params, setParams] = useSearchParams();
@@ -392,8 +390,7 @@ export default function OrganizationsPage() {
                     {detail.allocations.map((allocation) => (
                       <OrganizationAllocationPanel key={allocation.id} allocation={allocation}
                         path={`${allocationsPath}/${allocation.id}`}
-                        organizationId={detail.id} busy={busy} canProvision={detail.is_active && generalSettings.organizations_enabled}
-                        perform={perform} />
+                        organizationId={detail.id} busy={busy} perform={perform} />
                     ))}
                   </>
                 )}

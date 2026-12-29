@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   listStorageEndpoints: vi.fn(),
   clientPost: vi.fn(),
   clientDelete: vi.fn(),
-  organizationsEnabled: true,
 }));
 
 vi.mock("../../api/organizations", () => ({
@@ -39,10 +38,6 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
   }),
 }));
 
-vi.mock("../../components/GeneralSettingsContext", () => ({
-  useGeneralSettings: () => ({ generalSettings: { organizations_enabled: mocks.organizationsEnabled } }),
-}));
-
 vi.mock("./OrganizationPrincipalsPanel", () => ({
   default: ({ organization }: { organization: OrganizationDetail }) => (
     <div data-testid="principals-panel">{organization.name}</div>
@@ -50,8 +45,8 @@ vi.mock("./OrganizationPrincipalsPanel", () => ({
 }));
 
 vi.mock("./OrganizationAllocationPanel", () => ({
-  default: ({ allocation, canProvision }: { allocation: StorageAllocation; canProvision: boolean }) => (
-    <div data-testid="allocation-panel">{`${allocation.storage_endpoint_name}:${String(canProvision)}`}</div>
+  default: ({ allocation, path }: { allocation: StorageAllocation; path: string }) => (
+    <div data-testid="allocation-panel">{allocation.storage_endpoint_name}: {path}</div>
   ),
 }));
 
@@ -109,7 +104,6 @@ function renderPage(initialEntries = ["/admin/organizations"]) {
 
 describe("OrganizationsPage", () => {
   beforeEach(() => {
-    mocks.organizationsEnabled = true;
     mocks.listOrganizations.mockImplementation(() => Promise.resolve(paginated([
       summary(7, "Research", 1), summary(8, "Engineering", 0, false),
     ])));
@@ -190,7 +184,7 @@ describe("OrganizationsPage", () => {
     await user.click(screen.getByRole("tab", { name: "Members and administrators" }));
     expect(screen.getByTestId("principals-panel")).toHaveTextContent("Research");
     await user.click(screen.getByRole("tab", { name: "Allocations" }));
-    expect(screen.getByTestId("allocation-panel")).toHaveTextContent("Ceph canonical:true");
+    expect(screen.getByTestId("allocation-panel")).toHaveTextContent("Ceph canonical: /admin/organizations/7/allocations/17");
     expect(screen.getByRole("button", { name: "Add allocation" })).toBeDisabled();
   });
 
@@ -325,16 +319,5 @@ describe("OrganizationsPage", () => {
       expect(screen.getByTestId("location")).toHaveTextContent("/admin/organizations");
     });
     expect(await screen.findByText("Research")).toBeVisible();
-  });
-
-  it("keeps allocation provisioning disabled while the organizations feature is off", async () => {
-    const user = userEvent.setup();
-    mocks.organizationsEnabled = false;
-    mocks.getOrganization.mockImplementation((id: number) => Promise.resolve(id === 7 ? detail(7, "Research") : detail(id, `Org ${id}`)));
-    renderPage(["/admin/organizations?organization_id=7"]);
-
-    await screen.findByRole("heading", { name: "Research" });
-    await user.click(screen.getByRole("tab", { name: "Allocations" }));
-    expect(screen.getByTestId("allocation-panel")).toHaveTextContent("Ceph canonical:false");
   });
 });

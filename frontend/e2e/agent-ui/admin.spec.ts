@@ -80,15 +80,13 @@ test("switches between explicitly delegated organizations without exposing an un
   await expect(page.getByRole("heading", { name: "Organization report", exact: true })).toBeVisible();
   // The dashboard summarizes allocations; a fresh organization has none yet.
   await expect(page.getByText("No storage allocations")).toBeVisible();
-  // The dashboard offers quick links to the management pages.
   const main = page.getByRole("main");
-  await expect(main.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/members$/);
-  await expect(main.getByRole("link", { name: "Groups", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/groups$/);
-  await expect(main.getByRole("link", { name: "Allocations", exact: true })).toHaveAttribute("href", /\/organization\/\d+\/allocations$/);
-
-  // The allocation page shows the empty allocation state for a fresh organization.
   const nav = page.getByLabel("Organization navigation");
-  await nav.getByRole("link", { name: "Allocation", exact: true }).click();
+  await expect(nav.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", `/organization/${ids[0]}/members`);
+  await expect(nav.getByRole("link", { name: "Groups", exact: true })).toHaveAttribute("href", `/organization/${ids[0]}/groups`);
+
+  await main.getByRole("link", { name: "Open allocations", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Allocation", exact: true })).toBeVisible();
   await expect(page.getByText("No storage allocations")).toBeVisible();
 
   // Create a group on the first organization (step-up is satisfied by the fresh e2e session).
@@ -156,6 +154,36 @@ test("switches between explicitly delegated organizations without exposing an un
   // A deep link to an organization without delegation is refused without leaking data.
   await page.goto(`/organization/${ids[2]}`);
   await expect(page.getByText("Organization not found", { exact: true })).toBeVisible();
+
+  // The isolated app uses Moto; inject the inventory returned for a populated
+  // allocation while preserving both routes' real session and access checks.
+  const allocation = {
+    id: 501, storage_endpoint_id: 501, storage_endpoint_name: "Ceph capacity fixture",
+    capacity_bytes: 4096, scope_kind: "zone", scope_key: "fixture-zone",
+    assigned_bytes: 1024, reserved_bytes: 0, available_bytes: 3072,
+    reconciliation_required: false, resources: [{
+      kind: "account", id: 501, name: "Allocated RGW account", description: null,
+      rgw_identifier: "RGW501", rgw_tenant: "", quota_bytes: 1024,
+    }],
+  };
+  await page.route(new RegExp(`/api/(?:admin/)?organizations/${ids[0]}$`), async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.fulfill({ response, json: { ...await response.json(), allocations: [allocation] } });
+  });
+  const capacity = page.getByRole("region", { name: allocation.storage_endpoint_name });
+  await page.goto(`/organization/${ids[0]}/allocations`);
+  await expect(capacity.getByText("Allocated RGW account", { exact: false })).toBeVisible();
+  await expect(capacity.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(capacity.getByRole("button")).toHaveCount(0);
+  await page.reload();
+  await expect(capacity.getByText("Capacity", { exact: true })).toBeVisible();
+  await page.goto(`/admin/organizations?organization_id=${ids[0]}`);
+  await page.getByRole("tab", { name: "Allocations", exact: true }).click();
+  await expect(capacity.getByRole("button", { name: "Resize allocation" })).toBeVisible();
+  await expect(capacity.getByRole("button", { name: "Delete allocation" })).toBeDisabled();
+  await expect(capacity.getByText("Usage", { exact: true })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);

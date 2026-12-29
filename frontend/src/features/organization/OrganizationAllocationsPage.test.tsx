@@ -1,10 +1,11 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DelegatedOrganization, OrganizationReport, StorageAllocation } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
+import { formatBytes } from "../../utils/format";
 import OrganizationAllocationsPage from "./OrganizationAllocationsPage";
 import { OrganizationWorkspaceProvider } from "./OrganizationContext";
 
@@ -22,8 +23,6 @@ vi.mock("../../api/organizations", () => ({
   getOrganizationReport: mocks.getOrganizationReport,
   downloadOrganizationReport: vi.fn(),
   listOrganizationAudit: vi.fn(),
-  organizationPath: (id: number) => `/organizations/${id}`,
-  allocationResourcePath: (path: string, kind: string, id: number) => `${path}/resources/${kind}/${id}`,
 }));
 
 vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
@@ -32,17 +31,6 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
     verificationDialog: null,
   }),
   isRecentWebAuthnVerificationCancelled: () => false,
-}));
-
-vi.mock("../admin/OrganizationAllocationPanel", () => ({
-  default: ({ allocation, canProvision, readOnly, usage }: {
-    allocation: StorageAllocation; canProvision: boolean; readOnly?: boolean;
-    usage?: { state: string } | undefined;
-  }) => (
-    <div data-testid="allocation-panel">
-      {`${allocation.storage_endpoint_name}:${String(canProvision)}:${String(Boolean(readOnly))}:${usage?.state ?? "none"}`}
-    </div>
-  ),
 }));
 
 const GIB = 1024 * 1024 * 1024;
@@ -112,20 +100,22 @@ describe("OrganizationAllocationsPage", () => {
   });
 
   it("renders one read-only panel per storage allocation", async () => {
-    mocks.organization!.allocations = [allocation(5, "Ceph canonical"), allocation(6, "Ceph eu")];
+    const primary = mocks.organization!.allocations[0];
+    primary.resources = [{
+      kind: "account", id: 3, name: "Lab account", description: null,
+      rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: GIB,
+    }];
+    mocks.organization!.allocations.push(allocation(6, "Ceph eu"));
     renderAllocationsPage();
 
     expect(await screen.findByRole("heading", { name: "Allocation" })).toBeVisible();
-    const panels = await screen.findAllByTestId("allocation-panel");
-    expect(panels.map((panel) => panel.textContent)).toEqual([
-      "Ceph canonical:false:true:fresh", "Ceph eu:false:true:none",
-    ]);
-  });
-
-  it("never offers provisioning even when the delegation grants a native resource kind", async () => {
-    renderAllocationsPage();
-
-    expect(await screen.findByTestId("allocation-panel")).toHaveTextContent("Ceph canonical:false:true:fresh");
+    const canonical = within(await screen.findByRole("region", { name: "Ceph canonical" }));
+    expect(await canonical.findByText("Recent usage")).toBeVisible();
+    expect(canonical.getByText(formatBytes(GIB / 4))).toBeVisible();
+    expect(canonical.getByText(`Lab account · ${formatBytes(GIB)}`)).toBeVisible();
+    expect(canonical.queryAllByRole("button")).toHaveLength(0);
+    const european = within(screen.getByRole("region", { name: "Ceph eu" }));
+    expect(european.getByText("Unavailable")).toBeVisible();
   });
 
   it("shows the empty allocation state without panels", async () => {
@@ -134,7 +124,7 @@ describe("OrganizationAllocationsPage", () => {
     renderAllocationsPage();
 
     expect(await screen.findByText("No storage allocations")).toBeVisible();
-    expect(screen.queryByTestId("allocation-panel")).toBeNull();
+    expect(screen.queryByText("Capacity")).toBeNull();
   });
 
   it("surfaces a failed organization report with a retry", async () => {
@@ -147,6 +137,7 @@ describe("OrganizationAllocationsPage", () => {
     expect(await screen.findByText("Could not load organization report")).toBeVisible();
     failReport = false;
     await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByTestId("allocation-panel")).toBeVisible();
+    expect(await screen.findByText("Recent usage")).toBeVisible();
+    expect(screen.queryByText("Could not load organization report")).toBeNull();
   });
 });

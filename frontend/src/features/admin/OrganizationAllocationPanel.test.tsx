@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AllocationOperation, OrganizationResource, OrganizationUsage, StorageAllocation } from "../../api/organizations";
+import type { AllocationOperation, OrganizationResource, StorageAllocation } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import { formatBytes } from "../../utils/format";
 import OrganizationAllocationPanel from "./OrganizationAllocationPanel";
@@ -23,7 +23,9 @@ vi.mock("../../api/client", () => ({
 }));
 
 vi.mock("../../api/accounts", () => ({
-  listS3Accounts: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 }),
+  listS3Accounts: vi.fn().mockResolvedValue({
+    items: [{ id: 8, name: "Unassigned account" }], total: 1, page: 1, page_size: 25,
+  }),
 }));
 
 vi.mock("../../api/s3Users", () => ({
@@ -31,7 +33,7 @@ vi.mock("../../api/s3Users", () => ({
 }));
 
 const GIB = 1024 * 1024 * 1024;
-const PATH = "/organizations/1/allocations/5";
+const PATH = "/admin/organizations/1/allocations/5";
 
 const resource: OrganizationResource = {
   kind: "account", id: 3, name: "Lab account", description: null,
@@ -55,29 +57,12 @@ function operation(state: AllocationOperation["state"]): AllocationOperation {
   };
 }
 
-function usage(overrides: Partial<OrganizationUsage> = {}): OrganizationUsage {
-  return {
-    used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
-    oldest_sample_at: null, latest_sample_at: null, state: "partial", ...overrides,
-  };
-}
-
-function renderPanel(props: {
-  allocation?: StorageAllocation;
-  organizationId?: number;
-  canProvision?: boolean;
-  provisionKinds?: ("account" | "s3_user")[];
-  usage?: OrganizationUsage;
-  readOnly?: boolean;
-} = {}) {
-  const { allocation: current = allocation(), organizationId, canProvision = false, provisionKinds, usage: usageRow, readOnly } = props;
+function renderPanel(current = allocation()) {
   return render(
     <LanguageProvider>
       <MemoryRouter>
         <OrganizationAllocationPanel allocation={current} path={PATH} busy={false}
-          canProvision={canProvision} provisionKinds={provisionKinds}
-          organizationId={organizationId} usage={usageRow} readOnly={readOnly}
-          perform={async (mutation) => { await mutation(); }} />
+          organizationId={1} perform={async (mutation) => { await mutation(); }} />
       </MemoryRouter>
     </LanguageProvider>,
   );
@@ -92,7 +77,7 @@ describe("OrganizationAllocationPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("shows the capacity state and hides available bytes while reconciling", () => {
+  it("shows the capacity state including available bytes", () => {
     renderPanel();
 
     expect(panel().getByText(formatBytes(4 * GIB))).toBeVisible();
@@ -101,85 +86,41 @@ describe("OrganizationAllocationPanel", () => {
   });
 
   it("warns and hides the available capacity when reconciliation is required", () => {
-    renderPanel({ allocation: allocation({ reconciliation_required: true }) });
+    renderPanel(allocation({ reconciliation_required: true }));
 
     expect(panel().getByText("Reconciliation required")).toBeVisible();
     expect(panel().queryByText(formatBytes(3 * GIB))).toBeNull();
   });
 
-  it("shows the delegated usage hint instead of a zero reading", () => {
-    renderPanel({ usage: usage() });
-
-    expect(panel().getByText(formatBytes(GIB / 4))).toBeVisible();
-    expect(panel().getByText("Partial coverage")).toBeVisible();
-  });
-
-  it("edits a resource quota within the allocation headroom and follows the operation", async () => {
-    mocks.clientPut.mockResolvedValue({ data: operation("reserved") });
-    mocks.clientGet.mockResolvedValue({ data: operation("confirmed") });
+  it("attaches a previewed native identity and reuses the request ID while the outcome is pending", async () => {
+    mocks.clientGet.mockResolvedValue({ data: { blockers: [], quota_bytes: 2 * GIB, available_bytes: 3 * GIB } });
+    mocks.clientPost
+      .mockResolvedValueOnce({ data: { ...operation("reserved"), action: "attach", resource_id: 8 } })
+      .mockResolvedValueOnce({ data: { ...operation("confirmed"), action: "attach", resource_id: 8 } });
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(panel().getByRole("button", { name: "Edit quota" }));
-    const quota = panel().getByLabelText("Storage quota: Lab account");
-    expect(quota).toHaveValue(2);
-    await user.clear(quota);
-    await user.type(quota, "3");
-    await user.click(panel().getByRole("button", { name: "Save" }));
-
-    await waitFor(() => {
-      expect(mocks.clientPut).toHaveBeenCalledWith(`${PATH}/resources/account/3/quota`, {
-        quota_bytes: 3 * GIB, request_id: expect.any(String),
-      });
-    });
+    await panel().findByRole("option", { name: "Unassigned account" });
+    await user.selectOptions(panel().getByLabelText("Existing resource"), "8");
+    await user.click(panel().getByRole("button", { name: "Preview attachment" }));
+    expect(mocks.clientGet).toHaveBeenCalledWith(`${PATH}/resources/account/8/preview`);
+    const attach = await panel().findByRole("button", { name: "Attach resource" });
+    await user.click(attach);
     expect(await panel().findByText("reserved (op-1)")).toBeVisible();
 
-    await user.click(panel().getByRole("button", { name: "Refresh status" }));
+    await user.click(attach);
     expect(await panel().findByText("confirmed (op-1)")).toBeVisible();
-    expect(mocks.clientGet).toHaveBeenCalledWith(`${PATH}/operations/op-1`);
-  });
-
-  it("blocks quota changes above the available capacity and zero", async () => {
-    const user = userEvent.setup();
-    renderPanel();
-
-    await user.click(panel().getByRole("button", { name: "Edit quota" }));
-    const quota = panel().getByLabelText("Storage quota: Lab account");
-    const save = () => panel().getByRole("button", { name: "Save" });
-
-    await user.clear(quota);
-    await user.type(quota, "0");
-    expect(save()).toBeDisabled();
-
-    await user.clear(quota);
-    await user.type(quota, "6");
-    expect(save()).toBeDisabled();
-
-    await user.clear(quota);
-    await user.type(quota, "1");
-    expect(save()).toBeEnabled();
-  });
-
-  it("provisions a native resource inside the allocation capacity", async () => {
-    mocks.clientPost.mockResolvedValue({ data: operation("reserved") });
-    const user = userEvent.setup();
-    renderPanel({ canProvision: true, provisionKinds: ["account"] });
-
-    await user.type(panel().getByLabelText("Name"), "Lab account");
-    await user.type(panel().getByLabelText("Storage quota"), "2");
-    await user.click(panel().getByRole("button", { name: "Provision" }));
-
-    await waitFor(() => {
-      expect(mocks.clientPost).toHaveBeenCalledWith(`${PATH}/accounts`, {
-        name: "Lab account", quota_bytes: 2 * GIB, request_id: expect.any(String),
-      });
+    expect(mocks.clientPost).toHaveBeenCalledWith(`${PATH}/resources/account/8/attach`, {
+      expected_quota_bytes: 2 * GIB, request_id: expect.any(String),
     });
-    expect(await panel().findByText("reserved (op-1)")).toBeVisible();
+    expect(mocks.clientPost).toHaveBeenCalledTimes(2);
+    expect(mocks.clientPost.mock.calls[0]).toEqual(mocks.clientPost.mock.calls[1]);
+    expect(panel().queryByRole("button", { name: "Attach resource" })).toBeNull();
   });
 
   it("deletes an empty allocation only after confirmation in provider mode", async () => {
     const user = userEvent.setup();
-    renderPanel({ allocation: allocation({ resources: [] }), organizationId: 1 });
+    renderPanel(allocation({ resources: [] }));
 
     await user.click(screen.getByRole("button", { name: "Delete allocation" }));
     const dialog = await screen.findByRole("dialog");
@@ -193,7 +134,7 @@ describe("OrganizationAllocationPanel", () => {
   it("lists provider operations with localized action labels", async () => {
     mocks.clientGet.mockResolvedValue({ data: [operation("reserved")] });
     const user = userEvent.setup();
-    renderPanel({ organizationId: 1 });
+    renderPanel();
 
     expect(screen.getByText("Provider controls")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Pending operations" }));
@@ -202,7 +143,7 @@ describe("OrganizationAllocationPanel", () => {
   });
 
   it("keeps the provider resource list read-only without provisioning or native deletion", () => {
-    renderPanel({ organizationId: 1, canProvision: true });
+    renderPanel();
 
     expect(panel().getByText(/Lab account/)).toBeVisible();
     expect(panel().queryByRole("button", { name: "Edit quota" })).toBeNull();
@@ -211,13 +152,5 @@ describe("OrganizationAllocationPanel", () => {
     expect(screen.queryByText("Restore recorded quota")).toBeNull();
     expect(screen.getByLabelText("Resource type")).toBeVisible();
     expect(screen.getByLabelText("Existing resource")).toBeVisible();
-  });
-
-  it("hides quota editing and provisioning in the delegated read-only mode", () => {
-    renderPanel({ canProvision: true, provisionKinds: ["account"], readOnly: true });
-
-    expect(panel().getByText(/Lab account/)).toBeVisible();
-    expect(panel().queryByRole("button", { name: "Edit quota" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Provision" })).toBeNull();
   });
 });
