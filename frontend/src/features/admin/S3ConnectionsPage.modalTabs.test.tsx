@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, createMemoryRouter, RouterProvider, useNavigate } from "react-router-dom";
 import S3ConnectionsPage from "./S3ConnectionsPage";
 import { setSessionUserCache } from "../../utils/workspaces";
 import type { S3ConnectionAdminItem } from "../../api/s3ConnectionsAdmin";
@@ -109,6 +109,20 @@ const makeConnection = (
 
 function renderPage() {
   return render(<MemoryRouter><S3ConnectionsPage /></MemoryRouter>);
+}
+
+function NavigationProbe() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate("/elsewhere")}>Go elsewhere</button>;
+}
+
+function renderWithRouter() {
+  const router = createMemoryRouter([
+    { path: "/admin/s3-connections", element: <><S3ConnectionsPage /><NavigationProbe /></> },
+    { path: "/elsewhere", element: <div>Elsewhere page</div> },
+  ], { initialEntries: ["/admin/s3-connections"] });
+  render(<RouterProvider router={router} />);
+  return router;
 }
 
 describe("S3ConnectionsPage modal tabs", () => {
@@ -577,6 +591,52 @@ describe("S3ConnectionsPage modal tabs", () => {
     fireEvent.click(within(screen.getByRole("dialog", { name: "Delete selected (1)" })).getByRole("button", { name: "Delete selected connections" }));
     await waitFor(() => expect(deleteAdminS3ConnectionMock.mock.calls).toEqual([[1], [2], [2]]));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("blocks cross-page navigation while a connection edit is dirty and discards on confirm", async () => {
+    const router = renderWithRouter();
+    await screen.findByText("connection-1");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const url = await screen.findByLabelText("Endpoint URL");
+    fireEvent.change(url, { target: { value: "https://changed.example.test" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    expect(router.state.location.pathname).toBe("/admin/s3-connections");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe("/admin/s3-connections");
+    expect(screen.getByLabelText("Endpoint URL")).toHaveValue("https://changed.example.test");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Endpoint URL")).not.toBeInTheDocument();
+  });
+
+  it("blocks cross-page navigation while a new connection draft is dirty", async () => {
+    const router = renderWithRouter();
+    await screen.findByText("connection-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Add connection" }));
+    const name = within(getWorkflowPage("Add S3 connection")).getByLabelText("Name");
+    fireEvent.change(name, { target: { value: "draft-connection" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument());
+    expect(within(getWorkflowPage("Add S3 connection")).getByLabelText("Name")).toHaveValue("draft-connection");
+    expect(router.state.location.pathname).toBe("/admin/s3-connections");
+  });
+
+  it("navigates away without confirmation when no connection draft is dirty", async () => {
+    renderWithRouter();
+    await screen.findByText("connection-1");
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
   });
 
 });

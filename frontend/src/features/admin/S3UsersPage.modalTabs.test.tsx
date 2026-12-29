@@ -1,7 +1,7 @@
 import { DEFAULT_MANAGER_FEATURE_POLICIES } from "../../api/featurePolicies";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, createMemoryRouter, RouterProvider, useNavigate } from "react-router-dom";
 import S3UsersPage from "./S3UsersPage";
 import { setSessionUserCache } from "../../utils/workspaces";
 import type { S3User } from "../../api/s3Users";
@@ -85,6 +85,20 @@ function selectFeatureOverride(name: string, value: "Disabled" | "Enabled") {
 function expectInheritedFeatureOverride(name: string) {
   expect(within(featureOverrideGroup(name)).getByRole("radio", { name: /^Inherited platform value —/ }))
     .toHaveAttribute("aria-checked", "true");
+}
+
+function NavigationProbe() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate("/elsewhere")}>Go elsewhere</button>;
+}
+
+function renderWithRouter() {
+  const router = createMemoryRouter([
+    { path: "/admin/s3-users", element: <><S3UsersPage /><NavigationProbe /></> },
+    { path: "/elsewhere", element: <div>Elsewhere page</div> },
+  ], { initialEntries: ["/admin/s3-users"] });
+  render(<RouterProvider router={router} />);
+  return router;
 }
 
 vi.mock("./useAdminS3UserStats", () => ({
@@ -1285,6 +1299,74 @@ describe("S3UsersPage modal tabs", () => {
     expect(within(form).getByRole("button", {name: "Import"})).toBeDisabled();
     fireEvent.submit(form);
     expect(importS3UsersMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks cross-page navigation while an RGW user edit is dirty and discards on confirm", async () => {
+    const router = renderWithRouter();
+    await screen.findByText("rgw-user-1");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const description = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(description, { target: { value: "Dirty context" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    expect(router.state.location.pathname).toBe("/admin/s3-users");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe("/admin/s3-users");
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Dirty context");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
+  });
+
+  it("blocks cross-page navigation while a new RGW user draft is dirty", async () => {
+    const router = renderWithRouter();
+    await screen.findByText("rgw-user-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Create user" }));
+    const form = await screen.findByRole("form", { name: "Create RGW user" });
+    fireEvent.change(within(form).getByLabelText("Display name *"), { target: { value: "draft-user" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument());
+    expect(within(screen.getByRole("form", { name: "Create RGW user" })).getByLabelText("Display name *"))
+      .toHaveValue("draft-user");
+    expect(router.state.location.pathname).toBe("/admin/s3-users");
+  });
+
+  it("keeps discard disabled while an RGW user save is running", async () => {
+    let finishSave!: (user: S3User) => void;
+    updateS3UserMock.mockImplementationOnce(() => new Promise<S3User>((resolve) => { finishSave = resolve; }));
+    renderWithRouter();
+    await screen.findByText("rgw-user-1");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const description = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(description, { target: { value: "Saving context" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateS3UserMock).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    expect(within(dialog).getByRole("button", { name: "Discard changes" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument());
+
+    await act(async () => { finishSave(makeS3User({ description: "Saving context" })); });
+    await waitFor(() => expect(screen.getAllByText("User updated.").length).toBeGreaterThan(0));
+  });
+
+  it("navigates away without confirmation when no RGW user draft is dirty", async () => {
+    renderWithRouter();
+    await screen.findByText("rgw-user-1");
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
   });
 
 });
