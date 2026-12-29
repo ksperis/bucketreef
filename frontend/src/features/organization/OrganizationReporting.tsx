@@ -1,19 +1,20 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { useEffect, useState } from "react";
 import {
-  getOrganizationReport, listOrganizationAudit, listOrganizationEffectiveAccess,
+  getOrganizationReport, listOrganizationAudit,
   type DelegatedOrganization, type OrganizationAuditEvent, type OrganizationReport,
 } from "../../api/organizations";
-import type { AccessAuditRow } from "../../api/accessAudit";
-import type { PaginatedResponse } from "../../api/types";
-import PaginationControls from "../../components/PaginationControls";
-import { SettingsSection } from "../../components/settings/SettingsLayout";
+import ToolbarSearchInput from "../../components/ToolbarSearchInput";
+import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
+import { ListBadge } from "../../components/list/ListControls";
+import ListPageSection from "../../components/list/ListPageSection";
+import { resolveListTableStatus } from "../../components/list/listTableStatus";
+import { uiMutedTextClass } from "../../components/ui/styles";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError } from "../../utils/apiError";
 import { formatBytes } from "../../utils/format";
-import { useAccessAuditI18n } from "../admin/accessAuditMessage";
 import { useAdminI18n } from "../admin/adminI18n";
 
 export function useOrganizationReport(id: number, month: string, revision: number) {
@@ -66,31 +67,19 @@ export function useOrganizationAuditEvents(id: number, revision: number, limit =
   };
 }
 
+/**
+ * Delegated audit journal: the control-plane events scoped to one
+ * organization, styled like the provider audit trail table. Raw action
+ * identifiers stay raw, ledger transitions keep their previous state, and
+ * quota changes keep the honest byte delta.
+ */
 export default function OrganizationAudit({ organization, revision }: { organization: DelegatedOrganization; revision: number }) {
-  const { text } = useAdminI18n();
-  const [section, setSection] = useState<"audit" | "access" | null>("audit");
-  return (
-    <SettingsSection title={text("Audit trail")} presentation="compact">
-      <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <UiButton variant="secondary" aria-pressed={section === "audit"}
-            onClick={() => setSection(section === "audit" ? null : "audit")}>{text("Activity")}</UiButton>
-          <UiButton variant="secondary" aria-pressed={section === "access"}
-            onClick={() => setSection(section === "access" ? null : "access")}>{text("Effective access audit")}</UiButton>
-        </div>
-        {section === "audit" && <AuditEvents organization={organization} revision={revision} />}
-        {section === "access" && <EffectiveAccess id={organization.id} revision={revision} />}
-      </div>
-    </SettingsSection>
-  );
-}
-
-function AuditEvents({ organization, revision }: { organization: DelegatedOrganization; revision: number }) {
   const { text, intlLocale } = useAdminI18n();
   const [events, setEvents] = useState<OrganizationAuditEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [allocationId, setAllocationId] = useState(0);
   const [outcome, setOutcome] = useState("");
+  const [filter, setFilter] = useState("");
   const [cursor, setCursor] = useState<number>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -109,107 +98,143 @@ function AuditEvents({ organization, revision }: { organization: DelegatedOrgani
     setRetry((value) => value + 1);
   };
   const date = new Intl.DateTimeFormat(intlLocale, { dateStyle: "medium", timeStyle: "short" });
+  const references = (event: OrganizationAuditEvent): string[] => [
+    event.allocation_id != null ? `${text("Allocation")} #${event.allocation_id}` : null,
+    event.resource_id != null
+      ? `${text(event.resource_kind === "account" ? "RGW Account" : "RGW User")} #${event.resource_id}`
+      : null,
+    event.principal_id != null
+      ? `${text(event.principal_kind === "group" ? "UI Group" : "UI User")} #${event.principal_id}`
+      : null,
+    event.operation_id,
+  ].filter((value): value is string => value !== null);
+  const query = filter.trim().toLowerCase();
+  const visible = (events ?? []).filter((event) => !query || [
+    event.action,
+    `${text(event.actor_kind)}${event.actor_id !== null ? ` #${event.actor_id}` : ""}`,
+    ...references(event),
+  ].some((value) => value.toLowerCase().includes(query)));
+  const columns: Array<DataTableColumn<OrganizationAuditEvent>> = [
+    {
+      id: "time",
+      label: text("Date"),
+      cellClassName: "whitespace-nowrap",
+      render: (event) => (
+        <span className={`ui-caption ${uiMutedTextClass}`}>{date.format(new Date(event.created_at))}</span>
+      ),
+    },
+    {
+      id: "actor",
+      label: text("Actor"),
+      cellClassName: "min-w-[140px] whitespace-nowrap",
+      render: (event) => `${text(event.actor_kind)}${event.actor_id !== null ? ` #${event.actor_id}` : ""}`,
+    },
+    {
+      id: "action",
+      label: text("Action"),
+      primary: true,
+      cellClassName: "min-w-[200px] break-all font-mono text-xs",
+      render: (event) => event.action,
+    },
+    {
+      id: "state",
+      label: text("Status"),
+      cellClassName: "min-w-[160px]",
+      render: (event) => (
+        <span className="flex flex-col items-start gap-1">
+          <ListBadge tone={event.status === "success" ? "success" : event.status === "failure" ? "danger" : "neutral"}>
+            {text(event.outcome ?? event.status)}
+          </ListBadge>
+          {event.previous_state && (
+            <span className={`ui-caption ${uiMutedTextClass}`}>{`${text(event.previous_state)} →`}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "references",
+      mobileDetail: true,
+      label: text("References"),
+      cellClassName: "min-w-[200px] break-words",
+      render: (event) => (references(event).length
+        ? <span className={uiMutedTextClass}>{references(event).join(" · ")}</span>
+        : <span className={uiMutedTextClass}>—</span>),
+    },
+    {
+      id: "change",
+      mobileDetail: true,
+      label: text("Quota change"),
+      cellClassName: "whitespace-nowrap",
+      render: (event) => (event.previous_bytes !== null || event.target_bytes !== null
+        ? `${formatBytes(event.previous_bytes, intlLocale)} → ${formatBytes(event.target_bytes, intlLocale)}`
+        : <span className={uiMutedTextClass}>—</span>),
+    },
+  ];
+  const tableStatus = resolveListTableStatus({
+    loading: events === null && error === null,
+    error,
+    rowCount: visible.length,
+  });
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <UiSelect label={text("Allocation")} value={allocationId} onChange={(event) => {
-          setAllocationId(Number(event.target.value));
-          setCursor(undefined);
-          refresh();
-        }}>
-          <option value={0}>{text("All allocations")}</option>
-          {organization.allocations.map((row) => <option key={row.id} value={row.id}>{row.storage_endpoint_name}</option>)}
-        </UiSelect>
-        <UiSelect label={text("Status")} value={outcome} onChange={(event) => {
-          setOutcome(event.target.value);
-          setCursor(undefined);
-          refresh();
-        }}>
-          <option value="">{text("All statuses")}</option>
-          {["success", "failure", "partial"].map((item) => <option key={item} value={item}>{text(item)}</option>)}
-        </UiSelect>
-      </div>
-      {error ? <UiInlineMessage tone="error">{error}{" "}
-        <UiButton variant="secondary" onClick={refresh}>{text("Retry")}</UiButton>
-      </UiInlineMessage> : events === null ? <p role="status">{text("Loading…")}</p> : (
+    <ListPageSection
+      variant="page"
+      title={text("Audit trail")}
+      countLabel={text(visible.length === 1 ? "{count} entry" : "{count} entries", { count: visible.length })}
+      search={(
+        <ToolbarSearchInput value={filter} onChange={setFilter}
+          placeholder={text("Search audit events")}
+          className="w-full sm:w-64 md:w-72" />
+      )}
+      filters={(
         <>
-          {!events.length && <p>{text("No audit events")}</p>}
-          <ul className="space-y-2 break-words">
-            {events.map((event) => (
-              <li key={event.id}>
-                {/* Audit action identifiers stay raw like the provider Audit trail page. */}
-                <strong>{event.action} · {event.previous_state ? `${text(event.previous_state)} → ` : ""}
-                  {text(event.outcome ?? event.status)}</strong>
-                <p>{date.format(new Date(event.created_at))} · {text(event.actor_kind)}
-                  {event.actor_id !== null ? ` #${event.actor_id}` : ""}</p>
-                <p>{[event.allocation_id != null ? `${text("Allocation")} #${event.allocation_id}` : null,
-                  event.resource_id != null ? `${text(event.resource_kind === "account" ? "RGW Account" : "RGW User")} #${event.resource_id}` : null,
-                  event.principal_id != null ? `${text(event.principal_kind === "group" ? "UI Group" : "UI User")} #${event.principal_id}` : null,
-                  event.operation_id].filter(Boolean).join(" · ")}</p>
-                {(event.previous_bytes !== null || event.target_bytes !== null) && <p>
-                  {formatBytes(event.previous_bytes, intlLocale)} → {formatBytes(event.target_bytes, intlLocale)}
-                </p>}
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap gap-2">
-            {cursor && <UiButton variant="secondary" onClick={() => {
-              setCursor(undefined);
-              refresh();
-            }}>{text("Latest")}</UiButton>}
-            {events.length === 25 && <UiButton variant="secondary" onClick={() => {
-              setCursor(events[events.length - 1].id);
-              refresh();
-            }}>{text("Older events")}</UiButton>}
-          </div>
+          <UiSelect label={text("Allocation")} value={allocationId} onChange={(event) => {
+            setAllocationId(Number(event.target.value));
+            setCursor(undefined);
+            refresh();
+          }}>
+            <option value={0}>{text("All allocations")}</option>
+            {organization.allocations.map((row) => <option key={row.id} value={row.id}>{row.storage_endpoint_name}</option>)}
+          </UiSelect>
+          <UiSelect label={text("Status")} value={outcome} onChange={(event) => {
+            setOutcome(event.target.value);
+            setCursor(undefined);
+            refresh();
+          }}>
+            <option value="">{text("All statuses")}</option>
+            {["success", "failure", "partial"].map((item) => <option key={item} value={item}>{text(item)}</option>)}
+          </UiSelect>
         </>
       )}
-    </div>
-  );
-}
-
-function EffectiveAccess({ id, revision }: { id: number; revision: number }) {
-  // Distinct binding names keep the shared Admin i18n scan unambiguous.
-  const { text: accessText, rightLabel } = useAccessAuditI18n();
-  const { text: common } = useAdminI18n();
-  const [page, setPage] = useState(1);
-  const [result, setResult] = useState<PaginatedResponse<AccessAuditRow> | null>(null);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const abort = new AbortController();
-    void listOrganizationEffectiveAccess(id, page, abort.signal).then((rows) => {
-      if (!abort.signal.aborted) setResult(rows);
-    }).catch(() => { if (!abort.signal.aborted) setError(true); });
-    return () => abort.abort();
-  }, [id, page, retry, revision]);
-  if (error) return <UiInlineMessage tone="error">{accessText("loadAccessError")}{" "}
-    <UiButton variant="secondary" onClick={() => {
-      setError(false);
-      setRetry((value) => value + 1);
-    }}>{common("Retry")}</UiButton>
-  </UiInlineMessage>;
-  if (result === null) return <p role="status">{accessText("loadingAccess")}</p>;
-  return (
-    <div className="space-y-3">
-      {!result.items.length && <p>{accessText("noGrantedRights")}</p>}
-      <ul className="space-y-2">
-        {result.items.map((row) => <li key={row.key}>
-          <strong>{row.principal.full_name || row.principal.email} · {row.target.name}</strong>
-          <ul>
-            {row.rights.map((right) => <li key={right.code}>
-              {rightLabel(right.code)} · {right.sources.map((source) => source.group_name ?? accessText(
-                source.kind === "group" ? "uiGroup" : source.kind === "resource" ? "resource" : "direct",
-              )).join(", ")}{right.blocked_reason ? ` · ${accessText("disabledMode")}` : ""}
-            </li>)}
-          </ul>
-        </li>)}
-      </ul>
-      {result.total > result.page_size && <PaginationControls page={result.page} pageSize={result.page_size}
-        total={result.total} onPageChange={(next) => {
-          setResult(null);
-          setPage(next);
-        }} />}
-    </div>
+    >
+      {error != null && <UiInlineMessage tone="error" role="alert">{error}{" "}
+        <UiButton variant="secondary" onClick={refresh}>{text("Retry")}</UiButton>
+      </UiInlineMessage>}
+      <DataTableShell
+        columns={columns}
+        rows={visible}
+        rowKey={({ id }) => `audit:${id}`}
+        status={tableStatus}
+        loadingMessage={text("Loading…")}
+        errorMessage={text("Unable to load audit logs")}
+        emptyMessage={query ? text("No matches") : text("No audit events")}
+        primaryColumnId="action"
+        responsiveCards
+        compactMobile
+        tableClassName="ui-data-table"
+      />
+      {events !== null && events.length > 0 && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {cursor && <UiButton variant="secondary" onClick={() => {
+            setCursor(undefined);
+            refresh();
+          }}>{text("Latest")}</UiButton>}
+          {events.length === 25 && <UiButton variant="secondary" onClick={() => {
+            setCursor(events[events.length - 1].id);
+            refresh();
+          }}>{text("Older events")}</UiButton>}
+        </div>
+      )}
+    </ListPageSection>
   );
 }

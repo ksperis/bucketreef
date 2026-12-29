@@ -2223,5 +2223,9 @@
   "Create member": "Mitglied erstellen",
   "Search by name or email": "Nach Name oder E-Mail suchen",
   "Unable to load members.": "Mitglieder können nicht geladen werden.",
-  "The provider re-enables inactive members.": "Der Anbieter reaktiviert inaktive Mitglieder."
+  "The provider re-enables inactive members.": "Der Anbieter reaktiviert inaktive Mitglieder.",
+  "Date": "Datum",
+  "References": "Referenzen",
+  "Quota change": "Quota-Änderung",
+  "Search audit events": "Audit-Ereignisse durchsuchen"
 }

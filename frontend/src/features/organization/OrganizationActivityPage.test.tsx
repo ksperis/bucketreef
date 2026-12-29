@@ -20,7 +20,6 @@ vi.mock("../../api/organizations", () => ({
   getOrganizationReport: vi.fn(),
   downloadOrganizationReport: vi.fn(),
   listOrganizationAudit: vi.fn(),
-  listOrganizationEffectiveAccess: vi.fn(),
 }));
 
 vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({

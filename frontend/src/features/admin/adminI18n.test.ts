@@ -83,6 +83,7 @@ const IDENTICAL_KEYS_BY_LOCALE: Record<string, Set<string>> = {
     "Associations",
     "Buckets",
     "Bucket \"{id}\" {action}",
+    "Date",
     "Endpoint",
     "ENDPOINT",
     "Endpoint {id} {action}",

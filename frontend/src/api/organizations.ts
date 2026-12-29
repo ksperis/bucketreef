@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import client from "./client";
-import type { AccessAuditRow } from "./accessAudit";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { PaginatedResponse } from "./types";
 import type { UserAvatarDescriptor } from "./users";
@@ -197,14 +196,6 @@ export async function listOrganizationAudit(
   signal: AbortSignal,
 ): Promise<OrganizationAuditEvent[]> {
   return (await client.get<OrganizationAuditEvent[]>(`${organizationPath(id)}/audit`, { params, signal })).data;
-}
-
-export async function listOrganizationEffectiveAccess(
-  id: number, page: number, signal: AbortSignal,
-): Promise<PaginatedResponse<AccessAuditRow>> {
-  return (await client.get<PaginatedResponse<AccessAuditRow>>(`${organizationPath(id)}/access-audit`, {
-    params: { page }, signal,
-  })).data;
 }
 
 export async function listOrganizationMemberGrants(

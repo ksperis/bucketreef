@@ -31,7 +31,6 @@ vi.mock("../../api/organizations", () => ({
   getOrganizationReport: mocks.getOrganizationReport,
   downloadOrganizationReport: vi.fn(),
   listOrganizationAudit: vi.fn(),
-  listOrganizationEffectiveAccess: vi.fn(),
 }));
 
 vi.mock("../../api/client", () => ({

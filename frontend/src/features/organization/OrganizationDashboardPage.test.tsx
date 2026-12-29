@@ -29,7 +29,6 @@ vi.mock("../../api/organizations", () => ({
   getOrganizationReport: mocks.getOrganizationReport,
   downloadOrganizationReport: mocks.downloadOrganizationReport,
   listOrganizationAudit: mocks.listOrganizationAudit,
-  listOrganizationEffectiveAccess: vi.fn(),
   allocationResourcePath: (path: string, kind: string, id: number) => `${path}/resources/${kind}/${id}`,
 }));
 

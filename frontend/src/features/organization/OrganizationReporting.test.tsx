@@ -5,19 +5,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   DelegatedOrganization, OrganizationAuditEvent, StorageAllocation,
 } from "../../api/organizations";
-import type { AccessAuditRow } from "../../api/accessAudit";
 import { LanguageProvider } from "../../components/language";
 import { formatBytes } from "../../utils/format";
 import OrganizationAudit from "./OrganizationReporting";
 
 const mocks = vi.hoisted(() => ({
   listOrganizationAudit: vi.fn(),
-  listOrganizationEffectiveAccess: vi.fn(),
 }));
 
 vi.mock("../../api/organizations", () => ({
   listOrganizationAudit: mocks.listOrganizationAudit,
-  listOrganizationEffectiveAccess: mocks.listOrganizationEffectiveAccess,
   getOrganizationReport: vi.fn(),
   downloadOrganizationReport: vi.fn(),
 }));
@@ -48,24 +45,6 @@ function event(overrides: Partial<OrganizationAuditEvent> = {}): OrganizationAud
   };
 }
 
-function accessRow(overrides: Partial<AccessAuditRow> = {}): AccessAuditRow {
-  return {
-    key: "user-9",
-    principal: { id: 9, email: "lab@example.com", full_name: "Lab user", role: "ui_user", is_active: true },
-    scope: "rgw_account",
-    target: { id: 3, name: "Lab account", identifier: null },
-    rights: [{
-      code: "account_administrator",
-      sources: [
-        { kind: "group", group_id: 4, group_name: "Lab group" },
-        { kind: "direct", group_id: null, group_name: null },
-      ],
-      blocked_reason: null,
-    }],
-    ...overrides,
-  };
-}
-
 function renderAudit() {
   return render(
     <LanguageProvider>
@@ -74,22 +53,44 @@ function renderAudit() {
   );
 }
 
+/** One journal row holds the raw action, the actor and the ledger references. */
+function row(action: string): HTMLElement {
+  const cell = screen.getByText(action, { exact: true }).closest("tr");
+  expect(cell).not.toBeNull();
+  return cell!;
+}
+
 describe("OrganizationAudit", () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
 
-  it("lists delegated audit events with raw action identifiers", async () => {
+  it("lists delegated audit events with raw action identifiers and ledger references", async () => {
     mocks.listOrganizationAudit.mockResolvedValue([event({
       previous_state: "confirmed", outcome: "applied",
       previous_bytes: GIB, target_bytes: 2 * GIB,
     })]);
     renderAudit();
 
-    expect(await screen.findByText("organization_group_create · confirmed → applied")).toBeVisible();
-    expect(screen.getByText(/delegate #7/)).toBeVisible();
-    expect(screen.getByText("Allocation #5 · UI User #3")).toBeVisible();
-    expect(screen.getByText(`${formatBytes(GIB)} → ${formatBytes(2 * GIB)}`)).toBeVisible();
+    expect(await screen.findByText("organization_group_create")).toBeVisible();
+    const journal = row("organization_group_create");
+    expect(journal.textContent).toContain("delegate #7");
+    expect(journal.textContent).toContain("Allocation #5 · UI User #3");
+    expect(journal.textContent).toContain(`${formatBytes(GIB)} → ${formatBytes(2 * GIB)}`);
+    expect(journal.textContent).toContain("applied");
+    expect(journal.textContent).toContain("confirmed →");
+  });
+
+  it("badges a failed event and keeps the ledger references", async () => {
+    mocks.listOrganizationAudit.mockResolvedValue([event({
+      status: "failure", outcome: null, previous_state: null, resource_id: 3, resource_kind: "account",
+    })]);
+    renderAudit();
+
+    expect(await screen.findByText("organization_group_create")).toBeVisible();
+    const journal = row("organization_group_create");
+    expect(journal.textContent).toContain("failure");
+    expect(journal.textContent).toContain("RGW Account #3");
   });
 
   it("filters events by allocation and shows the empty state", async () => {
@@ -101,7 +102,7 @@ describe("OrganizationAudit", () => {
     const user = userEvent.setup();
     renderAudit();
 
-    expect(await screen.findByText("organization_group_create · success")).toBeVisible();
+    expect(await screen.findByText("organization_group_create")).toBeVisible();
     await user.selectOptions(screen.getByLabelText("Allocation"), "5");
 
     expect(await screen.findByText("No audit events")).toBeVisible();
@@ -112,31 +113,59 @@ describe("OrganizationAudit", () => {
     });
   });
 
-  it("shows effective access rights with their grant sources", async () => {
-    mocks.listOrganizationEffectiveAccess.mockResolvedValue({
-      items: [
-        accessRow(),
-        accessRow({
-          key: "user-10",
-          principal: { id: 10, email: "op@example.com", full_name: null, role: "ui_user", is_active: true },
-          target: { id: 4, name: "Ops account", identifier: null },
-          rights: [{
-            code: "account_administrator",
-            sources: [{ kind: "direct", group_id: null, group_name: null }],
-            blocked_reason: "Identities disabled",
-          }],
-        }),
-      ],
-      total: 2, page: 1, page_size: 25,
-    });
+  it("narrows the journal with the search box", async () => {
+    mocks.listOrganizationAudit.mockResolvedValue([
+      event(),
+      event({ id: 12, action: "organization_member_create", actor_kind: "provider", actor_id: null }),
+    ]);
     const user = userEvent.setup();
     renderAudit();
 
-    await user.click(screen.getByRole("button", { name: "Effective access audit" }));
+    await screen.findByText("organization_group_create");
+    await user.type(screen.getByPlaceholderText("Search audit events"), "member_create");
+    expect(screen.getByText("organization_member_create")).toBeVisible();
+    expect(screen.queryByText("organization_group_create")).toBeNull();
+    expect(screen.getByText("1 entry")).toBeVisible();
 
-    expect(await screen.findByText("Lab user · Lab account")).toBeVisible();
-    expect(screen.getByText("Account administrator · Lab group, Direct")).toBeVisible();
-    expect(screen.getByText("op@example.com · Ops account")).toBeVisible();
-    expect(screen.getByText("Account administrator · Direct · Unavailable")).toBeVisible();
+    await user.clear(screen.getByPlaceholderText("Search audit events"));
+    await user.type(screen.getByPlaceholderText("Search audit events"), "zzz");
+    expect(screen.getByText("No matches")).toBeVisible();
+  });
+
+  it("surfaces a failed load with a retry", async () => {
+    let failLoad = true;
+    mocks.listOrganizationAudit.mockImplementation(() => (
+      failLoad ? Promise.reject(new Error("offline")) : Promise.resolve([event()])
+    ));
+    const user = userEvent.setup();
+    renderAudit();
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    failLoad = false;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("organization_group_create")).toBeVisible();
+  });
+
+  it("follows the ledger cursor to older events and back", async () => {
+    const page = Array.from({ length: 25 }, (_, index) => event({ id: 100 - index }));
+    mocks.listOrganizationAudit.mockResolvedValue(page);
+    const user = userEvent.setup();
+    renderAudit();
+
+    expect((await screen.findAllByText("organization_group_create")).length).toBe(25);
+    await user.click(screen.getByRole("button", { name: "Older events" }));
+
+    await waitFor(() => {
+      expect(mocks.listOrganizationAudit).toHaveBeenLastCalledWith(
+        1, { allocation_id: undefined, outcome: undefined, cursor: 76 }, expect.anything(),
+      );
+    });
+    await user.click(await screen.findByRole("button", { name: "Latest" }));
+
+    await waitFor(() => {
+      expect(mocks.listOrganizationAudit).toHaveBeenLastCalledWith(
+        1, { allocation_id: undefined, outcome: undefined, cursor: undefined }, expect.anything(),
+      );
+    });
   });
 });

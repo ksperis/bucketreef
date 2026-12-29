@@ -2192,5 +2192,9 @@
   "Create member": "创建成员",
   "Search by name or email": "按名称或电子邮件检索",
   "Unable to load members.": "无法加载成员。",
-  "The provider re-enables inactive members.": "提供商重新启用停用的成员。"
+  "The provider re-enables inactive members.": "提供商重新启用停用的成员。",
+  "Date": "日期",
+  "References": "引用",
+  "Quota change": "配额变更",
+  "Search audit events": "检索审计事件"
 }
