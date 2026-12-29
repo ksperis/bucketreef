@@ -400,3 +400,54 @@ Branche : `wip-organizations-and-delegation`. Références :
   frontend complète 663 fichiers / 4 332 tests ; tests ciblés (allocation,
   migration 0297, chaîne Alembic complète, gate de release, doc de schéma
   régénérée), typecheck, lint, code mort, build et budgets réussis.
+
+## Réalignement du workspace délégué sur les modèles Admin
+
+- Lot backend : création locale de membre déléguée (`DelegatedMemberCreate` :
+  e-mail, nom optionnel, mot de passe initial ; rôle figé `ui_user`, aucune
+  association, unicité globale de l’e-mail, politique de mot de passe, unité
+  DB rejouable unique, audit `organization_member_create`) et champs étendus
+  de provisionnement (`email`, `quota_max_objects` transmis au ledger). Tests
+  dédiés (création à rôle fixe, propagation des champs étendus).
+- Lot frontend (mutualisation) : `usageStateLabel` déplacé de
+  `OrganizationAllocationPanel` vers `OrganizationFields`, réutilisé par les
+  pages déléguées.
+- Lot frontend (RGW) : les pages RGW Accounts/Users deviennent des inventaires
+  DataTable (nom, identifiant RGW, endpoint, quota, état d’usage honnête,
+  recherche client, filtre par allocation) avec création depuis la page —
+  dialog allocation/nom/description/e-mail de contact/quota de stockage/quota
+  d’objets, opération de ledger suivie et actualisation d’état. L’éditeur de
+  ressource devient une `WorkflowPage` à sections (détails, quota, accès
+  workspace, suppression confirmée). Décision notée : `DelegatedProvision`
+  exclut volontairement le champ `uid` — le service de provisioning remplace
+  toujours l’UID du user S3 par l’UID managé et le modèle `extra="forbid"`
+  rejetterait toute autre valeur.
+- Lot frontend (Allocation) : la page Storage devient **Allocation**, en
+  lecture seule (panneau partagé en mode `readOnly` : pas d’édition de quota,
+  pas de provisioning) ; le contrat de route, la navigation, le tableau de
+  bord, le snapshot de routes et les liens de documentation sont renommés.
+- Lot frontend (Members) : liste DataTable (identité partagée, e-mail,
+  statut) + dialog de création locale (e-mail, nom affiché, mot de passe
+  initial avec l’indice « Au moins 12 caractères. »). La décision D2 est
+  révisée : la création est déléguée (membre local `ui_user` uniquement), la
+  réactivation reste fournisseur seul — la note d’écran devient « The provider
+  re-enables inactive members. ». Le détail membre reste vue + désactivation +
+  droits reçus.
+- Lot frontend (Groups) : liste DataTable (identité de groupe, description,
+  membres, actions Edit/Delete protégées pour les groupes gérés par le
+  fournisseur) ; la pile d’avatars admin (`AssociationPrincipalStack`) est
+  écartée car elle lie vers des éditeurs Admin — hors périmètre délégué.
+- Lot frontend (Activity) : le journal d’audit devient une table DataTable
+  (date, acteur, identifiant d’action brut, badge de statut avec l’état de
+  ledger précédent, références, delta d’octets honnête), en conservant les
+  filtres serveur (allocation, statut), la recherche client et le curseur du
+  ledger. La section « Effective access audit » et la fonction cliente
+  `listOrganizationEffectiveAccess` sont supprimées (l’endpoint backend
+  fournisseur reste inchangé).
+- Documentation : guide Organizations révisé (navigation, Allocation en
+  lecture seule, création locale de membre, création RGW depuis la page,
+  capacités déléguées, journal d’audit, onboarding et suppression), surface
+  `/organization` mise à jour dans `workspace-surfaces.md`.
+- Validation : suite frontend complète (666 fichiers, 4 385 tests), typecheck,
+  ESLint ciblé, contrôle de code mort ; suite backend ciblée sur les routes
+  et services d’organisations.

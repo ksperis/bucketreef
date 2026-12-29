@@ -13,7 +13,7 @@ the allocation is empty.
 The delegated workspace keeps one deep-linkable URL per organization.
 `/organization` opens the organization selected last, or the first delegated
 one, and lands on its **Dashboard**. The workspace navigation offers
-**Dashboard**, **Storage**, **Members**, **Groups**, **RGW Accounts**, **RGW
+**Dashboard**, **Allocation**, **Members**, **Groups**, **RGW Accounts**, **RGW
 Users** and **Activity**, and the organization selector in the header switches
 between the organizations you are delegated to. A URL naming an organization
 outside your effective delegations shows an explicit refusal and never another
@@ -29,28 +29,42 @@ usage coverage, the oldest sample, the cost estimate when cost is enabled,
 the cost month selector and the CSV export. Member, group and native resource
 summaries, recent control-plane activity and quick links to the delegated
 pages complete the page, and the header refreshes the report and audit.
-Provisioning and quota changes stay on the storage page.
+The dashboard and the **Allocation** page stay read-only: provisioning
+happens from the **RGW Accounts** and **RGW Users** pages, and quota changes
+from the resource editor.
+
+The **Allocation** page reports the capacity state of every allocation:
+capacity, assigned, reserved, available and measured usage with its coverage
+state. An allocation requiring reconciliation hides its available capacity
+until the provider verifies the native state.
 
 The **Members** page lists the organization's ordinary users with their
-status. Opening a member shows the workspace grants they received, directly
-or inherited from an organization group, with the Manager, Portal and Browser
-rights and the group provenance. Members are created and re-enabled by the
-provider only; this page can disable an active member, which revokes their
-sessions and workspace access. The **Groups** page lists the organization
-groups with their members. **New group** and **Edit** open the full editor
+identity, email and status. **Create member** mints a local ordinary UI user
+for the organization: the delegate chooses the email, the optional display
+name and the initial password, and the role stays fixed; email uniqueness is
+global, so an existing platform identity is refused. Members are re-enabled
+by the provider only; the page can disable an active member, which revokes
+their sessions and workspace access. Opening a member shows their status,
+email and the workspace grants they received, directly or inherited from an
+organization group, with the Manager, Portal and Browser rights and the group
+provenance. The **Groups** page lists the organization groups with their
+members. **New group** and **Edit** open the full editor
 for the name, description and members on the existing delegated endpoints;
 membership of a group managed by the provider stays read-only, and deleting a
 group also removes its workspace grants.
 
 The **RGW Accounts** and **RGW Users** pages list the native identities of
 the organization in a flat inventory derived from its allocations: name,
-storage quota, allocation endpoint and usage state, with a filter when several
-allocations carry the kind. Each identity offers the same actions as the
-storage page — name and description, storage quota changes applied as
-tracked operations within the available capacity, workspace access grants,
-and a confirmed native deletion that only succeeds while the RGW identity is
-empty. Key management stays a provider operation; the provisioning action
-leads to the storage page form.
+RGW identifier, allocation endpoint, storage quota and usage state, with a
+search and a filter when several allocations carry the kind. **Create RGW
+account** and **Create RGW user** open a creation dialog with the allocation,
+name, description, email contact, storage quota and object quota; creation
+reserves capacity in the allocation ledger and confirms the quota in RGW
+before publishing the local resource. Each row's **Edit** opens the full
+resource editor: identity details, storage quota changes applied as tracked
+operations within the available capacity, workspace access grants, and a
+confirmed native deletion that only succeeds while the RGW identity is
+empty. Key management stays a provider operation.
 
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
@@ -59,10 +73,12 @@ Admin API tokens or access-key sessions. A global administrator calling
 these routes also needs an explicit organization grant.
 
 Delegated administrators can manage in-scope groups and workspace grants,
-disable existing ordinary members, provision native identities, change their
+create local ordinary members with an initial password, disable existing
+ordinary members, provision native identities, change their
 finite byte quotas, and delete an allocated RGW identity once it is empty.
 They cannot change allocation capacity, select an endpoint or a tenant,
-transfer resources, create or reactivate UI identities, modify the members of
+transfer resources, re-enable members, create federated or privileged
+identities, modify the members of
 delegation groups, grant shared credentials, or delete RGW data.
 Reconciliation remains a provider operation. An explicit workspace grant is
 required to use storage.
@@ -98,8 +114,10 @@ when loading notifications, so revoked delegates lose access to their
 organization alerts.
 
 **Audit trail** shows organization control-plane actions and reconciliation
-results. Filter by allocation and result, and use **Effective access audit**
-to see member grants and where they come from. Object activity remains in
+results in a journal table: date, actor, raw action identifier, status with
+the previous ledger state, references and the quota delta when present.
+Filter by allocation and result, or search the journal; member grants remain
+visible from the member sheet and the resource editor. Object activity remains in
 native S3 logs. BucketReef does not move historical activity between
 organizations.
 
@@ -161,7 +179,8 @@ against the current database and RGW state. Attachment does not import the
 identity again, change credentials, move data, or change the native quota.
 
 New native identities are provisioned by the organization's delegated
-administrators from the delegated storage page with a finite storage quota;
+administrators from the **RGW Accounts** and **RGW Users** pages with a
+finite storage quota;
 BucketReef confirms the quota in RGW before publishing the local resource. A
 platform administrator without an organization grant cannot provision inside
 an allocation: create the account or user through the native Admin workflows,
@@ -170,7 +189,7 @@ ledger. The **Allocations** tab keeps the provider actions only: capacity,
 attachment, reconciliation and pending operations. Its resource list is
 read-only; the existing Admin and Ceph Admin quota paths cannot change an
 allocated resource's aggregate quota, and quota edits live on the delegated
-storage page.
+resource editor.
 
 ## Recover from drift or partial operations
 
@@ -199,8 +218,8 @@ None of these actions deletes RGW data or revokes credentials already issued by
 RGW. Retire external credentials using the provider's normal procedure.
 
 Delete an allocated native identity after emptying it. Delegated
-administrators use **Delete** on the organization storage, RGW Accounts or
-RGW Users page; the deletion runs as a tracked operation and is refused while
+administrators use **Delete** in the RGW Accounts or RGW Users resource
+editor; the deletion runs as a tracked operation and is refused while
 the RGW identity still holds data. Account deletion needs a verified
 inventory of users and topics; on the qualified RGW release, enable IAM and
 notification APIs so BucketReef can obtain that proof. If preflight fails,
