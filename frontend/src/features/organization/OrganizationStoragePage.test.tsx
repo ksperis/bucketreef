@@ -49,7 +49,8 @@ const GIB = 1024 * 1024 * 1024;
 function allocation(id: number, endpoint: string): StorageAllocation {
   return {
     id, storage_endpoint_id: id, storage_endpoint_name: endpoint,
-    capacity_bytes: 4 * GIB, assigned_bytes: 0, reserved_bytes: 0, available_bytes: 4 * GIB,
+    capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: `zone-${id}`,
+    assigned_bytes: 0, reserved_bytes: 0, available_bytes: 4 * GIB,
     reconciliation_required: false, resources: [],
   };
 }

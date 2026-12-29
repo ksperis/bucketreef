@@ -162,8 +162,9 @@ Ceph endpoints can also declare their RGW topology in **Connection**. Set the
 that represent different zones of the same RGW zonegroup. Realm and zonegroup
 must be configured together; BucketReef never groups an endpoint from another
 provider, realm, or zonegroup. Alternatively, set the **Zone ID** alone to
-register a standalone zone, the canonical scope that
-[organizations](organizations.md) allocate storage against.
+register a standalone zone. [Organizations](organizations.md) allocate storage
+against a standalone zone or against the realm declared by a fully qualified
+endpoint.
 
 This association is deliberately declarative. BucketReef does not use RGW
 multisite system/synchronization credentials, `zone=read`, or `metadata=read` to

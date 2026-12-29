@@ -60,7 +60,8 @@ const GIB = 1024 * 1024 * 1024;
 function allocation(id: number, endpoint: string): StorageAllocation {
   return {
     id, storage_endpoint_id: id, storage_endpoint_name: endpoint,
-    capacity_bytes: 4 * GIB, assigned_bytes: 0, reserved_bytes: 0, available_bytes: 4 * GIB,
+    capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: `zone-${id}`,
+    assigned_bytes: 0, reserved_bytes: 0, available_bytes: 4 * GIB,
     reconciliation_required: false, resources: [],
   };
 }
@@ -171,6 +172,44 @@ describe("OrganizationsPage", () => {
     await user.click(screen.getByRole("tab", { name: "Allocations" }));
     expect(screen.getByTestId("allocation-panel")).toHaveTextContent("Ceph canonical:true");
     expect(screen.getByRole("button", { name: "Add allocation" })).toBeDisabled();
+  });
+
+  it("offers realm-scoped endpoints and disables scopes already allocated", async () => {
+    const user = userEvent.setup();
+    mocks.listStorageEndpoints.mockImplementation(() => Promise.resolve([
+      { id: 21, name: "Zone one", endpoint_url: "https://z1.example.test", provider: "ceph", realm_id: "realm-one", zonegroup_id: "group-one", zone_id: "z1" },
+      { id: 22, name: "Zone two", endpoint_url: "https://z2.example.test", provider: "ceph", realm_id: "realm-one", zonegroup_id: "group-one", zone_id: "z2" },
+      { id: 23, name: "Standalone zone", endpoint_url: "https://standalone.example.test", provider: "ceph", realm_id: null, zonegroup_id: null, zone_id: "zone-17" },
+      { id: 24, name: "Partial topology", endpoint_url: "https://partial.example.test", provider: "ceph", realm_id: "realm-two", zonegroup_id: null, zone_id: "z9" },
+      { id: 25, name: "Foreign provider", endpoint_url: "https://foreign.example.test", provider: "s3", realm_id: null, zonegroup_id: null, zone_id: null },
+    ]));
+    renderPage(["/admin/organizations?organization_id=7"]);
+
+    expect(await screen.findByRole("heading", { name: "Org 7" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Allocations" }));
+    const select = screen.getByLabelText("S3 Endpoint");
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Select",
+      "Zone one (realm-one · group-one · z1)",
+      "Zone two (realm-one · group-one · z2)",
+      "Standalone zone (zone-17) — Already allocated",
+    ]);
+    expect(within(select).getByRole("option", { name: "Zone one (realm-one · group-one · z1)" })).toBeEnabled();
+    expect(within(select).getByRole("option", { name: /Standalone zone/ })).toBeDisabled();
+  });
+
+  it("explains when no registered endpoint is eligible for allocations", async () => {
+    const user = userEvent.setup();
+    mocks.listStorageEndpoints.mockImplementation(() => Promise.resolve([
+      { id: 24, name: "Partial topology", endpoint_url: "https://partial.example.test", provider: "ceph", realm_id: "realm-two", zonegroup_id: null, zone_id: "z9" },
+    ]));
+    renderPage(["/admin/organizations?organization_id=7"]);
+
+    expect(await screen.findByRole("heading", { name: "Org 7" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Allocations" }));
+    expect(screen.getByText(
+      "No eligible Ceph endpoint is registered. An allocation endpoint must declare a standalone zone, or a realm with its zonegroup and zone.",
+    )).toBeVisible();
   });
 
   it("reports a refused deep link to an organization outside the provider scope", async () => {

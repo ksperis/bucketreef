@@ -14473,6 +14473,48 @@
           "check": null
         },
         {
+          "id": "field:storage_allocations.scope_kind",
+          "name": "scope_kind",
+          "type": {
+            "id": "varchar(12)",
+            "name": "varchar(12)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "12",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:storage_allocations.scope_key",
+          "name": "scope_key",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
           "id": "field:storage_allocations.capacity_bytes",
           "name": "capacity_bytes",
           "type": {
@@ -14591,12 +14633,30 @@
           "createdAt": 0,
           "isPrimaryKey": false,
           "comments": "SQLAlchemy UniqueConstraint"
+        },
+        {
+          "id": "unique:storage_allocations:uq_storage_allocations_org_scope",
+          "name": "uq_storage_allocations_org_scope",
+          "unique": true,
+          "fieldIds": [
+            "field:storage_allocations.organization_id",
+            "field:storage_allocations.scope_kind",
+            "field:storage_allocations.scope_key"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": "SQLAlchemy UniqueConstraint"
         }
       ],
       "checkConstraints": [
         {
           "id": "check:storage_allocations:ck_storage_allocations_positive_capacity",
           "expression": "capacity_bytes > 0",
+          "createdAt": 0
+        },
+        {
+          "id": "check:storage_allocations:ck_storage_allocations_scope_kind",
+          "expression": "scope_kind IN ('zone', 'realm')",
           "createdAt": 0
         }
       ],

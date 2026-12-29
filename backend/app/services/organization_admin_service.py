@@ -23,7 +23,7 @@ from app.services.organization_attachment_service import (
 from app.services.rgw_admin import RGWAdminError
 from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
-from app.services.storage_allocation_backend import require_canonical_allocation_endpoint, verify_allocation_zone
+from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.services.storage_allocation_ledger import PENDING_STATES, allocation_budget, lock_storage_allocation
 from app.services.storage_allocation_quota_service import (
     NativeAllocationQuota, StorageAllocationQuotaService, prepare_native_allocation_target,
@@ -80,6 +80,7 @@ def allocation_summary(db: Session, allocation: StorageAllocation) -> StorageAll
     return StorageAllocationSummary(
         id=allocation.id, storage_endpoint_id=allocation.storage_endpoint_id,
         storage_endpoint_name=allocation.storage_endpoint.name, capacity_bytes=budget.capacity_bytes,
+        scope_kind=allocation.scope_kind, scope_key=allocation.scope_key,
         assigned_bytes=budget.assigned_bytes, reserved_bytes=budget.reserved_bytes,
         available_bytes=budget.available_bytes, reconciliation_required=allocation.reconciliation_required or uncertain,
         resources=resources,
@@ -173,12 +174,11 @@ class OrganizationAdminService:
             raise ResourceNotFoundError("Storage endpoint not found.")
         if not organization.is_active:
             raise ValueError("Activate the organization before provisioning an allocation.")
-        require_canonical_allocation_endpoint(self.db, endpoint)
+        scope_kind, scope_key = require_canonical_allocation_endpoint(self.db, endpoint)
         configuration = AdminRgwEndpointConfiguration.capture(endpoint)
         self.db.expunge(endpoint)
         self.db.rollback()
         admin = S3AccountRgwContextService.admin_for_endpoint(endpoint)
-        verify_allocation_zone(endpoint, admin)
         require_endpoint_permissions(endpoint, "users_read", "users_write", "buckets_read", client=admin)
 
         def create(db: Session) -> int:
@@ -186,8 +186,15 @@ class OrganizationAdminService:
             if not _organization(db, organization_id, locked=True).is_active:
                 raise ValueError("Activate the organization before provisioning an allocation.")
             require_canonical_allocation_endpoint(db, db.get(StorageEndpoint, endpoint_id))
+            if db.scalar(select(StorageAllocation.id).where(
+                StorageAllocation.organization_id == organization_id,
+                StorageAllocation.scope_kind == scope_kind,
+                StorageAllocation.scope_key == scope_key,
+            ).limit(1)) is not None:
+                raise ValueError("An allocation already exists for this organization and storage scope.")
             allocation = StorageAllocation(
                 organization_id=organization_id, storage_endpoint_id=endpoint_id, capacity_bytes=capacity,
+                scope_kind=scope_kind, scope_key=scope_key,
             )
             db.add(allocation)
             db.flush()

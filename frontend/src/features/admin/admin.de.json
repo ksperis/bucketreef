@@ -1,5 +1,6 @@
 {
   "Add allocation": "Zuteilung hinzufügen",
+  "Already allocated": "Bereits zugeteilt",
   "All organizations": "Alle Organisationen",
   "Assign to organization": "Organisation zuordnen",
   "Assigned": "Zugewiesen",
@@ -38,6 +39,7 @@
   "No organization administration access": "Kein Zugriff auf die Organisationsverwaltung",
   "No audit events": "Keine Audit-Ereignisse",
   "No resources": "Keine Ressourcen",
+  "No eligible Ceph endpoint is registered. An allocation endpoint must declare a standalone zone, or a realm with its zonegroup and zone.": "Kein geeigneter Ceph-Endpunkt registriert. Ein Zuteilungs-Endpunkt muss eine autonome Zone oder einen Realm mit seiner Zonegroup und Zone deklarieren.",
   "No usage samples": "Keine Nutzungsmessungen",
   "No pending operations": "Keine ausstehenden Vorgänge",
   "No storage allocations": "Keine Speicherzuteilungen",

@@ -16,9 +16,8 @@ def test_provider_configures_two_allocations_and_checks_attachment_impact(client
         def __init__(self, endpoint):
             self.endpoint = endpoint
 
-        def get_zone_configuration(self, *, required_release=None):
-            assert not db_session.in_transaction()
-            return {"id": self.endpoint.zone_id, "realm_id": None}
+        def server_release(self):
+            return "Ceph Object Gateway (umbrella)"
 
         def get_user_by_access_key(self, *_args, **_kwargs):
             assert not db_session.in_transaction()
@@ -121,6 +120,67 @@ def test_provider_configures_two_allocations_and_checks_attachment_impact(client
         assert client.get(f"/api/admin/{path}?organization_id=999").json()["total"] == 0
 
 
+def test_realm_allocations_are_unique_per_organization_per_realm(client, db_session, monkeypatch):
+    class FakeRGW:
+        def __init__(self, endpoint):
+            self.endpoint = endpoint
+
+        def get_user_by_access_key(self, *_args, **_kwargs):
+            assert not db_session.in_transaction()
+            return {"caps": [{"type": kind, "perm": "*"} for kind in ("users", "accounts", "buckets")]}
+
+    monkeypatch.setattr(S3AccountRgwContextService, "admin_for_endpoint", staticmethod(FakeRGW))
+    monkeypatch.setattr(organizations, "require_admin_sensitive_action", lambda *_: None)
+    provider = User(email="provider@example.test", role="ui_admin")
+    member_endpoints = [
+        StorageEndpoint(
+            name=f"Ceph z{index}", endpoint_url=f"https://z{index}.example.test", realm_id="realm-one",
+            zonegroup_id="group-one", zone_id=f"z{index}",
+            features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+        ) for index in (1, 2)
+    ]
+    partial = StorageEndpoint(
+        name="Partial", endpoint_url="https://partial.example.test", realm_id="realm-two", zone_id="z9",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+    )
+    db_session.add_all([provider, *member_endpoints, partial])
+    db_session.commit()
+    actor_id = provider.id
+    z1_id, z2_id, partial_id = (row.id for row in [*member_endpoints, partial])
+    db_session.rollback()
+    monkeypatch.setitem(app.dependency_overrides, get_current_ui_admin, lambda: db_session.get(User, actor_id))
+
+    prefix = "/api/admin/organizations"
+    research = client.post(prefix, json={"name": "Research"})
+    assert research.status_code == 201, research.json()
+    research_url = f"{prefix}/{research.json()['id']}"
+    response = client.post(
+        f"{research_url}/allocations", json={"storage_endpoint_id": z1_id, "capacity_bytes": 100},
+    )
+    assert response.status_code == 201, response.json()
+    assert response.json()["scope_kind"] == "realm" and response.json()["scope_key"] == "realm-one"
+
+    duplicate = client.post(
+        f"{research_url}/allocations", json={"storage_endpoint_id": z2_id, "capacity_bytes": 100},
+    )
+    assert duplicate.status_code == 400
+    assert "storage scope" in duplicate.json()["detail"]
+
+    other = client.post(prefix, json={"name": "Other"})
+    assert other.status_code == 201, other.json()
+    allowed = client.post(
+        f"{prefix}/{other.json()['id']}/allocations", json={"storage_endpoint_id": z2_id, "capacity_bytes": 100},
+    )
+    assert allowed.status_code == 201, allowed.json()
+    assert allowed.json()["scope_key"] == "realm-one"
+
+    partial_response = client.post(
+        f"{research_url}/allocations", json={"storage_endpoint_id": partial_id, "capacity_bytes": 100},
+    )
+    assert partial_response.status_code == 400
+    assert "realm, zonegroup, and zone identities together" in partial_response.json()["detail"]
+
+
 def test_organization_list_reports_allocation_counts_per_organization(client, db_session, monkeypatch):
     provider = User(email="provider@example.test", role="ui_admin")
     endpoint = StorageEndpoint(
@@ -140,6 +200,7 @@ def test_organization_list_reports_allocation_counts_per_organization(client, db
     assert allocated.status_code == 201, allocated.json()
     db_session.add(StorageAllocation(
         organization_id=allocated.json()["id"], storage_endpoint_id=endpoint_id, capacity_bytes=100,
+        scope_kind="zone", scope_key="a",
     ))
     db_session.commit()
 

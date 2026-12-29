@@ -103,6 +103,7 @@ def test_organization_migration_preserves_existing_principals_resources_and_gran
         conn.execute(sa.insert(Organization.__table__).values(id=7, name="Organization"))
         conn.execute(sa.insert(StorageAllocation.__table__).values(
             id=8, organization_id=7, storage_endpoint_id=3, capacity_bytes=2**40,
+            scope_kind="zone", scope_key="legacy-zone",
         ))
         conn.execute(sa.update(S3Account).where(S3Account.id == 4).values(
             storage_allocation_id=8, allocated_quota_bytes=2**39,

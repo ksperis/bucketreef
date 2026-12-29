@@ -56,6 +56,7 @@ def live_allocation(db_session):
     db_session.flush()
     allocation = StorageAllocation(
         organization_id=org.id, storage_endpoint_id=endpoint.id, capacity_bytes=200 * 1024**4,
+        scope_kind="zone", scope_key=endpoint.zone_id,
     )
     db_session.add(allocation)
     db_session.commit()

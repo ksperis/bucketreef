@@ -41,7 +41,10 @@ the report and audit, and rejects an ungranted deep link.
 ## Native scenarios
 
 Provision a single-zone RGW lab with a loopback listener. Configure a test
-Admin Ops identity with Account, User, Bucket and zone permissions. Enable
+Admin Ops identity with Account, User, Bucket and zone permissions. The lab
+identity keeps `zone=read` only so the suite can seed the endpoint's declared
+zone ID; production Admin Ops does not need it because the allocation scope
+follows the topology the provider declares. Enable
 the native S3, IAM and notifications APIs for the Account deletion scenario.
 The tests read the `keys` array from the JSON returned by `radosgw-admin`:
 

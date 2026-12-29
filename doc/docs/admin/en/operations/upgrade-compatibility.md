@@ -3,11 +3,14 @@
 ## Organization schema
 
 Apply migrations `0293_organization_foundation` through
-`0296_organization_observability` with the matching backend, frontend and
+`0297_allocation_scopes` with the matching backend, frontend and
 scheduler. Existing UI users, UI groups and RGW
 resources remain unassigned, and `organizations_enabled` defaults to `false`.
 The migrations preserve existing grants, credentials and RGW quotas. The
-allocation ledger starts empty. Downgrade refuses to discard allocated
+allocation ledger starts empty. Migration `0297_allocation_scopes` backfills
+each allocation scope from its canonical endpoint (standalone zone or
+multisite realm) and enforces one allocation per organization and scope.
+Downgrade refuses to discard allocated
 resources or their operation history, then refuses to discard organizations.
 After onboarding, disabling the workspace keeps the organizational isolation
 and native quotas in effect. Do not start a backend that predates those guards

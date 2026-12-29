@@ -22,12 +22,15 @@ from app.services.user_associations_service import UserAssociationsService
 
 @pytest.fixture
 def scope_records(db_session):
-    endpoint = StorageEndpoint(name="RGW", endpoint_url="https://rgw.example.test")
+    endpoint = StorageEndpoint(name="RGW", endpoint_url="https://rgw.example.test", zone_id="access-zone")
     org_a, org_b, org_c = (Organization(name=name) for name in ("A", "B", "C"))
     db_session.add_all([endpoint, org_a, org_b, org_c])
     db_session.flush()
     allocation_a, allocation_b = (
-        StorageAllocation(organization_id=org.id, storage_endpoint_id=endpoint.id, capacity_bytes=2**40)
+        StorageAllocation(
+            organization_id=org.id, storage_endpoint_id=endpoint.id, capacity_bytes=2**40,
+            scope_kind="zone", scope_key="access-zone",
+        )
         for org in (org_a, org_b)
     )
     db_session.add_all([allocation_a, allocation_b])

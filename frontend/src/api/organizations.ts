@@ -25,6 +25,8 @@ export type StorageAllocation = {
   storage_endpoint_id: number;
   storage_endpoint_name: string;
   capacity_bytes: number;
+  scope_kind: "zone" | "realm";
+  scope_key: string;
   assigned_bytes: number;
   reserved_bytes: number;
   available_bytes: number;

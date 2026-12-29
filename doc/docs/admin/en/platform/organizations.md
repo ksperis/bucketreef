@@ -117,11 +117,12 @@ the usual workspace associations.
 
 1. Create a named, active organization. In **General → Managed Tenants**, turn
    on **Organizations** when you are ready to enable delegated administration.
-2. Register each [qualified standalone Ceph endpoint](../storage/backends/ceph-rgw.md#ceph-compatibility-for-storage-allocations)
-   and add a finite capacity allocation. An organization can have one
-   allocation on each canonical backend. Assigned capacity is the sum of
-   confirmed native quotas; reserved capacity covers pending changes. Neither
-   number is the current storage usage.
+2. Register each [qualified Ceph endpoint](../storage/backends/ceph-rgw.md#ceph-compatibility-for-storage-allocations)
+   and add a finite capacity allocation. An allocation scopes either a
+   standalone zone or a multisite realm; an organization can have one
+   allocation per backend endpoint and one per realm. Assigned capacity is the
+   sum of confirmed native quotas; reserved capacity covers pending changes.
+   Neither number is the current storage usage.
 3. Use the existing **UI Users** and **UI Groups** workflows to create principals.
    In **Members and administrators**, choose one and preview its assignment.
    Resolve any incompatible links, then apply the assignment. Assigning a UI

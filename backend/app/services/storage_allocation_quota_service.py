@@ -20,7 +20,7 @@ from app.services.rgw_admin import RGWAdminError
 from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
 from app.services.rgw_quota_update import execute_rgw_quota_update
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
-from app.services.storage_allocation_backend import require_canonical_allocation_endpoint, verify_allocation_zone
+from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.services.storage_allocation_guards import hold_rgw_identity_mutation
 from app.services.storage_allocation_ledger import (
     DELEGATED_REQUEST_PREFIX, AllocationAction, AllocationOperationRequest, ResourceKind, claim_allocation_operation,
@@ -54,7 +54,12 @@ class NativeAllocationQuota:
         else:
             permissions = ("users_read", "users_write") if write else ("users_read",)
         require_endpoint_permissions(target.endpoint, *permissions, client=self.admin)
-        verify_allocation_zone(target.endpoint, self.admin, account_quota=target.kind == "account")
+        if target.kind == "account":
+            # Squid ignores the Account quota subresource and Tentacle can truncate
+            # byte limits to 32 bits. Do not send a quota write to either release.
+            server = self.admin.server_release()
+            if server != "Ceph Object Gateway (umbrella)":
+                raise ValueError(f"RGW did not identify itself as the qualified umbrella release: {server}")
 
     def require_deleted(self, *, root_uid: str | None = None) -> None:
         target = self.target

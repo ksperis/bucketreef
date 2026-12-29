@@ -28,7 +28,9 @@ class StorageAllocation(Base):
     __tablename__ = "storage_allocations"
     __table_args__ = (
         UniqueConstraint("organization_id", "storage_endpoint_id", name="uq_storage_allocations_org_endpoint"),
+        UniqueConstraint("organization_id", "scope_kind", "scope_key", name="uq_storage_allocations_org_scope"),
         CheckConstraint("capacity_bytes > 0", name="ck_storage_allocations_positive_capacity"),
+        CheckConstraint("scope_kind IN ('zone', 'realm')", name="ck_storage_allocations_scope_kind"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -36,6 +38,8 @@ class StorageAllocation(Base):
     storage_endpoint_id = Column(
         Integer, ForeignKey("storage_endpoints.id", ondelete="RESTRICT"), nullable=False, index=True,
     )
+    scope_kind = Column(String(12), nullable=False)
+    scope_key = Column(String, nullable=False)
     capacity_bytes = Column(BigInteger, nullable=False)
     reconciliation_required = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(UTCDateTime(), nullable=False, default=utcnow)

@@ -26,7 +26,8 @@ const GIB = 1024 * 1024 * 1024;
 
 const allocation: StorageAllocation = {
   id: 5, storage_endpoint_id: 3, storage_endpoint_name: "Ceph canonical",
-  capacity_bytes: 4 * GIB, assigned_bytes: GIB, reserved_bytes: 0,
+  capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: "zone-5",
+  assigned_bytes: GIB, reserved_bytes: 0,
   available_bytes: 3 * GIB, reconciliation_required: false, resources: [],
 };
 

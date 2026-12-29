@@ -41,7 +41,7 @@ Organization
         └── Standalone RGW Users (0..N)
 ```
 
-Un périmètre de stockage doit être une identité logique stable, et pas nécessairement une URL d’endpoint : plusieurs endpoints Ceph multisite ou alias peuvent désigner les mêmes ressources. Éviter les doublons d’identité RGW (endpoint/périmètre canonique, tenant, Account ID ou UID suivant le type). Vérifier la topologie supportée avant d’élargir aux configurations multisite ; le MVP peut limiter les allocations aux backends/capacités dont le périmètre est certain.
+Un périmètre de stockage doit être une identité logique stable, et pas nécessairement une URL d’endpoint : plusieurs endpoints Ceph multisite ou alias peuvent désigner les mêmes ressources. Éviter les doublons d’identité RGW (endpoint/périmètre canonique, tenant, Account ID ou UID suivant le type). Le périmètre d’une allocation est matérialisé à sa création (`scope_kind` + `scope_key`) : une zone autonome pour un endpoint standalone, le realm pour un endpoint multisite entièrement qualifié (realm + zonegroup + zone déclarés ensemble). Une organisation ne détient qu’une allocation par périmètre, y compris à travers plusieurs zones d’un même realm ; l’endpoint référencé reste le endpoint canonique pour les opérations RGW, l’usage et les coûts. L’élargissement multisite est accompagné du scénario de qualification `tests_ceph_functional/test_multisite_allocation_flow.py`, à exécuter sur un lab RGW multisite avant toute extension au-delà des releases qualifiées.
 
 ### 1.2. Autorisation et isolation
 
@@ -184,6 +184,8 @@ Travail Codex :
 **Tests :** 200 TiB → 170 attribués → 30 libres ; tentative +40 refusée ; deux créations en concurrence ne dépassent jamais la capacité (test avec DB adaptée à la concurrence réelle) ; quota illimité/inconnu refusé ; compte et user autonome comptés une seule fois ; panne avant/après appel RGW et crash entre étapes ; retry sans doubler une ressource ; réduction en attente ne libère rien ; drift bloquant et régularisation ; identité alias/multisite ; baisse sous usage existant ; quota monitoring existant préservé.
 
 **Clôture :** service testé indépendamment des routes/UI ; preuve des chemins de mise à jour couverts ; validation sur un RGW de test compatible avec les versions supportées, sans opération sur un cluster de production.
+
+**Évolution post-MVP :** le périmètre multisite (realm) est implémenté — voir la note 1.1 sur le `scope_kind`/`scope_key` matérialisés, la contrainte d’unicité par périmètre, et le scénario fonctionnel `tests_ceph_functional/test_multisite_allocation_flow.py` (unicité par realm, cycle provision/quota/suppression via l’endpoint canonique). La qualification live de la réplication des quotas sur zones non-master reste un gate avant tout élargissement de release.
 
 ### LOT 4 — Administration globale dans Admin
 

@@ -353,3 +353,42 @@ Branche : `wip-organizations-and-delegation`. Références :
   pas les mutations intervenues sur RGW après le point de sauvegarde.
 - Lots 9 et 10 (fédération) hors périmètre. Aucun commit, push, tag,
   publication ni déploiement de ce pilote.
+
+## Évolution post-pilote — périmètre multisite des allocations
+
+- `0297_allocation_scopes` matérialise le périmètre de chaque allocation
+  (`scope_kind` + `scope_key`) : zone autonome pour un endpoint standalone,
+  realm pour un endpoint multisite entièrement qualifié (realm + zonegroup +
+  zone déclarés ensemble). Le backfill dérive le périmètre de l’endpoint
+  canonique référencé ; la contrainte `(organization_id, scope_kind,
+  scope_key)` interdit deux allocations sur un même périmètre, y compris via
+  deux zones d’un même realm. Les allocations standalone conservent leur
+  périmètre zone et la règle plateforme « un endpoint par zone ».
+- L’admission (`storage_allocation_backend.py`) résout le périmètre à la
+  création et le revalide à la réservation du ledger : la topologie déclarée
+  (realm/zonegroup/zone saisis par le fournisseur) fait foi, comme pour le
+  switching multisite — BucketReef ne lit plus la configuration multisite RGW
+  pour qualifier un endpoint. Les combos partiels (realm sans zonegroup,
+  zonegroup sans realm, zone + zonegroup) restent refusés, et deux endpoints
+  enregistrés ne peuvent pas déclarer la même zone. Le gate de release
+  (quotas de compte) lit l’en-tête `Server` de RGW, sans capacité
+  supplémentaire ; la confirmation native de l’identité allouée reste
+  effectuée à chaque opération de quota. Les chemins d’exécution gardent
+  l’endpoint référencé comme canonique : une seule copie logique des
+  identités répliquées est comptabilisée.
+- Les gardes sont inchangées : l’identité reste fail-closed sur
+  l’identifiant seul ; les coordonnées realm/zonegroup/zone demeurent
+  immuables tant qu’une allocation référence l’endpoint.
+- L’interface fournisseur liste les deux formes admissibles avec leur
+  périmètre, désactive les périmètres déjà alloués à l’organisation et
+  explique l’absence d’endpoint admissible. Trois clés i18n (fr/de/zh).
+- Le scénario fonctionnel
+  `tests_ceph_functional/test_multisite_allocation_flow.py` qualified le
+  périmètre realm sur un lab RGW multisite (unicité par realm ; cycle
+  provision/quota/suppression via l’endpoint canonique). La qualification
+  live de la réplication des quotas sur zones non-master reste un gate avant
+  tout élargissement de release.
+- Validation : suite backend complète 7 441 réussis / 17 ignorés ; suite
+  frontend complète 663 fichiers / 4 332 tests ; tests ciblés (allocation,
+  migration 0297, chaîne Alembic complète, gate de release, doc de schéma
+  régénérée), typecheck, lint, code mort, build et budgets réussis.

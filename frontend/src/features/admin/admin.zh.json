@@ -1,5 +1,6 @@
 {
   "Add allocation": "添加存储配额分配",
+  "Already allocated": "已分配",
   "All organizations": "所有组织",
   "Assign to organization": "分配给组织",
   "Assigned": "已分配",
@@ -37,6 +38,7 @@
   "No organization administration access": "没有组织管理权限",
   "No audit events": "没有审计事件",
   "No resources": "没有资源",
+  "No eligible Ceph endpoint is registered. An allocation endpoint must declare a standalone zone, or a realm with its zonegroup and zone.": "没有符合条件的 Ceph 端点。分配端点必须声明独立区域，或声明 realm 及其 zonegroup 和 zone。",
   "No usage samples": "没有用量采样",
   "No pending operations": "没有待处理的操作",
   "No storage allocations": "没有存储分配",

@@ -55,7 +55,7 @@ function s3UserResource(id: number, name: string, quota: number): OrganizationRe
 function allocation(id: number, endpoint: string, resources: OrganizationResource[], overrides: Partial<StorageAllocation> = {}): StorageAllocation {
   return {
     id, storage_endpoint_id: id, storage_endpoint_name: endpoint,
-    capacity_bytes: 4 * GIB,
+    capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: `zone-${id}`,
     assigned_bytes: resources.reduce((sum, resource) => sum + resource.quota_bytes, 0),
     reserved_bytes: 0,
     available_bytes: 0,

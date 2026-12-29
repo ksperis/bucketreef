@@ -37,8 +37,12 @@ def orgs(db_session):
     a, b, c = [Organization(name=name) for name in ("Research", "Other organization", "Reserved")]
     db_session.add_all([endpoint, a, b, c])
     db_session.flush()
-    alloc_a = StorageAllocation(organization_id=a.id, storage_endpoint_id=endpoint.id, capacity_bytes=200)
-    alloc_b = StorageAllocation(organization_id=b.id, storage_endpoint_id=endpoint.id, capacity_bytes=200)
+    alloc_a = StorageAllocation(
+        organization_id=a.id, storage_endpoint_id=endpoint.id, capacity_bytes=200, scope_kind="zone", scope_key="org-zone",
+    )
+    alloc_b = StorageAllocation(
+        organization_id=b.id, storage_endpoint_id=endpoint.id, capacity_bytes=200, scope_kind="zone", scope_key="org-zone",
+    )
     db_session.add_all([alloc_a, alloc_b])
     db_session.flush()
     account_a = S3Account(
@@ -321,7 +325,9 @@ def test_reports_do_not_reassign_history_or_expose_other_allocations(client, db_
     distinct = StorageEndpoint(name="Archive RGW", endpoint_url="https://archive.example.test", zone_id="archive")
     db_session.add_all([alias, distinct])
     db_session.flush()
-    extra_allocation = StorageAllocation(organization_id=a.id, storage_endpoint_id=distinct.id, capacity_bytes=100)
+    extra_allocation = StorageAllocation(
+        organization_id=a.id, storage_endpoint_id=distinct.id, capacity_bytes=100, scope_kind="zone", scope_key="archive",
+    )
     db_session.add(extra_allocation)
     db_session.flush()
     second_user = S3User(

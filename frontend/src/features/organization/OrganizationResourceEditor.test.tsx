@@ -40,7 +40,8 @@ const resource: OrganizationResource = {
 
 const allocation: StorageAllocation = {
   id: 5, storage_endpoint_id: 5, storage_endpoint_name: "Ceph canonical",
-  capacity_bytes: 4 * GIB, assigned_bytes: 2 * GIB, reserved_bytes: 0,
+  capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: "zone-5",
+  assigned_bytes: 2 * GIB, reserved_bytes: 0,
   available_bytes: GIB, reconciliation_required: false, resources: [resource],
 };
 

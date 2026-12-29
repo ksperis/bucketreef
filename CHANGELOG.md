@@ -4,7 +4,7 @@
 
 ### Added
 
-- Add Organizations and Delegated Storage Administration as an opt-in pilot. Providers can allocate capacity on qualified standalone Ceph RGW zones, verify quotas and reconcile incomplete operations. Scoped delegates can manage native resources, member access and usage reports from the Organization workspace.
+- Add Organizations and Delegated Storage Administration as an opt-in pilot. Providers can allocate capacity on qualified standalone Ceph RGW zones or on fully qualified multisite realms, verify quotas and reconcile incomplete operations. Each allocation materializes its storage scope (zone or realm) so one organization holds a single allocation per scope. Scoped delegates can manage native resources, member access and usage reports from the Organization workspace.
 
 ### Fixed
 
@@ -12,7 +12,7 @@
 
 ### Upgrade notes
 
-- Apply migrations `0293` through `0296` with the matching backend, frontend and scheduler. Existing resources and grants remain unassigned and organization administration defaults to disabled.
+- Apply migrations `0293` through `0297` with the matching backend, frontend and scheduler. Existing resources and grants remain unassigned and organization administration defaults to disabled. Migration `0297` backfills each existing allocation scope from its canonical endpoint (standalone zone or multisite realm) and enforces one allocation per organization and scope.
 - For a split deployment, opt the user profile into the `organization` runtime surface. The provider keeps allocation governance and scheduled reconciliation on the admin profile.
 
 ## 0.4.2 - 2026-12-23

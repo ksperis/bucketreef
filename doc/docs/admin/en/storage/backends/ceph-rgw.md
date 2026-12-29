@@ -75,24 +75,42 @@ Create the recommended Admin Ops identity for evaluation and normal operation.
 
 ```bash
 radosgw-admin user create --uid="bkr-admin" --display-name="BucketReef Admin Ops" \
-  --caps="users=read,write;accounts=read,write"
+  --caps="users=read,write;accounts=read,write;buckets=read"
 ```
 
 This enables provisioning, quota operations implemented by the target release,
-and managed technical identities.
+and managed technical identities. `buckets=read` verifies usage before quota
+reductions.
 Individual bucket quota changes remain unavailable until `buckets=write` is added.
 Runtime reads and monitoring use separate restricted identities. Admin Ops does
 not need Usage capabilities. Ceph Admin remains separately authorized and always uses externally supplied keys.
 
 ### Ceph compatibility for storage allocations
 
-The allocation pilot uses one canonical, standalone Ceph endpoint per zone.
-Configure its actual RGW zone ID, leave the realm ID unset, and use the same
-canonical URL for S3 and Admin Ops. The Admin Ops identity needs `zone=read`
-for live topology verification and `buckets=read` to verify usage before
-quota reductions. Endpoints in a realm and additional registrations for the
-same zone are ineligible. Quiesce legacy administrative changes when first
-registering and qualifying the canonical endpoint.
+An allocation is scoped either to a standalone Ceph zone or to an RGW
+multisite realm.
+
+A standalone allocation uses one canonical endpoint per zone. Configure its
+actual RGW zone ID, leave the realm ID unset, and use the same canonical URL
+for S3 and Admin Ops. Additional registrations for the same zone are
+ineligible.
+
+A realm allocation uses any canonical member endpoint that declares the
+complete realm, zonegroup, and zone topology together. One organization holds
+a single allocation per realm, even when several zones of that realm are
+registered: RGW replicates allocated identities realm-wide, and the canonical
+endpoint serves provisioning, quota verification, and usage reads for the
+whole scope. Endpoints that declare a partial multisite identity are
+ineligible, and two registered endpoints may never claim the same zone.
+
+The declaration carries the scope: like the multisite switching feature,
+BucketReef trusts the IDs the provider registered and never reads RGW
+multisite configuration to qualify an endpoint, so the provider is responsible
+for entering IDs that match the cluster exactly. In both shapes, the Admin Ops
+identity needs `buckets=read` to verify usage before quota reductions, and
+account quota writes are refused on RGW releases that do not implement them.
+Quiesce legacy administrative changes when first registering and qualifying
+the canonical endpoint.
 
 The validated targets are **Umbrella 21.2.0 for RGW Accounts and standalone RGW
 Users** and **Squid 19.2.3 for standalone RGW Users**. The Account pilot requires

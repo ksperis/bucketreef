@@ -36,6 +36,22 @@ const initialForm: OrganizationForm = { name: "", description: null, is_active: 
 
 type OrganizationEditorTab = "general" | "members" | "allocations";
 
+// Mirror the backend allocation admission rules: a standalone zone endpoint
+// scopes by zone; a fully qualified multisite endpoint scopes by realm.
+function allocationEndpointScope(endpoint: StorageEndpoint): { kind: "zone" | "realm"; key: string } | null {
+  if (endpoint.provider !== "ceph") return null;
+  if (endpoint.realm_id) {
+    return endpoint.zonegroup_id && endpoint.zone_id ? { kind: "realm", key: endpoint.realm_id } : null;
+  }
+  return endpoint.zone_id && !endpoint.zonegroup_id ? { kind: "zone", key: endpoint.zone_id } : null;
+}
+
+function allocationScopeLabel(scope: { kind: "zone" | "realm"; key: string }, endpoint: StorageEndpoint): string {
+  return scope.kind === "realm"
+    ? `${endpoint.realm_id} · ${endpoint.zonegroup_id} · ${endpoint.zone_id}`
+    : scope.key;
+}
+
 export default function OrganizationsPage() {
   const { text } = useAdminI18n();
   const breadcrumbs = useAdminPageBreadcrumbs();
@@ -95,7 +111,7 @@ export default function OrganizationsPage() {
     ]).then(([organizations, storageEndpoints, organization]) => {
       if (!active) return;
       setOrgs(organizations);
-      setEndpoints(storageEndpoints.filter((endpoint) => endpoint.provider === "ceph" && !!endpoint.zone_id && !endpoint.realm_id));
+      setEndpoints(storageEndpoints.filter((endpoint) => allocationEndpointScope(endpoint) !== null));
       setDetail(organization);
       acceptForm(organization ? {
         name: organization.name, description: organization.description, is_active: organization.is_active,
@@ -219,9 +235,19 @@ export default function OrganizationsPage() {
                         <UiSelect label={text("S3 Endpoint")} value={endpointId}
                           onChange={(event) => setEndpointId(Number(event.target.value))}>
                           <option value={0}>{text("Select")}</option>
-                          {endpoints.filter((endpoint) => !detail.allocations.some(
-                            (allocation) => allocation.storage_endpoint_id === endpoint.id,
-                          )).map((endpoint) => <option key={endpoint.id} value={endpoint.id}>{endpoint.name}</option>)}
+                          {endpoints.map((endpoint) => {
+                            const scope = allocationEndpointScope(endpoint);
+                            if (!scope) return null;
+                            const allocated = detail.allocations.some(
+                              (allocation) => allocation.scope_kind === scope.kind
+                                && allocation.scope_key === scope.key,
+                            );
+                            return (
+                              <option key={endpoint.id} value={endpoint.id} disabled={allocated}>
+                                {`${endpoint.name} (${allocationScopeLabel(scope, endpoint)})${allocated ? ` — ${text("Already allocated")}` : ""}`}
+                              </option>
+                            );
+                          })}
                         </UiSelect>
                         <OrganizationQuotaInput label={text("Capacity")} value={capacity} unit={unit} onValue={setCapacity} onUnit={setUnit} />
                         <UiButton disabled={busy || !endpointId || !capacityBytes || !detail.is_active} onClick={() => void perform(async () => {
@@ -230,6 +256,11 @@ export default function OrganizationsPage() {
                           setCapacity("");
                         })}>{text("Add allocation")}</UiButton>
                       </div>
+                      {endpoints.length === 0 && (
+                        <p className={uiMutedTextClass}>
+                          {text("No eligible Ceph endpoint is registered. An allocation endpoint must declare a standalone zone, or a realm with its zonegroup and zone.")}
+                        </p>
+                      )}
                     </SettingsSection>
                     {detail.allocations.map((allocation) => (
                       <OrganizationAllocationPanel key={allocation.id} allocation={allocation}

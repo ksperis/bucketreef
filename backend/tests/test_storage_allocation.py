@@ -14,6 +14,7 @@ from app.main import app
 from app.db import Base, Organization, S3Account, StorageAllocation, StorageAllocationOperation, StorageEndpoint, User
 from app.routers.ceph_admin.dependencies import get_ceph_admin_context
 from app.routers.dependencies import require_ceph_admin_enabled
+from app.services.storage_allocation_backend import allocation_scope, require_canonical_allocation_endpoint
 from app.services.storage_allocation_guards import (
     AllocatedResourceMutationError, hold_rgw_identity_mutation, require_unallocated_rgw_identity,
 )
@@ -62,7 +63,10 @@ def allocation_records(allocation_db):
     actor = User(email="provider@example.test", role="ui_admin")
     db_session.add_all([org, endpoint, actor])
     db_session.flush()
-    allocation = StorageAllocation(organization_id=org.id, storage_endpoint_id=endpoint.id, capacity_bytes=200)
+    allocation = StorageAllocation(
+        organization_id=org.id, storage_endpoint_id=endpoint.id, capacity_bytes=200,
+        scope_kind="zone", scope_key="rgw-test-zone",
+    )
     db_session.add(allocation)
     db_session.flush()
     resources = [
@@ -271,3 +275,69 @@ def test_attachment_waits_for_legacy_identity_mutation(db_session, allocation_re
                 service.attach(**args)
             assert db_session.get(S3Account, first.id).storage_allocation_id is None
     assert service.attach(**args).state == "confirmed"
+
+
+def test_allocation_scope_requires_complete_ceph_identities():
+    def endpoint(**identities):
+        return StorageEndpoint(
+            name="Scope", endpoint_url="https://scope.example.test", provider="ceph", **identities,
+        )
+
+    assert allocation_scope(endpoint(zone_id="z1")) == ("zone", "z1")
+    assert allocation_scope(endpoint(realm_id="r1", zonegroup_id="g1", zone_id="z1")) == ("realm", "r1")
+    with pytest.raises(ValueError, match="realm, zonegroup, and zone identities together"):
+        allocation_scope(endpoint(realm_id="r1", zone_id="z1"))
+    with pytest.raises(ValueError, match="cannot declare a zonegroup"):
+        allocation_scope(endpoint(zonegroup_id="g1", zone_id="z1"))
+    with pytest.raises(ValueError, match="configured zone identity"):
+        allocation_scope(endpoint())
+
+
+def test_duplicate_zone_declaration_is_refused_for_every_scope(db_session):
+    db_session.add(StorageEndpoint(
+        name="Zone owner", endpoint_url="https://zone-owner.example.test", zone_id="z1",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+    ))
+    db_session.flush()
+    realm_member = StorageEndpoint(
+        name="Realm member", endpoint_url="https://realm-member.example.test",
+        realm_id="r1", zonegroup_id="g1", zone_id="z1",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+    )
+    db_session.add(realm_member)
+    db_session.commit()
+    with pytest.raises(ValueError, match="More than one registered endpoint"):
+        require_canonical_allocation_endpoint(db_session, realm_member)
+
+
+def test_account_quota_gate_rejects_unqualified_release(monkeypatch):
+    class FakeAdmin:
+        def __init__(self, release):
+            self.release = release
+
+        def get_user_by_access_key(self, *_args, **_kwargs):
+            return {"caps": [{"type": "accounts", "perm": "*"}]}
+
+        def server_release(self):
+            return self.release
+
+    endpoint = StorageEndpoint(
+        name="Gate", endpoint_url="https://gate.example.test", zone_id="z1", provider="ceph",
+    )
+    target = storage_allocation_quota_service.AllocationQuotaTarget(
+        endpoint=endpoint, kind="account", identifier="RGW00000000000000001", tenant="",
+    )
+
+    def admin_with(release):
+        return staticmethod(lambda _endpoint: FakeAdmin(release))
+
+    monkeypatch.setattr(
+        storage_allocation_quota_service.S3AccountRgwContextService, "admin_for_endpoint", admin_with("squid"),
+    )
+    with pytest.raises(ValueError, match="qualified umbrella release"):
+        storage_allocation_quota_service.NativeAllocationQuota(target, write=True)
+    monkeypatch.setattr(
+        storage_allocation_quota_service.S3AccountRgwContextService, "admin_for_endpoint",
+        admin_with("Ceph Object Gateway (umbrella)"),
+    )
+    storage_allocation_quota_service.NativeAllocationQuota(target, write=True)

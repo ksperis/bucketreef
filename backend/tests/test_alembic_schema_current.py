@@ -21,6 +21,7 @@ from app.models.app_settings import AppSettings
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0297_allocation_scopes",
     "0296_organization_observability",
     "0295_scoped_ui_group_names",
     "0294_storage_allocation_operations",

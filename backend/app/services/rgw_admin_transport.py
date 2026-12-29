@@ -89,6 +89,24 @@ class RGWAdminTransport:
     def _mark_account_api_support(self, supported: bool) -> None:
         self._account_api_support_state = "supported" if supported else "unsupported"
 
+    def server_release(self) -> str:
+        """Return the RGW release advertised in the Server response header.
+
+        RGW attaches its release to every response, including authorization
+        failures, so this probe confirms the release without reading multisite
+        configuration and without requiring any capability beyond authentication.
+        The response body is never parsed.
+        """
+        response = self._send_request(
+            "GET",
+            "/admin/user",
+            params={"access-key": self.access_key or "", "format": "json"},
+        )
+        release = response.headers.get("Server")
+        if not release:
+            raise RGWAdminError("RGW did not advertise its release in the Server header.")
+        return release
+
     @staticmethod
     def _merge_extra_params(
         params: Dict[str, Any],

@@ -51,6 +51,8 @@ class StorageAllocationSummary(ApiModel):
     storage_endpoint_id: int
     storage_endpoint_name: str
     capacity_bytes: int
+    scope_kind: Literal["zone", "realm"]
+    scope_key: str
     assigned_bytes: int
     reserved_bytes: int
     available_bytes: int
