@@ -28,7 +28,6 @@ import {
   useRecentWebAuthnStepUp,
 } from "../../auth/useRecentWebAuthnStepUp";
 import {
-  getAccountAccessRequiredMessage,
   hasAccountAccessRole,
 } from "../../api/accountAccess";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
@@ -621,7 +620,7 @@ export default function UsersPage() {
     }
     if (createAssociations.accounts.selected.some((entry) => !hasAccountAccessRole(entry))) {
       setCreateModalTab("associations");
-      setActionError(getAccountAccessRequiredMessage());
+      setActionError(text("accountAccessRequired"));
       return;
     }
     const associations: AdminUserAssociationSelection = {
@@ -735,7 +734,7 @@ export default function UsersPage() {
     }
     if (editAssociations.accounts.selected.some((entry) => !hasAccountAccessRole(entry))) {
       setEditModalTab("associations");
-      setActionError(getAccountAccessRequiredMessage());
+      setActionError(text("accountAccessRequired"));
       return;
     }
     savingRef.current = true;

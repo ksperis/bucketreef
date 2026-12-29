@@ -34,19 +34,17 @@ export function getAccountAccessRequiredMessage(): string {
 
 export const MANAGER_ACCOUNT_ROLE_OPTIONS: Array<{
   value: ManagerAccountRole | "";
-  label: string;
 }> = [
-  { value: "", label: "No Manager access" },
-  { value: "account_administrator", label: "Account administrator" },
+  { value: "" },
+  { value: "account_administrator" },
 ];
 
 export const PORTAL_ACCOUNT_ROLE_OPTIONS: Array<{
   value: PortalAccountRole | "";
-  label: string;
 }> = [
-  { value: "", label: "No Portal access" },
-  { value: "portal_user", label: "Portal user" },
-  { value: "portal_manager", label: "Portal manager" },
+  { value: "" },
+  { value: "portal_user" },
+  { value: "portal_manager" },
 ];
 
 export function parseManagerAccountRole(value: string): ManagerAccountRole | null {

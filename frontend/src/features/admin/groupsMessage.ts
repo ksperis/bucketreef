@@ -120,6 +120,7 @@ export const groupsMessage = {
   general: m("General", "常规"),
   associations: m("Associations", "关联"),
   resourceAccess: m("Resource access", "资源访问权限"),
+  accountAccessRequired: m("Choose at least one role for this association.", "请为此关联选择至少一个角色。"),
   platformAccess: m("Platform access", "平台访问"),
   identity: m("Identity", "身份信息"),
   namePlaceholder: m("Storage operators", "存储运维人员"),

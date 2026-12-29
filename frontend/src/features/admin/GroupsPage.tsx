@@ -29,7 +29,6 @@ import {
 } from "../../api/groups";
 import type { S3UserMembership } from "../../api/users";
 import {
-  getAccountAccessRequiredMessage,
   hasAccountAccessRole,
 } from "../../api/accountAccess";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
@@ -352,7 +351,7 @@ export default function GroupsPage() {
     }
     if ((form.account_links ?? []).some((link) => !hasAccountAccessRole(link))) {
       setModalTab("associations");
-      setActionError(getAccountAccessRequiredMessage());
+      setActionError(text("accountAccessRequired"));
       return;
     }
     const payload = adminGroupPayload({
