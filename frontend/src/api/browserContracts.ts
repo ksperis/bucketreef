@@ -21,14 +21,6 @@ export type BrowserBucket = {
   icon?: StorageSpaceIconDescriptor | null;
 };
 
-export type PaginatedBrowserBucketsResponse = {
-  items: BrowserBucket[];
-  total: number;
-  page: number;
-  page_size: number;
-  has_next: boolean;
-};
-
 export type BrowserUsageSummary = {
   available: boolean;
   source: "account" | "s3_user" | "portal" | "connection" | null;

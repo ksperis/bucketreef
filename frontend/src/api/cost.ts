@@ -9,6 +9,7 @@ import {
   type S3AccountSelector,
   type S3ExecutionContextSelector,
 } from "./accountParams";
+import type { PaginatedResponse } from "./types";
 
 export type CostSubjectType = "all" | "account" | "s3_user";
 export type CostSubjectSortBy =
@@ -130,13 +131,7 @@ export type CostSubjectSummary = {
   cost: CostBreakdown | null;
 };
 
-type CostSubjectsResponse = {
-  items: CostSubjectSummary[];
-  total: number;
-  page: number;
-  page_size: number;
-  has_next: boolean;
-};
+type CostSubjectsResponse = PaginatedResponse<CostSubjectSummary>;
 
 export type CostDailySeriesPoint = {
   day: string;

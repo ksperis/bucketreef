@@ -8,11 +8,12 @@ import type {
   BrowserSettings,
   BrowserUsageSummary,
   BucketCorsStatus,
-  PaginatedBrowserBucketsResponse,
+  BrowserBucket,
 } from "./browserContracts";
 import { buildBrowserRequestConfig } from "./browserRequestHeaders";
 import type { BrowserRequestOptions } from "./browserWorkspace";
 import client from "./client";
+import type { PaginatedResponse } from "./types";
 
 export async function searchBrowserBuckets(
   contextId: S3ExecutionContextSelector,
@@ -23,7 +24,7 @@ export async function searchBrowserBuckets(
     pageSize?: number;
     forceRefresh?: boolean;
   } & BrowserRequestOptions,
-): Promise<PaginatedBrowserBucketsResponse> {
+): Promise<PaginatedResponse<BrowserBucket>> {
   const requestConfig = buildBrowserRequestConfig(
     contextId,
     options,
@@ -35,7 +36,7 @@ export async function searchBrowserBuckets(
       force_refresh: options?.forceRefresh ? true : undefined,
     },
   );
-  const { data } = await client.get<PaginatedBrowserBucketsResponse>(
+  const { data } = await client.get<PaginatedResponse<BrowserBucket>>(
     "/browser/buckets/search",
     requestConfig,
   );
