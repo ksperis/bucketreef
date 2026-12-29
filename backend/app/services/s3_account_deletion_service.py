@@ -15,10 +15,13 @@ from app.core.domain_errors import CompensationFailureError
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.db import (
     AccountIAMUser,
+    PortalStorageSpaceMetadata,
     S3Account,
     S3AccountDeletion,
     StorageEndpoint,
+    UiAsset,
 )
+from app.services.asset_service import OWNER_STORAGE_SPACE
 from app.services.resource_deletion_purge_service import ResourceDeletionPurgeService
 from app.services.managed_private_access_query_service import (
     ManagedPrivateAccessQueryService,
@@ -548,6 +551,18 @@ class S3AccountDeletionService:
             )
             purge = ResourceDeletionPurgeService(write_db)
             purge.purge_execution_context_data(str(account_id))
+            metadata_ids = write_db.scalars(
+                select(PortalStorageSpaceMetadata.id).where(
+                    PortalStorageSpaceMetadata.account_id == account_id
+                )
+            ).all()
+            if metadata_ids:
+                write_db.execute(
+                    delete(UiAsset).where(
+                        UiAsset.owner_kind == OWNER_STORAGE_SPACE,
+                        UiAsset.owner_id.in_(metadata_ids),
+                    )
+                )
             write_db.delete(current_account)
             write_db.flush()
             tags = self.tags if write_db is self.db else TagsService(write_db)

@@ -17,6 +17,7 @@ from app.db import (
     S3Connection,
     S3User,
     StorageEndpoint,
+    UiAsset,
     User,
     UserS3Account,
     UserS3Connection,
@@ -33,7 +34,7 @@ from app.models.user import AdminUserListingRequest
 from app.routers import dependencies, execution_contexts
 from app.services import app_settings_service
 from app.services.effective_access_service import EffectiveAccessService
-from app.services.ui_group_avatar_service import UiGroupAvatarService
+from app.services.asset_service import AssetService
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_groups_service import UiGroupsService
 from app.services.user_output_service import UserOutputService
@@ -467,7 +468,9 @@ def test_ui_group_page_batches_direct_associations(client: TestClient, db_sessio
         event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
     assert single.total == page.total == 3
-    assert single_query_count == page_query_count == 7
+    # 7 base queries plus one batched ui_assets read for the listed groups and
+    # one for their members; the count stays constant across page sizes.
+    assert single_query_count == page_query_count == 9
     assert [item.model_dump(mode="json") for item in page.items] == created
     assert [cloud.name for cloud in page.items[0].openstack_cloud_details] == ["Alpha", "Zulu"]
     assert page.items[0].account_links[0].manager_role == "account_administrator"
@@ -695,18 +698,23 @@ def test_ui_group_avatar_upload_rolls_back_when_commit_fails(
     assert group is not None
     with fail_next_transaction_commit(db_session):
         with pytest.raises(RuntimeError, match="commit failed"):
-            UiGroupAvatarService(db_session).store_uploaded_image(
+            AssetService(db_session).store_group_avatar_image(
                 group,
                 PNG_1X1,
                 "image/png",
             )
 
     db_session.expire_all()
-    stored = db_session.get(UiGroup, group.id)
-    assert stored is not None
-    assert stored.avatar_image is None
-    assert stored.avatar_content_type is None
-    assert stored.avatar_source == "initials"
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "ui_group",
+            UiAsset.owner_id == group.id,
+        )
+    ).first()
+    assert asset is not None
+    assert asset.content is None
+    assert asset.content_type is None
+    assert asset.source == "initials"
 
 
 def test_ui_group_avatar_upload_retries_sqlite_busy_snapshot(
@@ -723,19 +731,25 @@ def test_ui_group_avatar_upload_retries_sqlite_busy_snapshot(
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
-        "UPDATE ui_groups SET",
+        "UPDATE ui_assets SET",
     ) as statements:
-        UiGroupAvatarService(db_session).store_uploaded_image(
+        AssetService(db_session).store_group_avatar_image(
             group,
             PNG_1X1,
             "image/png",
         )
 
     assert len(statements) == 2
-    db_session.refresh(group)
-    assert group.avatar_image == PNG_1X1
-    assert group.avatar_content_type == "image/png"
-    assert group.avatar_source == "uploaded"
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "ui_group",
+            UiAsset.owner_id == group.id,
+        )
+    ).first()
+    assert asset is not None
+    assert asset.content == PNG_1X1
+    assert asset.content_type == "image/png"
+    assert asset.source == "uploaded"
 
 
 def test_ui_group_patch_clears_nullable_description_and_stale_avatar_icon(client: TestClient, db_session):
@@ -763,7 +777,14 @@ def test_ui_group_patch_clears_nullable_description_and_stale_avatar_icon(client
     group = db_session.get(UiGroup, group_id)
     assert group is not None
     assert group.description is None
-    assert group.avatar_icon is None
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "ui_group",
+            UiAsset.owner_id == group_id,
+        )
+    ).first()
+    assert asset is not None
+    assert asset.preset is None
 
 
 def test_ui_group_avatar_rejects_unsupported_content(client: TestClient):

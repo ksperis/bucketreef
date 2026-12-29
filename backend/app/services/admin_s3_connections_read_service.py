@@ -23,12 +23,12 @@ from app.models.s3_connection_admin import (
     S3ConnectionGroupDetail,
     S3ConnectionUserDetail,
 )
+from app.models.user import UserAvatar
 from app.services.s3_connection_query_service import S3ConnectionQueryService
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_association_search import storage_association_search_filters
 from app.services.tags_service import TagsService
-from app.services.ui_group_avatar_service import UiGroupAvatarService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.utils.name_ordering import name_order_by
 from app.utils.s3_connection_capabilities import validate_s3_connection_capabilities
 from app.utils.s3_connection_endpoint import resolve_connection_details
@@ -41,8 +41,8 @@ class AdminS3ConnectionsReadService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.tags = TagsService(db)
-        self.user_avatars = UserAvatarService(db)
-        self.group_avatars = UiGroupAvatarService(db)
+        self.user_avatars = AssetService(db)
+        self.group_avatars = AssetService(db)
 
     def _linked_user_details_by_connection(
         self,
@@ -61,13 +61,14 @@ class AdminS3ConnectionsReadService:
             )
         ).all()
         details: dict[int, list[S3ConnectionUserDetail]] = {}
+        avatar_by_user = self.user_avatars.user_avatar_descriptors([user for _, user in rows])
         for link, user in rows:
             details.setdefault(int(link.s3_connection_id), []).append(
                 S3ConnectionUserDetail(
                     id=int(user.id),
                     email=user.email,
                     full_name=user.full_name,
-                    avatar=self.user_avatars.descriptor(user),
+                    avatar=avatar_by_user[int(user.id)],
                     manager_access=link.manager_access,
                     browser_access=link.browser_access,
                 )
@@ -91,13 +92,14 @@ class AdminS3ConnectionsReadService:
             )
         ).all()
         details: dict[int, list[S3ConnectionGroupDetail]] = {}
+        avatar_by_group = self.group_avatars.group_avatar_descriptors([group for _, group in rows])
         for link, group in rows:
             details.setdefault(int(link.s3_connection_id), []).append(
                 S3ConnectionGroupDetail(
                     id=int(group.id),
                     name=group.name,
                     description=group.description,
-                    avatar=self.group_avatars.descriptor(group),
+                    avatar=avatar_by_group[int(group.id)],
                     manager_access=link.manager_access,
                     browser_access=link.browser_access,
                 )
@@ -111,9 +113,19 @@ class AdminS3ConnectionsReadService:
         created_by_user: Optional[User],
         user_details: list[S3ConnectionUserDetail],
         group_details: list[S3ConnectionGroupDetail],
+        created_by_avatar: Optional[UserAvatar] = None,
     ) -> S3ConnectionAdminItem:
         details = resolve_connection_details(conn)
         capabilities = validate_s3_connection_capabilities(conn.capabilities)
+        creator_avatar = (
+            created_by_avatar
+            if created_by_avatar is not None
+            else (
+                self.user_avatars.user_avatar_descriptor(created_by_user)
+                if created_by_user
+                else None
+            )
+        )
         return S3ConnectionAdminItem(
             id=conn.id,
             name=conn.name,
@@ -133,11 +145,7 @@ class AdminS3ConnectionsReadService:
             created_by_user_id=conn.created_by_user_id,
             created_by_email=created_by_user.email if created_by_user else None,
             created_by_full_name=created_by_user.full_name if created_by_user else None,
-            created_by_avatar=(
-                self.user_avatars.descriptor(created_by_user)
-                if created_by_user
-                else None
-            ),
+            created_by_avatar=creator_avatar,
             user_count=len(user_details),
             user_details=user_details,
             group_details=group_details,
@@ -196,10 +204,18 @@ class AdminS3ConnectionsReadService:
         connection_ids = [conn.id for conn in rows]
         users_by_connection = self._linked_user_details_by_connection(connection_ids)
         groups_by_connection = self._linked_group_details_by_connection(connection_ids)
+        avatar_by_creator = self.user_avatars.user_avatar_descriptors(
+            [conn.created_by for conn in rows if conn.created_by is not None]
+        )
         return [
             self._to_admin_item(
                 conn,
                 created_by_user=conn.created_by,
+                created_by_avatar=(
+                    avatar_by_creator.get(int(conn.created_by.id))
+                    if conn.created_by is not None
+                    else None
+                ),
                 user_details=users_by_connection.get(conn.id, []),
                 group_details=groups_by_connection.get(conn.id, []),
             )

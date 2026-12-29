@@ -58,6 +58,7 @@ DOMAINS = (
         (
             "users",
             "ui_groups",
+            "ui_assets",
             "user_ui_groups",
             "organizations",
             "user_organization_admin_grants",

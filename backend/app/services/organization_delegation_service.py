@@ -39,7 +39,7 @@ from app.services.portal_role_sync import (
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.storage_allocation_ledger import DELEGATED_REQUEST_PREFIX, PENDING_STATES
 from app.services.ui_groups_service import UiGroupsService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.rgw_identifiers import validate_rgw_account_name
@@ -260,7 +260,7 @@ class OrganizationDelegationService:
     def _member_out(self, user: User, organization_id: int) -> OrganizationMember:
         return OrganizationMember(
             id=user.id, name=user.full_name or user.email, email=user.email, full_name=user.full_name,
-            avatar=UserAvatarService(self.db).descriptor(user), is_active=user.is_active,
+            avatar=AssetService(self.db).user_avatar_descriptor(user), is_active=user.is_active,
             can_disable=user.is_active and user.role in (UserRole.UI_USER, UserRole.UI_NONE)
             and not self._provider_manages_member(user, organization_id),
         )

@@ -13,6 +13,8 @@ from app.db import (
     UiGroup, UiGroupOrganizationAdminGrant, User, UserOrganizationAdminGrant,
 )
 from app.models.admin_listing import AdminOptionListingRequest
+from app.models.ui_group import UiGroupAvatar
+from app.models.user import UserAvatar
 from app.models.organization import (
     AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationGroupPrincipal,
     OrganizationListingRequest, OrganizationOption, OrganizationResource, OrganizationSummary,
@@ -33,8 +35,7 @@ from app.services.storage_allocation_quota_service import (
     NativeAllocationQuota, StorageAllocationQuotaService, prepare_native_allocation_target,
 )
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
-from app.services.ui_group_avatar_service import UiGroupAvatarService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.utils.name_ordering import name_order_by
 from app.utils.rgw_payloads import extract_rgw_user_account_aliases, require_rgw_user_identity
 from app.utils.sql_search import text_search_predicate
@@ -44,18 +45,18 @@ _PRINCIPALS = {"user": User, "group": UiGroup}
 _RESOURCES = {"account": S3Account, "s3_user": S3User}
 
 
-def _user_principal(user: User, avatars: UserAvatarService) -> OrganizationUserPrincipal:
+def _user_principal(user: User, avatar: UserAvatar) -> OrganizationUserPrincipal:
     return OrganizationUserPrincipal(
         id=user.id, name=user.full_name or user.email,
         full_name=user.full_name, email=user.email,
-        avatar=avatars.descriptor(user),
+        avatar=avatar,
     )
 
 
-def _group_principal(group: UiGroup, avatars: UiGroupAvatarService) -> OrganizationGroupPrincipal:
+def _group_principal(group: UiGroup, avatar: UiGroupAvatar) -> OrganizationGroupPrincipal:
     return OrganizationGroupPrincipal(
         id=group.id, name=group.name, description=group.description,
-        avatar=avatars.descriptor(group),
+        avatar=avatar,
     )
 
 
@@ -195,27 +196,32 @@ class OrganizationAdminService:
         allocations = self.db.scalars(select(StorageAllocation).where(
             StorageAllocation.organization_id == organization_id,
         ).order_by(StorageAllocation.id)).all()
-        user_avatars = UserAvatarService(self.db)
-        group_avatars = UiGroupAvatarService(self.db)
+        org_users = list(self.db.scalars(select(User).where(
+            User.organization_id == organization_id,
+        ).order_by(User.email, User.id)))
+        org_groups = list(self.db.scalars(select(UiGroup).where(
+            UiGroup.organization_id == organization_id,
+        ).order_by(UiGroup.name, UiGroup.id)))
+        admin_users = list(self.db.scalars(select(User).join(
+            UserOrganizationAdminGrant,
+        ).where(
+            UserOrganizationAdminGrant.organization_id == organization_id,
+        ).order_by(User.email, User.id)))
+        admin_groups = list(self.db.scalars(select(UiGroup).join(
+            UiGroupOrganizationAdminGrant,
+        ).where(
+            UiGroupOrganizationAdminGrant.organization_id == organization_id,
+        ).order_by(UiGroup.name, UiGroup.id)))
+        avatars = AssetService(self.db)
+        user_avatars = avatars.user_avatar_descriptors([*org_users, *admin_users])
+        group_avatars = avatars.group_avatar_descriptors([*org_groups, *admin_groups])
         return OrganizationDetail(
             **OrganizationSummary.model_validate(organization).model_dump(),
             allocations=[allocation_summary(self.db, allocation) for allocation in allocations],
-            users=[_user_principal(row, user_avatars) for row in self.db.scalars(select(User).where(
-                User.organization_id == organization_id,
-            ).order_by(User.email, User.id))],
-            groups=[_group_principal(row, group_avatars) for row in self.db.scalars(select(UiGroup).where(
-                UiGroup.organization_id == organization_id,
-            ).order_by(UiGroup.name, UiGroup.id))],
-            user_admins=[_user_principal(row, user_avatars) for row in self.db.scalars(select(User).join(
-                UserOrganizationAdminGrant,
-            ).where(
-                UserOrganizationAdminGrant.organization_id == organization_id,
-            ).order_by(User.email, User.id))],
-            group_admins=[_group_principal(row, group_avatars) for row in self.db.scalars(select(UiGroup).join(
-                UiGroupOrganizationAdminGrant,
-            ).where(
-                UiGroupOrganizationAdminGrant.organization_id == organization_id,
-            ).order_by(UiGroup.name, UiGroup.id))],
+            users=[_user_principal(row, user_avatars[int(row.id)]) for row in org_users],
+            groups=[_group_principal(row, group_avatars[int(row.id)]) for row in org_groups],
+            user_admins=[_user_principal(row, user_avatars[int(row.id)]) for row in admin_users],
+            group_admins=[_group_principal(row, group_avatars[int(row.id)]) for row in admin_groups],
         )
 
     def save(self, payload: OrganizationWrite, organization_id: int | None = None) -> OrganizationSummary:

@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, JSON, LargeBinary, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -18,10 +18,6 @@ class User(UiPrincipalAccessMixin, Base):
         CheckConstraint(
             "role IN ('ui_superadmin', 'ui_admin', 'ui_user', 'ui_none')",
             name="ck_users_role",
-        ),
-        CheckConstraint(
-            "avatar_preference IN ('auto', 'uploaded', 'gravatar', 'initials')",
-            name="ck_users_avatar_preference",
         ),
         CheckConstraint(
             "role IN ('ui_superadmin', 'ui_admin') OR can_access_ceph_admin IS FALSE",
@@ -49,10 +45,6 @@ class User(UiPrincipalAccessMixin, Base):
     email = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
     picture_url = Column(String, nullable=True)
-    avatar_preference = Column(String, nullable=False, default="auto", server_default="auto")
-    avatar_image = Column(LargeBinary, nullable=True)
-    avatar_content_type = Column(String, nullable=True)
-    avatar_updated_at = Column(UTCDateTime(), nullable=True)
     hashed_password = Column(String, nullable=True)
     auth_version = Column(Integer, nullable=False, default=1, server_default="1")
     is_active = Column(Boolean, nullable=False, default=True)

@@ -1,5 +1,17 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Unified UI assets
+
+Apply migration `0300_unify_ui_assets` with the matching backend. User
+avatars (`users.avatar_*`), UI group avatars (`ui_groups.avatar_*`) and
+Portal storage space icons (`portal_storage_space_metadata.icon_*`) now
+share a single `ui_assets` table keyed by `(owner_kind, owner_id,
+asset_kind)`. The migration backfills the new table from the legacy columns
+(including image BLOBs), then drops the 14 legacy columns and their CHECK
+constraints. Avatar and icon API responses, upload validation limits and the
+frontend are unchanged. The downgrade restores the legacy columns,
+constraints and values from `ui_assets`.
+
 ## Redundant index cleanup
 
 Apply migration `0299_drop_redundant_indexes` with the matching backend. This

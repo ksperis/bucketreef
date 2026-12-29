@@ -26,7 +26,7 @@ from app.services.portal_role_sync import (
     effective_portal_account_ids,
 )
 from app.services.user_associations_service import UserAssociationsService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.services.user_query_service import UserQueryService
 
 logger = logging.getLogger(__name__)
@@ -236,7 +236,7 @@ class UserUpdateService:
                 else False
             )
         if payload.avatar_preference is not None:
-            UserAvatarService(self.db).set_preference(
+            AssetService(self.db).set_user_avatar_preference(
                 user,
                 payload.avatar_preference,
             )

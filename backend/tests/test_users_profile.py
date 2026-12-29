@@ -9,12 +9,13 @@ from sqlalchemy import select
 
 from app.core.domain_errors import AvatarNotFoundError
 from app.core.security import get_password_hash, verify_password
-from app.db import AuditLog, User, UserS3Account
+from app.db import AuditLog, UiAsset, User, UserS3Account
 from app.core.domain_enums import PortalAccountRole, UserRole
 from app.main import app
 from app.models.app_settings import AppSettings
 from app.routers import dependencies
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
+from app.utils.time import utcnow
 from uuid import uuid4
 from tests.db_transaction_test_utils import (
     fail_next_sqlite_statement_with_busy_snapshot,
@@ -137,14 +138,18 @@ def test_user_avatar_upload_rolls_back_when_commit_fails(db_session):
     user = _seed_user(db_session, hashed_password=get_password_hash("old-password"))
     with fail_next_transaction_commit(db_session):
         with pytest.raises(RuntimeError, match="commit failed"):
-            UserAvatarService(db_session).store_uploaded_image(user, PNG_1X1, "image/png")
+            AssetService(db_session).store_user_avatar_image(user, PNG_1X1, "image/png")
 
     db_session.expire_all()
-    stored = db_session.get(User, user.id)
-    assert stored is not None
-    assert stored.avatar_image is None
-    assert stored.avatar_content_type is None
-    assert stored.avatar_preference == "auto"
+    assert (
+        db_session.scalars(
+            select(UiAsset).where(
+                UiAsset.owner_kind == "user",
+                UiAsset.owner_id == user.id,
+            )
+        ).first()
+        is None
+    )
 
 
 def test_user_avatar_upload_retries_sqlite_busy_snapshot(db_session):
@@ -152,15 +157,21 @@ def test_user_avatar_upload_retries_sqlite_busy_snapshot(db_session):
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
-        "UPDATE users SET",
+        "INSERT INTO ui_assets",
     ) as statements:
-        UserAvatarService(db_session).store_uploaded_image(user, PNG_1X1, "image/png")
+        AssetService(db_session).store_user_avatar_image(user, PNG_1X1, "image/png")
 
     assert len(statements) == 2
-    db_session.refresh(user)
-    assert user.avatar_image == PNG_1X1
-    assert user.avatar_content_type == "image/png"
-    assert user.avatar_preference == "uploaded"
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "user",
+            UiAsset.owner_id == user.id,
+        )
+    ).first()
+    assert asset is not None
+    assert asset.content == PNG_1X1
+    assert asset.content_type == "image/png"
+    assert asset.source == "uploaded"
 
 
 def test_avatar_upload_rejects_unsupported_content(client, db_session):
@@ -180,7 +191,7 @@ def test_missing_user_avatar_uses_typed_not_found_error(db_session):
     viewer = _seed_user(db_session, hashed_password=get_password_hash("old-password"))
 
     with pytest.raises(AvatarNotFoundError, match="Avatar not found"):
-        UserAvatarService(db_session).image_for_viewer(viewer, viewer.id)
+        AssetService(db_session).user_avatar_image_for_viewer(viewer, viewer.id)
 
 
 def test_user_avatar_requires_a_shared_portal_account(client, db_session):
@@ -193,9 +204,18 @@ def test_user_avatar_requires_a_shared_portal_account(client, db_session):
     viewer = _seed_user(db_session, hashed_password=get_password_hash("old-password"))
     target = _seed_user(db_session, hashed_password=get_password_hash("old-password"))
     outsider = _seed_user(db_session, hashed_password=get_password_hash("old-password"))
-    target.avatar_image = PNG_1X1
-    target.avatar_content_type = "image/png"
-    target.avatar_preference = "uploaded"
+    db_session.add(
+        UiAsset(
+            owner_kind="user",
+            owner_id=target.id,
+            asset_kind="avatar",
+            source="uploaded",
+            content=PNG_1X1,
+            content_type="image/png",
+            updated_at=utcnow(),
+            created_at=utcnow(),
+        )
+    )
     db_session.add(account)
     db_session.flush()
     db_session.add_all(

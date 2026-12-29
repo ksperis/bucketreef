@@ -46,7 +46,7 @@ from app.services.portal_role_sync import (
     commit_portal_role_changes,
 )
 from app.services.organization_scope import native_resource_in_scope
-from app.services.ui_group_avatar_service import UiGroupAvatarService
+from app.services.asset_service import OWNER_UI_GROUP, AssetService, delete_owner_assets
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_principal_access import principal_access_column_values
 from app.utils.normalize import normalize_optional_string
@@ -98,7 +98,7 @@ class UiGroupsService:
         )
         self.db.add(group)
         self.db.flush()
-        UiGroupAvatarService(self.db).set_choice(group, payload.avatar_source, payload.avatar_icon)
+        AssetService(self.db).set_group_avatar_choice(group, payload.avatar_source, payload.avatar_icon)
         self._set_user_links(group, payload.user_ids)
         self._set_account_links(group, payload.account_links)
         self._set_s3_user_links(group, payload.s3_user_links)
@@ -175,9 +175,11 @@ class UiGroupsService:
         if "description" in fields:
             group.description = normalize_optional_string(payload.description)
         if "avatar_source" in fields or "avatar_icon" in fields:
-            avatar_source = payload.avatar_source if "avatar_source" in fields else group.avatar_source
-            avatar_icon = payload.avatar_icon if "avatar_icon" in fields else group.avatar_icon
-            UiGroupAvatarService(self.db).set_choice(group, avatar_source, avatar_icon)
+            avatar_service = AssetService(self.db)
+            current_source, current_icon = avatar_service.group_avatar_choice(group)
+            avatar_source = payload.avatar_source if "avatar_source" in fields else current_source
+            avatar_icon = payload.avatar_icon if "avatar_icon" in fields else current_icon
+            avatar_service.set_group_avatar_choice(group, avatar_source, avatar_icon)
         for column, value in principal_access_column_values(payload).items():
             setattr(group, column, value)
 
@@ -209,6 +211,7 @@ class UiGroupsService:
             account_ids=affected_account_ids,
         )
         before = capture_personal_keys(self.db, owner_ids=affected_user_ids)
+        delete_owner_assets(self.db, OWNER_UI_GROUP, group.id)
         self.db.delete(group)
         self.db.flush()
         retire = stage_personal_key_revocations(self.db, before)

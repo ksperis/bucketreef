@@ -31,8 +31,9 @@ from app.models.portal_sharing import (
     PortalCollaboratorTrend,
     PortalCollaboratorsResponse,
 )
+from app.models.user import UserAvatar
 from app.services.portal.exceptions import PortalForbiddenError, PortalNotFoundError
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.utils.account_roles import PORTAL_STORAGE_SPACE_COLLABORATOR_ROLES
 from app.utils.time import utcnow
 
@@ -144,7 +145,9 @@ class PortalCollaboratorsMixin:
             users_by_id,
         )
 
-        avatar_service = UserAvatarService(self.db)
+        avatar_by_user = AssetService(self.db).user_avatar_descriptors(
+            list(users_by_id.values())
+        )
         result: dict[str, tuple[list[PortalStorageSpaceCollaboratorPreview], int]] = {}
         for metadata in metadata_rows:
             roles_by_user_id = self._storage_space_preview_roles(
@@ -160,7 +163,7 @@ class PortalCollaboratorsMixin:
                     email=target.email,
                     display_name=target.full_name,
                     role=role,
-                    avatar=avatar_service.descriptor(target),
+                    avatar=avatar_by_user[int(target.id)],
                 )
                 for user_id, role in roles_by_user_id.items()
                 if (target := users_by_id.get(user_id)) is not None
@@ -277,6 +280,7 @@ class PortalCollaboratorsMixin:
         source_dates: dict[str, datetime] | None,
         *,
         can_review_access: bool,
+        avatar: UserAvatar | None = None,
     ) -> PortalCollaborator:
         return PortalCollaborator(
             user_id=target.id,
@@ -289,7 +293,11 @@ class PortalCollaboratorsMixin:
                 sources,
                 source_dates,
             ),
-            avatar=UserAvatarService(self.db).descriptor(target),
+            avatar=(
+                avatar
+                if avatar is not None
+                else AssetService(self.db).user_avatar_descriptor(target)
+            ),
             can_review_access=can_review_access,
         )
 
@@ -404,6 +412,9 @@ class PortalCollaboratorsMixin:
     ) -> PortalCollaboratorsResponse:
         member_map = self._portal_account_member_map(access.account)
         source_dates = self._portal_collaborator_source_dates(access.account, set(member_map))
+        avatar_by_user = AssetService(self.db).user_avatar_descriptors(
+            [target for target, _, _ in member_map.values()]
+        )
         collaborators = [
             self._portal_collaborator(
                 target,
@@ -411,6 +422,7 @@ class PortalCollaboratorsMixin:
                 sources,
                 source_dates.get(user_id),
                 can_review_access=access.capabilities.can_manage_portal_users or user.id == user_id,
+                avatar=avatar_by_user[int(target.id)],
             )
             for user_id, (target, portal_role, sources) in member_map.items()
         ]

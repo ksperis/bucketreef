@@ -19,7 +19,7 @@ from app.services.audit_service import AuditService
 from app.services.user_notifications_service import UserNotificationsService
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.avatar_image_service import MAX_AVATAR_BYTES
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.services.user_output_service import UserOutputService
 from app.services.user_update_service import UserUpdateService
 from app.core.database import get_db
@@ -150,9 +150,9 @@ async def upload_my_avatar(
     audit_service: AuditService = Depends(get_audit_service),
 ) -> UserOut:
     payload = await file.read(MAX_AVATAR_BYTES + 1)
-    service = UserAvatarService(db)
+    service = AssetService(db)
     try:
-        service.store_uploaded_image(current_user, payload, file.content_type)
+        content_type = service.store_user_avatar_image(current_user, payload, file.content_type)
     except ValueError as exc:
         raise_bad_request_from_value_error(exc)
     audit_service.record_action(
@@ -161,7 +161,7 @@ async def upload_my_avatar(
         action="upload_avatar",
         entity_type="ui_user",
         entity_id=str(current_user.id),
-        metadata={"content_type": current_user.avatar_content_type, "size_bytes": len(payload)},
+        metadata={"content_type": content_type, "size_bytes": len(payload)},
     )
     return UserOutputService(db).to_out(current_user)
 
@@ -172,8 +172,8 @@ def delete_my_avatar(
     db: Session = Depends(get_db),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> UserOut:
-    service = UserAvatarService(db)
-    service.remove_uploaded_image(current_user)
+    service = AssetService(db)
+    service.remove_user_avatar_image(current_user)
     audit_service.record_action(
         user=current_user,
         scope="users",
@@ -191,7 +191,7 @@ def read_user_avatar(
     db: Session = Depends(get_db),
 ) -> Response:
     try:
-        payload, content_type, version = UserAvatarService(db).image_for_viewer(current_user, user_id)
+        payload, content_type, version = AssetService(db).user_avatar_image_for_viewer(current_user, user_id)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     return Response(

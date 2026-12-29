@@ -20,7 +20,7 @@ from app.models.user import (
 )
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.ui_principal_storage_search import principal_storage_search_filters
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.services.user_output_service import UserOutputService
 from app.utils.normalize import normalize_optional_email
 
@@ -75,13 +75,14 @@ class UserQueryService:
             page=request.page,
             page_size=request.page_size,
         )
-        avatar_service = UserAvatarService(self.db)
+        avatar_service = AssetService(self.db)
+        avatar_by_user = avatar_service.user_avatar_descriptors(list(rows))
         items = [
             UserSummary(
                 id=row.id,
                 email=row.email,
                 full_name=row.full_name,
-                avatar=avatar_service.descriptor(row),
+                avatar=avatar_by_user[int(row.id)],
                 role=row.role,
             )
             for row in rows

@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -36,11 +36,6 @@ class UiGroup(UiPrincipalAccessMixin, Base):
     name = Column(String, nullable=False, index=True)
     system_key = Column(String, nullable=True)
     description = Column(Text, nullable=True)
-    avatar_source = Column(String, nullable=False, default="initials", server_default="initials")
-    avatar_icon = Column(String, nullable=True)
-    avatar_image = Column(LargeBinary, nullable=True)
-    avatar_content_type = Column(String, nullable=True)
-    avatar_updated_at = Column(UTCDateTime(), nullable=True)
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
 

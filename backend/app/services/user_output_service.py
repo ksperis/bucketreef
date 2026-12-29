@@ -13,13 +13,14 @@ from app.models.user import (
     LinkedUiGroup,
     UiPreferences,
     UiPrincipalStorageAssociationsOut,
+    UserAvatar,
     UserOut,
 )
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.organization_scope import organization_names_by_id
 from app.services.ui_principal_access import read_principal_access
 from app.services.ui_principal_storage_projection import load_principal_storage_associations
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class UserOutputPreload:
     groups_by_user: dict[int, list[LinkedUiGroup]]
     effective_access_by_user: dict[int, EffectiveUserAccess]
     organization_names_by_id: dict[int, str]
+    avatar_by_user: dict[int, UserAvatar]
 
 
 class UserOutputService:
@@ -57,11 +59,13 @@ class UserOutputService:
             self.db, [user.organization_id for user in users]
         )
         effective_access_by_user = EffectiveAccessService(self.db).to_users_effective_access(users)
+        avatar_by_user = AssetService(self.db).user_avatar_descriptors(users)
         return UserOutputPreload(
             storage_by_user,
             groups_by_user,
             effective_access_by_user,
             organization_names,
+            avatar_by_user,
         )
 
     def to_out(
@@ -78,7 +82,7 @@ class UserOutputService:
             email=user.email,
             full_name=user.full_name,
             picture_url=user.picture_url,
-            avatar=UserAvatarService(self.db).descriptor(user),
+            avatar=projection.avatar_by_user[user_id],
             has_local_password=bool(user.hashed_password),
             is_active=user.is_active,
             is_admin=is_admin_ui_role(user.role),

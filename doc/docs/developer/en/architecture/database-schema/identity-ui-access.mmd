@@ -8,10 +8,6 @@ erDiagram
         varchar email UK "NN"
         varchar full_name
         varchar picture_url
-        varchar avatar_preference "NN; default=auto"
-        blob avatar_image
-        varchar avatar_content_type
-        datetime avatar_updated_at
         varchar hashed_password
         integer auth_version "NN; default=1"
         boolean is_active "NN"
@@ -40,11 +36,6 @@ erDiagram
         varchar name "NN"
         varchar system_key UK
         text description
-        varchar avatar_source "NN; default=initials"
-        varchar avatar_icon
-        blob avatar_image
-        varchar avatar_content_type
-        datetime avatar_updated_at
         datetime created_at "NN"
         datetime updated_at "NN"
         boolean can_access_ceph_admin "NN; default=0"
@@ -57,6 +48,18 @@ erDiagram
         boolean can_create_manual_private_connections "NN; default=0"
         boolean allow_multisite_endpoint_switching "NN; default=0"
         boolean browser_advanced_features_enabled "NN; default=0"
+    }
+    ui_assets {
+        integer id PK "NN"
+        varchar owner_kind "NN"
+        integer owner_id "NN"
+        varchar asset_kind "NN"
+        varchar source "NN; default=auto"
+        varchar preset
+        blob content
+        varchar content_type
+        datetime updated_at
+        datetime created_at "NN"
     }
     user_ui_groups {
         integer id PK "NN"

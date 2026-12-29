@@ -13,8 +13,7 @@ from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
 )
-from app.services.ui_group_avatar_service import UiGroupAvatarService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 
 
 class S3UserAssociationsService:
@@ -138,7 +137,8 @@ class S3UserAssociationsService:
             .order_by(UserS3User.s3_user_id.asc(), User.email.asc(), User.id.asc())
         ).all()
         links_by_s3_user: dict[int, list[S3UserUserLink]] = {}
-        avatar_service = UserAvatarService(self.db)
+        avatar_service = AssetService(self.db)
+        avatar_by_user = avatar_service.user_avatar_descriptors([user for _, user, *_ in rows])
         for s3_user_id, user, allow_browser, manager_access, browser_mode in rows:
             normalized_s3_user_id = int(s3_user_id)
             links_by_s3_user.setdefault(normalized_s3_user_id, []).append(
@@ -146,7 +146,7 @@ class S3UserAssociationsService:
                     user_id=int(user.id),
                     user_email=user.email,
                     user_full_name=user.full_name,
-                    user_avatar=avatar_service.descriptor(user),
+                    user_avatar=avatar_by_user[int(user.id)],
                     allow_manager_browser_data_access=allow_browser,
                     manager_access=manager_access,
                     browser_mode=browser_mode,
@@ -175,7 +175,8 @@ class S3UserAssociationsService:
             )
         ).all()
         links_by_s3_user: dict[int, list[S3UserGroupLink]] = {}
-        avatar_service = UiGroupAvatarService(self.db)
+        avatar_service = AssetService(self.db)
+        avatar_by_group = avatar_service.group_avatar_descriptors([group for _, group, *_ in rows])
         for s3_user_id, group, allow_browser, manager_access, browser_mode in rows:
             normalized_s3_user_id = int(s3_user_id)
             links_by_s3_user.setdefault(normalized_s3_user_id, []).append(
@@ -183,7 +184,7 @@ class S3UserAssociationsService:
                     group_id=int(group.id),
                     group_name=group.name,
                     group_description=group.description,
-                    group_avatar=avatar_service.descriptor(group),
+                    group_avatar=avatar_by_group[int(group.id)],
                     allow_manager_browser_data_access=allow_browser,
                     manager_access=manager_access,
                     browser_mode=browser_mode,

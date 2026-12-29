@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -27,18 +27,6 @@ class PortalStorageSpaceMetadata(Base):
             name="ck_portal_storage_space_metadata_origin",
         ),
         CheckConstraint(
-            "icon_source IN ('preset', 'uploaded')",
-            name="ck_portal_storage_space_metadata_icon_source",
-        ),
-        CheckConstraint(
-            "icon_preset IN ('bucket', 'folder', 'archive', 'database', 'media')",
-            name="ck_portal_storage_space_metadata_icon_preset",
-        ),
-        CheckConstraint(
-            "icon_content_type IS NULL OR icon_content_type IN ('image/jpeg', 'image/png')",
-            name="ck_portal_storage_space_metadata_icon_content_type",
-        ),
-        CheckConstraint(
             "(visibility = 'private' AND owner_user_id IS NOT NULL) OR "
             "(visibility = 'shared' AND owner_user_id IS NULL)",
             name="ck_portal_storage_space_metadata_private_owner",
@@ -58,11 +46,6 @@ class PortalStorageSpaceMetadata(Base):
     account_member_role = Column(String, nullable=True)
     project_key = Column(String, nullable=True)
     dataset_label = Column(String, nullable=True)
-    icon_source = Column(String, nullable=False, default="preset", server_default="preset")
-    icon_preset = Column(String, nullable=False, default="bucket", server_default="bucket")
-    icon_image = Column(LargeBinary, nullable=True)
-    icon_content_type = Column(String, nullable=True)
-    icon_updated_at = Column(UTCDateTime(), nullable=True)
     origin = Column(String, nullable=False, default="imported")
     name_editable = Column(Boolean, nullable=False, default=False)
     archived_at = Column(UTCDateTime(), nullable=True)

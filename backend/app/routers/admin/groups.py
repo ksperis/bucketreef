@@ -29,7 +29,7 @@ from app.services.identity_security_policy import (
     omit_unchanged_workspace_links,
 )
 from app.services.openstack_associations_service import omit_unchanged_openstack_cloud_links
-from app.services.ui_group_avatar_service import UiGroupAvatarService
+from app.services.asset_service import AssetService
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_groups_service import UiGroupsService
 from app.utils.http_errors import (
@@ -155,7 +155,7 @@ async def upload_group_avatar(
     payload = await file.read(MAX_AVATAR_BYTES + 1)
     try:
         group = UiGroupsService(db).get_group(group_id)
-        UiGroupAvatarService(db).store_uploaded_image(group, payload, file.content_type)
+        content_type = AssetService(db).store_group_avatar_image(group, payload, file.content_type)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     audit_service.record_action(
@@ -164,7 +164,7 @@ async def upload_group_avatar(
         action="upload_ui_group_avatar",
         entity_type="ui_group",
         entity_id=str(group_id),
-        metadata={"content_type": group.avatar_content_type, "size_bytes": len(payload)},
+        metadata={"content_type": content_type, "size_bytes": len(payload)},
     )
     return UiGroupQueryService(db).group_to_out(group)
 
@@ -178,7 +178,7 @@ def delete_group_avatar(
 ) -> UiGroupOut:
     try:
         group = UiGroupsService(db).get_group(group_id)
-        UiGroupAvatarService(db).remove_uploaded_image(group)
+        AssetService(db).remove_group_avatar_image(group)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     audit_service.record_action(
@@ -198,7 +198,7 @@ def read_group_avatar(
     db: Session = Depends(get_db),
 ) -> Response:
     try:
-        payload, content_type, version = UiGroupAvatarService(db).image(group_id)
+        payload, content_type, version = AssetService(db).group_avatar_image(group_id)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
     return Response(

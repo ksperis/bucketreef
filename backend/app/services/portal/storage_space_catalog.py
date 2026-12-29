@@ -15,12 +15,14 @@ from app.models.portal_storage_spaces import (
     PortalStorageSpaceAccountMemberRole,
     PortalStorageSpaceCatalogEntry,
     PortalStorageSpaceCollaboratorPreview,
+    PortalStorageSpaceIcon,
     PortalStorageSpaceRole,
     PortalStorageSpaceShareScope,
     PortalStorageSpaceSort,
     PortalStorageSpaceStatus,
     PortalStorageSpaceVisibility,
 )
+from app.services.asset_service import AssetService
 from app.services.managed_resource_naming import portal_storage_space_bucket_name
 from app.services.portal.exceptions import PortalBadRequestError, PortalConflictError
 from app.utils.resource_names import validate_s3_bucket_name
@@ -135,6 +137,7 @@ class PortalStorageSpaceCatalogMixin:
         metadata: PortalStorageSpaceMetadata | None = None,
         collaborators: Optional[list[PortalStorageSpaceCollaboratorPreview]] = None,
         collaborator_count: int = 0,
+        icon: Optional[PortalStorageSpaceIcon] = None,
     ) -> PortalStorageSpaceCatalogEntry:
         role = role or self._storage_space_role(access)
         endpoint = access.account.storage_endpoint
@@ -172,7 +175,7 @@ class PortalStorageSpaceCatalogMixin:
             internal_bucket_name=bucket.name,
             archived_at=metadata.archived_at if metadata else None,
             name_editable=bool(metadata and metadata.name_editable),
-            icon=self._storage_space_icon_descriptor(metadata),
+            icon=icon if icon is not None else self._storage_space_icon_descriptor(metadata),
         )
 
     @staticmethod
@@ -282,6 +285,9 @@ class PortalStorageSpaceCatalogMixin:
             access.account,
             [metadata for metadata, _, _ in visible_spaces],
         )
+        icon_descriptors = AssetService(self.db).storage_space_icon_descriptors(
+            [metadata for metadata, _, _ in visible_spaces]
+        )
         spaces = []
         for metadata, direct_role, effective_role in visible_spaces:
             collaborators, collaborator_count = collaborator_previews[metadata.bucket_name]
@@ -294,6 +300,7 @@ class PortalStorageSpaceCatalogMixin:
                     metadata=metadata,
                     collaborators=collaborators,
                     collaborator_count=collaborator_count,
+                    icon=icon_descriptors.get(int(metadata.id)),
                 )
             )
         filtered = self._filter_storage_space_summaries(

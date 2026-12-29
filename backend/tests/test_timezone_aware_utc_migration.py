@@ -33,6 +33,7 @@ def _load_migration() -> ModuleType:
 MIGRATION = _load_migration()
 
 POST_MIGRATION_UTC_COLUMNS = {
+    "ui_assets": ("updated_at", "created_at"),
     "openstack_clouds": ("created_at",),
     "openstack_connections": ("created_at",),
     "openstack_sessions": ("expires_at",),
@@ -118,6 +119,17 @@ def test_migration_covers_every_utc_datetime_column_present_at_revision() -> Non
         "billing_assignments",
     ):
         expected_current_columns.pop(retired_billing_table, None)
+    # Migration 0300 moved the avatar and icon timestamps into ui_assets.
+    for table_name, retired_column in (
+        ("users", "avatar_updated_at"),
+        ("ui_groups", "avatar_updated_at"),
+        ("portal_storage_space_metadata", "icon_updated_at"),
+    ):
+        expected_current_columns[table_name] = tuple(
+            column
+            for column in expected_current_columns[table_name]
+            if column != retired_column
+        )
     expected_current_columns.update(
         {
             "cost_usage_daily": ("collected_at",),

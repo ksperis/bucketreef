@@ -20,8 +20,7 @@ from app.services.association_validation import (
     ensure_association_ids_exist,
     load_association_users,
 )
-from app.services.ui_group_avatar_service import UiGroupAvatarService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 
 
 class S3AccountAssociationsService:
@@ -54,7 +53,8 @@ class S3AccountAssociationsService:
             )
         ).all()
         links_by_account: dict[int, list[AccountUserLink]] = {}
-        avatars = UserAvatarService(self.db)
+        avatars = AssetService(self.db)
+        avatar_by_user = avatars.user_avatar_descriptors([user for _, user, *_ in rows])
         for account_id, user, manager_role, portal_role, browser_access, browser_mode in rows:
             links_by_account.setdefault(int(account_id), []).append(
                 AccountUserLink(
@@ -65,7 +65,7 @@ class S3AccountAssociationsService:
                     allow_manager_browser_data_access=browser_access,
                     user_email=user.email,
                     user_full_name=user.full_name,
-                    user_avatar=avatars.descriptor(user),
+                    user_avatar=avatar_by_user[int(user.id)],
                 )
             )
         return links_by_account
@@ -94,14 +94,15 @@ class S3AccountAssociationsService:
             )
         ).all()
         links_by_account: dict[int, list[AccountGroupLink]] = {}
-        avatars = UiGroupAvatarService(self.db)
+        avatars = AssetService(self.db)
+        avatar_by_group = avatars.group_avatar_descriptors([group for _, group, *_ in rows])
         for account_id, group, manager_role, portal_role, browser_access, browser_mode in rows:
             links_by_account.setdefault(int(account_id), []).append(
                 AccountGroupLink(
                     group_id=int(group.id),
                     group_name=group.name,
                     group_description=group.description,
-                    group_avatar=avatars.descriptor(group),
+                    group_avatar=avatar_by_group[int(group.id)],
                     manager_role=manager_role,
                     portal_role=portal_role,
                     browser_mode=browser_mode,

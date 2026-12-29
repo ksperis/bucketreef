@@ -38,7 +38,7 @@ from app.services.ldap_service import (
     LDAPProviderNotFoundError,
 )
 from app.services.avatar_image_service import MAX_AVATAR_BYTES
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.services.user_deletion_service import UserDeletionService
 from app.services.user_output_service import UserOutputService
 from app.services.user_provisioning_service import UserProvisioningService
@@ -357,12 +357,12 @@ async def upload_user_avatar(
     target = _avatar_target(request, user_id, UserQueryService(db), current_user, db)
     payload = await file.read(MAX_AVATAR_BYTES + 1)
     try:
-        UserAvatarService(db).store_uploaded_image(target, payload, file.content_type)
+        content_type = AssetService(db).store_user_avatar_image(target, payload, file.content_type)
     except ValueError as exc:
         raise_bad_request_from_value_error(exc)
     audit_service.record_action(
         user=current_user, scope="admin", action="upload_avatar", entity_type="ui_user", entity_id=str(target.id),
-        metadata={"content_type": target.avatar_content_type, "size_bytes": len(payload)},
+        metadata={"content_type": content_type, "size_bytes": len(payload)},
     )
     return UserOutputService(db).to_out(target)
 
@@ -376,7 +376,7 @@ def delete_user_avatar(
     db: Session = Depends(get_db),
 ) -> UserOut:
     target = _avatar_target(request, user_id, UserQueryService(db), current_user, db)
-    UserAvatarService(db).remove_uploaded_image(target)
+    AssetService(db).remove_user_avatar_image(target)
     audit_service.record_action(
         user=current_user, scope="admin", action="delete_avatar", entity_type="ui_user", entity_id=str(target.id),
     )

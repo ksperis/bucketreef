@@ -33,6 +33,7 @@ from app.models.portal_storage_spaces import (
     PortalStorageSpaceVisibility,
 )
 from app.services import s3_client, s3_deletion
+from app.services.asset_service import OWNER_STORAGE_SPACE, delete_owner_assets
 from app.services.portal.exceptions import (
     PortalBadRequestError,
     PortalConflictError,
@@ -221,6 +222,7 @@ class PortalStorageSpacesMixin:
 
     def _remove_storage_space_metadata(self, metadata_id: int) -> None:
         def remove_once(write_db) -> None:
+            delete_owner_assets(write_db, OWNER_STORAGE_SPACE, metadata_id)
             write_db.execute(
                 delete(PortalStorageSpaceMetadata).where(
                     PortalStorageSpaceMetadata.id == metadata_id
@@ -749,6 +751,7 @@ class PortalStorageSpacesMixin:
             )
         metadata = self.db.get(PortalStorageSpaceMetadata, metadata_id)
         if metadata is not None:
+            delete_owner_assets(self.db, OWNER_STORAGE_SPACE, metadata.id)
             self.db.delete(metadata)
             self.db.flush()
 

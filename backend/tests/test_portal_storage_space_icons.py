@@ -6,15 +6,26 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from app.db import AuditLog, PortalStorageSpaceMetadata, S3Account, User
+from app.db import AuditLog, PortalStorageSpaceMetadata, S3Account, UiAsset, User
 from app.core.domain_enums import PortalAccountRole, UserRole
 from app.main import app
 from app.routers import dependencies
 from app.services.access_context_contracts import AccountAccess, AccountCapabilities
 from app.services.portal_service import PortalService
+from app.utils.time import utcnow
 
 from tests.db_transaction_test_utils import fail_next_sqlite_statement_with_busy_snapshot
 from tests.s3_account_factory import make_s3_account
+
+
+def _icon_asset(db_session, metadata_id: int) -> UiAsset | None:
+    return db_session.scalars(
+        sa.select(UiAsset).where(
+            UiAsset.owner_kind == "storage_space",
+            UiAsset.owner_id == metadata_id,
+            UiAsset.asset_kind == "icon",
+        )
+    ).first()
 
 
 def _portal_access(account: S3Account, user: User, role: str) -> AccountAccess:
@@ -91,8 +102,10 @@ def test_portal_manager_can_choose_icon_and_action_is_audited(client: TestClient
         "updated_at": response.json()["updated_at"],
     }
     db_session.refresh(metadata)
-    assert metadata.icon_source == "preset"
-    assert metadata.icon_preset == "database"
+    asset = _icon_asset(db_session, metadata.id)
+    assert asset is not None
+    assert asset.source == "preset"
+    assert asset.preset == "database"
     audit = db_session.scalars(
         sa.select(AuditLog).where(AuditLog.action == "update_storage_space_icon")
     ).one()
@@ -107,7 +120,7 @@ def test_icon_choice_retries_busy_snapshot(db_session):
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
-        "UPDATE portal_storage_space_metadata",
+        "INSERT INTO ui_assets",
     ) as matching_statements:
         result = PortalService(db_session).set_storage_space_icon_choice(
             manager,
@@ -121,10 +134,11 @@ def test_icon_choice_retries_busy_snapshot(db_session):
     assert result.source == "preset"
     assert result.preset == "database"
     db_session.expire_all()
-    stored = db_session.get(PortalStorageSpaceMetadata, metadata.id)
-    assert stored.icon_source == "preset"
-    assert stored.icon_preset == "database"
-    assert stored.icon_updated_at is not None
+    asset = _icon_asset(db_session, metadata.id)
+    assert asset is not None
+    assert asset.source == "preset"
+    assert asset.preset == "database"
+    assert asset.updated_at is not None
 
 
 def test_uploaded_icon_is_validated_served_with_versioned_private_cache_and_audited(
@@ -153,8 +167,10 @@ def test_uploaded_icon_is_validated_served_with_versioned_private_cache_and_audi
         f"/portal/storage-spaces/research-data/icon/image?account_id={account.id}&v="
     )
     db_session.refresh(metadata)
-    assert metadata.icon_image == image
-    assert metadata.icon_content_type == "image/png"
+    asset = _icon_asset(db_session, metadata.id)
+    assert asset is not None
+    assert asset.content == image
+    assert asset.content_type == "image/png"
 
     fetched = client.get(descriptor["url"].replace("/portal/", "/api/portal/"))
 
@@ -194,7 +210,7 @@ def test_icon_upload_retries_busy_snapshot(db_session):
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
-        "UPDATE portal_storage_space_metadata",
+        "INSERT INTO ui_assets",
     ) as matching_statements:
         result = PortalService(db_session).store_storage_space_icon_image(
             manager,
@@ -207,26 +223,35 @@ def test_icon_upload_retries_busy_snapshot(db_session):
     assert len(matching_statements) == 2
     assert result.source == "uploaded"
     db_session.expire_all()
-    stored = db_session.get(PortalStorageSpaceMetadata, metadata.id)
-    assert stored.icon_image == image
-    assert stored.icon_content_type == "image/png"
-    assert stored.icon_source == "uploaded"
-    assert stored.icon_updated_at is not None
+    asset = _icon_asset(db_session, metadata.id)
+    assert asset is not None
+    assert asset.content == image
+    assert asset.content_type == "image/png"
+    assert asset.source == "uploaded"
+    assert asset.updated_at is not None
 
 
 def test_icon_removal_retries_busy_snapshot(db_session):
     account, manager, _member, metadata = _setup_space(db_session)
     image = _png()
-    metadata.icon_source = "uploaded"
-    metadata.icon_image = image
-    metadata.icon_content_type = "image/png"
-    db_session.add(metadata)
+    db_session.add(
+        UiAsset(
+            owner_kind="storage_space",
+            owner_id=metadata.id,
+            asset_kind="icon",
+            source="uploaded",
+            content=image,
+            content_type="image/png",
+            updated_at=utcnow(),
+            created_at=utcnow(),
+        )
+    )
     db_session.commit()
     access = _portal_access(account, manager, PortalAccountRole.PORTAL_MANAGER.value)
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
-        "UPDATE portal_storage_space_metadata",
+        "UPDATE ui_assets SET",
     ) as matching_statements:
         result = PortalService(db_session).remove_storage_space_icon_image(
             manager,
@@ -237,11 +262,12 @@ def test_icon_removal_retries_busy_snapshot(db_session):
     assert len(matching_statements) == 2
     assert result.source == "preset"
     db_session.expire_all()
-    stored = db_session.get(PortalStorageSpaceMetadata, metadata.id)
-    assert stored.icon_image is None
-    assert stored.icon_content_type is None
-    assert stored.icon_source == "preset"
-    assert stored.icon_updated_at is not None
+    asset = _icon_asset(db_session, metadata.id)
+    assert asset is not None
+    assert asset.content is None
+    assert asset.content_type is None
+    assert asset.source == "preset"
+    assert asset.updated_at is not None
 
 
 def test_portal_user_cannot_configure_icons_but_can_fetch_visible_space_icon(
@@ -250,10 +276,18 @@ def test_portal_user_cannot_configure_icons_but_can_fetch_visible_space_icon(
 ):
     account, _manager, member, metadata = _setup_space(db_session)
     image = _png()
-    metadata.icon_source = "uploaded"
-    metadata.icon_image = image
-    metadata.icon_content_type = "image/png"
-    db_session.add(metadata)
+    db_session.add(
+        UiAsset(
+            owner_kind="storage_space",
+            owner_id=metadata.id,
+            asset_kind="icon",
+            source="uploaded",
+            content=image,
+            content_type="image/png",
+            updated_at=utcnow(),
+            created_at=utcnow(),
+        )
+    )
     db_session.commit()
     app.dependency_overrides[dependencies.require_portal_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_portal_account_access] = lambda: _portal_access(

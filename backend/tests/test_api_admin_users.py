@@ -5,7 +5,7 @@ import json
 import pytest
 from sqlalchemy import func, select
 from app.main import app
-from app.db import AuditLog, UiGroup, User
+from app.db import AuditLog, UiAsset, UiGroup, User
 from app.core.domain_enums import UserRole
 from app.routers import dependencies
 from fastapi.testclient import TestClient
@@ -652,7 +652,15 @@ def test_admin_updates_account_preferences_without_changing_access_or_session_ve
     db_session.refresh(user)
     assert user.ui_language == "de"
     assert user.quota_alerts_enabled is False
-    assert user.avatar_preference == "initials"
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "user",
+            UiAsset.owner_id == user.id,
+            UiAsset.asset_kind == "avatar",
+        )
+    ).first()
+    assert asset is not None
+    assert asset.source == "initials"
     cleared = client.patch(f"/api/admin/users/{user.id}", json={"ui_language": None})
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["ui_language"] is None
@@ -702,7 +710,15 @@ def test_admin_avatar_upload_and_removal_reuse_validation_and_audit_the_target(c
     assert uploaded.status_code == 200, uploaded.text
     assert uploaded.json()["avatar"]["source"] == "uploaded"
     db_session.refresh(user)
-    assert user.avatar_image == PROFILE_PNG
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "user",
+            UiAsset.owner_id == user.id,
+            UiAsset.asset_kind == "avatar",
+        )
+    ).first()
+    assert asset is not None
+    assert asset.content == PROFILE_PNG
     assert user.auth_version == version
     audit = db_session.scalars(
         select(AuditLog).where(
@@ -719,8 +735,16 @@ def test_admin_avatar_upload_and_removal_reuse_validation_and_audit_the_target(c
     removed = client.delete(f"/api/admin/users/{user.id}/avatar")
     assert removed.status_code == 200, removed.text
     assert removed.json()["avatar"]["source"] != "uploaded"
-    db_session.refresh(user)
-    assert user.avatar_image is None
+    db_session.expire_all()
+    asset = db_session.scalars(
+        select(UiAsset).where(
+            UiAsset.owner_kind == "user",
+            UiAsset.owner_id == user.id,
+            UiAsset.asset_kind == "avatar",
+        )
+    ).first()
+    assert asset is not None
+    assert asset.content is None
     assert db_session.scalar(
         select(func.count())
         .select_from(AuditLog)

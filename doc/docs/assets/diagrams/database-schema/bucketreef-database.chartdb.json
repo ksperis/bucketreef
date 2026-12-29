@@ -3709,90 +3709,6 @@
           "check": null
         },
         {
-          "id": "field:users.avatar_preference",
-          "name": "avatar_preference",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "auto",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:users.avatar_image",
-          "name": "avatar_image",
-          "type": {
-            "id": "blob",
-            "name": "blob"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:users.avatar_content_type",
-          "name": "avatar_content_type",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:users.avatar_updated_at",
-          "name": "avatar_updated_at",
-          "type": {
-            "id": "datetime",
-            "name": "datetime"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:users.hashed_password",
           "name": "hashed_password",
           "type": {
@@ -4282,11 +4198,6 @@
       ],
       "checkConstraints": [
         {
-          "id": "check:users:ck_users_avatar_preference",
-          "expression": "avatar_preference IN ('auto', 'uploaded', 'gravatar', 'initials')",
-          "createdAt": 0
-        },
-        {
           "id": "check:users:ck_users_ceph_admin_role",
           "expression": "role IN ('ui_superadmin', 'ui_admin') OR can_access_ceph_admin IS FALSE",
           "createdAt": 0
@@ -4317,7 +4228,7 @@
       "name": "browser_favorites",
       "schema": null,
       "x": 60,
-      "y": 2370,
+      "y": 2250,
       "fields": [
         {
           "id": "field:browser_favorites.id",
@@ -4549,7 +4460,7 @@
       "name": "audit_logs",
       "schema": null,
       "x": 900,
-      "y": 7336,
+      "y": 7066,
       "fields": [
         {
           "id": "field:audit_logs.id",
@@ -5080,7 +4991,7 @@
       "name": "s3_sessions",
       "schema": null,
       "x": 900,
-      "y": 2866,
+      "y": 2746,
       "fields": [
         {
           "id": "field:s3_sessions.id",
@@ -5915,7 +5826,7 @@
       "name": "refresh_tokens",
       "schema": null,
       "x": 60,
-      "y": 1168,
+      "y": 1048,
       "fields": [
         {
           "id": "field:refresh_tokens.id",
@@ -6233,7 +6144,7 @@
       "name": "external_identities",
       "schema": null,
       "x": 480,
-      "y": 2370,
+      "y": 2250,
       "fields": [
         {
           "id": "field:external_identities.id",
@@ -6591,7 +6502,7 @@
       "name": "external_identity_link_requests",
       "schema": null,
       "x": 900,
-      "y": 1168,
+      "y": 1048,
       "fields": [
         {
           "id": "field:external_identity_link_requests.id",
@@ -7053,7 +6964,7 @@
       "name": "external_identity_link_attempts",
       "schema": null,
       "x": 480,
-      "y": 1168,
+      "y": 1048,
       "fields": [
         {
           "id": "field:external_identity_link_attempts.id",
@@ -7555,7 +7466,7 @@
       "name": "webauthn_credentials",
       "schema": null,
       "x": 1320,
-      "y": 2866,
+      "y": 2746,
       "fields": [
         {
           "id": "field:webauthn_credentials.id",
@@ -7830,7 +7741,7 @@
       "name": "auth_challenges",
       "schema": null,
       "x": 1320,
-      "y": 1904,
+      "y": 1784,
       "fields": [
         {
           "id": "field:auth_challenges.id",
@@ -8106,7 +8017,7 @@
       "name": "recovery_codes",
       "schema": null,
       "x": 480,
-      "y": 2866,
+      "y": 2746,
       "fields": [
         {
           "id": "field:recovery_codes.id",
@@ -8276,7 +8187,7 @@
       "name": "auth_rate_limits",
       "schema": null,
       "x": 60,
-      "y": 3482,
+      "y": 3362,
       "fields": [
         {
           "id": "field:auth_rate_limits.id",
@@ -8436,7 +8347,7 @@
       "name": "api_tokens",
       "schema": null,
       "x": 900,
-      "y": 1904,
+      "y": 1784,
       "fields": [
         {
           "id": "field:api_tokens.id",
@@ -12917,111 +12828,6 @@
           "check": null
         },
         {
-          "id": "field:ui_groups.avatar_source",
-          "name": "avatar_source",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "initials",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:ui_groups.avatar_icon",
-          "name": "avatar_icon",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:ui_groups.avatar_image",
-          "name": "avatar_image",
-          "type": {
-            "id": "blob",
-            "name": "blob"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:ui_groups.avatar_content_type",
-          "name": "avatar_content_type",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:ui_groups.avatar_updated_at",
-          "name": "avatar_updated_at",
-          "type": {
-            "id": "datetime",
-            "name": "datetime"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:ui_groups.created_at",
           "name": "created_at",
           "type": {
@@ -13370,7 +13176,7 @@
       "name": "user_ui_groups",
       "schema": null,
       "x": 480,
-      "y": 1904,
+      "y": 1784,
       "fields": [
         {
           "id": "field:user_ui_groups.id",
@@ -14675,7 +14481,7 @@
       "name": "user_organization_admin_grants",
       "schema": null,
       "x": 60,
-      "y": 1904,
+      "y": 1784,
       "fields": [
         {
           "id": "field:user_organization_admin_grants.organization_id",
@@ -14782,7 +14588,7 @@
       "name": "ui_group_organization_admin_grants",
       "schema": null,
       "x": 1320,
-      "y": 1168,
+      "y": 1048,
       "fields": [
         {
           "id": "field:ui_group_organization_admin_grants.organization_id",
@@ -15280,7 +15086,7 @@
       "name": "tag_definitions",
       "schema": null,
       "x": 60,
-      "y": 5356,
+      "y": 5236,
       "fields": [
         {
           "id": "field:tag_definitions.id",
@@ -15549,7 +15355,7 @@
       "name": "bucket_ui_tag_assignments",
       "schema": null,
       "x": 480,
-      "y": 5356,
+      "y": 5236,
       "fields": [
         {
           "id": "field:bucket_ui_tag_assignments.id",
@@ -15788,7 +15594,7 @@
       "name": "storage_endpoint_tags",
       "schema": null,
       "x": 480,
-      "y": 6078,
+      "y": 5958,
       "fields": [
         {
           "id": "field:storage_endpoint_tags.id",
@@ -15981,7 +15787,7 @@
       "name": "s3_account_tags",
       "schema": null,
       "x": 60,
-      "y": 5762,
+      "y": 5642,
       "fields": [
         {
           "id": "field:s3_account_tags.id",
@@ -16174,7 +15980,7 @@
       "name": "s3_user_tags",
       "schema": null,
       "x": 60,
-      "y": 6078,
+      "y": 5958,
       "fields": [
         {
           "id": "field:s3_user_tags.id",
@@ -16367,7 +16173,7 @@
       "name": "s3_connection_tags",
       "schema": null,
       "x": 480,
-      "y": 5762,
+      "y": 5642,
       "fields": [
         {
           "id": "field:s3_connection_tags.id",
@@ -16560,7 +16366,7 @@
       "name": "ldap_providers",
       "schema": null,
       "x": 900,
-      "y": 3482,
+      "y": 3362,
       "fields": [
         {
           "id": "field:ldap_providers.id",
@@ -17076,7 +16882,7 @@
       "name": "oidc_login_states",
       "schema": null,
       "x": 900,
-      "y": 2370,
+      "y": 2250,
       "fields": [
         {
           "id": "field:oidc_login_states.state",
@@ -17404,7 +17210,7 @@
       "name": "oidc_authorization_codes",
       "schema": null,
       "x": 1320,
-      "y": 3482,
+      "y": 3362,
       "fields": [
         {
           "id": "field:oidc_authorization_codes.id",
@@ -17574,7 +17380,7 @@
       "name": "oidc_providers",
       "schema": null,
       "x": 480,
-      "y": 4278,
+      "y": 4158,
       "fields": [
         {
           "id": "field:oidc_providers.id",
@@ -17985,7 +17791,7 @@
       "name": "oidc_provider_issuer_pins",
       "schema": null,
       "x": 60,
-      "y": 4278,
+      "y": 4158,
       "fields": [
         {
           "id": "field:oidc_provider_issuer_pins.provider_id",
@@ -18070,7 +17876,7 @@
       "name": "cost_usage_daily",
       "schema": null,
       "x": 2520,
-      "y": 7336,
+      "y": 7066,
       "fields": [
         {
           "id": "field:cost_usage_daily.id",
@@ -18446,7 +18252,7 @@
       "name": "cost_storage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7336,
+      "y": 7066,
       "fields": [
         {
           "id": "field:cost_storage_daily.id",
@@ -18780,7 +18586,7 @@
       "name": "cost_models",
       "schema": null,
       "x": 2520,
-      "y": 8794,
+      "y": 8524,
       "fields": [
         {
           "id": "field:cost_models.id",
@@ -19006,7 +18812,7 @@
       "name": "cost_endpoint_overrides",
       "schema": null,
       "x": 2940,
-      "y": 7802,
+      "y": 7532,
       "fields": [
         {
           "id": "field:cost_endpoint_overrides.id",
@@ -19260,7 +19066,7 @@
       "name": "quota_usage_hourly",
       "schema": null,
       "x": 2520,
-      "y": 7802,
+      "y": 7532,
       "fields": [
         {
           "id": "field:quota_usage_hourly.id",
@@ -19657,7 +19463,7 @@
       "name": "quota_usage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7802,
+      "y": 7532,
       "fields": [
         {
           "id": "field:quota_usage_daily.id",
@@ -20033,7 +19839,7 @@
       "name": "quota_alert_states",
       "schema": null,
       "x": 2940,
-      "y": 7336,
+      "y": 7066,
       "fields": [
         {
           "id": "field:quota_alert_states.id",
@@ -20277,7 +20083,7 @@
       "name": "user_notifications",
       "schema": null,
       "x": 480,
-      "y": 7336,
+      "y": 7066,
       "fields": [
         {
           "id": "field:user_notifications.id",
@@ -20724,11 +20530,292 @@
       "parentAreaId": "area:operations-audit"
     },
     {
+      "id": "table:ui_assets",
+      "name": "ui_assets",
+      "schema": null,
+      "x": 900,
+      "y": 4158,
+      "fields": [
+        {
+          "id": "field:ui_assets.id",
+          "name": "id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": true,
+          "unique": true,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.owner_kind",
+          "name": "owner_kind",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.owner_id",
+          "name": "owner_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.asset_kind",
+          "name": "asset_kind",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.source",
+          "name": "source",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": "auto",
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.preset",
+          "name": "preset",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.content",
+          "name": "content",
+          "type": {
+            "id": "blob",
+            "name": "blob"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.content_type",
+          "name": "content_type",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.updated_at",
+          "name": "updated_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_assets.created_at",
+          "name": "created_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        }
+      ],
+      "indexes": [
+        {
+          "id": "index:ui_assets:primary-key",
+          "name": "",
+          "unique": true,
+          "fieldIds": [
+            "field:ui_assets.id"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": true,
+          "comments": null
+        },
+        {
+          "id": "unique:ui_assets:uq_ui_assets_owner_asset",
+          "name": "uq_ui_assets_owner_asset",
+          "unique": true,
+          "fieldIds": [
+            "field:ui_assets.owner_kind",
+            "field:ui_assets.owner_id",
+            "field:ui_assets.asset_kind"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": "SQLAlchemy UniqueConstraint"
+        }
+      ],
+      "checkConstraints": [
+        {
+          "id": "check:ui_assets:ck_ui_assets_asset_kind",
+          "expression": "asset_kind IN ('avatar', 'icon')",
+          "createdAt": 0
+        },
+        {
+          "id": "check:ui_assets:ck_ui_assets_content_type",
+          "expression": "content_type IS NULL OR content_type IN ('image/jpeg', 'image/png')",
+          "createdAt": 0
+        },
+        {
+          "id": "check:ui_assets:ck_ui_assets_owner_kind",
+          "expression": "owner_kind IN ('user', 'ui_group', 'storage_space')",
+          "createdAt": 0
+        },
+        {
+          "id": "check:ui_assets:ck_ui_assets_preset",
+          "expression": "preset IS NULL OR preset IN ('users', 'building', 'shield', 'briefcase', 'academic', 'bucket', 'folder', 'archive', 'database', 'media')",
+          "createdAt": 0
+        },
+        {
+          "id": "check:ui_assets:ck_ui_assets_source",
+          "expression": "source IN ('auto', 'uploaded', 'gravatar', 'initials', 'preset')",
+          "createdAt": 0
+        }
+      ],
+      "color": "#4F46E5",
+      "isView": false,
+      "isMaterializedView": false,
+      "createdAt": 0,
+      "width": 360,
+      "comments": null,
+      "order": 66,
+      "expanded": true,
+      "parentAreaId": "area:identity-ui-access"
+    },
+    {
       "id": "table:endpoint_health_checks",
       "name": "endpoint_health_checks",
       "schema": null,
       "x": 2100,
-      "y": 8298,
+      "y": 8028,
       "fields": [
         {
           "id": "field:endpoint_health_checks.id",
@@ -20976,7 +21063,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 66,
+      "order": 67,
       "expanded": true,
       "parentAreaId": "area:observability-quota-cost"
     },
@@ -20985,7 +21072,7 @@
       "name": "endpoint_health_latest",
       "schema": null,
       "x": 2520,
-      "y": 8298,
+      "y": 8028,
       "fields": [
         {
           "id": "field:endpoint_health_latest.id",
@@ -21339,7 +21426,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 67,
+      "order": 68,
       "expanded": true,
       "parentAreaId": "area:observability-quota-cost"
     },
@@ -21348,7 +21435,7 @@
       "name": "endpoint_health_status_segments",
       "schema": null,
       "x": 2100,
-      "y": 8794,
+      "y": 8524,
       "fields": [
         {
           "id": "field:endpoint_health_status_segments.id",
@@ -21703,7 +21790,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 68,
+      "order": 69,
       "expanded": true,
       "parentAreaId": "area:observability-quota-cost"
     },
@@ -21712,7 +21799,7 @@
       "name": "endpoint_health_rollups",
       "schema": null,
       "x": 2940,
-      "y": 8298,
+      "y": 8028,
       "fields": [
         {
           "id": "field:endpoint_health_rollups.id",
@@ -22062,7 +22149,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 69,
+      "order": 70,
       "expanded": true,
       "parentAreaId": "area:observability-quota-cost"
     },
@@ -22071,7 +22158,7 @@
       "name": "bucket_migrations",
       "schema": null,
       "x": 60,
-      "y": 7336,
+      "y": 7066,
       "fields": [
         {
           "id": "field:bucket_migrations.execution_auth_session_id",
@@ -22849,7 +22936,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 70,
+      "order": 71,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -22858,7 +22945,7 @@
       "name": "bucket_migration_items",
       "schema": null,
       "x": 480,
-      "y": 8342,
+      "y": 8072,
       "fields": [
         {
           "id": "field:bucket_migration_items.id",
@@ -23653,7 +23740,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 71,
+      "order": 72,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -23662,7 +23749,7 @@
       "name": "bucket_migration_events",
       "schema": null,
       "x": 60,
-      "y": 8342,
+      "y": 8072,
       "fields": [
         {
           "id": "field:bucket_migration_events.id",
@@ -23900,7 +23987,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 72,
+      "order": 73,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -23909,7 +23996,7 @@
       "name": "bucket_usage_stats_snapshots",
       "schema": null,
       "x": 480,
-      "y": 10054,
+      "y": 9784,
       "fields": [
         {
           "id": "field:bucket_usage_stats_snapshots.id",
@@ -24442,7 +24529,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 73,
+      "order": 74,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -24451,7 +24538,7 @@
       "name": "portal_storage_space_metadata",
       "schema": null,
       "x": 2520,
-      "y": 5356,
+      "y": 5236,
       "fields": [
         {
           "id": "field:portal_storage_space_metadata.id",
@@ -24685,111 +24772,6 @@
           "check": null
         },
         {
-          "id": "field:portal_storage_space_metadata.icon_source",
-          "name": "icon_source",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "preset",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:portal_storage_space_metadata.icon_preset",
-          "name": "icon_preset",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": false,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": "bucket",
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:portal_storage_space_metadata.icon_image",
-          "name": "icon_image",
-          "type": {
-            "id": "blob",
-            "name": "blob"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:portal_storage_space_metadata.icon_content_type",
-          "name": "icon_content_type",
-          "type": {
-            "id": "varchar",
-            "name": "varchar"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
-          "id": "field:portal_storage_space_metadata.icon_updated_at",
-          "name": "icon_updated_at",
-          "type": {
-            "id": "datetime",
-            "name": "datetime"
-          },
-          "primaryKey": false,
-          "unique": false,
-          "nullable": true,
-          "increment": null,
-          "isArray": false,
-          "createdAt": 0,
-          "characterMaximumLength": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "collation": null,
-          "comments": null,
-          "check": null
-        },
-        {
           "id": "field:portal_storage_space_metadata.origin",
           "name": "origin",
           "type": {
@@ -24960,21 +24942,6 @@
           "createdAt": 0
         },
         {
-          "id": "check:portal_storage_space_metadata:ck_portal_storage_space_metadata_icon_content_type",
-          "expression": "icon_content_type IS NULL OR icon_content_type IN ('image/jpeg', 'image/png')",
-          "createdAt": 0
-        },
-        {
-          "id": "check:portal_storage_space_metadata:ck_portal_storage_space_metadata_icon_preset",
-          "expression": "icon_preset IN ('bucket', 'folder', 'archive', 'database', 'media')",
-          "createdAt": 0
-        },
-        {
-          "id": "check:portal_storage_space_metadata:ck_portal_storage_space_metadata_icon_source",
-          "expression": "icon_source IN ('preset', 'uploaded')",
-          "createdAt": 0
-        },
-        {
           "id": "check:portal_storage_space_metadata:ck_portal_storage_space_metadata_origin",
           "expression": "origin IN ('portal_generic', 'portal_named', 'imported')",
           "createdAt": 0
@@ -24991,7 +24958,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 74,
+      "order": 75,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -25000,7 +24967,7 @@
       "name": "portal_storage_space_grants",
       "schema": null,
       "x": 2100,
-      "y": 6122,
+      "y": 5852,
       "fields": [
         {
           "id": "field:portal_storage_space_grants.id",
@@ -25221,7 +25188,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 75,
+      "order": 76,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -25230,7 +25197,7 @@
       "name": "portal_public_links",
       "schema": null,
       "x": 2940,
-      "y": 6122,
+      "y": 5852,
       "fields": [
         {
           "id": "field:portal_public_links.id",
@@ -25529,7 +25496,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 76,
+      "order": 77,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -25538,7 +25505,7 @@
       "name": "portal_external_access_credentials",
       "schema": null,
       "x": 2940,
-      "y": 5356,
+      "y": 5236,
       "fields": [
         {
           "id": "field:portal_external_access_credentials.id",
@@ -25943,7 +25910,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 77,
+      "order": 78,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -25952,7 +25919,7 @@
       "name": "portal_iam_revocations",
       "schema": null,
       "x": 2100,
-      "y": 6588,
+      "y": 6318,
       "fields": [
         {
           "id": "field:portal_iam_revocations.id",
@@ -26146,7 +26113,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 78,
+      "order": 79,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -26155,7 +26122,7 @@
       "name": "portal_admin_requests",
       "schema": null,
       "x": 2100,
-      "y": 5356,
+      "y": 5236,
       "fields": [
         {
           "id": "field:portal_admin_requests.id",
@@ -26531,7 +26498,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 79,
+      "order": 80,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -26540,7 +26507,7 @@
       "name": "portal_admin_request_messages",
       "schema": null,
       "x": 2520,
-      "y": 6122,
+      "y": 5852,
       "fields": [
         {
           "id": "field:portal_admin_request_messages.id",
@@ -26745,7 +26712,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 80,
+      "order": 81,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -26754,7 +26721,7 @@
       "name": "backend_operation_leases",
       "schema": null,
       "x": 60,
-      "y": 10054,
+      "y": 9784,
       "fields": [
         {
           "id": "field:backend_operation_leases.operation_name",
@@ -26893,7 +26860,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 81,
+      "order": 82,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -26902,7 +26869,7 @@
       "name": "app_settings",
       "schema": null,
       "x": 900,
-      "y": 9468,
+      "y": 9198,
       "fields": [
         {
           "id": "field:app_settings.key",
@@ -27009,7 +26976,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 82,
+      "order": 83,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27018,7 +26985,7 @@
       "name": "deployment_configuration",
       "schema": null,
       "x": 900,
-      "y": 10054,
+      "y": 9784,
       "fields": [
         {
           "id": "field:deployment_configuration.key",
@@ -27146,7 +27113,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 83,
+      "order": 84,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27155,7 +27122,7 @@
       "name": "first_admin_bootstrap",
       "schema": null,
       "x": 480,
-      "y": 3482,
+      "y": 3362,
       "fields": [
         {
           "id": "field:first_admin_bootstrap.id",
@@ -27268,7 +27235,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 84,
+      "order": 85,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27277,7 +27244,7 @@
       "name": "onboarding_preferences",
       "schema": null,
       "x": 60,
-      "y": 2866,
+      "y": 2746,
       "fields": [
         {
           "id": "field:onboarding_preferences.user_id",
@@ -27363,7 +27330,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 85,
+      "order": 86,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27372,7 +27339,7 @@
       "name": "onboarding_journeys",
       "schema": null,
       "x": 1320,
-      "y": 2370,
+      "y": 2250,
       "fields": [
         {
           "id": "field:onboarding_journeys.id",
@@ -27595,7 +27562,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 86,
+      "order": 87,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27604,7 +27571,7 @@
       "name": "webhook_endpoints",
       "schema": null,
       "x": 900,
-      "y": 8342,
+      "y": 8072,
       "fields": [
         {
           "id": "field:webhook_endpoints.id",
@@ -27808,7 +27775,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 87,
+      "order": 88,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27817,7 +27784,7 @@
       "name": "webhook_endpoint_subscriptions",
       "schema": null,
       "x": 480,
-      "y": 9468,
+      "y": 9198,
       "fields": [
         {
           "id": "field:webhook_endpoint_subscriptions.id",
@@ -27949,7 +27916,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 88,
+      "order": 89,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27958,7 +27925,7 @@
       "name": "webhook_deliveries",
       "schema": null,
       "x": 60,
-      "y": 9468,
+      "y": 9198,
       "fields": [
         {
           "id": "field:webhook_deliveries.id",
@@ -28344,7 +28311,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 89,
+      "order": 90,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     }
@@ -30075,7 +30042,7 @@
       "x": 0,
       "y": 0,
       "width": 1740,
-      "height": 4924,
+      "height": 4804,
       "color": "#4F46E5",
       "order": 0
     },
@@ -30093,7 +30060,7 @@
       "id": "area:tags-classification",
       "name": "Tags and classification",
       "x": 0,
-      "y": 5224,
+      "y": 5104,
       "width": 900,
       "height": 1170,
       "color": "#7C3AED",
@@ -30103,9 +30070,9 @@
       "id": "area:portal",
       "name": "Portal",
       "x": 2040,
-      "y": 5224,
+      "y": 5104,
       "width": 1320,
-      "height": 1680,
+      "height": 1530,
       "color": "#2563EB",
       "order": 3
     },
@@ -30113,7 +30080,7 @@
       "id": "area:operations-audit",
       "name": "Operations and audit",
       "x": 0,
-      "y": 7204,
+      "y": 6934,
       "width": 1320,
       "height": 3646,
       "color": "#D97706",
@@ -30123,7 +30090,7 @@
       "id": "area:observability-quota-cost",
       "name": "Observability quota and cost",
       "x": 2040,
-      "y": 7204,
+      "y": 6934,
       "width": 1320,
       "height": 2056,
       "color": "#059669",

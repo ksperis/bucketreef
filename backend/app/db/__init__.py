@@ -59,6 +59,7 @@ from .cost import (
 )
 from .quota_monitoring import QuotaAlertState, QuotaUsageDaily, QuotaUsageHourly
 from .user_notification import UserNotification
+from .ui_asset import UiAsset
 from .healthcheck import (
     EndpointHealthCheck,
     EndpointHealthLatest,
@@ -143,6 +144,7 @@ __all__ = [
     "QuotaUsageDaily",
     "QuotaAlertState",
     "UserNotification",
+    "UiAsset",
     "EndpointHealthCheck",
     "EndpointHealthLatest",
     "EndpointHealthStatusSegment",

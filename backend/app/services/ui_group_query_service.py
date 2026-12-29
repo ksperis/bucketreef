@@ -15,18 +15,18 @@ from app.models.admin_listing import AdminOptionListingRequest
 from app.models.ui_group import (
     PaginatedUiGroupSummariesResponse,
     PaginatedUiGroupsResponse,
+    UiGroupAvatar,
     UiGroupListingRequest,
     UiGroupOut,
     UiGroupSummary,
 )
-from app.models.user import UiPrincipalStorageAssociationsOut, UserSummary
+from app.models.user import UiPrincipalStorageAssociationsOut, UserAvatar, UserSummary
 from app.services.organization_scope import organization_names_by_id
 from app.services.ui_principal_access import read_principal_access
 from app.services.ui_principal_storage_projection import load_principal_storage_associations
 from app.services.ui_principal_storage_search import principal_storage_search_filters
 from app.services.sqlalchemy_pagination import paginate_scalars
-from app.services.ui_group_avatar_service import UiGroupAvatarService
-from app.services.user_avatar_service import UserAvatarService
+from app.services.asset_service import AssetService
 from app.utils.name_ordering import name_order_by
 
 
@@ -35,6 +35,8 @@ class _UiGroupOutputPreload:
     storage_by_group: dict[int, UiPrincipalStorageAssociationsOut]
     members_by_group: dict[int, list[UserSummary]]
     organization_names: dict[int, str]
+    group_avatars: dict[int, UiGroupAvatar]
+    member_avatars: dict[int, UserAvatar]
 
 
 class UiGroupQueryService:
@@ -59,14 +61,15 @@ class UiGroupQueryService:
             page=request.page,
             page_size=request.page_size,
         )
-        avatar_service = UiGroupAvatarService(self.db)
+        avatar_service = AssetService(self.db)
+        group_avatars = avatar_service.group_avatar_descriptors(list(rows))
         items = [
             UiGroupSummary(
                 id=row.id,
                 name=row.name,
                 system_key=row.system_key,
                 description=row.description,
-                avatar=avatar_service.descriptor(row),
+                avatar=group_avatars[int(row.id)],
             )
             for row in rows
         ]
@@ -152,25 +155,37 @@ class UiGroupQueryService:
         organization_names = organization_names_by_id(
             self.db, [group.organization_id for group in groups]
         )
+        avatar_service = AssetService(self.db)
+        group_avatars = avatar_service.group_avatar_descriptors(groups)
+        member_rows: list[tuple[int, User]] = []
         if group_ids:
-            avatar_service = UserAvatarService(self.db)
             user_rows = self.db.execute(
                 select(UserUiGroup.group_id, User)
                 .join(User, UserUiGroup.user_id == User.id)
                 .where(UserUiGroup.group_id.in_(group_ids))
                 .order_by(UserUiGroup.group_id, User.email)
             ).all()
-            for group_id, user in user_rows:
-                members_by_group[group_id].append(
-                    UserSummary(
-                        id=user.id,
-                        email=user.email,
-                        full_name=user.full_name,
-                        avatar=avatar_service.descriptor(user),
-                        role=user.role,
-                    )
+            member_rows = [(int(group_id), user) for group_id, user in user_rows]
+        member_avatars = avatar_service.user_avatar_descriptors(
+            [user for _, user in member_rows]
+        )
+        for group_id, user in member_rows:
+            members_by_group[group_id].append(
+                UserSummary(
+                    id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    avatar=member_avatars.get(int(user.id)),
+                    role=user.role,
                 )
-        return _UiGroupOutputPreload(storage_by_group, members_by_group, organization_names)
+            )
+        return _UiGroupOutputPreload(
+            storage_by_group,
+            members_by_group,
+            organization_names,
+            group_avatars,
+            member_avatars,
+        )
 
     def group_to_out(
         self,
@@ -191,7 +206,7 @@ class UiGroupQueryService:
                 if group.organization_id is not None
                 else None
             ),
-            avatar=UiGroupAvatarService(self.db).descriptor(group),
+            avatar=preload.group_avatars[group_id],
             **read_principal_access(group),
             **dict(preload.storage_by_group[group_id]),
             user_details=preload.members_by_group[group_id],
