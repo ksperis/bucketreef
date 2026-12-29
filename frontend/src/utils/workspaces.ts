@@ -7,6 +7,7 @@ import {
   type GeneralSettings,
   type RuntimeSurfaces,
 } from "../api/appSettings";
+import type { SessionCapabilities } from "../api/auth";
 import type { WorkspaceAccess } from "../api/executionContexts";
 import type {
   EffectiveUserAccess,
@@ -54,11 +55,7 @@ export type SessionUser = {
   actorType?: string | null;
   accountId?: string | null;
   accountName?: string | null;
-  capabilities?: {
-    can_manage_buckets?: boolean;
-    can_manage_iam?: boolean;
-    access_browser?: boolean;
-  };
+  capabilities?: SessionCapabilities;
 };
 
 type PrivateConnectionAccessUser = {

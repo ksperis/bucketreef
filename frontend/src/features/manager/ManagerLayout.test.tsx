@@ -671,6 +671,8 @@ describe("ManagerLayout", () => {
       capabilities: {
         can_manage_iam: false,
         can_manage_buckets: true,
+        can_view_traffic: true,
+        access_browser: true,
       },
     });
     useExecutionContextMock.mockReturnValue(

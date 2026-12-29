@@ -36,12 +36,6 @@ import ExecutionDestinationControl, {
   buildExecutionDestinationControlModel,
 } from "../shared/ExecutionDestinationControl";
 
-type SessionCapabilities = {
-  can_manage_iam?: boolean;
-  can_manage_buckets?: boolean;
-  can_view_traffic?: boolean;
-};
-
 function ManagerShell() {
   const { text } = useManagerI18n();
   const localizedPageLink = (page: WorkspacePageContract) => ({
@@ -73,16 +67,14 @@ function ManagerShell() {
   const [searchParams] = useSearchParams();
   const selected = contexts.find((a) => a.id === selectedContextId);
   const { user: storedUser } = useSession();
-  const userCapabilities = (storedUser?.capabilities as SessionCapabilities | undefined) ?? null;
-  const contextCapabilities = (selected?.capabilities as Partial<SessionCapabilities> | undefined) ?? null;
-  const capabilities: SessionCapabilities = {
-    can_manage_iam: contextCapabilities?.can_manage_iam ?? userCapabilities?.can_manage_iam ?? true,
-    can_manage_buckets: contextCapabilities?.can_manage_buckets ?? userCapabilities?.can_manage_buckets ?? true,
-    can_view_traffic: contextCapabilities?.can_view_traffic ?? userCapabilities?.can_view_traffic ?? true,
-  };
+  // Session capabilities come from the stored session user; context capabilities
+  // only refine IAM management. The context payload never carries bucket or
+  // traffic capabilities.
+  const userCapabilities = storedUser?.capabilities;
+  const contextCapabilities = selected?.capabilities;
   const isS3User = selectedContextKind === "s3_user";
   const canViewActivityHistory = managerFeatureStates?.activity_history?.enabled === true;
-  const canManageBuckets = capabilities.can_manage_buckets !== false;
+  const canManageBuckets = userCapabilities?.can_manage_buckets !== false;
   const canAccessBucketCompare =
     canManageBuckets && isFeaturePolicyAvailable(generalSettings.manager_feature_policies.bucket_compare) && Boolean(requiresContextSelection);
   const canAccessBucketIntegrity =
@@ -111,7 +103,10 @@ function ManagerShell() {
     ?? selected?.storage_endpoint_capabilities
     ?? null;
   const iamFeatureEnabled = endpointCaps ? endpointCaps.iam !== false : true;
-  const canManageIam = !isS3User && capabilities.can_manage_iam !== false && iamFeatureEnabled;
+  const canManageIam =
+    !isS3User &&
+    (contextCapabilities?.can_manage_iam ?? userCapabilities?.can_manage_iam) !== false &&
+    iamFeatureEnabled;
   const usageFeatureEnabled = endpointCaps ? endpointCaps.metrics !== false : true;
   const metricsFeatureEnabled = endpointCaps ? endpointCaps.usage !== false : true;
   const snsFeatureEnabled = endpointCaps ? endpointCaps.sns !== false : true;

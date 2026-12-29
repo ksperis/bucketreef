@@ -195,7 +195,12 @@ function buildUsageStatsAggregate(overrides?: Record<string, unknown>) {
 function setManagerUser() {
   setSessionUserCache({
     role: "ui_user",
-    capabilities: { can_manage_buckets: true },
+    capabilities: {
+      can_manage_iam: true,
+      can_manage_buckets: true,
+      can_view_traffic: true,
+      access_browser: true,
+    },
     effective_access: buildEffectiveUserAccess({
       manager_tool_access: {
         bucket_compare: false,
