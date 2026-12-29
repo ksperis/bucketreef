@@ -206,9 +206,69 @@ def test_organization_list_reports_allocation_counts_per_organization(client, db
 
     listing = client.get(prefix)
     assert listing.status_code == 200, listing.json()
-    assert {row["name"]: row["allocation_count"] for row in listing.json()} == {
+    payload = listing.json()
+    assert payload["total"] == 2 and payload["page"] == 1 and payload["has_next"] is False
+    assert {row["name"]: row["allocation_count"] for row in payload["items"]} == {
         "Allocated org": 1, "Empty org": 0,
     }
+
+
+def test_organization_list_supports_search_sort_and_pagination(client, db_session, monkeypatch):
+    provider = User(email="provider@example.test", role="ui_admin")
+    db_session.add(provider)
+    db_session.commit()
+    actor_id = provider.id
+    monkeypatch.setattr(organizations, "require_admin_sensitive_action", lambda *_: None)
+    monkeypatch.setitem(app.dependency_overrides, get_current_ui_admin, lambda: db_session.get(User, actor_id))
+
+    prefix = "/api/admin/organizations"
+    for name, is_active in (("Zeta", True), ("Beta", True), ("Alpha", False)):
+        created = client.post(prefix, json={"name": name, "is_active": is_active})
+        assert created.status_code == 201, created.json()
+
+    search = client.get(prefix, params={"search": "Zet"})
+    assert search.status_code == 200, search.json()
+    assert [row["name"] for row in search.json()["items"]] == ["Zeta"]
+
+    descending = client.get(prefix, params={"sort_by": "name", "sort_dir": "desc"})
+    assert descending.status_code == 200, descending.json()
+    assert [row["name"] for row in descending.json()["items"]] == ["Zeta", "Beta", "Alpha"]
+
+    active_first = client.get(prefix, params={"sort_by": "is_active", "sort_dir": "desc"})
+    assert active_first.status_code == 200, active_first.json()
+    assert [row["name"] for row in active_first.json()["items"]] == ["Beta", "Zeta", "Alpha"]
+
+    first_page = client.get(prefix, params={"page": 1, "page_size": 2, "sort_by": "name"})
+    assert first_page.status_code == 200, first_page.json()
+    first_payload = first_page.json()
+    assert [row["name"] for row in first_payload["items"]] == ["Alpha", "Beta"]
+    assert first_payload["total"] == 3 and first_payload["has_next"] is True
+
+    second_page = client.get(prefix, params={"page": 2, "page_size": 2, "sort_by": "name"})
+    assert second_page.status_code == 200, second_page.json()
+    second_payload = second_page.json()
+    assert [row["name"] for row in second_payload["items"]] == ["Zeta"]
+    assert second_payload["has_next"] is False
+
+
+def test_organization_options_list_powers_filter_choices(client, db_session, monkeypatch):
+    provider = User(email="provider@example.test", role="ui_admin")
+    db_session.add(provider)
+    db_session.commit()
+    actor_id = provider.id
+    monkeypatch.setattr(organizations, "require_admin_sensitive_action", lambda *_: None)
+    monkeypatch.setitem(app.dependency_overrides, get_current_ui_admin, lambda: db_session.get(User, actor_id))
+
+    prefix = "/api/admin/organizations"
+    research = client.post(prefix, json={"name": "Research"})
+    assert research.status_code == 201, research.json()
+    assert client.post(prefix, json={"name": "Engineering"}).status_code == 201
+
+    options = client.get(f"{prefix}/options", params={"search": "resea"})
+    assert options.status_code == 200, options.json()
+    payload = options.json()
+    assert payload["total"] == 1
+    assert [(row["id"], row["name"]) for row in payload["items"]] == [(research.json()["id"], "Research")]
 
 
 def test_org_governance_requires_a_platform_admin_and_interactive_session(client, monkeypatch):

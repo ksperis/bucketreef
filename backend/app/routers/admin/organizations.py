@@ -5,17 +5,19 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.domain_enums import is_admin_ui_role
 from app.db import StorageAllocationOperation, User
+from app.models.admin_listing import AdminOptionListingRequest
 from app.models.organization import (
-    AdminOrganizationSummary, AllocationAttachment, AllocationCapacityWrite, AllocationCreate, AllocationDeletion,
+    AllocationAttachment, AllocationCapacityWrite, AllocationCreate, AllocationDeletion,
     AllocationMutation, AllocationOperationOut, AllocationQuotaWrite, AttachmentPreview, NativeResourceKind,
-    OrganizationDetail, OrganizationPrincipalKind, OrganizationSummary, OrganizationWrite,
+    OrganizationDetail, OrganizationListingRequest, OrganizationPrincipalKind, OrganizationSummary,
+    OrganizationWrite, PaginatedAdminOrganizationsResponse, PaginatedOrganizationOptionsResponse,
     ProviderAllocationProvision, StorageAllocationSummary,
 )
 from app.models.s3_account import S3AccountCreate
@@ -88,9 +90,18 @@ def _write_provider(
 Write = Annotated[ProviderMutation, Depends(_write_provider)]
 
 
-@router.get("", response_model=list[AdminOrganizationSummary])
-def list_organizations(db: Db, _: Provider):
-    return OrganizationAdminService(db).list()
+@router.get("", response_model=PaginatedAdminOrganizationsResponse)
+def list_organizations(
+    query: Annotated[OrganizationListingRequest, Query()], db: Db, _: Provider,
+) -> PaginatedAdminOrganizationsResponse:
+    return OrganizationAdminService(db).list_page(query)
+
+
+@router.get("/options", response_model=PaginatedOrganizationOptionsResponse)
+def list_organization_options(
+    query: Annotated[AdminOptionListingRequest, Query()], db: Db, _: Provider,
+) -> PaginatedOrganizationOptionsResponse:
+    return OrganizationAdminService(db).list_options_page(query)
 
 
 @router.get("/{organization_id}", response_model=OrganizationDetail)

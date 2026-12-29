@@ -2189,5 +2189,7 @@
   "Attach": "Zuordnen",
   "Quota": "Kontingent",
   "Could not load organization": "Organisation konnte nicht geladen werden",
-  "via UI group: {name}": "via UI-Gruppe: {name}"
+  "via UI group: {name}": "via UI-Gruppe: {name}",
+  "Search by name or description": "Nach Name oder Beschreibung suchen",
+  "Govern which UI principals and storage resources belong to an organization.": "Festlegen, welche UI-Identitäten und Speicherressourcen zu einer Organisation gehören."
 }

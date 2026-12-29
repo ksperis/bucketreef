@@ -18,7 +18,7 @@ const listUserOptionsMock = vi.fn();
 const listGroupOptionsMock = vi.fn();
 const listAdminTagDefinitionsMock = vi.fn();
 const adminAccountStatsMock = vi.fn();
-const listOrganizationsMock = vi.fn();
+const listOrganizationOptionsMock = vi.fn();
 let organizationsEnabled = false;
 
 vi.mock("./useAdminAccountStats", () => ({
@@ -30,7 +30,7 @@ vi.mock("../../api/accounts", () => ({
 }));
 
 vi.mock("../../api/organizations", () => ({
-  listOrganizations: (...args: unknown[]) => listOrganizationsMock(...args),
+  listOrganizationOptions: (...args: unknown[]) => listOrganizationOptionsMock(...args),
 }));
 
 vi.mock("../../components/GeneralSettingsContext", () => ({
@@ -116,9 +116,13 @@ describe("AccountsPage organization filter", () => {
     listUserOptionsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
     listGroupOptionsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
     listAdminTagDefinitionsMock.mockResolvedValue([]);
-    listOrganizationsMock.mockResolvedValue([
-      { id: 7, name: "Acme", description: null, is_active: true, allocation_count: 0 },
-    ]);
+    listOrganizationOptionsMock.mockResolvedValue({
+      items: [{ id: 7, name: "Acme" }],
+      total: 1,
+      page: 1,
+      page_size: 100,
+      has_next: false,
+    });
   });
 
   afterEach(() => {
@@ -169,6 +173,6 @@ describe("AccountsPage organization filter", () => {
     await waitFor(() => expect(listS3AccountsMock).toHaveBeenCalled());
 
     expect(screen.queryByLabelText("Organization")).not.toBeInTheDocument();
-    expect(listOrganizationsMock).not.toHaveBeenCalled();
+    expect(listOrganizationOptionsMock).not.toHaveBeenCalled();
   });
 });

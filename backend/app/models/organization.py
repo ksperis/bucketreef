@@ -6,7 +6,9 @@ from uuid import UUID
 
 from pydantic import ConfigDict, Field, StringConstraints
 
+from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel
+from app.models.pagination import PaginatedResponse
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 
@@ -34,6 +36,26 @@ class AdminOrganizationSummary(OrganizationSummary):
     """Provider list row carrying the organization allocation count."""
 
     allocation_count: int = 0
+
+
+OrganizationSortBy = Literal["name", "is_active"]
+
+
+class OrganizationListingRequest(AdminSortableListingRequest):
+    sort_by: OrganizationSortBy = "name"
+
+
+class OrganizationOption(ApiModel):
+    id: int
+    name: str
+
+
+class PaginatedOrganizationOptionsResponse(PaginatedResponse):
+    items: list[OrganizationOption]
+
+
+class PaginatedAdminOrganizationsResponse(PaginatedResponse):
+    items: list[AdminOrganizationSummary]
 
 
 class OrganizationResource(ApiModel):

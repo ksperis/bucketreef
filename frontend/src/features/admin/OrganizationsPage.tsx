@@ -1,17 +1,27 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import client from "../../api/client";
 import {
   getOrganization, listOrganizations, organizationAllocationsPath, saveOrganization,
-  type AdminOrganizationSummary, type OrganizationDetail, type OrganizationForm,
+  type AdminOrganizationSummary, type OrganizationDetail, type OrganizationForm, type OrganizationSortField,
 } from "../../api/organizations";
 import { listStorageEndpoints, type StorageEndpoint } from "../../api/storageEndpoints";
 import { useRecentWebAuthnStepUp } from "../../auth/useRecentWebAuthnStepUp";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
+import PageBanner from "../../components/PageBanner";
 import PageHeader from "../../components/PageHeader";
+import ToolbarSearchInput from "../../components/ToolbarSearchInput";
 import WorkflowPage, { workflowPageHostClass } from "../../components/WorkflowPage";
 import WorkflowTabs from "../../components/WorkflowTabs";
+import DataTableShell, {
+  dataTableDefaultActionProps,
+  type DataTableColumn,
+} from "../../components/list/DataTableShell";
+import { ListActions, ListActionButton, ListBadge } from "../../components/list/ListControls";
+import ListPageSection from "../../components/list/ListPageSection";
+import TableSortControls from "../../components/list/TableSortControls";
+import { resolveListTableStatus } from "../../components/list/listTableStatus";
 import { SettingsItem, SettingsSection, SettingsSwitch } from "../../components/settings/SettingsLayout";
 import SettingsForm from "../../components/settings/SettingsForm";
 import { SettingsPersistentEditActions, useSettingsCloseGuard } from "../../components/settings/SettingsControls";
@@ -31,6 +41,8 @@ import { useAdminI18n } from "./adminI18n";
 import OrganizationAllocationPanel from "./OrganizationAllocationPanel";
 import { OrganizationQuotaInput, type OrganizationAction } from "./OrganizationFields";
 import OrganizationPrincipalsPanel from "./OrganizationPrincipalsPanel";
+import useAdminPaginatedListController from "./useAdminPaginatedListController";
+import useAdminPaginatedListState from "./useAdminPaginatedListState";
 
 const initialForm: OrganizationForm = { name: "", description: null, is_active: true };
 
@@ -67,7 +79,6 @@ export default function OrganizationsPage() {
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const [pendingParams, setPendingParams] = useState<Record<string, string> | null>(null);
-  const [orgs, setOrgs] = useState<AdminOrganizationSummary[]>([]);
   const [detail, setDetail] = useState<OrganizationDetail | null>(null);
   const [endpoints, setEndpoints] = useState<StorageEndpoint[]>([]);
   const [endpointId, setEndpointId] = useState(0);
@@ -76,13 +87,57 @@ export default function OrganizationsPage() {
   const [tab, setTab] = useState<OrganizationEditorTab>("general");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const { draft: form, setDraft: setForm, accept: acceptForm, dirty: formDirty } = useSettingsDraft<OrganizationForm>(initialForm);
   const orgId = Number(params.get("organization_id")) || 0;
   const editorOpen = orgId > 0 || creating;
   const capacityBytes = quotaValueToBytes(capacity, unit);
   const refresh = () => setRevision((value) => value + 1);
+
+  const {
+    filter,
+    sort,
+    page,
+    pageSize,
+    ensurePageInRange,
+    handleFilterChange,
+    handleSort: toggleSort,
+    handlePageChange,
+    handlePageSizeChange,
+  } = useAdminPaginatedListState<OrganizationSortField>({
+    initialSort: { field: "name", direction: "asc" },
+  });
+  const loadOrganizationsPage = useCallback(() => {
+    const quick = filter.trim();
+    return listOrganizations({
+      page,
+      page_size: pageSize,
+      search: quick || undefined,
+      sort_by: sort.field,
+      sort_dir: sort.direction,
+    });
+  }, [filter, page, pageSize, sort.direction, sort.field]);
+  const formatOrganizationsError = useCallback(
+    (cause: unknown) => extractApiError(cause, text("Could not load organizations")),
+    [text],
+  );
+  const {
+    items: organizations,
+    total: totalOrganizations,
+    loading: loadingOrganizations,
+    error: organizationsError,
+    refresh: refreshOrganizations,
+  } = useAdminPaginatedListController({
+    loadPage: loadOrganizationsPage,
+    ensurePageInRange,
+    formatError: formatOrganizationsError,
+  });
+
+  const openOrganization = (organization: AdminOrganizationSummary) => {
+    setCreating(false);
+    setTab("general");
+    setParams({ organization_id: String(organization.id) });
+  };
 
   const openCreate = () => {
     setCreating(true);
@@ -109,14 +164,13 @@ export default function OrganizationsPage() {
   }, [pendingParams, setParams]);
 
   useEffect(() => {
+    if (!editorOpen) return;
     let active = true;
     const abort = new AbortController();
-    setLoading(true);
     void Promise.all([
-      listOrganizations(), listStorageEndpoints(), orgId ? getOrganization(orgId, abort.signal) : Promise.resolve(null),
-    ]).then(([organizations, storageEndpoints, organization]) => {
+      listStorageEndpoints(), orgId ? getOrganization(orgId, abort.signal) : Promise.resolve(null),
+    ]).then(([storageEndpoints, organization]) => {
       if (!active) return;
-      setOrgs(organizations);
       setEndpoints(storageEndpoints.filter((endpoint) => endpoint.provider === "ceph"));
       setDetail(organization);
       acceptForm(organization ? {
@@ -124,11 +178,9 @@ export default function OrganizationsPage() {
       } : initialForm);
     }).catch((cause) => {
       if (active) setError(extractApiError(cause, text("Could not load organizations")));
-    }).finally(() => {
-      if (active) setLoading(false);
     });
     return () => { active = false; abort.abort(); };
-  }, [acceptForm, orgId, revision, text]);
+  }, [acceptForm, editorOpen, orgId, revision, text]);
 
   const perform: OrganizationAction = async (mutation) => {
     setBusy(true);
@@ -136,6 +188,7 @@ export default function OrganizationsPage() {
     try {
       await runWithStepUp(mutation);
       refresh();
+      void refreshOrganizations();
     } catch (cause) {
       setError(extractApiError(cause, text("Could not save changes")));
     } finally {
@@ -168,6 +221,68 @@ export default function OrganizationsPage() {
   };
 
   const allocationsPath = orgId ? organizationAllocationsPath(orgId) : "";
+  const organizationTableColumns: Array<DataTableColumn<AdminOrganizationSummary, OrganizationSortField>> = [
+    {
+      id: "name",
+      label: text("Name"),
+      field: "name",
+      primary: true,
+      cellClassName: "min-w-[280px] max-w-[420px]",
+      render: (organization) => {
+        const description = organization.description?.trim();
+        return (
+          <div className="min-w-0">
+            <span className="min-w-0 md:truncate">{organization.name}</span>
+            {description && (
+              <div className="ui-caption mt-0.5 text-[var(--ui-text-muted)] md:truncate" title={description}>
+                {description}
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      id: "status",
+      label: text("Status"),
+      field: "is_active",
+      mobileLayout: "compact",
+      render: (organization) => (
+        <ListBadge tone={organization.is_active ? "success" : "neutral"}>
+          {organization.is_active ? text("Active") : text("Inactive")}
+        </ListBadge>
+      ),
+    },
+    {
+      id: "allocations",
+      label: text("Allocations"),
+      align: "right",
+      mobileLayout: "compact",
+      render: (organization) => organization.allocation_count,
+    },
+    {
+      id: "actions",
+      label: text("Actions"),
+      align: "right",
+      mobileRole: "actions",
+      mobileActions: (organization) => [
+        { id: "edit", isDefault: true, label: text("Edit"), onSelect: () => openOrganization(organization) },
+      ],
+      render: (organization) => (
+        <ListActions>
+          <ListActionButton type="button" onClick={() => openOrganization(organization)}
+            {...dataTableDefaultActionProps}>
+            {text("Edit")}
+          </ListActionButton>
+        </ListActions>
+      ),
+    },
+  ];
+  const organizationTableStatus = resolveListTableStatus({
+    loading: loadingOrganizations,
+    error: organizationsError,
+    rowCount: organizations.length,
+  });
   return (
     <div className={workflowPageHostClass(editorOpen)}>
       {editorOpen && <SettingsNavigationGuard dirty={hasUnsavedChanges} onDiscard={closeEditor}
@@ -289,33 +404,49 @@ export default function OrganizationsPage() {
         </WorkflowPage>
       ) : (
         <>
-          <PageHeader title={text("Organizations")} breadcrumbs={breadcrumbs("organizations")}
-            actions={[{ label: text("New organization"), variant: "secondary", onClick: openCreate, disabled: busy }]} />
-          {error && <UiInlineMessage tone="error">{error}</UiInlineMessage>}
-          {loading && !orgs.length ? <p role="status">{text("Loading…")}</p> : orgs.length ? (
-            <SettingsSection presentation="compact" title={text("Organizations")}>
-              <ul className="space-y-2">
-                {orgs.map((org) => (
-                  <li className="flex flex-wrap items-center justify-between gap-2" key={org.id}>
-                    <span className="min-w-0">
-                      <strong>{org.name}</strong>
-                      <span className={uiMutedTextClass}>{` · ${org.is_active ? text("Active") : text("Inactive")}`}</span>
-                    </span>
-                    <span className={uiMutedTextClass}>{`${org.allocation_count} ${text("Allocations")}`}</span>
-                    <UiButton size="sm" variant="secondary" onClick={() => {
-                      setCreating(false);
-                      setTab("general");
-                      setParams({ organization_id: String(org.id) });
-                    }}>{text("Edit")}</UiButton>
-                  </li>
-                ))}
-              </ul>
-            </SettingsSection>
-          ) : error ? null : (
-            <SettingsSection presentation="compact" title={text("Organizations")}>
-              <p>{text("No organizations")}</p>
-            </SettingsSection>
-          )}
+          <PageHeader actionPresentation="listing" title={text("Organizations")}
+            description={text("Govern which UI principals and storage resources belong to an organization.")}
+            breadcrumbs={breadcrumbs("organizations")}
+            actions={[{ label: text("New organization"), onClick: openCreate, disabled: busy }]} />
+          {organizationsError && <PageBanner tone="error">{organizationsError}</PageBanner>}
+          <ListPageSection
+            variant="page"
+            mobileSort={<TableSortControls columns={organizationTableColumns}
+              sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }} />}
+            title={text("Organizations")}
+            countLabel={text(totalOrganizations === 1 ? "{count} entry" : "{count} entries", { count: totalOrganizations })}
+            search={
+              <ToolbarSearchInput
+                value={filter}
+                onChange={handleFilterChange}
+                placeholder={text("Search by name or description")}
+                className="w-full sm:w-64 md:w-72"
+              />
+            }
+          >
+            <DataTableShell
+              columns={organizationTableColumns}
+              rows={organizations}
+              rowKey={(organization) => organization.id}
+              status={organizationTableStatus}
+              loadingMessage={text("Loading…")}
+              errorMessage={text("Could not load organizations")}
+              emptyMessage={text("No organizations")}
+              sort={{ field: sort.field, direction: sort.direction, onSort: toggleSort }}
+              primaryColumnId="name"
+              responsiveCards
+              compactMobile
+              tableClassName="ui-data-table"
+              pagination={{
+                page,
+                pageSize,
+                total: totalOrganizations,
+                onPageChange: handlePageChange,
+                onPageSizeChange: handlePageSizeChange,
+                disabled: loadingOrganizations,
+              }}
+            />
+          </ListPageSection>
         </>
       )}
       {confirmationDialog}

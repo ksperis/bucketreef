@@ -20,7 +20,7 @@ const listS3AccountsMock = vi.fn();
 const listS3UsersMock = vi.fn();
 const listS3ConnectionsMock = vi.fn();
 const listAdminOpenStackCloudsMock = vi.fn();
-const listOrganizationsMock = vi.fn();
+const listOrganizationOptionsMock = vi.fn();
 
 function canonicalS3UserSummary(id: number, name: string): S3UserSummary {
   return {
@@ -187,7 +187,7 @@ vi.mock("../../api/openstack", () => ({
 }));
 
 vi.mock("../../api/organizations", () => ({
-  listOrganizations: (...args: unknown[]) => listOrganizationsMock(...args),
+  listOrganizationOptions: (...args: unknown[]) => listOrganizationOptionsMock(...args),
 }));
 
 function renderPage(initialEntries?: string[]) {
@@ -257,9 +257,13 @@ describe("GroupsPage", () => {
       page_size: 10,
       has_next: false,
     });
-    listOrganizationsMock.mockResolvedValue([
-      { id: 7, name: "Acme", description: null, is_active: true, allocation_count: 0 },
-    ]);
+    listOrganizationOptionsMock.mockResolvedValue({
+      items: [{ id: 7, name: "Acme" }],
+      total: 1,
+      page: 1,
+      page_size: 100,
+      has_next: false,
+    });
     createGroupMock.mockResolvedValue({ id: 50, name: "ops-group" });
     updateGroupMock.mockResolvedValue({ id: 50, name: "ops-group-updated" });
     deleteGroupMock.mockResolvedValue(undefined);
@@ -966,9 +970,13 @@ describe("GroupsPage organization filter", () => {
     listS3UsersMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
     listS3ConnectionsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
     listAdminOpenStackCloudsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
-    listOrganizationsMock.mockResolvedValue([
-      { id: 7, name: "Acme", description: null, is_active: true, allocation_count: 0 },
-    ]);
+    listOrganizationOptionsMock.mockResolvedValue({
+      items: [{ id: 7, name: "Acme" }],
+      total: 1,
+      page: 1,
+      page_size: 100,
+      has_next: false,
+    });
   });
 
   it("renders the Organization filter in the list toolbar and filters groups by the selected organization", async () => {
@@ -1004,6 +1012,6 @@ describe("GroupsPage organization filter", () => {
     await waitFor(() => expect(listGroupsMock).toHaveBeenCalled());
 
     expect(screen.queryByLabelText("Organization")).not.toBeInTheDocument();
-    expect(listOrganizationsMock).not.toHaveBeenCalled();
+    expect(listOrganizationOptionsMock).not.toHaveBeenCalled();
   });
 });

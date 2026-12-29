@@ -2158,5 +2158,7 @@
   "Attach": "关联",
   "Quota": "配额",
   "Could not load organization": "无法加载组织",
-  "via UI group: {name}": "经由 UI 用户组：{name}"
+  "via UI group: {name}": "经由 UI 用户组：{name}",
+  "Search by name or description": "按名称或描述搜索",
+  "Govern which UI principals and storage resources belong to an organization.": "管理哪些 UI 主体和存储资源属于某个组织。"
 }

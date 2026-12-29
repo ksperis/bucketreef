@@ -21,10 +21,10 @@ test("creates an organization from the authenticated provider workspace", async 
   await page.reload();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
-  const row = page.getByRole("listitem").filter({ hasText: name });
+  const row = page.getByRole("row").filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toContainText("Active");
-  await expect(row).toContainText("0 Allocations");
+  await expect(row.getByText("0", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
   expect(errors).toEqual([]);

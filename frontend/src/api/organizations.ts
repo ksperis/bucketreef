@@ -6,6 +6,8 @@ import type { PaginatedResponse } from "./types";
 export type OrganizationForm = { name: string; description: string | null; is_active: boolean };
 export type OrganizationSummary = OrganizationForm & { id: number };
 export type AdminOrganizationSummary = OrganizationSummary & { allocation_count: number };
+export type OrganizationSortField = "name" | "is_active";
+export type OrganizationOption = { id: number; name: string };
 export type OrganizationPrincipal = { id: number; name: string };
 export type PrincipalKind = "user" | "group";
 export type NativeResourceKind = "account" | "s3_user";
@@ -190,8 +192,24 @@ export async function listOrganizationMemberGrants(
   return (await client.get<OrganizationMemberGrant[]>(`${organizationPath(id)}/users/${userId}/grants`, { signal })).data;
 }
 
-export async function listOrganizations(): Promise<AdminOrganizationSummary[]> {
-  return (await client.get<AdminOrganizationSummary[]>(providerPath)).data;
+export async function listOrganizations(
+  params?: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+    sort_by?: OrganizationSortField;
+    sort_dir?: "asc" | "desc";
+  },
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<AdminOrganizationSummary>> {
+  return (await client.get<PaginatedResponse<AdminOrganizationSummary>>(providerPath, { params, signal })).data;
+}
+
+export async function listOrganizationOptions(
+  params?: { search?: string; page_size?: number },
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<OrganizationOption>> {
+  return (await client.get<PaginatedResponse<OrganizationOption>>(`${providerPath}/options`, { params, signal })).data;
 }
 
 export async function getOrganization(id: number, signal?: AbortSignal): Promise<OrganizationDetail> {

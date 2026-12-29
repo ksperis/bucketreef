@@ -5,11 +5,11 @@ import { MemoryRouter } from "react-router-dom";
 import useAdminOrganizationFilter from "./useAdminOrganizationFilter";
 import { LanguageProvider } from "../../components/language";
 
-const listOrganizationsMock = vi.fn();
+const listOrganizationOptionsMock = vi.fn();
 const generalSettingsState = { organizations_enabled: false };
 
 vi.mock("../../api/organizations", () => ({
-  listOrganizations: (...args: unknown[]) => listOrganizationsMock(...args),
+  listOrganizationOptions: (...args: unknown[]) => listOrganizationOptionsMock(...args),
 }));
 
 vi.mock("../../components/GeneralSettingsContext", () => ({
@@ -40,7 +40,11 @@ function renderHarness(initialEntries: string[] = ["/admin/users"]) {
 }
 
 function organizationFixture(id: number, name: string) {
-  return { id, name, description: null, is_active: true, allocation_count: 0 };
+  return { id, name };
+}
+
+function paginatedOptions(items: ReturnType<typeof organizationFixture>[]) {
+  return { items, total: items.length, page: 1, page_size: 100, has_next: false };
 }
 
 describe("useAdminOrganizationFilter", () => {
@@ -55,7 +59,7 @@ describe("useAdminOrganizationFilter", () => {
 
     await act(async () => {});
 
-    expect(listOrganizationsMock).not.toHaveBeenCalled();
+    expect(listOrganizationOptionsMock).not.toHaveBeenCalled();
     expect(latest?.organizationId).toBeUndefined();
     expect(latest?.listFilter).toBeUndefined();
     expect(screen.queryByLabelText("Organization")).not.toBeInTheDocument();
@@ -63,7 +67,7 @@ describe("useAdminOrganizationFilter", () => {
 
   it("loads organizations and exposes the toolbar filter when the feature is enabled", async () => {
     generalSettingsState.organizations_enabled = true;
-    listOrganizationsMock.mockResolvedValue([organizationFixture(7, "Acme"), organizationFixture(8, "Beta")]);
+    listOrganizationOptionsMock.mockResolvedValue(paginatedOptions([organizationFixture(7, "Acme"), organizationFixture(8, "Beta")]));
 
     renderHarness();
 
@@ -75,7 +79,7 @@ describe("useAdminOrganizationFilter", () => {
   });
 
   it("reads the selected organization from the URL", async () => {
-    listOrganizationsMock.mockResolvedValue([organizationFixture(7, "Acme")]);
+    listOrganizationOptionsMock.mockResolvedValue(paginatedOptions([organizationFixture(7, "Acme")]));
 
     renderHarness(["/admin/users?organization_id=7"]);
 
@@ -86,7 +90,7 @@ describe("useAdminOrganizationFilter", () => {
   });
 
   it("falls back to the organization id when the selected organization is unknown", async () => {
-    listOrganizationsMock.mockResolvedValue([]);
+    listOrganizationOptionsMock.mockResolvedValue(paginatedOptions([]));
 
     renderHarness(["/admin/users?organization_id=999"]);
 
@@ -96,7 +100,7 @@ describe("useAdminOrganizationFilter", () => {
   });
 
   it("surfaces a failed organization load while keeping the URL selection usable", async () => {
-    listOrganizationsMock.mockRejectedValue(new Error("Service unavailable"));
+    listOrganizationOptionsMock.mockRejectedValue(new Error("Service unavailable"));
 
     renderHarness(["/admin/users?organization_id=7"]);
 
@@ -107,7 +111,7 @@ describe("useAdminOrganizationFilter", () => {
 
   it("updates the URL selection and resets the page when the control changes", async () => {
     generalSettingsState.organizations_enabled = true;
-    listOrganizationsMock.mockResolvedValue([organizationFixture(7, "Acme")]);
+    listOrganizationOptionsMock.mockResolvedValue(paginatedOptions([organizationFixture(7, "Acme")]));
 
     renderHarness();
 
@@ -124,7 +128,7 @@ describe("useAdminOrganizationFilter", () => {
   });
 
   it("clears the URL selection through the list filter reset", async () => {
-    listOrganizationsMock.mockResolvedValue([organizationFixture(7, "Acme")]);
+    listOrganizationOptionsMock.mockResolvedValue(paginatedOptions([organizationFixture(7, "Acme")]));
 
     renderHarness(["/admin/users?organization_id=7"]);
 
@@ -141,7 +145,7 @@ describe("useAdminOrganizationFilter", () => {
 
   it("ignores the list filter reset when no organization is selected", async () => {
     generalSettingsState.organizations_enabled = true;
-    listOrganizationsMock.mockResolvedValue([organizationFixture(7, "Acme")]);
+    listOrganizationOptionsMock.mockResolvedValue(paginatedOptions([organizationFixture(7, "Acme")]));
 
     renderHarness();
 

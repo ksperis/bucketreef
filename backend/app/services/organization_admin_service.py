@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 """Provider governance for organizations and their native allocations."""
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,9 +12,11 @@ from app.db import (
     Organization, S3Account, S3User, StorageAllocation, StorageAllocationOperation, StorageEndpoint,
     UiGroup, UiGroupOrganizationAdminGrant, User, UserOrganizationAdminGrant,
 )
+from app.models.admin_listing import AdminOptionListingRequest
 from app.models.organization import (
-    AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationPrincipal, OrganizationResource,
-    OrganizationSummary, OrganizationWrite, StorageAllocationSummary,
+    AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationListingRequest, OrganizationOption,
+    OrganizationPrincipal, OrganizationResource, OrganizationSummary, OrganizationWrite,
+    PaginatedAdminOrganizationsResponse, PaginatedOrganizationOptionsResponse, StorageAllocationSummary,
 )
 from app.services.auth_session_service import AuthSessionService
 from app.services.organization_attachment_service import (
@@ -23,13 +25,16 @@ from app.services.organization_attachment_service import (
 from app.services.rgw_admin import RGWAdminError
 from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
 from app.services.s3_account_rgw_context_service import S3AccountRgwContextService
+from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.services.storage_allocation_ledger import PENDING_STATES, allocation_budget, lock_storage_allocation
 from app.services.storage_allocation_quota_service import (
     NativeAllocationQuota, StorageAllocationQuotaService, prepare_native_allocation_target,
 )
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
+from app.utils.name_ordering import name_order_by
 from app.utils.rgw_payloads import extract_rgw_user_account_aliases, require_rgw_user_identity
+from app.utils.sql_search import text_search_predicate
 
 
 _PRINCIPALS = {"user": User, "group": UiGroup}
@@ -105,15 +110,72 @@ class OrganizationAdminService:
     def __init__(self, db: Session):
         self.db = db
 
-    def list(self) -> list[AdminOrganizationSummary]:
-        counts = dict(self.db.execute(
+    def _allocation_counts(self, organization_ids: list[int]) -> dict[int, int]:
+        if not organization_ids:
+            return {}
+        return dict(self.db.execute(
             select(StorageAllocation.organization_id, func.count(StorageAllocation.id))
+            .where(StorageAllocation.organization_id.in_(organization_ids))
             .group_by(StorageAllocation.organization_id),
         ).all())
-        return [
-            AdminOrganizationSummary.model_validate(row).model_copy(update={"allocation_count": counts.get(row.id, 0)})
-            for row in self.db.scalars(select(Organization).order_by(Organization.name, Organization.id))
-        ]
+
+    def _organization_search(self, search_value: str):
+        if not search_value:
+            return select(Organization)
+        return select(Organization).where(or_(
+            text_search_predicate(Organization.name, search_value, exact=False),
+            text_search_predicate(Organization.description, search_value, exact=False),
+        ))
+
+    def list_page(self, request: OrganizationListingRequest) -> PaginatedAdminOrganizationsResponse:
+        statement = self._organization_search(request.search.strip() if isinstance(request.search, str) else "")
+        descending = request.sort_dir == "desc"
+        order_by = (
+            name_order_by(Organization, descending=descending)
+            if request.sort_by == "name"
+            else (
+                Organization.is_active.desc() if descending else Organization.is_active.asc(),
+                Organization.id.desc() if descending else Organization.id.asc(),
+            )
+        )
+        rows, total, has_next = paginate_scalars(
+            self.db,
+            statement,
+            order_by=order_by,
+            page=request.page,
+            page_size=request.page_size,
+        )
+        counts = self._allocation_counts([row.id for row in rows])
+        return PaginatedAdminOrganizationsResponse(
+            items=[
+                AdminOrganizationSummary.model_validate(row).model_copy(update={"allocation_count": counts.get(row.id, 0)})
+                for row in rows
+            ],
+            total=total,
+            page=request.page,
+            page_size=request.page_size,
+            has_next=has_next,
+        )
+
+    def list_options_page(self, request: AdminOptionListingRequest) -> PaginatedOrganizationOptionsResponse:
+        search_value = request.search.strip() if isinstance(request.search, str) else ""
+        statement = select(Organization)
+        if search_value:
+            statement = statement.where(text_search_predicate(Organization.name, search_value, exact=False))
+        rows, total, has_next = paginate_scalars(
+            self.db,
+            statement,
+            order_by=name_order_by(Organization),
+            page=request.page,
+            page_size=request.page_size,
+        )
+        return PaginatedOrganizationOptionsResponse(
+            items=[OrganizationOption(id=row.id, name=row.name) for row in rows],
+            total=total,
+            page=request.page,
+            page_size=request.page_size,
+            has_next=has_next,
+        )
 
     def detail(self, organization_id: int) -> OrganizationDetail:
         organization = _organization(self.db, organization_id)

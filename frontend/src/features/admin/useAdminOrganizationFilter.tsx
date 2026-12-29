@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { listOrganizations, type OrganizationSummary } from "../../api/organizations";
+import { listOrganizationOptions, type OrganizationOption } from "../../api/organizations";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
 import { useAdminI18n } from "./adminI18n";
@@ -23,13 +23,13 @@ export default function useAdminOrganizationFilter(resetPage: () => void) {
   const id = Number(params.get("organization_id"));
   const organizationId = Number.isSafeInteger(id) && id > 0 ? id : undefined;
   const enabled = generalSettings.organizations_enabled || organizationId !== undefined;
-  const [organizations, setOrganizations] = useState<OrganizationSummary[]>([]);
+  const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
 
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    void listOrganizations().then((items) => {
-      if (active) setOrganizations(items);
+    void listOrganizationOptions({ page_size: 100 }).then((response) => {
+      if (active) setOrganizations(response.items);
     }).catch(() => {
       if (active) setOrganizations([]);
     });

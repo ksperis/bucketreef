@@ -104,14 +104,15 @@ finishes applying the safety quota and records the verified result even
 if delegation is revoked in the meantime.
 
 Use **Admin → Organizations** to govern which UI principals and storage
-resources belong to an organization. The page opens as a list of organizations
-with their activation state and allocation count; **New organization** or a
-row's **Edit** opens the full-page editor with **General**, **Members and
-administrators**, and **Allocations** tabs. The selected organization stays in
-the URL, so the editor can be deep-linked and reloaded. Organization
-administrators receive an explicit delegation; they do not get Manager,
-Browser, or Portal access from that delegation. Grant storage access through
-the usual workspace associations.
+resources belong to an organization. The page opens as the standard Admin
+listing: search by name or description, sortable name and status columns,
+activation state and allocation count per row, with pagination. **New
+organization** or a row's **Edit** opens the full-page editor with **General**,
+**Members and administrators**, and **Allocations** tabs. The selected
+organization stays in the URL, so the editor can be deep-linked and reloaded.
+Organization administrators receive an explicit delegation; they do not get
+Manager, Browser, or Portal access from that delegation. Grant storage access
+through the usual workspace associations.
 
 ## Set up an organization
 

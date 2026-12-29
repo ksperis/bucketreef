@@ -2189,5 +2189,7 @@
   "Attach": "Rattacher",
   "Quota": "Quota",
   "Could not load organization": "Impossible de charger l’organisation",
-  "via UI group: {name}": "via le groupe UI : {name}"
+  "via UI group: {name}": "via le groupe UI : {name}",
+  "Search by name or description": "Rechercher par nom ou description",
+  "Govern which UI principals and storage resources belong to an organization.": "Définir quelles identités UI et quelles ressources de stockage appartiennent à une organisation."
 }

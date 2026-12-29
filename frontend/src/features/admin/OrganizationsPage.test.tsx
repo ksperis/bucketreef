@@ -79,6 +79,10 @@ function summary(id: number, name: string, allocationCount: number, isActive = t
   return { id, name, description: null, is_active: isActive, allocation_count: allocationCount };
 }
 
+function paginated(items: AdminOrganizationSummary[]) {
+  return { items, total: items.length, page: 1, page_size: 25, has_next: false };
+}
+
 function forbidden(): Error {
   return Object.assign(new Error("Request failed with status code 403"), {
     isApiError: true,
@@ -106,9 +110,9 @@ function renderPage(initialEntries = ["/admin/organizations"]) {
 describe("OrganizationsPage", () => {
   beforeEach(() => {
     mocks.organizationsEnabled = true;
-    mocks.listOrganizations.mockImplementation(() => Promise.resolve([
+    mocks.listOrganizations.mockImplementation(() => Promise.resolve(paginated([
       summary(7, "Research", 1), summary(8, "Engineering", 0, false),
-    ]));
+    ])));
     mocks.getOrganization.mockImplementation((id: number) => Promise.resolve(detail(id, `Org ${id}`)));
     mocks.listStorageEndpoints.mockImplementation(() => Promise.resolve([]));
     mocks.saveOrganization.mockImplementation((form: { name: string }, id?: number) => Promise.resolve({
@@ -128,21 +132,37 @@ describe("OrganizationsPage", () => {
     renderPage();
 
     expect(await screen.findByText("Research")).toBeVisible();
-    expect(screen.getByText("· Active")).toBeVisible();
-    expect(screen.getByText("· Inactive")).toBeVisible();
-    expect(screen.getByText("1 Allocations")).toBeVisible();
-    expect(screen.getByText("0 Allocations")).toBeVisible();
-
-    const researchRow = screen.getByText("Research").closest("li");
+    const researchRow = screen.getByText("Research").closest("tr");
     expect(researchRow).not.toBeNull();
+    expect(within(researchRow!).getByText("Active")).toBeVisible();
+    expect(within(researchRow!).getByText("1")).toBeVisible();
+    const engineeringRow = screen.getByText("Engineering").closest("tr");
+    expect(engineeringRow).not.toBeNull();
+    expect(within(engineeringRow!).getByText("Inactive")).toBeVisible();
+    expect(within(engineeringRow!).getByText("0")).toBeVisible();
+
     await user.click(within(researchRow!).getByRole("button", { name: "Edit" }));
     expect(await screen.findByRole("heading", { name: "Org 7" })).toBeVisible();
     expect(screen.getByRole("tab", { name: "Members and administrators" })).toBeVisible();
     expect(screen.getByTestId("location")).toHaveTextContent("/admin/organizations?organization_id=7");
   });
 
+  it("searches organizations through the paginated listing query", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Research");
+    await user.type(screen.getByRole("searchbox"), "Resear");
+
+    await waitFor(() => {
+      expect(mocks.listOrganizations).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, page_size: 25, search: "Resear", sort_by: "name", sort_dir: "asc" }),
+      );
+    });
+  });
+
   it("shows the empty state when no organization exists", async () => {
-    mocks.listOrganizations.mockImplementation(() => Promise.resolve([]));
+    mocks.listOrganizations.mockImplementation(() => Promise.resolve(paginated([])));
     renderPage();
 
     expect(await screen.findByText("No organizations")).toBeVisible();
