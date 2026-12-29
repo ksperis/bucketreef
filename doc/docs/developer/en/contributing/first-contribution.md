@@ -4,9 +4,9 @@ Use this page when you are preparing your first code or documentation change.
 
 ## Development setup
 
-1. Read [Architecture overview](../architecture/index.md), [Principles](../architecture/principles.md), and [Identity and execution model](../architecture/identity-and-execution.md).
+1. Read [Architecture overview](../architecture/index.md) (including its [Principles](../architecture/index.md#principles)) and [Identity and execution model](../architecture/identity-and-execution.md).
 2. Start backend and frontend using [Local development](local-development.md).
-3. Keep `/admin`, `/manager`, `/portal`, `/browser`, `/ceph-admin`, and `/storage-ops` vocabulary separate.
+3. Keep `/admin`, `/manager`, `/portal`, `/browser`, `/ceph-admin`, `/storage-ops`, and `/organization` vocabulary separate.
 4. For UI changes, read [Product design guidelines](../frontend/product-design.md), [Workspace surface separation](../architecture/workspace-surfaces.md), and [UI theme guidelines](../frontend/ui-theme.md).
 
 ## Pull request validation
@@ -27,20 +27,18 @@ Use the Node version in `frontend/.node-version`.
 | Ops behavior | Ops configuration and security pages | MkDocs strict build and deployment command review. |
 | Documentation | Docs maintenance | MkDocs strict build and screenshot check for user pages. |
 
-## Local validation commands
+## Local validation
 
-- Backend: `cd backend && PYTHONPATH=. ./.venv/bin/pytest tests -q`
-- Frontend: `cd frontend && npm test`
-- Browser E2E: `cd frontend && npm run test:e2e`
-- Docs: `python3 doc/build_docs.py --strict`
-- User screenshots: `npm --prefix frontend run docs:screenshots:check`
+Run the shared validation commands from [Local development](local-development.md#validation-commands):
+backend tests, frontend tests, browser E2E, docs build, and the screenshot
+check.
 
 ## Common mistakes
 
 - Treating UI role as storage permission.
 - Mixing S3 accounts and S3 connections.
 - Adding Portal IAM concepts to user-facing Portal copy.
-- Changing a route without updating the docs coverage matrix.
+- Changing a route without updating the [documentation coverage table](../documentation/maintenance.md#coverage-expectations).
 - Relying on typecheck alone for a route that can fail at runtime.
 
 ## Related pages

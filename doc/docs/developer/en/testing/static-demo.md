@@ -86,22 +86,18 @@ creates a delete marker and does not free retained upload storage.
 `frontend/demo-data-version.json` owns the data format version independently of
 the product version. Compatible releases preserve local edits. Increment it when
 the state format becomes incompatible: users see a reset explanation and must
-explicitly confirm before their saved state is replaced. The version 5 to 6
-transition corrects the two administrator identities' RGW resource grants
-and Ceph Admin rights, and removes Manager grants from Jordan Martin while
-preserving his direct Portal memberships and the rest of the saved scenario. The
-version 6 to 7 transition adds a compatible CORS rule for the demo origin where
-needed, preserving existing rules and uploaded objects. New buckets are created
-with this rule by default. Direct transfers use same-origin URLs or local blobs
-and remain available from the demo origin even if the simulated bucket CORS
-configuration is changed or removed. The configuration remains editable. The
-version 8 to 9 transition materializes the existing implicit RGW User Manager
-grants, preserving explicitly disabled Manager access and existing demo state. Other
-incompatible versions require an explicit reset. There is no cross-tab live
-synchronization, scheduler or background worker.
-A reload reads the last committed state from another tab.
-Seed-only changes preserve that state too: use **Reset demo** to load the revised
-initial inventory in a browser that already has saved demo data.
+explicitly confirm before their saved state is replaced.
+
+The demo origin carries a compatible CORS rule for direct transfers. New buckets
+are created with this rule by default, and direct transfers use same-origin URLs
+or local blobs, so they remain available from the demo origin even if the
+simulated bucket CORS configuration is changed or removed. The configuration
+remains editable.
+
+There is no cross-tab live synchronization, scheduler or background worker. A
+reload reads the last committed state from another tab. Seed-only changes
+preserve that state too: use **Reset demo** to load the revised initial
+inventory in a browser that already has saved demo data.
 
 ## Coverage contract
 

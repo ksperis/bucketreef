@@ -42,27 +42,22 @@ OpenStack credentials must never be replaced with administrative or ambient
 credentials.
 
 Manual private and administrative shared S3 connection creation, onboarding,
-and OpenStack EC2 credential imports use the same preparation and persistence
-path. The IAM capability probe uses a snapshot of the selected endpoint options
-outside any database transaction. The local write revalidates the managed
-endpoint configuration before storing the encrypted credential. OpenStack
-imports also revalidate the UI and OpenStack sessions, cloud admission and
-target association. A replay of the database write never repeats the remote
-probe.
+OpenStack EC2 credential imports, connection updates, and managed private
+access activation share one preparation and persistence contract:
 
-Private and administrative shared connection updates use the same endpoint
-resolution for capability probing and local persistence. Credential and IAM
-endpoint changes are probed outside the database transaction. The local write
-locks and revalidates the connection source, its mutation permissions and the
-managed endpoint options before applying the prepared changes. A concurrent
-source or endpoint configuration change invalidates the update and requires a
-retry. Metadata-only updates do not repeat the IAM probe.
-
-Managed private access activation also uses this preparation and persistence
-contract. If the probe fails or the endpoint changes during probing, the
-provisioning saga compensates remote credential creation through its durable
-cleanup path. A replay of local activation never repeats the IAM probe or
-remote credential creation.
+- Credential and IAM capability probes use a snapshot of the selected endpoint
+  options outside any database transaction. The local write revalidates the
+  connection source, its mutation permissions and the managed endpoint
+  configuration before storing the encrypted credential or applying the
+  prepared changes.
+- OpenStack imports revalidate the UI and OpenStack sessions, cloud admission
+  and target association.
+- A concurrent source or endpoint configuration change invalidates the update
+  and requires a retry; metadata-only updates do not repeat the IAM probe.
+- A replay of the database write never repeats the remote probe. If the probe
+  fails or the endpoint changes during probing, the provisioning saga
+  compensates remote credential creation through its durable cleanup path; a
+  replay of local activation never repeats remote credential creation.
 
 - Use a dedicated IAM identity or owned private S3 connection for individual
   data-plane attribution. Shared Account root and RGW User key access in
@@ -168,9 +163,9 @@ never from the raw `context_id` query string. Usage snapshots and aggregates
 share that canonical `context_id` as their Manager `scope_id`; purge workflow
 audit metadata uses it too. A direct S3 session without a selector keeps its
 resolved local-account ID or explicit `session:<rgw-account-id>` identity.
-Revision `0124` normalizes historical Manager snapshot scopes and retains the
-newest calculation for each canonical context and bucket, without a runtime
-alias lookup or changes to historical audit rows.
+Historical Manager snapshot scopes use these canonical scopes with the newest
+calculation per context and bucket, without runtime alias lookups or changes to
+historical audit rows.
 
 `/manager/context` consumes that explicit execution context directly. Its
 internal dispatch uses the execution kind, never the presence of optional
@@ -194,43 +189,41 @@ credentials, workspace access, and native storage authorization remain
 independent checks.
 
 Browser listing/detail caches and the shared Manager/Storage Ops bucket cache
-use the same `s3_execution_cache_key` fingerprint. It includes the explicit
-context kind and ID, credentials, session token, endpoint, region, addressing
-mode, and TLS verification option. Rotating credentials or changing execution
-configuration must not reuse a previous cached response. Cache keys store the
-digest, never raw credentials. Existing TTLs and mutation invalidation remain
-independent from authorization; a cache hit does not authorize a context or
-replace Portal's current Storage Space visibility checks.
+share one `s3_execution_cache_key` fingerprint: explicit context kind and ID,
+credentials, session token, endpoint, region, addressing mode, and TLS
+verification option. Credential rotation or an execution-configuration change
+must not reuse a previous cached response, and cache keys store the digest,
+never raw credentials. Cache TTLs and mutation invalidation are independent
+from authorization; a cache hit neither authorizes a context nor replaces
+Portal's current Storage Space visibility checks.
 
-The shared Manager/Storage Ops bucket cache invalidates every execution variant
-of the selected `context_id` (or the persisted account ID), without inferring a
-scope from source metadata or display names. Account, Portal, and bound-session
-contexts retain the same account invalidation scope while their cached results
-remain separated by execution fingerprint. Invalidation also detaches pending
-loads: existing callers may finish with their original result, but subsequent
-reads start a fresh load and an older result cannot repopulate the cache.
+The shared bucket cache invalidates every execution variant of the selected
+`context_id` (or persisted account ID), without inferring scope from source
+metadata or display names. Account, Portal, and bound-session contexts share
+that account invalidation scope while their results stay separated by execution
+fingerprint. Invalidation detaches pending loads: existing callers may finish
+with their original result, but subsequent reads start a fresh load and an
+older result cannot repopulate the cache.
 
-Ceph Admin bucket listings have two endpoint-scoped cache layers: raw RGW
+Ceph Admin bucket listings keep two endpoint-scoped cache layers: raw RGW
 payloads and prepared listing snapshots. Refresh and mutation invalidation
-atomically discard both layers and detach their pending loads. Old loads may
-finish for existing callers but cannot restore invalidated entries or displace
-new loads. Raw requests remain serialized per endpoint within the current
-load generation: a payload with statistics can satisfy a request without them,
+atomically discard both layers and detach pending loads. Old loads may finish
+for existing callers but cannot restore invalidated entries or displace new
+loads. Raw requests stay serialized per endpoint within the current load
+generation: a statistics-bearing payload can satisfy a request without them,
 while a waiter rechecks its needs after an incomplete or failed request.
-Coordination state is released when loads finish; no idle endpoint locks are
-retained. The 30-minute TTL and limits of 16 raw payloads and 64 snapshots remain
-unchanged.
+Coordination state is released when loads finish, so no idle endpoint locks are
+retained.
 
-Ceph Admin RGW account and user listings share `EndpointListingCache`, with a
-separate instance for each entity type. It owns the raw and prepared cache
-layers under one lock, with a 30-second TTL and limits of 16 raw payloads and
-64 prepared listings. Invalidation clears both layers and detaches pending
-loads for the selected endpoint (or all endpoints). An older load cannot
-restore invalidated entries. Builders retain independent progress and
-cancellation callbacks; cancelling one request does not cancel another.
-Pending-load markers are released on success or failure. Account payload
-loading uses the internal client's explicit `list_accounts(include_details=False)`
-contract and never retries a `TypeError` through a different call signature.
+Ceph Admin RGW account and user listings share `EndpointListingCache`, one
+instance per entity type, owning both cache layers under one lock. Invalidation
+clears both layers and detaches pending loads for the selected endpoint (or all
+endpoints); an older load cannot restore invalidated entries. Builders keep
+independent progress and cancellation callbacks, so cancelling one request does
+not cancel another, and pending-load markers are released on success or
+failure. Account payload loading uses the internal client's explicit
+`list_accounts(include_details=False)` contract and never retries a `TypeError`
+through a different call signature.
 
 RGW account creation treats an upstream `409 Conflict` as a failed creation,
 even when an account with the requested ID can be read afterward. The returned
@@ -285,29 +278,30 @@ Managed RGW User key listing, creation, status changes and deletion capture the
 local UID, tenant, interface key and Admin Ops client before ending the read
 transaction. Remote identity and stored-key ownership checks for mutations run
 outside that transaction. Key operations reject pending local changes and leave
-metadata, audit and managed private-access checkpoints to their callers.
-Key creation uses the verified user response as the baseline for selecting a
-new key and rejects responses containing only existing or incomplete credentials.
-Managed personal-key reissue and retirement reuse the same verified RGW user
+metadata, audit and managed private-access checkpoints to their callers. Key
+creation uses the verified user response as the baseline for selecting a new
+key and rejects responses containing only existing or incomplete credentials;
+managed personal-key reissue and retirement reuse the same verified RGW user
 read to identify existing keys.
+
 The remote key service enforces identity and stored-key ownership for every
-mutation, including scheduled expiration. Managed personal-key retirement
-treats an already absent key as success only after verifying the source user.
-Scheduled expiration uses one verified user read to identify an absent or
-inactive key and to prepare any required status change. After a status change,
-the remote key service verifies the user and reads the resulting key status.
-For both RGW User and IAM keys, the scheduler claims only the selected due
-metadata revision. It checks that revision again before provider operations
-and immediately before a required remote status change. Success, failure and
-missing-key cleanup are persisted only if the claimed revision still exists.
-For IAM keys, the scheduler also uses the Manager's managed-principal
-resolution before provider operations and again before a status change, so
-Portal and personal-access workflows retain ownership of their keys.
+mutation, including scheduled expiration. Managed personal-key retirement treats
+an already absent key as success only after verifying the source user. Scheduled
+expiration uses one verified user read to identify an absent or inactive key,
+prepares any required status change, then verifies the user and reads the
+resulting key status. For both RGW User and IAM keys, the scheduler claims only
+the selected due metadata revision, rechecks it before provider operations and
+immediately before a required remote status change, and persists success,
+failure and missing-key cleanup only if the claimed revision still exists. For
+IAM keys, the scheduler also uses the Manager's managed-principal resolution at
+those points, so Portal and personal-access workflows retain ownership of their
+keys.
+
 The database requires a canonical expiration state for every expiration date.
-Only scheduled and retrying expirations are eligible for enforcement.
-Superseded attempts are excluded from the run's processed and outcome counts.
-A concurrent metadata change after a provider mutation has started cannot
-undo that mutation, but the result cannot overwrite the newer local metadata.
+Only scheduled and retrying expirations are eligible for enforcement, and
+superseded attempts are excluded from the run's processed and outcome counts. A
+concurrent metadata change after a provider mutation has started cannot undo
+that mutation, but the result cannot overwrite the newer local metadata.
 
 Managed RGW User settings capture the requested quota and bucket limit from a
 single Admin Ops user response after checking `users_write`, the exact tenant
@@ -324,27 +318,26 @@ internal client contract, while arbitrary user `extra_params` cannot set keys.
 
 Browser STS sessions reuse that execution fingerprint, together with the
 resolved STS endpoint and the caller's cache partition. Exported credentials
-remain isolated by authenticated UI session. The cache requests 900-second
-credentials, renews them two minutes before their provider expiration, purges
-expired entries across contexts, and retains at most 512 entries with
-least-recently-used eviction. Failure logs identify the explicit context, never its access key;
-the existing fallback to that context's original credentials is preserved.
-Provider responses must contain nonempty string credentials and an explicit
+remain isolated by authenticated UI session. The cache requests short-lived
+credentials, renews them before their provider expiration, purges expired
+entries across contexts, and evicts the least-recently-used entries when
+bounded. Failure logs identify the explicit context, never its access key;
+the fallback to that context's original credentials is preserved. Provider
+responses must contain nonempty string credentials and an explicit
 timezone-aware expiration. SDK datetimes and ISO timestamps are normalized to
 UTC; missing, malformed, or already expired values produce a provider error,
 never a fabricated expiration or a cached invalid session.
 
-Connection RGW identity lookups use a separate 60-second monotonic cache, bounded
-to 512 entries with expired-entry pruning and least-recently-used eviction.
-Identity and metrics eligibility have distinct cache scopes. Keys fingerprint
-the canonical persisted RGW identity and full endpoint lookup configuration,
-including exact update timestamps and credentials, without retaining raw
-credentials in cache keys. Endpoint or credential changes therefore do not
-reuse an older resolution even when updates occur within one second. The
-connection service also clears a persisted RGW identity when its endpoint or
-access key changes unless the same update supplies a replacement identity.
-Identical concurrent lookups share a single result or error, and pending
-coordination is released on completion.
+Connection RGW identity lookups use a separate bounded monotonic cache with
+expired-entry pruning and least-recently-used eviction. Identity and metrics
+eligibility have distinct cache scopes. Keys fingerprint the canonical
+persisted RGW identity and full endpoint lookup configuration, including exact
+update timestamps and credentials, without retaining raw credentials in cache
+keys. Endpoint or credential changes therefore never reuse an older
+resolution. The connection service clears a persisted RGW identity when its
+endpoint or access key changes unless the same update supplies a replacement
+identity. Identical concurrent lookups share a single result or error, and
+pending coordination is released on completion.
 
 Connection identity lookup, Portal requester enrichment, live account/user quotas
 and scoped bucket stats use a ready Runtime Read Ops identity exclusively. Its
@@ -416,6 +409,35 @@ absent role. Empty associations and Manager Browser access without
 account credentials remain execution details; they do not grant a BucketReef
 Portal role.
 
+### Grant write semantics
+
+Administrative writes use these rules:
+
+- For an existing Account or RGW User link, an omitted `browser_mode` preserves
+  its standalone Browser grant and an explicit `null` removes it.
+  Administrative step-up checks and association writes use the same
+  column-change mapping.
+- When standalone Browser is disabled, omitting a link preserves its hidden
+  Browser grant while removing its Manager and Portal grants.
+- A replacement that leaves all persisted grants unchanged is omitted from the
+  administrative update before persistence, unless it also changes the user's
+  UI role. Actual grant changes still require step-up.
+- Administrative shared-connection and UI principal updates validate each
+  requested membership or connection association axis and use the same
+  prepared changes for step-up and persistence. Omit unchanged axes
+  independently, and resolve omitted axes from the current locked association
+  rows during the write.
+- For administrative UI principal updates, omit unchanged identity fields and
+  explicit access grants before step-up and persistence. The Manager tool
+  access object remains a single replacement field.
+- Direct Ceph Admin grants require an admin UI role; direct Manager tools,
+  Storage Ops, private connection and multisite grants require a UI role other
+  than `ui_none`. The database enforces these invariants and role changes clear
+  ineligible direct grants. Group grants and standalone Browser advanced
+  features remain independent of these persistence constraints.
+- Delete a link when all its workspace grants are absent. Never convert an
+  association grant into a grant for another workspace.
+
 ## Workspace authorization matrix
 
 `EffectiveAccessService` is the authority for catalogue construction and
@@ -444,8 +466,8 @@ requires the configured recent-authentication check, including revocation.
 | Workspace | Allowed UI-user contexts |
 |---|---|
 | Manager | `account_administrator` accounts, assigned RGW users, assigned shared Manager connections, and the owner's active private Manager connections. |
-| Manager Browser | The active Manager context only. RGW Account and RGW User data-plane access is additive. Explicit `allow_manager_browser_data_access` grants remain effective independently of the global automatic-access policy. Account explicit grants require `account_administrator` on the same direct or group link, while RGW User explicit grants aggregate across direct and group links. `manager.feature_policies.manager_browser_data_access` plus `allow_manager_browser_data_access_for_all_admins` controls automatic access for all eligible administrators. `disabled` disables only automatic access, `targeted` requires a resource override of `true`, and `default_on` enables automatic access unless the resource override is `false`. Accounts execute with the Account root identity and RGW Users execute with the same stored credentials used for Manager administration. Owned private connections require both Manager and Browser access. Shared connections are rejected. |
-| Browser | The owner's active, unexpired Browser-enabled private connections, independently assigned shared connections, and one effective Browser mode per granted RGW Account or RGW User. Portal mode uses the personal Portal IAM identity and Storage Space role projection. |
+| Manager Browser | The active Manager context only. Embedded data-plane access follows the additive authorization rules in the [Browser Disablement Matrix](workspace-surfaces.md#browser-disablement-matrix): explicit association grants remain effective independently of the global automatic-access policy, Account explicit grants require `account_administrator` on the same direct or group association, RGW User grants aggregate across links, and shared connections are rejected. |
+| Browser | The owner's active, unexpired Browser-enabled private connections, independently assigned shared connections, and one effective Browser mode per granted RGW Account or RGW User. Managed native private accesses appear under their native resource. Portal mode uses the personal Portal IAM identity and Storage Space role projection. |
 | Portal | Explicit `portal_user` or `portal_manager` account membership only. Execution always uses the user's personal Portal IAM identity. |
 | Ceph Admin Browser | The explicit endpoint-wide Ceph Admin branch. |
 | Direct S3 session | The explicit session principal and its session capabilities. |
@@ -461,14 +483,11 @@ compatible Account. It is published as a `portal_account` context and uses
 personal Portal IAM credentials and Storage Space roles. A Browser-only Portal
 grant can use the internal `browser_portal` data role without granting access
 to the Portal workspace.
-The embedded Manager Browser has no catalogue or selection of its own. It
-reuses the active Manager identity and `ctx`, and every `/api/browser` request
-uses `X-S3-Workspace: manager-browser`. Explicit Account permission cannot be
-assembled from separate links: the administrator role and data-access flag must
-coexist on one direct or group association. Automatic Account permission is
-resolved from the global policy and Account resource override. Authorization is
-revalidated before any credential resolution so policy changes, forged
-contexts, and revoked associations return `403` immediately.
+The embedded Manager Browser has no catalogue or selection of its own: it
+reuses the active Manager identity and `ctx`, and authorization is revalidated
+before any credential resolution so policy changes, forged contexts, and revoked
+associations return `403` immediately. Its additive authorization paths follow
+the [Browser Disablement Matrix](workspace-surfaces.md#browser-disablement-matrix).
 
 `GET /api/me/workspace-access` returns availability, context counts, and the
 backend-selected default workspace. Password login, LDAP, OIDC, redirects, and
@@ -503,68 +522,44 @@ allowed.
   reuse the resulting server session and call `/api/auth/session`; no access
   token is stored in browser storage.
 
-## S3 User import durability
+## Durable operations
 
-Importing an existing RGW User uses `s3_user_import_intents` before BucketReef
-creates the managed interface access key. The intent snapshots the endpoint,
-RGW UID and tenant, requested local metadata, a generated access-key ID, and
-the generated secret encrypted with the normal credential encryption type.
+S3 User and S3 Account imports and deletions share one durable saga pattern,
+backed by the `s3_user_import_intents`, `s3_account_import_intents`,
+`s3_user_deletions`, and `s3_account_deletions` tables:
 
-The workflow marks the intent as `creating` before the RGW mutation, creates
-the exact persisted credential pair, verifies that the access-key ID is present
-on the expected RGW principal, and only then checkpoints `remote_created`. A
-retry can therefore distinguish a key collision from a previous ambiguous
-create and can finish the local import without generating another credential.
-For a batch, remote intents are completed first; local S3 User rows and intent
-removal are committed together only after every remote credential is durable.
-
-## S3 Account import durability
-
-Importing an existing RGW Account uses `s3_account_import_intents` before a
-missing account root or root access key is created. The intent snapshots the
-endpoint, RGW Account ID and tenant, resolved root UID, requested local
-metadata, and the root credential pair. The secret uses the normal encrypted
-credential type.
-
-The intent records one credential action: `reuse` for an existing complete
-root credential, `create_root` when the account has no root user, or
-`create_key` when the root exists without a complete credential. Remote
-creation actions persist the exact access-key/secret pair in `prepared`, move
-to `creating` before mutating RGW, verify the exact pair on the expected root,
-and then checkpoint `remote_created`. Retries therefore reuse the same
-credential and reject an access-key ID that resolves to a different secret.
-
-For a batch, every remote intent reaches `remote_created` before BucketReef
-stages local S3 Account rows. The local rows and intent deletion are committed
-together, preserving local batch atomicity while leaving any completed remote
-work recoverable after a later failure.
-
-## S3 User deletion durability
-
-Deleting a BucketReef-managed S3 User is a durable saga when RGW must be
-mutated. `s3_user_deletions` stores the immutable RGW UID, tenant, deletion
-mode, interface access-key ID when applicable, and the remote-completion
-checkpoint before the destructive RGW operation starts. A retry first inspects
-RGW and treats an already absent target as completed, so a database failure
-after the remote delete does not require replaying that delete.
-
-The local S3 User row remains until remote cleanup has been checkpointed and
-all local derived data can be purged in one transaction. While the saga row is
-present, metadata, quota, rotation, and access-key mutations are blocked so the
-persisted deletion target cannot change underneath recovery.
-
-## S3 Account deletion durability
-
-Deleting a managed RGW Account uses `s3_account_deletions` to persist the
-immutable Account/root/endpoint identity and three remote checkpoints: Portal
-IAM cleanup completed, root user deleted, and RGW Account deleted. The intent
-row is committed before the first destructive remote action.
-
-Each retry resumes at the first incomplete checkpoint. Root-user absence is
-accepted only after a strict `NoSuchUser` confirmation, while RGW Account
-absence is confirmed against the account inventory so an ambiguous Admin Ops
-404 cannot silently erase the local record. The local Account and saga row are
-removed together only after all remote checkpoints are durable.
+- The intent or saga row is committed before any remote mutation, snapshotting
+  the endpoint, the identity (RGW UID and tenant, or Account/root/endpoint
+  identity with the resolved root UID), the requested local metadata, and the
+  exact credential pair to create or reuse, with the secret encrypted with the
+  normal credential encryption type. Account import records one credential
+  action: `reuse` for an existing complete root credential, `create_root` when
+  the account has no root user, or `create_key` when the root exists without a
+  complete credential. Account deletion persists three remote checkpoints:
+  Portal IAM cleanup completed, root user deleted, and RGW Account deleted.
+- Remote creation persists the exact access-key/secret pair in `prepared`,
+  moves to `creating` before mutating RGW, verifies the exact pair on the
+  expected principal, and only then checkpoints `remote_created`.
+- Retries resume at the first incomplete checkpoint: they reuse the same
+  credential, can distinguish a key collision from a previous ambiguous create,
+  and reject an access-key ID that resolves to a different secret, never
+  generating another credential. A deletion retry first inspects RGW and
+  treats an already absent target as completed, so a database failure after the
+  remote delete does not replay it. Root-user absence is accepted only after a
+  strict `NoSuchUser` confirmation, and RGW Account absence is confirmed
+  against the account inventory so an ambiguous Admin Ops 404 cannot silently
+  erase the local record.
+- For a batch, every remote intent reaches `remote_created` before BucketReef
+  stages local rows; the local rows and intent removal are committed together
+  only after every remote credential is durable, preserving local batch
+  atomicity while leaving completed remote work recoverable after a later
+  failure.
+- The local S3 User row remains until remote cleanup has been checkpointed and
+  all local derived data can be purged in one transaction. While a deletion
+  saga row is present, metadata, quota, rotation, and access-key mutations are
+  blocked so the persisted deletion target cannot change underneath recovery.
+  The local Account row and its saga row are removed together only after all
+  remote checkpoints are durable.
 
 ## Server-managed private access
 
@@ -597,7 +592,7 @@ including historical Browser-only connections sourced from another S3 connection
 It resolves dependent managed records from leaves to sources and retains
 managed protection where a native personal grant, unfinished lifecycle operation,
 inconsistent connection state or remaining managed dependent prevents conversion.
-Credentials, associations, and RGW resources are unchanged.
+The conversion leaves credentials, associations, and RGW resources untouched.
 
 `managed_private_accesses` records the UI owner, immutable source context,
 remote principal, access key ID, private connection, applied IAM resources, and
@@ -632,8 +627,8 @@ requires a resolved IAM user before offering mutation controls.
 For RGW Users, only the
 tracked personal key and the technical interface key are protected; other keys
 remain manageable. Portal and retained historical connection-sourced managed
-identities keep their existing protections. Previously scheduled personal-key
-expirations are blocked before provider mutation. This change does not recreate,
+identities keep their protections, and scheduled personal-key expirations for
+them are blocked before provider mutation. These protections never recreate,
 reactivate, or delete existing credentials.
 
 ## Quick troubleshooting matrix

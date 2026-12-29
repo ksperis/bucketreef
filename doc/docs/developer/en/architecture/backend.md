@@ -43,56 +43,61 @@ FastAPI-generated form and multipart schemas are the only exceptions.
   Its CLI and API callers share email/password validation, the empty-database
   invariant, atomic singleton consumption and secret-free auditing.
 
+## Object-key identity
+
+S3 object keys are opaque, literal strings end to end. Never trim keys,
+normalize Unicode or percent characters, collapse path segments, or reuse
+presentation or download names as execution keys. Where a request schema
+defines them, reject empty keys and exact duplicates explicitly and
+deduplicate only exact duplicates, in first-occurrence order. A leading slash
+is part of the key: `report.txt`, `/report.txt`, and `//report.txt` are
+distinct objects.
+
 ## S3 download lifetime
 
 Browser object downloads, Portal Storage Space downloads, and Portal public
-links return an internal `S3ObjectDownload` from their service. This transfers
-ownership of the open SDK `StreamingBody` to the shared `S3DownloadResponse`;
-services must not discard it by returning only a chunk iterator.
-
-The response streams one-MiB chunks without loading the whole object and keeps
-the shared attachment-header encoding. It closes the provider body after
-success, read/send failure, or client disconnection, including cancellation
-before the first chunk. Cleanup runs outside the event loop and is shielded
-from request cancellation. A response-construction failure also closes the
-body. This lifecycle does not change execution identities, authorization,
-public-link status checks, SSE-C parameters, or version selection.
+links return an internal `S3ObjectDownload` that owns the open SDK
+`StreamingBody`; services must not discard it by returning only a chunk
+iterator. The response streams one-MiB chunks without loading the whole object,
+keeps the shared attachment-header encoding, and closes the provider body on
+success, read/send failure, client disconnection, cancellation before the first
+chunk, or response-construction failure. Cleanup runs outside the event loop and
+is shielded from request cancellation. This lifecycle leaves execution
+identities, authorization, public-link status checks, SSE-C parameters, and
+version selection unchanged.
 
 Portal text previews and access-log readers consume their SDK bodies inside a
 `contextlib.closing` scope so success and read failures both release the
 provider connection. Text previews request and read at most 64 KiB, even when
 the provider ignores the requested byte range; access-log reads retain the
-complete object. A missing response body is not treated as an empty file:
-previews report it as unavailable and log reads fail explicitly. A genuine
-empty body remains valid, and a log object deleted after listing is still
-ignored on `NoSuchKey`/not-found responses.
+complete object. A missing response body is never treated as an empty file:
+previews report it unavailable and log reads fail explicitly. A genuine empty
+body remains valid, and a log object deleted after listing is still ignored on
+`NoSuchKey`/not-found responses.
 
 ## Portal object identity
 
 Portal object keys pass unchanged from HTTP query parameters or JSON payloads
-to S3 reads, deletion, version history, and restoration. A leading slash is
-part of the key: `report.txt`, `/report.txt`, and `//report.txt` are distinct
-objects. Object names used for presentation or download filenames must never
-be reused as execution keys.
+to S3 reads, deletion, version history, and restoration, following the shared
+object-key identity rule above.
 
-Public-link creation checks and persists the exact requested key. Link
-filtering compares that value literally, and downloads use the persisted
-key. Existing links retain their stored targets; a formerly discarded leading
-slash cannot be inferred or repaired by a data migration. Revoke and recreate
-a link explicitly when its stored target is not the intended object.
+Public-link creation checks and persists the exact requested key; link
+filtering compares that value literally and downloads use the persisted key.
+Existing links retain their stored targets, and a formerly discarded leading
+slash cannot be inferred or repaired by a data migration. Revoke and recreate a
+link explicitly when its stored target is not the intended object.
 
-Deleted-folder restoration retains leading and repeated slashes and spaces.
-It appends only a missing final `/`. The empty prefix remains rejected for
-this operation; `/` is a literal folder prefix rather than the bucket root.
-The existing account, Storage Space role, and storage-side checks still apply.
+Deleted-folder restoration retains leading and repeated slashes and spaces and
+appends only a missing final `/`. The empty prefix remains rejected for this
+operation; `/` is a literal folder prefix rather than the bucket root. The
+existing account, Storage Space role, and storage-side checks still apply.
 
 ## Browser object read identity
 
 Object-column reads preserve each key exactly through HTTP validation, S3 HEAD
-and tagging requests, cache lookup, and response mapping. Only exact duplicate
-keys are deduplicated, in first-occurrence order; whitespace, Unicode, percent
-characters, and path segments are never normalized. A refused read remains an
-error for that exact key, without retrying a trimmed or otherwise altered name.
+and tagging requests, cache lookup, and response mapping. A refused read remains
+an error for that exact key, without retrying a trimmed or otherwise altered
+name.
 
 `ObjectColumnsRequest` requires both `keys` (1–200 nonempty strings) and
 `columns` (1–6 supported column names). A whitespace-only object key is valid;
@@ -151,10 +156,10 @@ in-flight reads or deletions never use a client that has already been closed.
 
 Comparisons also close listing generators explicitly when temporary-index
 writes fail. Remediation owns both source and target clients in an `ExitStack`;
-failure to construct the target releases the already-created source client.
-An empty remediation opens neither client. Request profiles, credentials,
-storage-side authorization, and provider-specific listing behavior are
-unchanged.
+failure to construct the target releases the already-created source client, and
+an empty remediation opens neither client. Request profiles, credentials,
+storage-side authorization, and provider-specific listing behavior remain
+outside this lifecycle.
 
 Usage scan cancellation remains a `BucketUsageStatsCancelled` signal through
 versioned and current-object listings, rather than becoming a storage error.
@@ -163,10 +168,9 @@ and the existing SSE boundary reports `canceled`.
 
 ## Bucket comparison object identity
 
-Manager comparison remediation treats S3 object keys as opaque strings from
-the HTTP payload through copy, streamed copy, deletion, and workflow metadata.
-The request rejects empty keys and exact duplicates, but never trims keys or
-normalizes Unicode or path segments. Context and bucket-name validation remain
+Manager comparison remediation treats S3 object keys per the shared
+object-key identity rule, from the HTTP payload through copy, streamed copy,
+deletion, and workflow metadata. Context and bucket-name validation remain
 separate from object-key identity.
 
 Delete remediation matches provider errors against the exact requested keys
@@ -178,17 +182,16 @@ success or attributing failure to a different object.
 
 Version prechecks pass the scanned object key and version ID unchanged to the
 source read and target CopySource-read probes. Only non-empty strings identify
-an available sample; do not trim them or coerce other JSON types into names.
-The same sample selector is used by temporary copy grants during version replay.
+an available sample; the same sample selector is used by temporary copy grants
+during version replay.
 
 Streamed copies and version-aware comparison share the exact object-tag reader.
 It requires a `TagSet` list with unique non-empty string keys and string values;
 an empty list or value is valid. Malformed responses fail explicitly instead of
-silently dropping tags or fabricating values. Spaces, Unicode, and URL encoding
-characters remain literal data; sorting ignores tag order, not tag identity.
-This applies to cross-endpoint copies and the existing authorized stream-copy
-fallback after CopyObject denial. Deploying this correction does not change
-permissions or automatically rewrite stored snapshots or remote objects.
+silently dropping tags or fabricating values. Sorting ignores tag order, not
+tag identity. This applies to cross-endpoint copies and the existing authorized
+stream-copy fallback after CopyObject denial. The tag contract does not alter
+permissions or rewrite stored snapshots or remote objects.
 
 ## S3 deletion outcomes
 
@@ -224,52 +227,51 @@ See [Audit boundary](audit-boundary.md) before adding any audit producer.
 
 ### Bucket migration preparation and recovery
 
-The migration workflow separates draft preparation from transfer execution.
-`preparation.py` queues read-only and active checks. The recorded
-`configuration_revision` identifies the draft revision, and editing a draft
-invalidates its saved report. The migration row owns the preparation status,
-revision and active-check selection. The report retains inspection data and
-diagnostics. Starting a transfer requires a successful report for the current
-draft. `workflow.py` uses
-the same action rules for the API and command validation. The Manager API counts
-checked buckets from the saved report entries.
-Preparation and the Manager API count blocking errors and warnings from the
-saved diagnostics at both migration and bucket level.
-The detail read authorizes both execution contexts once and eagerly loads the
-items used for counts and action rules. Event-stream polls materialize their
-response and close the database session before emitting SSE events.
-Command writes compare the migration state captured before validation with the
-stored state in the same SQL update that changes it. Starting also checks the
-approved report's expiry and the saved item plans within that transaction.
-Pause and stop accept progress updates while the transfer is running.
-For OpenStack contexts, a queued command records the validated UI session in the
-same transaction as the command. Workers resolve project access from this
-recorded session. Migration authorization reads current grants and active
-credentials without entering an OpenStack cleanup transaction.
-Preparation, transfer and recovery share the worker lease rules. A worker can
-renew its lease and save checkpoints while it owns an unexpired lease. A new
-worker can claim the job when that lease expires. Preparation saves its final
-report and releases the lease in one transaction.
-Before each bucket check, the worker verifies its lease and creator access in
-a read-only database unit. A completed check saves the plan and report together.
-New temporary changes are authorized in the same transaction that records their
-restoration intent.
-Source and target execution identities remain governed by effective context access.
+- Preparation is separate from transfer execution. `preparation.py` queues
+  read-only and active checks. The recorded `configuration_revision` identifies
+  the draft revision, and editing a draft invalidates its saved report. The
+  migration row owns the preparation status, revision and active-check
+  selection; the report retains inspection data and diagnostics.
+- Starting a transfer requires a successful report for the current draft.
+  `workflow.py` applies the same action rules to API and command validation.
+  The Manager API counts checked buckets from the saved report entries, and
+  preparation and the Manager API count blocking errors and warnings from the
+  saved diagnostics at both migration and bucket level.
+- The detail read authorizes both execution contexts once and eagerly loads the
+  items used for counts and action rules. Event-stream polls materialize their
+  response and close the database session before emitting SSE events.
+- Command writes compare the migration state captured before validation with
+  the stored state in the same SQL update that changes it. Starting also checks
+  the approved report's expiry and the saved item plans within that
+  transaction. Pause and stop accept progress updates while the transfer runs.
+- For OpenStack contexts, a queued command records the validated UI session in
+  the same transaction as the command, and workers resolve project access from
+  that recorded session. Migration authorization reads current grants and
+  active credentials without entering an OpenStack cleanup transaction.
+- Preparation, transfer and recovery share worker lease rules: a worker renews
+  its lease and saves checkpoints while it owns an unexpired lease, and a new
+  worker can claim the job once that lease expires. Preparation saves its final
+  report and releases the lease in one transaction.
+- Before each bucket check, the worker verifies its lease and creator access in
+  a read-only database unit. A completed check saves the plan and report
+  together, and new temporary changes are authorized in the same transaction
+  that records their restoration intent. Source and target execution identities
+  remain governed by effective context access.
+- Temporary policy changes and probe buckets have durable restoration records
+  before mutation. Recovery is repeatable, and policy/removal verification is
+  mandatory before clearing the journal. A probe bucket can be deleted only
+  after a successful creation was recorded, and recovery clears an unconfirmed
+  probe record when it verifies the bucket is absent. Target provenance permits
+  resuming owned destinations without adopting an unrelated existing bucket;
+  the create/record boundary fails closed if ownership cannot be established
+  after interruption.
+- `maintenance.py` runs access restoration and source/target cleanup
+  independently of transfer status. Source deletion hashes full contents, exact
+  tags and ordered version history with both sides protected, then stores a
+  receipt before deleting. A resumed cleanup checks the protected destination
+  against that receipt and refuses a changed source policy. The requesting
+  recovery operator is persisted and reauthorized; S3 operations still use the
+  migration's original execution contexts.
 
-Temporary policy changes and probe buckets have durable restoration records before
-mutation. Recovery is repeatable and policy/removal verification is mandatory before
-clearing the journal. A probe bucket can be deleted only after a successful creation
-was recorded. Recovery clears an unconfirmed probe record when it verifies the
-bucket is absent. Target provenance permits resuming owned destinations without
-adopting an unrelated existing bucket. The create/record boundary intentionally fails
-closed if ownership cannot be established after interruption.
-
-`maintenance.py` runs access restoration and source/target cleanup independently of
-transfer status. Source deletion hashes full contents, exact tags and ordered version
-history with both sides protected, then stores a receipt before deleting. A resumed
-cleanup checks the protected destination against that receipt and refuses a changed
-source policy. The requesting recovery operator is persisted and reauthorized; S3
-operations still use the migration's original execution contexts.
-
-See [the user workflow](/manager/en/tools/bucket-migration/) and
-[upgrade requirements](/admin/en/operations/upgrade-compatibility/#bucket-migration-workflow-v2).
+See [the user workflow](/manager/en/tools/bucket-migration/) and the
+[upgrade requirements](/admin/en/operations/upgrade-compatibility/).

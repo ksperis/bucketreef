@@ -8,7 +8,7 @@ Use **Ceph Admin** for Ceph RGW cluster-level operations.
 
 The dashboard remains focused on endpoint health, current or recent incidents when present, and the four links to metrics, RGW accounts, RGW users and buckets. Status timestamps wrap on small screens; they refer to stored checks, not a new probe.
 
-See the [dashboard preview](/developer/en/documentation/screenshots-gallery/#ceph-admin-dashboard).
+See the [dashboard preview](/developer/en/documentation/screenshots-gallery/#ceph-admin).
 
 ## Prerequisites
 

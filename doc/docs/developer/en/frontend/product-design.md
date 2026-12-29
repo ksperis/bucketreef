@@ -79,6 +79,7 @@ workspace-specific visual themes when a shared product pattern fits.
 | `/admin` | Platform governance for UI users, endpoints, accounts, feature flags, audit, cost, health, and global settings. | Administrative, auditable, and oriented around platform state. | `PageHeader`, settings panels, `WorkflowTabs`, shared association summaries, shared metrics cards. | Generic S3 object workflows, tenant operations without explicit governance context, local-only visual patterns. |
 | `/ceph-admin` | Ceph RGW cluster administration for authorized operators. | High-signal, risk-aware, and explicit about endpoint-wide impact. | Ceph Admin shell, compact operational tables, risk acknowledgement for endpoint-wide Browser use. | Regular tenant file work, hiding owner/executor ambiguity, Portal or Manager shortcuts. |
 | `/storage-ops` | Operational bucket tooling and cross-account maintenance. | Deterministic, compact, and action-oriented. | Shared bucket workbench, advanced filter drawer, selection action bar, progress cards. | Decorative cards, hidden filters that change backend semantics, UI-only filters without backend support. |
+| `/organization` | Delegated administration for explicitly granted organizations: allocation reporting, scoped members, UI groups, and workspace grants. | Scoped, governance-oriented, and read-only for allocation capacity. | Scoped member and group tables, allocation summaries, verified native provisioning from RGW identity pages. | Changing the S3 execution context through the organization selector, or storage administration beyond explicit grants. |
 
 ## Pattern Matrix
 
@@ -200,34 +201,19 @@ feature components. Use `ListActionButton`, `ListActionLink`, `ListActions` and
 `ListBadge`; listing headers opt in with `actionPresentation="listing"`.
 Page context inputs reuse `ui-list-control`.
 
-- Headers: normal case, 12px/18px, weight 600. Cells: 12px/18px, weight 400;
-  principal identities use weight 500.
-- Cells: 12px horizontal and 4px vertical padding; simple rows start at 36px
-  and expand with content. Do not hide content or add truncation for density.
-- Actions, search, filters and pagination: 28px minimum, 12px normal text,
-  8px horizontal padding and 6px corners. Icon actions use 28px squares.
-- Badges and tags: 4px corners, 12px medium text. Preserve status meaning,
-  custom tag colors, interactive behavior and accessible descriptions.
-- Keep each desktop action group on one line when the table has room. Reserve
-  action-column width and let genuinely wide tables scroll internally. Main
-  inventory tables opt into continuous compact mobile rows with a single
-  trailing action. Secondary tables retain their responsive cards and
-  left-aligned action groups.
+Typography, row and cell geometry, control sizes, badge shapes, and the compact
+mobile row scale are owned by the shared `--list-*` tokens documented in
+[UI theme guidelines](ui-theme.md#listing-tokens-and-exceptions). Do not
+recreate them locally.
 
-Browser retains Compact/Comfortable row geometry, and enriched endpoint rows
-remain extensible. Compact mobile rows start at 56px, use one bottom separator,
-and grow with wrapping content. Keep identity, its description when present,
-and at most two metadata columns visible by default. Prefer explicitly compact
-summary columns, then the first eligible columns in table order. A lone compact
-metadata field may use the full row width. Additional selected columns and
-explicitly secondary metadata are available from the row's details action or
-its configuration page. A single navigation action is a chevron. Multiple
-actions use the shared More menu, including disabled reasons. Selection
-controls stay on the left. Tapping non-interactive row content invokes the same
-explicitly declared default action as the desktop row, when available. Selection,
-secondary controls, disabled actions and text selection retain their own behavior.
-Mobile table cards use automatic height. Defaults of
-`UiButton`, settings and other form controls are independent of this contract.
+Keep the first meaningful column as the primary identity; numeric values align
+right; row actions align right. Use badges only for semantic status, type, or
+role information. Prefer one to three visible compact actions and move
+lower-priority actions into the shared More menu when necessary. Main inventory
+tables opt into continuous compact mobile rows with a single trailing action;
+secondary tables retain their responsive cards and left-aligned action groups.
+Browser retains its Compact/Comfortable row geometry, and enriched endpoint rows
+remain extensible.
 
 ## Adaptive density
 
@@ -246,17 +232,13 @@ behave consistently across workspaces.
 - Keep primary actions visible and secondary actions accessible through
   progressive disclosure when necessary. Preserve status, disabled reasons,
   permissions, keyboard operation and meaningful reading order.
-- Use 44px touch targets by default on mobile or coarse pointers. Dense list
-  toolbars, row actions and pagination may use 36px secondary text-button targets
-  below 768px (40px on wider coarse-pointer layouts), with at least 4px between
-  controls. Compact search, filter, pagination and settings fields use 38px
-  below 768px. Listing page header text actions use a 36px minimum on compact
-  inventory pages and a 40px minimum on other listing pages below 768px.
-  Keep 44px for other primary actions, icon-only controls, selection,
-  menu items, switches and search fields with an embedded action. Preserve visible
-  focus and readable translated labels. Allow wrapping rather than clipping or forcing
-  viewport-wide horizontal scrolling. Specialized scrollable tables retain
-  their documented behavior.
+- Use the shared touch-target, field-height and listing-header scales from
+  [UI theme guidelines](ui-theme.md#listing-tokens-and-exceptions) instead of
+  page-local values. Keep 44px for primary actions, icon-only controls,
+  selection, menu items, switches and search fields with an embedded action.
+  Preserve visible focus and readable translated labels. Allow wrapping rather
+  than clipping or forcing viewport-wide horizontal scrolling. Specialized
+  scrollable tables retain their documented behavior.
 - Validate representative screens at 320, 390, 430, 768 and 1440px, with long
   labels, both themes, and keyboard/touch interaction. Compare visible content
   and scrolling against the desktop baseline without imposing fixed card heights.
@@ -309,22 +291,17 @@ shared menu owns viewport scrolling, Close, keyboard navigation and focus return
 feature code supplies labels, availability reasons and callbacks. Destructive
 items still open the existing confirmation flow rather than executing directly.
 
-`listPresentation.css` owns widths, gaps and alignment. Search grows up to
-18rem and gives space back to other controls. Fields retain shared 28px desktop
-targets. Below 768px, the search and a single 44px options trigger share
-one row with matching 44px heights. Search-only inventories omit the trigger
-and use the compact 38px field unless an embedded action needs 44px.
-A scrollable bottom sheet
-contains available filters, sort controls, the inline column picker and
-secondary list actions. Labeled sort controls share a row when space permits.
-The count remains compact below the row. Supply
-`activeFilterCount` for active filters and use `activeFilters` for their existing
-summary/removal controls or `onResetFilters` for a simple reset. Main actions
-remain in the page or section heading. Meaningful guidance and independent
-advanced-filter dialogs belong in `secondaryContent`.
-Purely informational tables keep their enclosing section without invented
-search or result-count controls. Browser and its embedded components are
-excluded; shared profile presentation opts in only outside Browser.
+`listPresentation.css` owns the shared toolbar widths, gaps and alignment; the
+toolbar geometry contract (search width, mobile row, bottom sheet, filter
+selects) is documented in
+[UI theme guidelines](ui-theme.md#consultation-toolbar-scope). Supply
+`activeFilterCount` for active filters and use `activeFilters` for their
+existing summary/removal controls or `onResetFilters` for a simple reset. Main
+actions remain in the page or section heading. Meaningful guidance and
+independent advanced-filter dialogs belong in `secondaryContent`. Purely
+informational tables keep their enclosing section without invented search or
+result-count controls. Browser and its embedded components are excluded;
+shared profile presentation opts in only outside Browser.
 
 Controls that affect multiple sections remain at page level: Cost month and
 endpoint affect monthly totals and subjects; Endpoint Status filters latency,
@@ -356,13 +333,14 @@ or permissions validation.
 
 ## Selection indicators and binary settings
 
-- `PageTabs variant="line"` uses a 3px primary-color underline, accented text,
-  a transparent selected background and a shared thin baseline. `PortalPageTabs`
-  and `WorkflowTabs` inherit this pattern. Keep `bar` and `card` for their
-  existing embedded/contained uses.
-- Tabs remain at least 32px high on desktop (1024px and above) and 44px below
-  that breakpoint. Allow labels and tabs to wrap, with visible keyboard focus;
-  preserve arrow, Home and End navigation and disabled-tab behavior.
+- `PageTabs variant="line"` uses the shared line-tab selection geometry
+  (primary underline, accented text, transparent selected background and shared
+  thin baseline) documented in [UI theme guidelines](ui-theme.md#primitives).
+  `PortalPageTabs` and `WorkflowTabs` inherit this pattern. Keep `bar` and
+  `card` for their existing embedded/contained uses.
+- Tabs follow the shared selection-height scale. Allow labels and tabs to wrap,
+  with visible keyboard focus; preserve arrow, Home and End navigation and
+  disabled-tab behavior.
 - The sidebar uses the same primary color for its vertical selection marker.
   Keep the selected background restrained, especially in dark mode, so the
   marker remains the primary location cue. Profile reuses the navigation links'
@@ -390,8 +368,8 @@ or permissions validation.
   do not fit. Fixed primary contexts keep their labels. Interactive controls
   retain 44px targets on touch layouts.
 - Use `SettingsSwitch` for on/off settings, including profile tag visibility
-  and quota notifications. Its 36 x 20px track sits inside a 36 x 32px desktop
-  target or a minimum 44 x 44px target below 1024px. Use theme primary for on,
+  and quota notifications, with the shared switch geometry documented in
+  [UI theme guidelines](ui-theme.md#primitives). Use theme primary for on,
   neutral for off, a visible focus outline and a disabled state. Expose a named
   switch with its checked state and native Space-key operation.
 - A switch changes the current form draft; it does not imply immediate saving.
@@ -402,22 +380,21 @@ or permissions validation.
 
 ## Compact badges and tags
 
-- Use `UiBadge` for statuses and `UiTagBadge` for user-defined tags. Both use
-  `uiBadgeShapeClass`: 4px corners and a thin 1px border, with a pale fill,
-  medium-weight text and no elevation. `PropertySummaryChip` reuses `UiBadge`.
-  Avoid pill shapes and page-specific radius overrides for these labels.
+- Use `UiBadge` for statuses and `UiTagBadge` for user-defined tags; both share
+  the `uiBadgeShapeClass` geometry and palette contract documented in
+  [UI theme guidelines](ui-theme.md#primitives). `PropertySummaryChip` reuses
+  `UiBadge`. Avoid pill shapes and page-specific radius overrides for these
+  labels.
 - Keep existing heights, padding and truncation in dense lists. Browser's
-  small content badges retain their 10px `ui-badge` typography.
-- Keep semantic status colors and user-selected tag colors in light/dark
-  mode. Use theme primary for contextual markers such as the current session.
+  small content badges retain their compact `ui-badge` typography.
 - Interactive tags keep their edit/remove actions, visible keyboard focus,
   private/shared border styles and selected/available indicators. Selection
   may use an outline or ring, without adding a drop shadow.
 - Bucket tag filters show the label without a leading plus or check mark;
   the selected ring and accessible labels identify their state. In Ceph Admin
-  and Storage Ops filters and list cells, use the shared `bucket-ops-ui-tags` treatment:
-  10px text, 20px badges on desktop and 4px gaps. Keep 44px controls on touch
-  devices and below 1024px. Do not shrink unrelated workspace tags.
+  and Storage Ops filters and list cells, use the shared `bucket-ops-ui-tags` treatment.
+  Keep touch controls at 44px on touch devices and below 1024px. Do not shrink
+  unrelated workspace tags.
 
 ## Admin association tabs
 
@@ -443,22 +420,17 @@ The personal profile and the seven migrated settings pages use the opt-in `Setti
 and `SettingsItem compact` presentation from `components/settings/SettingsLayout`.
 The default rendering remains unchanged for existing settings consumers.
 
-- Keep the content left-aligned, at most 1120px wide. At desktop widths of
-  1024px and above, reserve 190px for the section title and a short description,
-  with a 16px gutter. Below 1024px, place the title above the settings.
-- Use flat rows separated by soft token borders: 40px minimum, 6px vertical
-  padding, and about 48–52px for a short label and description. Sections have
-  12px top/bottom padding. Section titles use 14px/20px semibold; setting labels
-  use 13px/18px medium; descriptions use 12px/16px normal. Allow rows to grow
-  for translated text; never truncate instructions to force height.
-- Use 28px minimum controls on desktop. Setting buttons use 12px/16px normal
-  text and 8px horizontal padding; inputs and selects use 13px/18px text.
-  Keep 44px button and switch targets below 1024px and whenever a coarse pointer
-  is present, including hybrid laptops. Below 768px, compact form fields use a
-  38px minimum, with 4px row padding, 10px section padding and 8px field gaps.
-  Switch tracks remain 36 × 20px.
-  Three-state selectors keep a 28px visible option height and 44 × 44px
-  targets on mobile and coarse pointers. Below 640px, a single button,
+- Keep the content left-aligned within the shared settings width, with the
+  section title and short description beside it on desktop and above the
+  settings below 1024px. The `compactSettings.css` tokens own the content
+  width, title column, gutters, flat-row heights and padding, typography, and
+  desktop/mobile control heights; see
+  [UI theme guidelines](ui-theme.md#compact-settings-tokens). Allow rows to
+  grow for translated text; never truncate instructions to force height.
+  Keep full-size button and switch targets below 1024px and whenever a coarse
+  pointer is present, including hybrid laptops.
+- Three-state selectors keep their shared visible option height and full-size
+  touch targets on mobile and coarse pointers. Below 640px, a single button,
   binary switch or three-state selector in a compact row sits at the
   right of the label. For a single native select, use `settings-item-select`
   on the row so the control moves to a full line when its options and the
@@ -740,17 +712,16 @@ Storage Ops retains one context summary and its bucket action. Keep both minimal
 Manager quick actions remain Create bucket and Create user in one column, with
 more width allocated to quota rows when alongside them.
 
-Manager/Portal KPI cards retain every detail, meter and trend. They start at
-120px high with 32px icon bubbles and grow for translated or long text. Use
+Manager/Portal KPI cards retain every detail, meter and trend and grow for
+translated or long text at the shared compact KPI scale documented in
+[UI theme guidelines](ui-theme.md#compact-dashboard-geometry). Use
 `WorkspaceDashboardStorageOverview` for the common storage presentation;
 callers own calculations, formatting, chart points and unavailable states.
 `wrapHeading` permits action/title wrapping on adopting cards without changing
 other compact panels. Navigation, health and data-type cards opt in separately.
 Portal retains its existing three languages; other dashboards remain English.
 
-Manager and Portal align card heights within each responsive row. The tallest
-card defines that row's height; separate rows remain independent and single
-column cards keep their natural height. Preserve content, order, widths and
-chart sizes. Keep content at the top and leave extra space below it rather
-than distributing rows or actions vertically. This opt-in does not change
-Admin, Ceph Admin or Storage Ops dashboard geometry.
+Manager and Portal align card heights within each responsive row through the
+shared `ui-dashboard-equal-row` / `ui-dashboard-equal-cell` classes documented
+in [UI theme guidelines](ui-theme.md#compact-dashboard-geometry). Preserve
+content, order, widths and chart sizes.

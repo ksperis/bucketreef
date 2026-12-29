@@ -93,10 +93,13 @@ The frontend theme is anchored by the shared shell and UI tokens in
   class takes precedence over the standard `ui-control` typography; do not
   recreate compact field sizing at individual call sites.
 - Selection: line tabs use a 3px primary underline and primary `700` text in
-  light mode / `200` in dark mode. Sidebar labels and icons, including Profile,
-  retain the neutral shell text color in both themes; the shared selected
-  background and vertical primary marker carry the active state. Keep shell
-  backgrounds on `shell-*` tokens and content backgrounds on `ui-*` tokens.
+  light mode / `200` in dark mode. Tabs remain at least 32px high on desktop
+  (1024px and above) and 44px below that breakpoint. `SettingsSwitch` uses a
+  36 x 20px track inside a 36 x 32px desktop target, or a minimum 44 x 44px
+  target below 1024px. Sidebar labels and icons, including Profile, retain the
+  neutral shell text color in both themes; the shared selected background and
+  vertical primary marker carry the active state. Keep shell backgrounds on
+  `shell-*` tokens and content backgrounds on `ui-*` tokens.
 - Use primary `500` in light mode and `400` in dark mode for active tab/sidebar
   markers and switch tracks. The lighter dark-mode shade keeps these small
   indicators legible, including with darker custom branding colors.
@@ -126,6 +129,10 @@ The frontend theme is anchored by the shared shell and UI tokens in
   `uiBadgeShapeClass` (4px radius, 1px border), pale tone fill and medium text,
   without shadows. Preserve semantic tones and custom tag palettes in both
   themes; contextual markers use `primary`. Keep list-specific compact sizes.
+  Browser's small content badges retain their 10px `ui-badge` typography. In
+  Ceph Admin and Storage Ops filters and list cells, the shared
+  `bucket-ops-ui-tags` treatment uses 10px text, 20px desktop badges and 4px
+  gaps.
 
 ## Patterns To Avoid
 
@@ -163,7 +170,8 @@ and spacing rather than mirroring the application's workspace density.
 `components/settings/compactSettings.css` owns the opt-in settings geometry:
 `--settings-content-width` (1120px), `--settings-title-width` (190px),
 `--settings-section-gap` (12px top/bottom), `--settings-column-gap` (16px),
-`--settings-row-height` (40px minimum), `--settings-row-padding` (6px) and
+`--settings-row-height` (40px minimum, about 48–52px for a short label and
+description), `--settings-row-padding` (6px) and
 `--settings-control-height` (28px desktop / 44px below 1024px or with a coarse
 pointer). Below 768px, opt-in settings fields use the shared
 `--ui-mobile-field-height` (38px), 4px row padding, 10px section spacing
@@ -579,7 +587,11 @@ action, and a shared More menu to disclose actions and secondary metadata.
 Collapsed rows show the identity and description with at most two metadata
 columns, prioritizing columns marked `mobileLayout="compact"` and then table
 order. Additional selected columns remain available through details. A single navigation action
-uses a chevron. `PageHeader`/`PageShell` opt in with `actionPresentation="listing"` and
+uses a chevron. Compact mobile rows start at 56px, use one bottom separator,
+and grow with wrapping content. Tapping non-interactive row content invokes the
+same explicitly declared default action as the desktop row, when available;
+selection, secondary controls, disabled actions and text selection retain their
+own behavior. `PageHeader`/`PageShell` opt in with `actionPresentation="listing"` and
 page context inputs reuse `ui-list-control`, so unrelated form headers and
 controls keep their existing appearance. The static `listings:check` guard
 keeps listing geometry in the shared stylesheet and its reviewed allowlist owns
@@ -640,10 +652,13 @@ Use dashboard action links for buttons and `WorkspaceDashboardLinkRow` for
 rich shortcuts; retain plain identity links and their accessible touch areas.
 
 Manager/Portal rows opt into `ui-dashboard-equal-row` for stretching their
-cards to the tallest content in each actual grid row. Apply
+cards to the tallest content in each actual grid row; separate rows remain
+independent and single-column cards keep their natural height. Apply
 `ui-dashboard-equal-cell` to intermediate grid cells and unavailable frames
 to carry the stretch through to the panel, including the data-type card.
 These classes set no fixed height and do not stretch panel contents. Keep
-the incident heading inside its panel so its content stays at the top.
+content at the top and leave extra space below it rather than distributing
+rows or actions vertically, and keep the incident heading inside its panel so
+its content stays at the top.
 KPI minimum heights and chart drawing areas stay unchanged; other dashboard
 consumers retain their defaults.

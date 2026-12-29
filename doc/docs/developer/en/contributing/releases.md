@@ -10,6 +10,25 @@ promotion preserves their exact digests and the exact tested archive bytes.
 GitHub Actions validates PRs without release secrets.
 See [CI/CD](ci-cd.md) for selection, tool locks and required external settings.
 
+## Registry and tag policy
+
+GitLab CI is the single source of truth for official container images.
+It builds once, scans the immutable `$CI_COMMIT_SHA` image, then promotes that
+exact artifact to the appropriate target registry.
+
+- GitLab Container Registry (private): `dev` and `dev-<full-sha>` from branch
+  `dev`, plus the `main` images described in
+  [Test the current main build](#test-the-current-main-build).
+- GHCR (public): `X.Y.Z` from Git tags `vX.Y.Z`, `X.Y` from the highest
+  validated and published release in that minor series, and `latest` from the
+  highest validated and published stable release.
+
+Use `X.Y.Z` when you need an immutable release, `X.Y` when you want the latest
+patch in a minor series, and `latest` when you want the latest stable release.
+The default branch validates and builds immutable internal SHA images, but it
+does not publish public GHCR tags directly. Official artifacts are built only
+by protected GitLab jobs; public GitHub checks never publish them.
+
 ## Prerequisites
 
 - Protected GitLab variables `GHCR_USERNAME` and `GHCR_TOKEN` with package

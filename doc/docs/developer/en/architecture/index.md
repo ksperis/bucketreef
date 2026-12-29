@@ -7,6 +7,20 @@ BucketReef uses a standard web-console architecture:
 - **Data**: relational DB (SQLite default, migrations via Alembic).
 - **Execution model**: backend resolves storage-side executor identity from UI context.
 
+## Principles
+
+- **Authorization source of truth**: native storage workflows are decided by
+  storage IAM/S3, not by UI shadow rules. Portal Storage Space visibility and
+  collaborator roles are decided by Portal metadata and grants stored in the
+  database, then projected to IAM for personal S3 keys.
+- **No hidden permission model**: changes should map to native storage/IAM
+  constructs, or to explicit Portal Storage Space metadata and grant records
+  when the workflow is Portal-specific.
+- **Credential hygiene**: UI identity and storage credentials are intentionally
+  decoupled.
+- **Auditability by design**: sensitive operations must remain attributable
+  (actor, executor, target, outcome).
+
 ## Request flow
 
 1. User authenticates to UI.
@@ -32,6 +46,7 @@ See [Audit boundary](audit-boundary.md).
 | Browser | `/browser` | Selected Browser execution context and storage-side S3 permission. |
 | Ceph Admin | `/ceph-admin` | Admin role, Ceph Admin entitlement, and endpoint-scoped RGW Admin Ops credential. |
 | Storage Ops | `/storage-ops` | Storage Ops entitlement and explicit operational target scope. |
+| Organization | `/organization` | Explicit organization grant, scoped local members, UI groups, and workspace grants. The organization selector never changes the S3 execution context. |
 
 ## Documentation contract
 

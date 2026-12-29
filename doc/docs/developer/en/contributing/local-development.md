@@ -97,15 +97,44 @@ When validating an interface change, check the route content and the browser
 console. A successful `npm run dev`, type check, or unit test run does not prove
 that the route renders correctly in the browser.
 
-Other interface testing options:
+## Validation commands
 
-- Use Vitest and Testing Library for component states, forms, and request
-  payload assertions.
-- Use `cd frontend && npm run test:e2e` for repeatable `/browser` flows
-  backed by the browser E2E Playwright config.
-- Use `cd frontend && npm run docs:screenshots` and then
-  `npm run docs:screenshots:check` for documentation screenshots and
-  visual states.
+The shared local validation set:
+
+- Backend tests: `cd backend && PYTHONPATH=. ./.venv/bin/pytest tests -q`
+- Frontend unit tests: `cd frontend && npm test` (Vitest and Testing Library
+  for component states, forms, and request payload assertions)
+- Frontend typecheck: `cd frontend && npm run typecheck`
+- Documentation screenshots: `cd frontend && npm run docs:screenshots`, then
+  `npm run docs:screenshots:check`
+- Docs build, from the repository root: `python3 doc/build_docs.py --strict`
+- Diff hygiene: `git diff --check`
+- Portal focused checks: `cd frontend && npm run test:portal` and
+  `npm run deadcode:check`, then
+  `env PYTHONPATH=backend backend/.venv/bin/pytest backend/tests/test_portal_service.py backend/tests/test_manager_workspace_access_rules.py -q`
+  for workspace access rules and
+  `env PYTHONPATH=backend backend/.venv/bin/pytest backend/tests/test_portal_requests_service.py backend/tests/test_portal_requests_routes.py -q`
+  for the request workflow
+
+### Browser E2E
+
+`cd frontend && npm run test:e2e` runs repeatable `/browser` flows backed by the
+browser E2E Playwright config. The suite targets `/browser` only and uses a
+local FastAPI runner plus a Moto S3 service:
+
+```bash
+docker run --rm -p 5000:5000 -e S3_IGNORE_SUBDOMAIN_BUCKETNAME=true ghcr.io/getmoto/motoserver:5.1.18
+```
+
+- If local port `5000` is already used, publish Moto on another port and
+  override `E2E_S3_ENDPOINT`, for example
+  `docker run --rm -p 5001:5000 ...` with `E2E_S3_ENDPOINT=http://localhost:5001`.
+- If local port `8000` is already used, set both `E2E_BACKEND_PORT` and
+  `VITE_API_PROXY_TARGET`, for example
+  `E2E_BACKEND_PORT=8001 VITE_API_PROXY_TARGET=http://localhost:8001 npm run test:e2e`.
+- Outside CI, the Playwright config reuses an existing Vite or backend server if
+  one is already listening on the expected ports. Otherwise it starts both
+  automatically.
 
 Documentation scenarios declare a typed API user separately from browser UI
 preferences. Their identity comes only from the simulated `/api/auth/session`

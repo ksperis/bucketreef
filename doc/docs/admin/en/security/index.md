@@ -164,4 +164,4 @@ Secret detection is managed by the GitLab analyzer template in CI. To validate i
 - [Production readiness](../operations/production-readiness.md)
 - [Backup and restore](../operations/backup-restore.md)
 - [Operations: observability](../operations/observability.md)
-- [Developer: principles](/developer/en/architecture/principles/)
+- [Developer: principles](/developer/en/architecture/#principles)

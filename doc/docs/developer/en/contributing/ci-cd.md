@@ -81,8 +81,12 @@ and failure traces are available in the public Actions run. Fork approval uses
 GitHub's native workflow approval, never a private execution label.
 
 GitLab generates one bounded child pipeline from `ops/ci/gitlab/jobs.yml`.
-Every selected dependency is mandatory, with no `optional` or `allow_failure`
-escape. The parent uses `strategy: depend` for GitLab CE 18.1 compatibility.
+GitLab stores the browser E2E JUnit report at
+`gl-test-reports/frontend-browser-e2e-junit.xml` and keeps the HTML report plus
+Playwright artifacts under `frontend/playwright-report/` and
+`frontend/test-results/`. Every selected dependency is mandatory, with no
+`optional` or `allow_failure` escape. The parent uses `strategy: depend` for
+GitLab CE 18.1 compatibility.
 `integration-ready` and `release-ready` also inspect real API job results,
 including every named member of test, scan and smoke matrices and each job's commit SHA.
 Every complete `qualify` child also runs `release-preflight`. It verifies the four
@@ -127,16 +131,18 @@ competing tests. See the suite's README for the current capability exclusions.
 ## Tools, caches and maintenance
 
 `ops/ci/tools.json` locks image indexes and CLI versions. GitHub actions are pinned
-to commit SHAs. Node 24.22.1 is shared by the workflow, frontend image and
-`frontend/.node-version`. The Playwright image and npm package both use 1.58.2;
-its job replaces the image's embedded Node with the checksummed Node 24 binary
-and verifies the installed package/version before running. Upgrade these together.
+to commit SHAs. One locked Node version is shared by the workflow, the frontend
+image and `frontend/.node-version`. The Playwright image and npm package share
+one locked Playwright version; its job replaces the image's embedded Node with
+the checksummed locked Node binary and verifies the installed package/version
+before running. Upgrade these together.
 
 Public dependency validation also audits development/CI npm dependencies and the
 Cloudflare deployment toolchain. Backend and frontend vulnerability jobs build and
 scan their actual runtime images, while the scheduler contract scans the image it
 already builds. Protected GitLab pipelines additionally scan both architectures of
-the immutable registry images. Trivy is pinned to 0.76.1 across these paths.
+the immutable registry images. Trivy is pinned through the same tools lock
+across these paths.
 The dependency lockfile remains authoritative for the browser payload.
 Image builds read the index digest from Buildx's JSON manifest output, supported
 by the pinned Docker 27 CLI. Missing or invalid digests stop the job before runtime

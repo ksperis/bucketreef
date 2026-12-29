@@ -50,7 +50,12 @@ administrator's journey identifier returns `404`. Configuration writes require
 a platform superadministrator, and apply additionally uses the existing recent
 WebAuthn sensitive-action guard. Apply requires an interactive UI session: an
 `admin:write` API token cannot execute this guided storage configuration. The UI
-reuses the shared passkey step-up dialog.
+reuses the shared passkey step-up dialog. For the operator-facing setup
+workflow, endpoint credential handling, and service identity modes, see the
+Admin guides: [Ceph RGW storage backends](/admin/en/storage/backends/ceph-rgw/),
+[deployment configuration](/admin/en/configuration/deployment/), and
+[Ceph Admin security](/admin/en/security/ceph-admin/). The sections below
+document the API contract.
 
 | Method and suffix | Behavior |
 |---|---|
@@ -88,9 +93,9 @@ endpoint configuration does not require it. This makes omission and explicit
 credential removal distinct operations.
 
 Endpoint read responses use a separate contract. They keep the Admin Ops access-key
-ID and `has_admin_secret` for the administrator edit flow, but never return Runtime
-, Supervision or Ceph Admin access-key IDs or secret-presence fields. Instead,
-`service_identities[]` exposes only lifecycle metadata such as `kind`, `mode`,
+ID and `has_admin_secret` for the administrator edit flow, but never return
+Runtime, Supervision or Ceph Admin access-key IDs or secret-presence fields.
+Instead, `service_identities[]` exposes only lifecycle metadata such as `kind`, `mode`,
 `status`, `rgw_uid`, `credentials_configured`, reconciliation timestamps and errors.
 Secret keys are never present in read responses. Responses also include
 `ceph_admin_allowed` and computed `ceph_admin_active`.
@@ -101,7 +106,6 @@ verification. Endpoint authorization is configured in the endpoint editor.
 Disabling either flag preserves Ceph Admin keys and does not mutate RGW.
 Ceph Admin validation reports `credential_checks.ceph_admin` and requires
 `admin=true`, `system=false` and successful authentication with the supplied pair.
-
 
 The onboarding and endpoint editor share
 `POST /api/admin/storage-endpoints/detect-features` for live Ceph endpoint
@@ -232,7 +236,6 @@ Internal scheduler endpoints are not user APIs. They require the shared internal
 notifications older than `USER_NOTIFICATIONS_RETENTION_DAYS`, reports the
 deleted row count, and is protected against concurrent runs by a database
 operation lease. A retention value of `0` disables the purge.
-
 
 ### Durable credential lifecycle
 

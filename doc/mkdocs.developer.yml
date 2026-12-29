@@ -25,7 +25,6 @@ nav:
       - Audit boundary: architecture/audit-boundary.md
       - Workspace surfaces: architecture/workspace-surfaces.md
       - Feature policies: architecture/feature-policies.md
-      - Principles: architecture/principles.md
   - Frontend:
       - Product design: frontend/product-design.md
       - UI theme: frontend/ui-theme.md
@@ -47,4 +46,3 @@ nav:
   - Reference:
       - API: reference/api.md
       - Repository layout: reference/repository-layout.md
-      - Listings feature matrix: reference/listings-feature-matrix.md
