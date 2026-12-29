@@ -465,10 +465,9 @@ def test_delegated_deletion_verifies_native_removal_and_releases_capacity(client
     headers = _session(client, db_session, delegate)
     base = f"/api/organizations/{a.id}/allocations/{alloc_a.id}"
     request_id = str(uuid4())
-    response = client.post(
-        f"{base}/resources/account/{account.id}/delete", headers=headers,
-        json={"confirmed": True, "request_id": request_id},
-    )
+    delete_url = f"{base}/resources/account/{account.id}/delete"
+    payload = {"confirmed": True, "request_id": request_id}
+    response = client.post(delete_url, headers=headers, json=payload)
     assert response.status_code == 200, response.json()
     result = response.json()
     assert result["state"] == "confirmed" and result["action"] == "delete"
@@ -476,10 +475,15 @@ def test_delegated_deletion_verifies_native_removal_and_releases_capacity(client
     assert operation.request_fingerprint == deletion_service.DELEGATED_REQUEST_PREFIX
     assert client.get(f"{base}/operations/{request_id}").json() == result
     assert db_session.get(S3Account, account.id) is None
-    assert calls == [("delete_account", True), ("require_deleted", "root-a"), ("require_deleted", None)]
     assert allocation_budget(db_session, alloc_a).assigned_bytes == rgw_user.allocated_quota_bytes
     logs = db_session.scalars(select(AuditLog).where(AuditLog.action == "allocation_delete")).all()
     assert [row.user_id for row in logs] == [delegate.id]
+
+    replay = client.post(delete_url, headers=headers, json=payload)
+    assert replay.status_code == 200 and replay.json() == result
+    missing = client.post(delete_url, headers=headers, json={"confirmed": True, "request_id": str(uuid4())})
+    assert missing.status_code == 404
+    assert calls == [("delete_account", True), ("require_deleted", "root-a"), ("require_deleted", None)]
 
 
 def test_delegated_deletion_preflight_refusal_fails_safely(client, db_session, orgs, monkeypatch):

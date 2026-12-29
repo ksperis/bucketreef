@@ -237,11 +237,11 @@ describe("OrganizationResourceList", () => {
     expect(screen.queryByRole("button", { name: "Create RGW account" })).toBeNull();
   });
 
-  it("provisions an account from the page with the extended delegated fields", async () => {
-    mocks.clientPost.mockResolvedValue({
+  it("retries provisioning with the same ID and extended fields after losing a response", async () => {
+    mocks.clientPost.mockRejectedValueOnce(new Error("Response lost")).mockResolvedValueOnce({
       data: {
         id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
-        action: "provision", state: "confirmed", target_bytes: GIB, reserved_bytes: GIB,
+        action: "provision", state: "confirmed", target_bytes: GIB, reserved_bytes: 0,
       },
     });
     const user = userEvent.setup();
@@ -259,12 +259,17 @@ describe("OrganizationResourceList", () => {
     await user.clear(within(dialog).getByLabelText("Storage quota"));
     await user.type(within(dialog).getByLabelText("Storage quota"), "1");
     await user.type(within(dialog).getByLabelText("Object quota"), "5");
-    await user.click(within(dialog).getByRole("button", { name: "Create RGW account" }));
+    const submit = within(dialog).getByRole("button", { name: "Create RGW account" });
+    await user.click(submit);
+    await within(dialog).findByRole("alert");
+    const requestId = mocks.clientPost.mock.calls[0][1].request_id;
+    expect(requestId).toEqual(expect.any(String));
+    await user.click(submit);
 
     await waitFor(() => {
-      expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/allocations/5/accounts", {
+      expect(mocks.clientPost).toHaveBeenNthCalledWith(2, "/organizations/1/allocations/5/accounts", {
         name: "New account", description: "Extended fields", email: "contact@example.com",
-        quota_bytes: GIB, quota_max_objects: 5, request_id: expect.any(String),
+        quota_bytes: GIB, quota_max_objects: 5, request_id: requestId,
       });
     });
     await waitFor(() => {
@@ -272,28 +277,50 @@ describe("OrganizationResourceList", () => {
     });
   });
 
-  it("keeps a pending creation pinned to its allocation", async () => {
-    mocks.clientPost.mockResolvedValue({
-      data: {
-        id: "op-9", resource_id: 3, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
-        action: "provision", state: "applying", target_bytes: GIB, reserved_bytes: GIB,
-      },
+  it("follows a full allocation's pending creation and retries with a new ID after failure", async () => {
+    const availableOrganization = mocks.organization!;
+    const [source, other] = availableOrganization.allocations;
+    const operation = {
+      resource_id: null, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
+      action: "provision", target_bytes: GIB,
+    };
+    mocks.clientPost.mockImplementationOnce(async (_path, payload) => {
+      mocks.organization = {
+        ...availableOrganization, allocations: [{ ...source, available_bytes: 0, reserved_bytes: GIB }, other],
+      };
+      return { data: { ...operation, state: "applying", reserved_bytes: GIB, id: payload.request_id } };
     });
     const user = userEvent.setup();
     renderList("account");
 
     await user.click(await screen.findByRole("button", { name: "Create RGW account" }));
-    const dialog = await screen.findByRole("dialog", { name: "Create RGW account" });
-    await user.type(within(dialog).getByLabelText("Name"), "Pending account");
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "1");
-    await user.click(within(dialog).getByRole("button", { name: "Create RGW account" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Create RGW account" }));
+    await user.type(dialog.getByLabelText("Name"), "Pending account");
+    const submit = dialog.getByRole("button", { name: "Create RGW account" });
+    await user.click(submit);
+    await waitFor(() => expect(mocks.getDelegatedOrganization).toHaveBeenCalledTimes(2));
+    const requestId = mocks.clientPost.mock.calls[0][1].request_id;
+    expect(await dialog.findByText(`applying (${requestId})`)).toBeVisible();
+    expect(dialog.getByLabelText("Allocation")).toBeDisabled();
+    expect(dialog.getByLabelText("Allocation")).toHaveValue("5");
+    expect(submit).toBeDisabled();
 
-    expect(await within(dialog).findByText(/op-9/)).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Refresh status" })).toBeEnabled();
-    // Switching allocations while the operation is pending would query the
-    // operation under the wrong allocation id.
-    expect(within(dialog).getByLabelText("Allocation")).toBeDisabled();
+    mocks.clientGet.mockImplementationOnce(async () => {
+      mocks.organization = availableOrganization;
+      return { data: { ...operation, state: "failed", reserved_bytes: 0, id: requestId } };
+    });
+    await user.click(dialog.getByRole("button", { name: "Refresh status" }));
+    expect(mocks.clientGet).toHaveBeenCalledWith(`/organizations/1/allocations/5/operations/${requestId}`);
+    expect(await dialog.findByText(`failed (${requestId})`)).toBeVisible();
+    await waitFor(() => expect(submit).toBeEnabled());
+
+    mocks.clientPost.mockImplementationOnce(async (_path, payload) => ({
+      data: { ...operation, state: "confirmed", reserved_bytes: 0, id: payload.request_id },
+    }));
+    await user.click(submit);
+    expect(mocks.clientPost.mock.calls[1][0]).toBe("/organizations/1/allocations/5/accounts");
+    expect(mocks.clientPost.mock.calls[1][1].request_id).not.toBe(requestId);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create RGW account" })).toBeNull());
   });
 
   it("blocks the creation submit above the allocation available capacity", async () => {

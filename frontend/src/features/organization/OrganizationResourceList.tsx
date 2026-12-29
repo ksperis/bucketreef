@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useRef, useState, type FormEvent } from "react";
-import client from "../../api/client";
+import { useState, type FormEvent } from "react";
 import {
   allocationResourcePath, organizationPath,
   type AllocationOperation, type NativeResourceKind, type OrganizationResource,
@@ -28,6 +27,7 @@ import { useAdminI18n } from "../admin/adminI18n";
 import {
   OrganizationQuotaInput, allocationHasQuotaHeadroom, usageStateLabel,
 } from "../admin/OrganizationFields";
+import useAllocationRequests, { allocationOperationPending } from "../shared/useAllocationRequests";
 import OrganizationResourceEditor from "./OrganizationResourceEditor";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { useOrganizationWorkspace } from "./OrganizationContext";
@@ -36,10 +36,11 @@ import { useOrganizationReport } from "./OrganizationReporting";
 type Props = { kind: NativeResourceKind };
 type ResourceRow = { allocation: StorageAllocation; resource: OrganizationResource };
 type EditingResource = { allocationId: number; kind: NativeResourceKind; resourceId: number };
+type CreationSubmission = { allocationId: number; operation: AllocationOperation };
 
 /**
  * Delegated RGW identity inventory for one native resource kind. Rows are
- * derived from the delegated allocations (client-side MVP scope) and every
+ * derived from the delegated allocations and every
  * mutation stays behind the delegated allocation ledger: creation reserves
  * capacity, quota and deletion run tracked ledger operations.
  */
@@ -59,14 +60,20 @@ export default function OrganizationResourceList({ kind }: Props) {
   const [quota, setQuota] = useState("1");
   const [quotaUnit, setQuotaUnit] = useState<QuotaSizeUnit>("GiB");
   const [maxObjects, setMaxObjects] = useState("");
-  const [operation, setOperation] = useState<AllocationOperation | null>(null);
+  const [submission, setSubmission] = useState<CreationSubmission | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const attempts = useRef(new Map<string, string>());
+  const requests = useAllocationRequests();
   if (!organization) return null;
   const isAccount = kind === "account";
   const base = organizationPath(organization.id);
   const canProvision = isAccount ? organization.can_provision_accounts : organization.can_provision_s3_users;
   const provisionableAllocations = organization.allocations.filter(allocationHasQuotaHeadroom);
+  const operation = submission?.operation;
+  const pendingCreation = submission && allocationOperationPending(submission.operation) ? submission : null;
+  // The pending operation owns its allocation even after reserving the last free byte.
+  const allocationChoices = pendingCreation
+    ? organization.allocations.filter((row) => row.id === pendingCreation.allocationId)
+    : provisionableAllocations;
   const rows: ResourceRow[] = organization.allocations.flatMap((allocation) => allocation.resources
     .filter((resource) => resource.kind === kind)
     .map((resource) => ({ allocation, resource })));
@@ -83,15 +90,10 @@ export default function OrganizationResourceList({ kind }: Props) {
         (resource) => resource.kind === editing.kind && resource.id === editing.resourceId,
       )
     : undefined;
-  const createAllocation = provisionableAllocations.find((row) => row.id === createAllocationId) ?? provisionableAllocations[0];
+  const createAllocation = allocationChoices.find((row) => row.id === (pendingCreation?.allocationId ?? createAllocationId));
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
-  const canSubmitCreation = Boolean(createAllocation) && Boolean(name.trim()) && quotaBytes !== null
-    && quotaBytes > 0 && quotaBytes <= (createAllocation?.available_bytes ?? 0);
-  // A non-final ledger operation stays pinned to the allocation it was
-  // submitted against: "Refresh status" queries the operation under that
-  // allocation id, so switching the selection while it is pending would
-  // mix two ids and 404.
-  const pendingCreation = operation !== null && !["confirmed", "failed"].includes(operation.state);
+  const canSubmitCreation = canProvision && !pendingCreation && createAllocation !== undefined
+    && Boolean(name.trim()) && quotaBytes !== null && quotaBytes > 0 && quotaBytes <= createAllocation.available_bytes;
 
   const openCreate = () => {
     setCreateAllocationId(provisionableAllocations[0]?.id ?? null);
@@ -101,13 +103,13 @@ export default function OrganizationResourceList({ kind }: Props) {
     setQuota("1");
     setQuotaUnit("GiB");
     setMaxObjects("");
-    setOperation(null);
+    setSubmission(null);
     setDialogError(null);
     setCreating(true);
   };
   const closeCreate = () => {
     setCreating(false);
-    setOperation(null);
+    setSubmission(null);
     setDialogError(null);
   };
   const submitCreation = (event: FormEvent<HTMLFormElement>) => {
@@ -115,37 +117,25 @@ export default function OrganizationResourceList({ kind }: Props) {
     if (!createAllocation || quotaBytes === null || !canSubmitCreation) return;
     void perform(async () => {
       setDialogError(null);
-      const signature = JSON.stringify([createAllocation.id, name, description, email, quotaBytes, maxObjects]);
-      const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
-      attempts.current.set(signature, requestId);
-      const { data: result } = await client.post<AllocationOperation>(
+      const result = await requests.submit("post",
         `${base}/allocations/${createAllocation.id}/${isAccount ? "accounts" : "s3-users"}`,
         {
           name: name.trim(), description: description.trim() || null, email: email.trim() || null,
           quota_bytes: quotaBytes, quota_max_objects: maxObjects === "" ? null : Number(maxObjects),
-          request_id: requestId,
         },
       );
-      setOperation(result);
-      if (result.state === "confirmed") {
-        attempts.current.delete(signature);
-        closeCreate();
-      }
+      if (result.state === "confirmed") closeCreate();
+      else setSubmission({ allocationId: createAllocation.id, operation: result });
     }, setDialogError);
   };
   const refreshCreationOperation = () => {
-    if (!operation || !createAllocation) return;
+    if (!pendingCreation) return;
     void perform(async () => {
-      const { data } = await client.get<AllocationOperation>(
-        `${base}/allocations/${createAllocation.id}/operations/${operation.id}`,
+      const result = await requests.refresh(
+        `${base}/allocations/${pendingCreation.allocationId}`, pendingCreation.operation.id,
       );
-      setOperation(data);
-      if (data.state === "confirmed") {
-        for (const [signature, id] of attempts.current) {
-          if (id === data.id) attempts.current.delete(signature);
-        }
-        closeCreate();
-      }
+      if (result.state === "confirmed") closeCreate();
+      else setSubmission({ allocationId: pendingCreation.allocationId, operation: result });
     }, setDialogError);
   };
 
@@ -275,7 +265,7 @@ export default function OrganizationResourceList({ kind }: Props) {
           tableClassName="ui-data-table"
         />
       </ListPageSection>
-      {creating && createAllocation && (
+      {creating && (
         <SettingsDialog title={text(isAccount ? "Create RGW account" : "Create RGW user")}
           onClose={closeCreate} closeDisabled={busy}>
           <SettingsForm label={text(isAccount ? "Create RGW account" : "Create RGW user")} presentation="dialog"
@@ -283,9 +273,11 @@ export default function OrganizationResourceList({ kind }: Props) {
             submitLabel={text(isAccount ? "Create RGW account" : "Create RGW user")} busyLabel={text("Creating...")}
             submitDisabled={!canSubmitCreation}>
             {dialogError && <UiInlineMessage tone="error" role="alert">{dialogError}</UiInlineMessage>}
-            <UiSelect label={text("Allocation")} value={createAllocation.id} disabled={busy || pendingCreation}
+            <UiSelect label={text("Allocation")} value={createAllocation?.id ?? ""}
+              disabled={busy || !!pendingCreation || allocationChoices.length === 0}
               onChange={(event) => setCreateAllocationId(Number(event.target.value))}>
-              {provisionableAllocations.map((allocation) => (
+              {!createAllocation && <option value="">{text("Select")}</option>}
+              {allocationChoices.map((allocation) => (
                 <option key={allocation.id} value={allocation.id}>{allocation.storage_endpoint_name}</option>
               ))}
             </UiSelect>
@@ -301,7 +293,7 @@ export default function OrganizationResourceList({ kind }: Props) {
               onChange={(event) => setMaxObjects(event.target.value)} />
             {operation && (
               <div className="space-y-2">
-                <UiInlineMessage tone={operation.state === "confirmed" ? "success" : "warning"}>
+                <UiInlineMessage tone={pendingCreation ? "warning" : "error"}>
                   {text(operation.state)} ({operation.id})
                 </UiInlineMessage>
                 {pendingCreation && (

@@ -24,10 +24,11 @@ execution identity.
   and operates only over contexts the user is authorized to use, under an
   explicit operational target scope.
 - `/organization` is delegated administration for explicitly granted
-  organizations. It reports allocation capacity read-only, manages scoped
-  local members, UI groups and workspace grants, and uses verified native
-  provisioning and quota operations from the RGW identity pages. The
-  organization selector never changes the S3 execution context.
+  organizations. The Allocation page reports capacity; Admin owns capacity
+  changes and the attachment of existing identities. Delegates manage scoped
+  local members, UI groups, and workspace grants. The RGW identity pages use
+  the allocation ledger for verified provisioning, quota updates, and deletion.
+  The organization selector never changes the S3 execution context.
 
 ## Browser Disablement Matrix
 

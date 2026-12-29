@@ -275,9 +275,7 @@ def change_quota(
     payload: AllocationQuotaWrite, db: Db, actor: SensitiveActor, response: Response,
 ):
     with organization_route_errors():
-        service = OrganizationDelegationService(db, actor.id)
-        service.allocation(organization_id, allocation_id)
-        service.resource(organization_id, allocation_id, kind, resource_id)
+        OrganizationDelegationService(db, actor.id).allocation(organization_id, allocation_id)
         outcome = StorageAllocationQuotaService(db).change(
             allocation_id=allocation_id, kind=kind, resource_id=resource_id, target_bytes=payload.quota_bytes,
             actor_id=actor.id, request_id=payload.request_id, delegated=True,
@@ -291,9 +289,7 @@ def delete_resource(
     payload: AllocationDeletion, db: Db, actor: SensitiveActor, response: Response,
 ):
     with organization_route_errors():
-        service = OrganizationDelegationService(db, actor.id)
-        service.allocation(organization_id, allocation_id)
-        service.resource(organization_id, allocation_id, kind, resource_id)
+        OrganizationDelegationService(db, actor.id).allocation(organization_id, allocation_id)
         outcome = StorageAllocationDeletionService(db).delete(
             allocation_id, kind, resource_id, actor.id, payload.request_id, delegated=True,
         )

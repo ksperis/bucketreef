@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_enums import ALLOCATION_PENDING_STATES
-from app.core.domain_errors import ResourceConflictError
+from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
 from app.db import S3Account, S3AccountDeletion, S3User, S3UserDeletion, StorageAllocation, StorageAllocationOperation, StorageEndpoint
 from app.db.organization import quota_increase_bytes
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
@@ -105,7 +105,7 @@ def _load_resource(db: Session, kind: ResourceKind, resource_id: int | None) -> 
     model = _RESOURCE_MODELS[kind]
     resource = db.get(model, resource_id, populate_existing=True, with_for_update={"of": model})
     if resource is None:
-        raise ValueError("Storage resource not found.")
+        raise ResourceNotFoundError("Storage resource not found.")
     return resource
 
 
@@ -139,6 +139,8 @@ def reserve_allocation_operation(db: Session, request: AllocationOperationReques
 
     def reserve(write_db: Session) -> str:
         allocation = lock_storage_allocation(write_db, request.allocation_id)
+        # A retry returns the saved outcome even if the native resource was
+        # removed by the original request.
         current = write_db.get(StorageAllocationOperation, operation_id, populate_existing=True)
         if current is not None:
             if not _same_operation(current, request):
@@ -157,7 +159,9 @@ def reserve_allocation_operation(db: Session, request: AllocationOperationReques
             required_allocation = None if request.action == "attach" else allocation.id
             if resource.storage_endpoint_id != allocation.storage_endpoint_id \
                     or resource.storage_allocation_id != required_allocation:
-                raise ValueError("The resource is outside this allocation or backend.")
+                if request.action == "attach":
+                    raise ValueError("The resource is outside this allocation or backend.")
+                raise ResourceNotFoundError("Storage resource not found.")
             identifier, tenant = _resource_identity(resource)
             expected = resource.allocated_quota_bytes
         if request.kind == "s3_user" and request.action in ("attach", "provision"):

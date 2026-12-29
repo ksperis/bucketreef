@@ -121,10 +121,10 @@ Managed workflows may use dedicated technical IAM identities only when:
   contexts the user is authorized to use, under an explicit operational target
   scope.
 - `/organization`
-  Delegated administration for explicitly granted organizations. It manages
-  scoped local members, UI groups, and workspace grants, and reports
-  allocation capacity read-only. The organization selector never changes the
-  S3 execution context.
+  Delegated administration for explicitly granted organizations, including
+  their local principals, workspace grants, and allocated RGW identities.
+  The [workspace contract](../architecture/workspace-surfaces.md#surfaces)
+  defines the boundary with platform administration.
 
 Internal APIs under `/internal` are non-UI operational endpoints.
 

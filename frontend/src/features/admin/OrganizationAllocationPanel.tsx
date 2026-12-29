@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import client from "../../api/client";
 import { listS3Accounts } from "../../api/accounts";
@@ -16,6 +16,7 @@ import UiSelect from "../../components/ui/UiSelect";
 import { formatBytes } from "../../utils/format";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import OrganizationAllocationSummary from "../shared/OrganizationAllocationSummary";
+import useAllocationRequests from "../shared/useAllocationRequests";
 import { useAdminI18n } from "./adminI18n";
 import { OrganizationInventoryPicker, OrganizationQuotaInput, type OrganizationAction } from "./OrganizationFields";
 
@@ -30,7 +31,7 @@ type Props = {
 export default function OrganizationAllocationPanel({ allocation, path, busy, perform, organizationId }: Props) {
   const { text, intlLocale } = useAdminI18n();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
-  const attempts = useRef(new Map<string, string>());
+  const requests = useAllocationRequests();
   const [cap, setCap] = useState(String(allocation.capacity_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
   const [capUnit, setCapUnit] = useState<QuotaSizeUnit>("GiB");
   const [resourceKind, setResourceKind] = useState<NativeResourceKind>("account");
@@ -48,15 +49,11 @@ export default function OrganizationAllocationPanel({ allocation, path, busy, pe
 
   function attachResource(expectedQuotaBytes: number | null) {
     return perform(async () => {
-      const signature = JSON.stringify([resourceUrl, expectedQuotaBytes]);
-      const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
-      attempts.current.set(signature, requestId);
-      const { data: result } = await client.post<AllocationOperation>(`${resourceUrl}/attach`, {
-        expected_quota_bytes: expectedQuotaBytes, request_id: requestId,
+      const result = await requests.submit("post", `${resourceUrl}/attach`, {
+        expected_quota_bytes: expectedQuotaBytes,
       });
       setOperation(result);
       if (result.state === "confirmed") {
-        attempts.current.delete(signature);
         setPreview(null);
       }
     });

@@ -20,6 +20,7 @@
 ### Fixed
 
 - Allow registering a standalone Ceph RGW endpoint with its zone ID alone, so organizations can allocate storage on a qualified canonical zone. Realm and zonegroup IDs remain required together for multisite endpoint switching.
+- Keep pending RGW provisioning tied to its allocation when it reserves all remaining capacity, and return the recorded result when an authorized delegate retries a completed deletion with the same request ID.
 
 ### Upgrade notes
 

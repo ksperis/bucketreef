@@ -126,8 +126,11 @@ organizations.
 Quota, provisioning and deletion requests use a request UUID. An HTTP `202`
 means the outcome is still being verified. The requester can read it using
 `GET /api/organizations/{org}/allocations/{allocation}/operations/{request_id}`.
-Reuse that UUID with the same input after a lost response. Capacity remains
-reserved when the native result is uncertain. BucketReef rechecks the
+Reuse that UUID with the same input after a lost response, including when a
+completed deletion has already removed the resource. **Refresh status** checks
+the allocation that owns the pending operation, even when it has no free
+capacity. A failed operation allows a new request. Capacity remains reserved
+when the native result is uncertain. BucketReef rechecks the
 grant before dispatching the first native write. Once dispatched, it
 finishes applying the safety quota and records the verified result even
 if delegation is revoked in the meantime.

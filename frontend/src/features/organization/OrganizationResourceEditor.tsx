@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import client from "../../api/client";
 import type {
   AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource,
@@ -18,6 +18,7 @@ import UiTextarea from "../../components/ui/UiTextarea";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
+import useAllocationRequests, { allocationOperationPending } from "../shared/useAllocationRequests";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 
 type Props = {
@@ -49,7 +50,8 @@ export default function OrganizationResourceEditor({
   const [operation, setOperation] = useState<AllocationOperation | null>(null);
   const [deletion, setDeletion] = useState<AllocationOperation | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const attempts = useRef(new Map<string, string>());
+  const requests = useAllocationRequests();
+  const allocationPath = `${organizationPath(organization.id)}/allocations/${allocation.id}`;
   const runInWorkflow: OrganizationAction = (mutation, onError) => perform(mutation, onError ?? setDialogError);
   const loadGrants = async () => {
     const { data } = await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`);
@@ -64,16 +66,11 @@ export default function OrganizationResourceEditor({
   }, [path]);
   const pollOperation = (target: "quota" | "deletion", current: AllocationOperation) =>
     void runInWorkflow(async () => {
-      const { data } = await client.get<AllocationOperation>(
-        `${organizationPath(organization.id)}/allocations/${allocation.id}/operations/${current.id}`,
-      );
+      const data = await requests.refresh(allocationPath, current.id);
       if (target === "quota") setOperation(data);
-      else setDeletion(data);
-      if (data.state === "confirmed" || data.state === "failed") {
-        for (const [signature, id] of attempts.current) {
-          if (id === data.id) attempts.current.delete(signature);
-        }
-        if (target === "deletion" && data.state === "confirmed") onBack();
+      else {
+        setDeletion(data);
+        if (data.state === "confirmed") onBack();
       }
     });
   const confirmDeletion = () => {
@@ -81,19 +78,11 @@ export default function OrganizationResourceEditor({
       title: text("Delete native resource"),
       description: text("Delete this RGW identity only if it is empty."),
       confirmLabel: text("Delete"),
-      onConfirm: () => void perform(async () => {
+      onConfirm: () => perform(async () => {
         setDialogError(null);
-        const signature = JSON.stringify([path, "delete"]);
-        const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
-        attempts.current.set(signature, requestId);
-        const { data: result } = await client.post<AllocationOperation>(`${path}/delete`, {
-          confirmed: true, request_id: requestId,
-        });
+        const result = await requests.submit("post", `${path}/delete`, { confirmed: true });
         setDeletion(result);
-        if (result.state === "confirmed") {
-          attempts.current.delete(signature);
-          onBack();
-        }
+        if (result.state === "confirmed") onBack();
       }, setDialogError),
     });
   };
@@ -124,15 +113,9 @@ export default function OrganizationResourceEditor({
         <WorkflowSection title={text("Storage quota")}>
           <form className="space-y-3" onSubmit={(event) => {
             event.preventDefault();
+            if (busy || !canSetQuota || quotaBytes === null) return;
             void runInWorkflow(async () => {
-              const signature = JSON.stringify([path, "quota", quotaBytes]);
-              const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
-              attempts.current.set(signature, requestId);
-              const { data: result } = await client.put<AllocationOperation>(`${path}/quota`, {
-                quota_bytes: quotaBytes, request_id: requestId,
-              });
-              setOperation(result);
-              if (result.state === "confirmed") attempts.current.delete(signature);
+              setOperation(await requests.submit("put", `${path}/quota`, { quota_bytes: quotaBytes }));
             });
           }}>
             <OrganizationQuotaInput label={text("Storage quota")} value={quota} unit={quotaUnit}
@@ -142,7 +125,7 @@ export default function OrganizationResourceEditor({
                 <UiInlineMessage tone={operation.state === "confirmed" ? "success" : "warning"}>
                   {text(operation.state)} ({operation.id})
                 </UiInlineMessage>
-                {!["confirmed", "failed"].includes(operation.state) &&
+                {allocationOperationPending(operation) &&
                   <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => pollOperation("quota", operation)}>
                     {text("Refresh status")}
                   </UiButton>}
@@ -165,7 +148,7 @@ export default function OrganizationResourceEditor({
                 <UiInlineMessage tone={deletion.state === "confirmed" ? "success" : deletion.state === "failed" ? "error" : "warning"}>
                   {text(deletion.state)} ({deletion.id})
                 </UiInlineMessage>
-                {!["confirmed", "failed"].includes(deletion.state) &&
+                {allocationOperationPending(deletion) &&
                   <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => pollOperation("deletion", deletion)}>
                     {text("Refresh status")}
                   </UiButton>}
