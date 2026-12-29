@@ -27,6 +27,7 @@ const listS3ConnectionsMock = vi.fn();
 const listGroupOptionsMock = vi.fn();
 const listAdminOpenStackCloudOptionsMock = vi.fn();
 const fetchLdapProvidersMock = vi.fn();
+const listAccessAuditMock = vi.fn();
 
 type UserFixture = Omit<Partial<User>, "effective_access" | "manager_tool_access" | "account_links" | "s3_user_links"> &
   Pick<User, "id" | "email" | "role"> & {
@@ -213,6 +214,10 @@ vi.mock("../../api/openstack", () => ({
   listAdminOpenStackCloudOptions: (params?: unknown) => listAdminOpenStackCloudOptionsMock(params),
 }));
 
+vi.mock("../../api/accessAudit", () => ({
+  listAccessAudit: (params?: unknown) => listAccessAuditMock(params),
+}));
+
 vi.mock("./UserAuthenticationPanel", () => ({
   default: ({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) => <div>
     Authentication actions are applied immediately.
@@ -243,6 +248,8 @@ describe("UsersPage modal tabs", () => {
     generalSettingsState.managed_rgw_users_enabled = true;
     generalSettingsState.shared_s3_connections_enabled = true;
     generalSettingsState.private_s3_connections_enabled = true;
+    generalSettingsState.browser_enabled = true;
+    generalSettingsState.browser_root_enabled = true;
     setSessionUserCache({ id: 1, role: "ui_superadmin" });
 
     listUsersMock.mockResolvedValue({
@@ -307,6 +314,14 @@ describe("UsersPage modal tabs", () => {
       total: 0,
       page: 1,
       page_size: 10,
+      has_next: false,
+    });
+
+    listAccessAuditMock.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 200,
       has_next: false,
     });
 
@@ -438,6 +453,181 @@ describe("UsersPage modal tabs", () => {
     expect(listS3UsersMock).not.toHaveBeenCalled();
     expect(listS3ConnectionsMock).not.toHaveBeenCalled();
     expect(listAdminOpenStackCloudOptionsMock).not.toHaveBeenCalled();
+  });
+
+  it("shows associations inherited from UI groups as read-only rows", async () => {
+    listUsersMock.mockResolvedValue({
+      items: [{
+        id: 12,
+        email: "inherited@example.com",
+        role: "ui_user",
+      }],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+    listAccessAuditMock.mockResolvedValue({
+      items: [{
+        key: "12:rgw_account:101",
+        principal: { id: 12, email: "inherited@example.com", full_name: null, role: "ui_user", is_active: true },
+        scope: "rgw_account",
+        target: { id: 101, name: "Inherited Account", identifier: "RGW-INH" },
+        rights: [{
+          code: "account_administrator",
+          sources: [{ kind: "group", group_id: 50, group_name: "ops-group" }],
+        }],
+      }],
+      total: 1,
+      page: 1,
+      page_size: 200,
+      has_next: false,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Resource access" }));
+
+    const row = (await screen.findByText("Inherited Account")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByText("via UI group: ops-group")).toBeInTheDocument();
+    expect(within(row!).getByText("Account administrator")).toBeInTheDocument();
+    expect(within(row!).getByRole("link", { name: "Edit UI group ops-group" })).toHaveAttribute(
+      "href",
+      "/admin/groups?edit=50&search=",
+    );
+    expect(within(row!).queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("marks direct associations that a UI group also grants", async () => {
+    listUsersMock.mockResolvedValue({
+      items: [{
+        id: 12,
+        email: "both@example.com",
+        role: "ui_user",
+        account_links: [{
+          account_id: 101,
+          name: "Shared Account",
+          rgw_account_id: "RGW-SHARED",
+          manager_role: "account_administrator",
+          portal_role: null,
+          allow_manager_browser_data_access: false,
+        }],
+      }],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+    listAccessAuditMock.mockResolvedValue({
+      items: [{
+        key: "12:rgw_account:101",
+        principal: { id: 12, email: "both@example.com", full_name: null, role: "ui_user", is_active: true },
+        scope: "rgw_account",
+        target: { id: 101, name: "Shared Account", identifier: "RGW-SHARED" },
+        rights: [{
+          code: "account_administrator",
+          sources: [
+            { kind: "direct", group_id: null, group_name: null },
+            { kind: "group", group_id: 50, group_name: "ops-group" },
+          ],
+        }],
+      }],
+      total: 1,
+      page: 1,
+      page_size: 200,
+      has_next: false,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Resource access" }));
+
+    const row = (await screen.findByText("Shared Account")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByText("also via UI group: ops-group")).toBeInTheDocument();
+    expect(within(row!).getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(within(row!).queryByRole("link", { name: /Edit UI group/ })).toBeNull();
+  });
+
+  it("still allows adding an association already granted through a UI group", async () => {
+    listS3AccountsMock.mockResolvedValue({
+      items: [{ id: 101, name: "Inherited Account", rgw_account_id: "RGW-INH", user_links: [], group_links: [] }],
+      total: 1,
+      page: 1,
+      page_size: 10,
+      has_next: false,
+    });
+    listUsersMock.mockResolvedValue({
+      items: [{ id: 12, email: "picker@example.com", role: "ui_user" }],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+    listAccessAuditMock.mockResolvedValue({
+      items: [{
+        key: "12:rgw_account:101",
+        principal: { id: 12, email: "picker@example.com", full_name: null, role: "ui_user", is_active: true },
+        scope: "rgw_account",
+        target: { id: 101, name: "Inherited Account", identifier: "RGW-INH" },
+        rights: [{
+          code: "browser_portal",
+          sources: [{ kind: "group", group_id: 50, group_name: "ops-group" }],
+        }],
+      }],
+      total: 1,
+      page: 1,
+      page_size: 200,
+      has_next: false,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Resource access" }));
+    await screen.findByText("via UI group: ops-group");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add RGW Accounts" }));
+    expect(await screen.findByRole("checkbox", { name: "Inherited Account" })).toBeEnabled();
+  });
+
+  it("shows inherited browser-only connection access without the browser feature toggle", async () => {
+    generalSettingsState.browser_enabled = false;
+    generalSettingsState.browser_root_enabled = false;
+    listUsersMock.mockResolvedValue({
+      items: [{ id: 12, email: "browser-inherited@example.com", role: "ui_user" }],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+    listAccessAuditMock.mockResolvedValue({
+      items: [{
+        key: "12:s3_connection:222",
+        principal: { id: 12, email: "browser-inherited@example.com", full_name: null, role: "ui_user", is_active: true },
+        scope: "s3_connection",
+        target: { id: 222, name: "Browser Only Connection", identifier: null },
+        rights: [{
+          code: "browser_connection",
+          sources: [{ kind: "group", group_id: 50, group_name: "ops-group" }],
+        }],
+      }],
+      total: 1,
+      page: 1,
+      page_size: 200,
+      has_next: false,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Resource access" }));
+
+    const row = (await screen.findByText("Browser Only Connection")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByText("via UI group: ops-group")).toBeInTheDocument();
+    expect(within(row!).getByText("Browser access")).toBeInTheDocument();
+    expect(within(row!).getByRole("link", { name: "Edit UI group ops-group" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Browser" })).toBeInTheDocument();
   });
 
   it("renders associations with the shared sectioned summary", async () => {

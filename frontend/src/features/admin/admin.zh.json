@@ -482,8 +482,10 @@
   "Edit RGW account": "编辑 RGW 账户",
   "Edit RGW user": "编辑 RGW 用户",
   "Edit UI group": "编辑 UI 用户组",
+  "Edit UI group {name}": "编辑 UI 用户组 {name}",
   "Edit UI user": "编辑 UI 用户",
   "Edit connection · {name}": "编辑连接 · {name}",
+  "Edit group": "编辑用户组",
   "Edit S3 connection": "编辑 S3 连接",
   "Edit storage endpoint": "编辑存储端点",
   "Edit user": "编辑用户",
@@ -2044,5 +2046,7 @@
   "Resource access": "资源访问权限",
   "The catalogue is unavailable.": "目录不可用。",
   "User access": "用户访问权限",
-  "principals": "主体"
+  "principals": "主体",
+  "also via UI group: {name}": "也经由 UI 用户组：{name}",
+  "via UI group: {name}": "经由 UI 用户组：{name}"
 }

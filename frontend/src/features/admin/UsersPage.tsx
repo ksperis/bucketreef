@@ -18,6 +18,11 @@ import {
   updateUser,
   uploadUserAvatar,
 } from "../../api/users";
+import { listAccessAudit, type AccessAuditRow } from "../../api/accessAudit";
+import {
+  buildAdminInheritedAssociations,
+  type AdminInheritedAssociations,
+} from "./adminInheritedAssociations";
 import {
   isRecentWebAuthnVerificationCancelled,
   useRecentWebAuthnStepUp,
@@ -191,6 +196,7 @@ export default function UsersPage() {
   const [editForm, setEditForm] = useState<UpdateUserPayload>({});
   const [editModalTab, setEditModalTab] = useState<UserModalTab>("general");
   const editAssociations = useAdminUserAssociationEditorState();
+  const [editInheritedAssociations, setEditInheritedAssociations] = useState<AdminInheritedAssociations | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [authenticationBusy, setAuthenticationBusy] = useState(false);
@@ -475,9 +481,26 @@ export default function UsersPage() {
     () => emptyAdminUserEditorDraft({}),
   );
 
+  const loadEditInheritedAssociations = useCallback(async (userId: number) => {
+    try {
+      const rows: AccessAuditRow[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const response = await listAccessAudit({ user_id: userId, page, page_size: 200 });
+        rows.push(...response.items);
+        if (!response.has_next) break;
+      }
+      setEditInheritedAssociations(buildAdminInheritedAssociations(rows));
+    } catch {
+      // Inherited provenance is supplementary information; the editor keeps
+      // working with direct associations only when the audit cannot be loaded.
+      setEditInheritedAssociations(null);
+    }
+  }, []);
+
   const closeEditModal = () => {
     setShowEditModal(false);
     setEditingUser(null);
+    setEditInheritedAssociations(null);
     editAssociations.reset();
     setEditModalTab("general");
     setEditForm({});
@@ -653,6 +676,7 @@ export default function UsersPage() {
     }
     const nextEditForm = adminUserEditForm(user);
     setEditAttempted(false);
+    setEditInheritedAssociations(null);
     resetAssociationOptionSearches();
     setEditingUser(user);
     setEditForm(nextEditForm);
@@ -692,6 +716,7 @@ export default function UsersPage() {
     setActionError(null);
     setActionMessage(null);
     setShowEditModal(true);
+    void loadEditInheritedAssociations(user.id);
   };
 
   useOpenRequestedAdminPrincipal(principalEditRequest, users, startEdit);
@@ -741,6 +766,7 @@ export default function UsersPage() {
       };
       setEditingUser(updatedUser);
       setEditForm(savedForm);
+      void loadEditInheritedAssociations(updatedUser.id);
       editAssociations.clearPendingSelections();
       acceptEditDraft(buildAdminUserEditorDraft({
         form: savedForm,
@@ -1091,6 +1117,7 @@ export default function UsersPage() {
                 editor={editAssociations}
                 options={editAssociationOptions}
                 resources={associationEditorResources}
+                inheritedAssociations={editInheritedAssociations}
               />
             )}
 

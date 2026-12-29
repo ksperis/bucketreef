@@ -19,11 +19,32 @@ import type { AdminAccountAssociationsState } from "./AdminAccountAssociationsPa
 import AdminUnifiedAssociations, {
   type AdminUnifiedAssociationRow,
 } from "./AdminUnifiedAssociations";
-import { useUserI18n } from "./userMessage";
+import { useUserI18n, type UserText } from "./userMessage";
 import type { StorageAssociationKind } from "./useAdminStorageAssociationEditorState";
 import { buildRgwUserAssociationRows } from "./AdminRgwUserAssociationRows";
 import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
+import { associationSummaryText } from "./associationSummaryMessage";
+import { browserAccessModeLabel } from "./AssociationSummary";
+import type { AdminInheritedAssociation, AdminInheritedAssociations } from "./adminInheritedAssociations";
+import { buildInheritedAssociationRow, inheritedGroupBadges } from "./adminInheritedAssociationRows";
+
+function withGroupProvenance(
+  row: AdminUnifiedAssociationRow,
+  entry: AdminInheritedAssociation | undefined,
+  text: UserText,
+): AdminUnifiedAssociationRow {
+  if (!entry || entry.groups.length === 0) return row;
+  return {
+    ...row,
+    resource: (
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {row.resource}
+        {inheritedGroupBadges(entry, { also: true }, text)}
+      </span>
+    ),
+  };
+}
 
 type UserAssociationsTabsProps = {
   maxVisibleOptions: number;
@@ -34,6 +55,7 @@ type UserAssociationsTabsProps = {
   s3Users: AdminRgwUserAccessAssociationsState<S3UserMembership>;
   connections: AdminSimpleIdAssociationsState;
   openstack?: AdminSimpleIdAssociationsState;
+  inherited?: AdminInheritedAssociations | null;
   onOpenPicker: (kind: StorageAssociationKind) => void;
   onEnsureOptions: (kind: StorageAssociationKind) => void;
 };
@@ -47,10 +69,11 @@ export default function UserAssociationsTabs({
   s3Users,
   connections,
   openstack,
+  inherited,
   onOpenPicker,
   onEnsureOptions,
 }: UserAssociationsTabsProps) {
-  const { text } = useUserI18n();
+  const { locale, text } = useUserI18n();
   const { generalSettings } = useGeneralSettings();
   const showBrowser = useShowBrowserRights();
   const defaultAccess = defaultAccountAccessGrant();
@@ -61,7 +84,7 @@ export default function UserAssociationsTabs({
   const accountRows: AdminUnifiedAssociationRow[] = accountsEnabled
     ? accounts.selected.map((entry) => {
         const label = accounts.optionsById.get(entry.id)?.name ?? text("accountById", { id: entry.id });
-        return buildAccountAssociationRow({
+        const row = buildAccountAssociationRow({
           key: `account-${entry.id}`,
           label,
           resource: label,
@@ -75,20 +98,62 @@ export default function UserAssociationsTabs({
           showManagerRole,
           showPortalRole,
         });
+        return withGroupProvenance(row, inherited?.accounts.get(entry.id), text);
       })
     : [];
 
+  const inheritedAccountRows: AdminUnifiedAssociationRow[] = accountsEnabled && inherited
+    ? [...inherited.accounts.values()]
+        .filter((entry) => !accounts.selected.some((item) => item.id === entry.id))
+        .map((entry) => buildInheritedAssociationRow({
+          key: `inherited-account-${entry.id}`,
+          label: accounts.optionsById.get(entry.id)?.name ?? entry.label ?? text("accountById", { id: entry.id }),
+          typeLabel: text("rgwAccount"),
+          entry,
+          managerLabel: entry.manager ? associationSummaryText("accountAdministrator", locale) : null,
+          portalLabel: entry.portalRole
+            ? associationSummaryText(entry.portalRole === "portal_manager" ? "portalManager" : "portalUser", locale)
+            : null,
+          browserLabel: entry.browserMode && entry.browserMode !== "connection"
+            ? browserAccessModeLabel(entry.browserMode, locale)
+            : null,
+          text,
+        }))
+    : [];
+
+  const directS3UserIds = s3UsersEnabled
+    ? s3Users.selected.map((entry) => s3Users.adapter.getId(entry))
+    : [];
   const s3UserRows = s3UsersEnabled
     ? buildRgwUserAssociationRows(s3Users, {
         keyPrefix: "rgw-user",
         typeLabel: text("rgwUser"),
         removeLabel: text("remove"),
         fallbackLabel: (id) => text("userById", { id }),
-      })
+      }).map((row, index) => withGroupProvenance(row, inherited?.s3Users.get(directS3UserIds[index]), text))
     : [];
 
+  const inheritedS3UserRows: AdminUnifiedAssociationRow[] = s3UsersEnabled && inherited
+    ? [...inherited.s3Users.values()]
+        .filter((entry) => !directS3UserIds.includes(entry.id))
+        .map((entry) => buildInheritedAssociationRow({
+          key: `inherited-rgw-user-${entry.id}`,
+          label: s3Users.labelById.get(entry.id) ?? entry.label ?? text("userById", { id: entry.id }),
+          typeLabel: text("rgwUser"),
+          entry,
+          managerLabel: entry.manager ? text("access") : null,
+          browserLabel: entry.browserMode && entry.browserMode !== "connection"
+            ? browserAccessModeLabel(entry.browserMode, locale)
+            : null,
+          text,
+        }))
+    : [];
+
+  const directConnectionIds = connectionsEnabled
+    ? connectionAssociationIds(connections).filter((id) => showBrowser || connections.selected.includes(id))
+    : [];
   const connectionRows: AdminUnifiedAssociationRow[] = connectionsEnabled
-    ? connectionAssociationIds(connections).filter((id) => showBrowser || connections.selected.includes(id)).map((id) => ({
+    ? directConnectionIds.map((id) => withGroupProvenance({
         key: `connection-${id}`,
         resource: connections.labelById.get(id) ?? text("connectionById", { id }),
         type: text("s3Connection"),
@@ -103,7 +168,21 @@ export default function UserAssociationsTabs({
             {text("remove")}
           </ListActionButton>
         ),
-      }))
+      }, inherited?.connections.get(id), text))
+    : [];
+
+  const inheritedConnectionRows: AdminUnifiedAssociationRow[] = connectionsEnabled && inherited
+    ? [...inherited.connections.values()]
+        .filter((entry) => !directConnectionIds.includes(entry.id))
+        .map((entry) => buildInheritedAssociationRow({
+          key: `inherited-connection-${entry.id}`,
+          label: connections.labelById.get(entry.id) ?? entry.label ?? text("connectionById", { id: entry.id }),
+          typeLabel: text("s3Connection"),
+          entry,
+          managerLabel: entry.manager ? text("access") : null,
+          browserLabel: entry.browserMode ? associationSummaryText("browserAccess", locale) : null,
+          text,
+        }))
     : [];
 
   const openStackRows: AdminUnifiedAssociationRow[] = openstack
@@ -217,7 +296,15 @@ export default function UserAssociationsTabs({
     );
   }
 
-  const rows = [...accountRows, ...s3UserRows, ...connectionRows, ...openStackRows];
+  const rows = [
+    ...accountRows,
+    ...inheritedAccountRows,
+    ...s3UserRows,
+    ...inheritedS3UserRows,
+    ...connectionRows,
+    ...inheritedConnectionRows,
+    ...openStackRows,
+  ];
   return (
     <AdminUnifiedAssociations
       title={text("resourceAccess")}

@@ -128,6 +128,9 @@ vi.mock("../../api/groups", () => ({
   deleteGroupAvatar: vi.fn(),
 }));
 vi.mock("../../api/openstack", () => ({ listAdminOpenStackClouds: async () => [] }));
+vi.mock("../../api/accessAudit", () => ({
+  listAccessAudit: async () => ({ items: [], total: 0, page: 1, page_size: 200, has_next: false }),
+}));
 vi.mock("../../api/security", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAdminUserSecurity: async () => ({

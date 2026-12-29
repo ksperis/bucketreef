@@ -460,8 +460,10 @@
   "Edit RGW account": "RGW-Konto bearbeiten",
   "Edit RGW user": "RGW-Benutzer bearbeiten",
   "Edit UI group": "UI-Gruppe bearbeiten",
+  "Edit UI group {name}": "UI-Gruppe {name} bearbeiten",
   "Edit UI user": "UI-Benutzer bearbeiten",
   "Edit connection · {name}": "Verbindung bearbeiten · {name}",
+  "Edit group": "Gruppe bearbeiten",
   "Edit S3 connection": "S3-Verbindung bearbeiten",
   "Edit storage endpoint": "Speicherendpunkt bearbeiten",
   "Edit user": "Benutzer bearbeiten",
@@ -2073,5 +2075,7 @@
   "Resource access": "Ressourcenzugriff",
   "The catalogue is unavailable.": "Der Katalog ist nicht verfügbar.",
   "User access": "Benutzerzugriff",
-  "principals": "Prinzipale"
+  "principals": "Prinzipale",
+  "also via UI group: {name}": "auch via UI-Gruppe: {name}",
+  "via UI group: {name}": "via UI-Gruppe: {name}"
 }

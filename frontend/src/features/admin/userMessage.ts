@@ -42,6 +42,10 @@ const userMessage = {
   openStack: m("OpenStack", "OpenStack"),
   cloud: m("Cloud", "云"),
   linkedCount: m("{count} linked", "已关联 {count} 项"),
+  viaUiGroup: m("via UI group: {name}", "经由 UI 用户组：{name}"),
+  alsoViaUiGroup: m("also via UI group: {name}", "也经由 UI 用户组：{name}"),
+  editGroup: m("Edit group", "编辑用户组"),
+  editGroupAria: m("Edit UI group {name}", "编辑 UI 用户组 {name}"),
   groupById: m("Group #{id}", "用户组 #{id}"),
   userById: m("User #{id}", "用户 #{id}"),
   accountById: m("S3Account #{id}", "S3 账户 #{id}"),
@@ -148,7 +152,7 @@ const userMessage = {
 } as const;
 
 type UserMessageKey = keyof typeof userMessage;
-type UserText = (key: UserMessageKey, values?: Record<string, string | number>) => string;
+export type UserText = (key: UserMessageKey, values?: Record<string, string | number>) => string;
 
 export function useUserI18n() {
   const { locale, t } = useI18n();
