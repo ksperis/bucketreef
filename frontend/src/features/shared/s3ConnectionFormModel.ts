@@ -13,7 +13,7 @@ import type {
 } from "../../api/s3ConnectionsAdmin";
 import type { S3CredentialsValidationPayload } from "../../api/s3CredentialsValidation";
 import type { StorageEndpointPublic } from "../../api/storageEndpoints";
-import { connectionFeatureOverrides } from "../../api/featureOverrides";
+import type { ConnectionFeatureOverrides } from "../../api/featureOverrides";
 import { parsePositiveInteger } from "../../utils/numbers";
 import {
   canonicalizeUiTags,
@@ -61,7 +61,7 @@ export type EditAdminS3ConnectionForm = {
   region: string;
   force_path_style: boolean;
   verify_tls: boolean;
-  allow_activity_history: boolean | null;
+  feature_overrides: Required<ConnectionFeatureOverrides>;
 };
 
 export type PrivateConnectionDraft = {
@@ -464,9 +464,7 @@ export function prepareUpdateAdminS3ConnectionPayload({
       rgw_user_uid: form.rgw_user_uid.trim() || null,
       rgw_tenant: form.rgw_user_uid.trim() ? form.rgw_tenant.trim() : null,
       rgw_account_id: form.rgw_account_id.trim() || null,
-      feature_overrides: connectionFeatureOverrides({
-        allow_activity_history: form.allow_activity_history,
-      }),
+      feature_overrides: form.feature_overrides,
       ...(accessKeyId && secretAccessKey
         ? {
             credentials: {

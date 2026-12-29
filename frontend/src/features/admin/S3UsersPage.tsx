@@ -153,6 +153,9 @@ export default function S3UsersPage() {
 
   const [editingUser, setEditingUser] = useState<S3User | null>(null);
   const [editForm, setEditForm] = useState(emptyAdminS3UserForm);
+  const updateEditFeature = (key: keyof typeof editForm.feature_overrides, value: boolean | null) => {
+    setEditForm(current => ({ ...current, feature_overrides: { ...current.feature_overrides, [key]: value } }));
+  };
   const [editError, setEditError] = useState<string | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editDetailLoading, setEditDetailLoading] = useState(false);
@@ -1005,16 +1008,16 @@ export default function S3UsersPage() {
             {showEditSettingsTab && (
               <div className="settings-stack">
                 <SettingsSection title={adminText("Services and monitoring")} description={adminText("RGW User-specific overrides for shared Manager services.")} presentation="compact">
-                  <FeatureOverrideField title={adminText("Bucket composition statistics")} value={editForm.allow_bucket_usage_stats}
+                  <FeatureOverrideField title={adminText("Bucket composition statistics")} value={editForm.feature_overrides.bucket_usage_stats}
                     policy={generalSettings.project_feature_policies.bucket_usage_stats} disabled={editBusy}
                     triState
                     description={adminText("Controls bucket composition statistics for this RGW User in Manager.")}
-                    onChange={value => setEditForm(prev => ({ ...prev, allow_bucket_usage_stats: value }))} />
-                  <FeatureOverrideField title={adminText("Automatic bucket composition collection")} value={editForm.allow_bucket_usage_stats_collection}
+                    onChange={value => updateEditFeature("bucket_usage_stats", value)} />
+                  <FeatureOverrideField title={adminText("Automatic bucket composition collection")} value={editForm.feature_overrides.bucket_usage_stats_collection}
                     policy={generalSettings.project_collection_policies.bucket_usage_stats} disabled={editBusy}
                     triState
                     description={adminText("Controls scheduled refreshes for this RGW User. Bucket composition statistics must also be enabled.")}
-                    onChange={value => setEditForm(prev => ({ ...prev, allow_bucket_usage_stats_collection: value }))} />
+                    onChange={value => updateEditFeature("bucket_usage_stats_collection", value)} />
                 </SettingsSection>
                 <SettingsSection title={adminText("Limits")} description={adminText("Leave empty to clear a limit.")} presentation="compact">
                   <div className="settings-fields" data-rgw-limits>
@@ -1035,10 +1038,10 @@ export default function S3UsersPage() {
             {showEditManagerTab && (
               <AdminManagerFeatureOverrides
                 resource="user"
-                value={editForm}
+                value={editForm.feature_overrides}
                 disabled={editBusy}
                 bucketQuotaAvailable={editingEndpointCanWriteBuckets}
-                onChange={(key, value) => setEditForm((current) => ({ ...current, [key]: value }))}
+                onChange={updateEditFeature}
               />
             )}
                 </SettingsForm>

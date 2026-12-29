@@ -21,18 +21,17 @@ This is different from:
 - Access to `/manager`.
 - The selected Manager context is a managed S3 User context, not an RGW account
   or S3 connection.
-- The Manager feature policy `ceph_s3_user_keys` is not `disabled`.
 - The UI user has effective direct or group access to the selected S3 User
   context.
-- The S3 User record has `allow_access_key_management=true`.
+- The Manager policy `ceph_s3_user_keys` enables key management for the selected
+  RGW User. With the default `targeted` policy, set **Ceph S3 User keys** to
+  Enabled in the user's Admin Manager settings (`feature_overrides.ceph_s3_user_keys=true`).
 - The endpoint is a Ceph-compatible endpoint with Admin Ops credentials
   available.
-- Optional names and notes additionally require the Manager feature policy
-  `access_key_metadata` to be available and the selected S3 User record to
-  have `allow_access_key_metadata=true`.
-- Optional expiration additionally requires the Manager feature policy
-  `access_key_expiration` to be available, scheduled jobs to be enabled,
-  and the selected S3 User record to have `allow_access_key_expiration=true`.
+- Optional names, notes and expiration require the effective `access_key_metadata`
+  and `access_key_expiration` policies, respectively. With a `targeted` policy,
+  enable the matching resource override in the Admin Manager settings.
+  Expiration also requires scheduled jobs.
 
 ## Steps
 
@@ -76,8 +75,7 @@ client check confirms the expected storage behavior.
 
 Check the selected Manager context first. The page is available only for S3 User
 contexts. Then check the global Manager setting, the effective S3 User context
-assignment, the S3 User
-`allow_access_key_management` flag, endpoint provider, and Ceph Admin Ops
+assignment, the **Ceph S3 User keys** override, the endpoint provider, and Admin Ops
 credentials.
 
 ## Limits / feature flags
@@ -104,14 +102,14 @@ credentials.
 
 !!! note
     Access-key names and notes are local BucketReef metadata. They are not sent
-    to Ceph RGW and do not alter the credential. The global feature is enabled by default on new deployments; the S3
-    User opt-in remains disabled by default, independently of key management. Turning
+    to Ceph RGW and do not alter the credential. The default `targeted` policy
+    requires an explicit S3 User opt-in independently of key management. Turning
     either metadata gate off hides saved metadata but keeps it persisted so it
     becomes visible again if the feature is re-enabled.
 
 !!! note
-    Access-key expiration is enabled globally by default on new deployments,
-    but requires a separate resource opt-in because it changes provider state. BucketReef stores the schedule locally, then the scheduler disables
+    Access-key expiration defaults to `targeted` because it changes provider
+    state. BucketReef stores the schedule locally, then the scheduler disables
     the individual RGW key in Ceph when the time is reached. Under normal
     operation enforcement occurs within about one minute. The key list keeps
     the provider **Active / Inactive** state separate from the expiration state;

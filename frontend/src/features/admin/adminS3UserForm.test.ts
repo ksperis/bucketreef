@@ -56,31 +56,33 @@ describe("adminS3UserForm", () => {
       quota_max_size_value: "512",
       quota_max_size_unit: "MiB",
       quota_max_objects: "42",
-      allow_access_key_management: true,
     }));
+    expect(form.feature_overrides).toMatchObject({ ceph_s3_user_keys: true, activity_history: null });
     expect(form.user_links).toEqual([
       { user_id: 7, manager_access: true, allow_manager_browser_data_access: true },
     ]);
   });
 
   it("builds a privilege-aware update payload from canonical association links", () => {
+    const baseline = emptyAdminS3UserForm();
     const form: ReturnType<typeof emptyAdminS3UserForm> = {
-      ...emptyAdminS3UserForm(),
+      ...baseline,
       name: "Updated",
       quota_max_size_value: "2",
       quota_max_size_unit: "GiB",
       quota_max_objects: "100",
-      allow_bucket_quota_management: true,
-      allow_bucket_usage_stats: true,
-      allow_bucket_usage_stats_collection: false,
+      feature_overrides: {
+        ...baseline.feature_overrides,
+        bucket_quota_management: true,
+        bucket_usage_stats: true,
+        bucket_usage_stats_collection: false,
+      },
       user_links: [{
         user_id: 7,
         manager_access: true,
         allow_manager_browser_data_access: true,
       }],
     };
-
-    const baseline = emptyAdminS3UserForm();
 
     expect(adminS3UserPayload(form, baseline, true, true, false)).toEqual({
       name: "Updated",

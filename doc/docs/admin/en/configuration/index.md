@@ -319,8 +319,8 @@ Managed from Admin UI:
   controls whether Manager and Portal can read snapshots and launch manual recalculations. The separate
   `general.project_collection_policies.bucket_usage_stats` controls scheduled refreshes and defaults to
   `targeted`, so upgrades do not automatically start large RGW scans. Each RGW Account or RGW User can override the
-  two decisions independently with `allow_bucket_usage_stats` and
-  `allow_bucket_usage_stats_collection`. Automatic collection requires both effective policies to be enabled;
+  two decisions independently with `feature_overrides.bucket_usage_stats` and
+  `feature_overrides.bucket_usage_stats_collection`. Automatic collection requires both effective policies to be enabled;
   it refreshes only missing snapshots or snapshots at least 24 hours old for opted-in Manager contexts, with at most two bucket scans in
   parallel.
 - Browser sub-flags (`browser_root_enabled`, `browser_manager_enabled`, `browser_portal_enabled`, `browser_ceph_admin_enabled`).
@@ -332,8 +332,7 @@ Managed from Admin UI:
   optional access-key expiration (`manager.feature_policies.access_key_expiration`),
   and migration parallelism. Manager Browser data access defaults to `disabled`.
   The policy controls automatic access for all eligible administrators together
-  with the nullable per-resource
-  `allow_manager_browser_data_access_for_all_admins` override. `targeted`
+  with the per-resource `feature_overrides.manager_browser_data_access` entry. `targeted`
   requires a resource override of `true`, while `default_on` enables automatic
   access unless the resource override is `false`. Automatic RGW Account access
   uses the Account root identity and automatic RGW User access reuses the same
@@ -346,22 +345,20 @@ Managed from Admin UI:
   provider-side RGW data-plane auditing when object-level attribution is required.
   RGW multisite endpoint switching for RGW Accounts and RGW Users uses one shared
   `manager.feature_policies.rgw_multisite_endpoint_switching` policy, which defaults
-  to `targeted`. Each RGW Account or RGW User has an independent nullable
-  `allow_multisite_endpoint_switching` override. The effective resource grant is
+  to `targeted`. Each RGW Account or RGW User can set an independent
+  `feature_overrides.rgw_multisite_endpoint_switching` entry. The effective resource grant is
   resolved from that shared policy and the selected resource override, then combined
   additively with the UI User/UI Group multisite grant. S3 Connections do not use
   the resource policy and remain governed by the UI User/UI Group grant only.
-  Cost estimation defaults to `targeted` and requires `allow_cost_estimation=true`
+  Cost estimation defaults to `targeted` and then requires `feature_overrides.cost_estimation=true`
   on an eligible persisted RGW Account or RGW User before Manager shows the
   **Costs** tab in **Usage & Metrics**. S3 Connection contexts are not Cost
   subjects and therefore do not expose that tab.
-  Access-key names and notes are enabled globally by default on new deployments and require a separate
-  resource opt-in: `allow_access_key_metadata=true` on each RGW Account or S3
-  User where Manager should expose the BucketReef-only metadata.
-  Access-key expiration is also enabled globally by default and requires
-  `allow_access_key_expiration=true` on each eligible RGW Account or S3 User.
-  Both resource opt-ins remain disabled by default. Explicitly saved global
-  settings are preserved. Expiration additionally depends on scheduled jobs; the Compose scheduler runs
+  Access-key names and notes and access-key expiration default to `targeted`.
+  With that policy, set `feature_overrides.access_key_metadata` or
+  `feature_overrides.access_key_expiration` to `true` on each eligible RGW Account or
+  RGW User. An absent key inherits the selected platform policy. Expiration
+  additionally depends on scheduled jobs; the Compose scheduler runs
   `ACCESS_KEY_EXPIRATION_CRON_SCHEDULE` every minute by default, while Helm uses
   `accessKeyExpirationCronJob`. Disabling an opt-in does not cancel expirations
   that were already scheduled.

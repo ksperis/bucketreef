@@ -166,7 +166,7 @@ describe("s3ConnectionFormModel", () => {
       region: "",
       force_path_style: false,
       verify_tls: true,
-      allow_activity_history: null,
+      feature_overrides: { activity_history: null },
     };
     expect(
       buildEditAdminS3ConnectionBaseline({
@@ -336,7 +336,7 @@ describe("s3ConnectionFormModel", () => {
         region: " eu-west-3 ",
         force_path_style: true,
         verify_tls: false,
-        allow_activity_history: true,
+        feature_overrides: { activity_history: true },
       },
       linkedGroupIds: [8, 3, 8, -1],
       linkedUserIds: [11, 7, 11, 0],
@@ -386,7 +386,7 @@ describe("s3ConnectionFormModel", () => {
         region: "",
         force_path_style: false,
         verify_tls: true,
-        allow_activity_history: null,
+        feature_overrides: { activity_history: null },
       },
       linkedGroupIds: [],
       linkedUserIds: [],
@@ -412,7 +412,7 @@ describe("s3ConnectionFormModel", () => {
           region: "",
           force_path_style: false,
           verify_tls: true,
-          allow_activity_history: null,
+          feature_overrides: { activity_history: null },
         },
         linkedGroupIds: [],
         linkedUserIds: [],

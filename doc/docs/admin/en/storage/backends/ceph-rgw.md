@@ -40,8 +40,8 @@ Ceph RGW is a primary target, especially when RGW Accounts are available.
   detected service can still be disabled in the endpoint configuration; a service that
   is not detected as available remains read-only in the UI.
 - In the advanced restricted profile, give Admin Ops `buckets=write` only when
-  Manager bucket quota management is enabled. The per-account or per-user
-  `allow_bucket_quota_management` grant authorizes a BucketReef target; it does
+   Manager bucket quota management is enabled. The per-account or per-user
+   `feature_overrides.bucket_quota_management` entry configures the feature for the target; it does
   not add capabilities to the RGW service identity.
 - If the S3 endpoint URL is not the RGW Admin Ops URL, configure the dedicated
   Admin endpoint override instead of relying on the S3 endpoint as a fallback.

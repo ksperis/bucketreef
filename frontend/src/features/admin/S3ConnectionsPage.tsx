@@ -57,7 +57,6 @@ import {
   type EditAdminS3ConnectionForm,
   type S3ConnectionEndpointMode,
 } from "../shared/s3ConnectionFormModel";
-import { connectionFeatureFields } from "../../api/featureOverrides";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { useSettingsBaseline } from "../../components/settings/useSettingsDraft";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
@@ -167,7 +166,7 @@ export default function S3ConnectionsPage() {
     region: "",
     force_path_style: false,
     verify_tls: true,
-    allow_activity_history: null,
+    feature_overrides: { activity_history: null },
   });
   const [editCredentials, setEditCredentials] = useState({
     access_key_id: "",
@@ -481,7 +480,7 @@ export default function S3ConnectionsPage() {
       region: conn.region || "",
       force_path_style: conn.force_path_style,
       verify_tls: conn.verify_tls,
-      allow_activity_history: connectionFeatureFields(conn.feature_overrides).allow_activity_history,
+      feature_overrides: { activity_history: conn.feature_overrides.activity_history ?? null },
     };
     const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.manager_access).map((user) => user.id));
     const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.manager_access).map((group) => group.id));
@@ -777,11 +776,11 @@ export default function S3ConnectionsPage() {
                 <SettingsSection title={adminText("Activity history")} presentation="compact">
                   <FeatureOverrideField
                     title={adminText("Manager activity history")}
-                    value={editForm.allow_activity_history}
+                    value={editForm.feature_overrides.activity_history}
                     policy={generalSettings.manager_feature_policies.activity_history}
                     disabled={editBusy}
                     help={adminText("Shows control and configuration actions performed through this shared Manager connection. It does not include S3 object access logs.")}
-                    onChange={(value) => setEditForm((current) => ({ ...current, allow_activity_history: value }))}
+                    onChange={(value) => setEditForm((current) => ({ ...current, feature_overrides: { activity_history: value } }))}
                   />
                 </SettingsSection>
               </>

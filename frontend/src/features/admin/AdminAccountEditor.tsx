@@ -130,6 +130,10 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
     form.setDraft(current => ({ ...current, [key]: value }));
     setSaved(false);
   };
+  const updateFeature = (key: keyof AdminAccountForm["feature_overrides"], value: boolean | null) => {
+    form.setDraft(current => ({ ...current, feature_overrides: { ...current.feature_overrides, [key]: value } }));
+    setSaved(false);
+  };
   const save = async (event: FormEvent<HTMLFormElement>) => {
     setAttempted(true);
     setError(null);
@@ -281,16 +285,16 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
             <div hidden={tab !== "settings"}>
               <div className="settings-stack">
                 <SettingsSection title={adminText("Services and monitoring")} description={adminText("Account-specific overrides for shared project services.")} presentation="compact">
-                  <FeatureOverrideField title={adminText("Bucket composition statistics")} value={form.draft.allow_bucket_usage_stats}
+                  <FeatureOverrideField title={adminText("Bucket composition statistics")} value={form.draft.feature_overrides.bucket_usage_stats}
                     policy={generalSettings.project_feature_policies.bucket_usage_stats} disabled={controller.locked}
                     triState
                     description={adminText("Provides detailed bucket composition statistics in Manager and Portal.")}
-                    onChange={value => update("allow_bucket_usage_stats", value)} />
-                  <FeatureOverrideField title={adminText("Automatic bucket composition collection")} value={form.draft.allow_bucket_usage_stats_collection}
+                    onChange={value => updateFeature("bucket_usage_stats", value)} />
+                  <FeatureOverrideField title={adminText("Automatic bucket composition collection")} value={form.draft.feature_overrides.bucket_usage_stats_collection}
                     policy={generalSettings.project_collection_policies.bucket_usage_stats} disabled={controller.locked}
                     triState
                     description={adminText("Controls scheduled refreshes for this account. Bucket composition statistics must also be enabled.")}
-                    onChange={value => update("allow_bucket_usage_stats_collection", value)} />
+                    onChange={value => updateFeature("bucket_usage_stats_collection", value)} />
                 </SettingsSection>
                 <SettingsSection title={adminText("Limits")} description={adminText("Leave empty to clear a limit.")} presentation="compact">
                   <div className="settings-fields md:grid-cols-2" data-rgw-limits>
@@ -312,10 +316,10 @@ function LoadedAccountEditor({ account, canManageManagerFeatures, onClose, onSav
             {canManageManagerFeatures && <div hidden={tab !== "manager"}>
               <AdminManagerFeatureOverrides
                 resource="account"
-                value={form.draft}
+                value={form.draft.feature_overrides}
                 disabled={controller.locked}
                 bucketQuotaAvailable={allowBucketQuotas}
-                onChange={update}
+                onChange={updateFeature}
               />
             </div>}
           </SettingsForm>

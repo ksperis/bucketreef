@@ -10,7 +10,7 @@ import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../..
 import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { adminNumericLimitChanges } from "./adminLimitForm";
 import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
-import { userFeatureFields, userFeatureOverrides } from "../../api/featureOverrides";
+import { nativeFeatureOverridePayload, userFeatureDraft } from "../../api/featureOverrides";
 
 export function emptyAdminS3UserForm() {
   return {
@@ -24,17 +24,7 @@ export function emptyAdminS3UserForm() {
     quota_max_size_unit: "GiB" as QuotaSizeUnit,
     quota_max_objects: "",
     max_buckets: "",
-    allow_bucket_quota_management: null as boolean | null,
-    allow_access_key_management: null as boolean | null,
-    allow_access_key_metadata: null as boolean | null,
-    allow_access_key_expiration: null as boolean | null,
-    allow_activity_history: null as boolean | null,
-    allow_rgw_usage_metrics: null as boolean | null,
-    allow_cost_estimation: null as boolean | null,
-    allow_bucket_usage_stats: null as boolean | null,
-    allow_bucket_usage_stats_collection: null as boolean | null,
-    allow_multisite_endpoint_switching: null as boolean | null,
-    allow_manager_browser_data_access_for_all_admins: null as boolean | null,
+    feature_overrides: userFeatureDraft(),
   };
 }
 
@@ -97,7 +87,7 @@ export function adminS3UserForm(user: S3User): AdminS3UserForm {
     quota_max_size_unit: quota.unit,
     quota_max_objects: user.quota_max_objects == null ? "" : String(user.quota_max_objects),
     max_buckets: user.max_buckets == null ? "" : String(user.max_buckets),
-    ...userFeatureFields(user.feature_overrides),
+    feature_overrides: userFeatureDraft(user.feature_overrides),
   };
 }
 
@@ -116,7 +106,7 @@ export function adminS3UserPayload(
     tags: normalizeUiTags(form.tags),
     user_links: editableRgwUserLinks(form.user_links, browserVisible).map((link) => ({ ...link })),
     group_links: editableRgwUserLinks(form.group_links, browserVisible).map((link) => ({ ...link })),
-    feature_overrides: userFeatureOverrides(form, canManageManagerFeatures),
+    feature_overrides: nativeFeatureOverridePayload(form.feature_overrides, canManageManagerFeatures),
     ...(allowQuotaUpdates ? adminQuotaChanges(form, baseline) : {}),
     ...(allowLimitUpdates ? adminNumericLimitChanges(form, baseline, ["max_buckets"]) : {}),
   };

@@ -6,7 +6,7 @@ import type {
   updateS3Account,
 } from "../../api/accounts";
 import { canonicalizeUiTags, normalizeUiTags, type UiTagDefinition } from "../../utils/uiTags";
-import { accountFeatureFields, accountFeatureOverrides } from "../../api/featureOverrides";
+import { accountFeatureDraft, nativeFeatureOverridePayload } from "../../api/featureOverrides";
 import { adminQuotaChanges, buildAdminQuotaSizeEditorValue } from "./adminQuotaForm";
 import { adminNumericLimitChanges } from "./adminLimitForm";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
@@ -55,7 +55,7 @@ export function adminAccountForm(account: S3Account) {
     max_users: account.max_users == null ? "" : String(account.max_users),
     max_roles: account.max_roles == null ? "" : String(account.max_roles),
     max_groups: account.max_groups == null ? "" : String(account.max_groups),
-    ...accountFeatureFields(account.feature_overrides),
+    feature_overrides: accountFeatureDraft(account.feature_overrides),
     user_links: account.user_links.map<AccountUserLink>(link => ({ ...link })),
     group_links: account.group_links.map<AccountGroupLink>(link => ({ ...link })),
   };
@@ -101,7 +101,7 @@ export function adminAccountPayload(
       allow_manager_browser_data_access,
       browser_mode,
     })),
-    feature_overrides: accountFeatureOverrides(draft, canManageManagerFeatures),
+    feature_overrides: nativeFeatureOverridePayload(draft.feature_overrides, canManageManagerFeatures),
     ...(allowQuotaUpdates ? adminQuotaChanges(draft, baseline) : {}),
     ...(allowLimitUpdates ? adminNumericLimitChanges(
       draft,

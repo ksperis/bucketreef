@@ -2117,7 +2117,8 @@ Admin `credentials` field when no rotation is requested.
 
 `null` remains intentional for fields with clear/detach/inherit semantics:
 `storage_endpoint_id`, `provider_hint`, `region`, RGW identity fields, and the
-Admin `allow_activity_history` override.
+Admin activity-history override (`feature_overrides.activity_history` after
+[migration `0301`](#json-feature-overrides)).
 
 Deploy the backend and bundled frontend together. No database migration is
 required.
