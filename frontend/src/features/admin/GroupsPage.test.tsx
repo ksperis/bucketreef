@@ -408,6 +408,52 @@ describe("GroupsPage", () => {
     expect(listS3ConnectionsMock).not.toHaveBeenCalled();
   });
 
+  it("labels browser-only group associations without manager roles", async () => {
+    generalSettingsState.portal_enabled = true;
+    listGroupsMock.mockResolvedValue({
+      items: [
+        {
+          id: 51,
+          name: "browser-group",
+          description: null,
+          can_access_ceph_admin: false,
+          can_access_storage_ops: false,
+          manager_tool_access: {
+            bucket_compare: false,
+            bucket_integrity_check: false,
+            bucket_migration: false,
+            feature_rules: false,
+          },
+          user_details: [],
+          account_links: [{
+            account_id: 98,
+            name: "browser-account",
+            rgw_account_id: "RGW-BROWSER",
+            manager_role: null,
+            portal_role: null,
+            browser_mode: "personal_iam",
+          }],
+          s3_user_links: [{ s3_user_id: 87, name: "browser-rgw-user", manager_access: false, allow_manager_browser_data_access: false, browser_mode: "shared_key" }],
+          s3_connection_details: [{ id: 76, name: "browser-connection", manager_access: false, browser_access: true }],
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    const associations = await screen.findByLabelText("3 linked associations");
+    expect(associations).toHaveAccessibleDescription(
+      "Linked associations (3)\nRGW account: browser-account — Roles: Browser · Personal IAM access\nRGW user: browser-rgw-user — Roles: Browser · Shared key access\nS3 connection: browser-connection — Roles: Browser access",
+    );
+    expect(screen.getByLabelText("1 accounts")).toBeInTheDocument();
+    expect(screen.getByLabelText("1 rgw users")).toBeInTheDocument();
+    expect(screen.getByLabelText("1 s3 connections")).toBeInTheDocument();
+  });
+
   it("limits visible member avatars and reports hidden members", async () => {
     const members = Array.from({ length: 7 }, (_, index) => ({
       id: index + 1,

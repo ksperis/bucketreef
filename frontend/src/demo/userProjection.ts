@@ -1,16 +1,30 @@
 import type {
   EffectiveAccountMembership,
+  EffectiveBrowserAccountLink,
+  EffectiveBrowserS3Connection,
+  EffectiveBrowserS3User,
   EffectiveUserAccess,
   ManagerToolAccess,
   User,
   UserSummary,
   UiPrincipalStorageAssociationsOut,
 } from "../api/users";
+import type { AccountBrowserMode, S3UserBrowserMode } from "../api/accountAccess";
 import type { UiGroup } from "../api/groups";
 import { resolveDemoAccountGrant } from "./http";
 import { resolveDemoAccountManagerBrowserAccess } from "./managerBrowserAccess";
 import { demoS3UserResources } from "./s3Users";
 import { demoGroupsForUser, settings, type DemoGroup, type DemoState, type DemoUser } from "./state";
+
+const ACCOUNT_BROWSER_MODE_PRIORITY: Record<AccountBrowserMode, number> = {
+  portal: 1,
+  personal_iam: 2,
+  account_root: 3,
+};
+const S3_USER_BROWSER_MODE_PRIORITY: Record<S3UserBrowserMode, number> = {
+  personal_key: 1,
+  shared_key: 2,
+};
 
 const MANAGER_TOOLS = [
   "bucket_compare",
@@ -130,6 +144,63 @@ function effectiveConnectionDetails(state: DemoState, user: DemoUser) {
     .sort((left, right) => left.id - right.id);
 }
 
+function effectiveBrowserAccountLinks(state: DemoState, user: DemoUser): EffectiveBrowserAccountLink[] {
+  const modesByAccount = new Map<number, AccountBrowserMode>();
+  const consider = (accountId: number, mode: AccountBrowserMode | null | undefined) => {
+    if (!mode) return;
+    const current = modesByAccount.get(accountId);
+    if (!current || ACCOUNT_BROWSER_MODE_PRIORITY[mode] > ACCOUNT_BROWSER_MODE_PRIORITY[current]) {
+      modesByAccount.set(accountId, mode);
+    }
+  };
+  for (const link of user.account_links ?? []) consider(link.account_id, link.browser_mode);
+  for (const group of demoGroupsForUser(state, user.id)) {
+    for (const link of group.account_links ?? []) consider(link.account_id, link.browser_mode);
+  }
+  return [...modesByAccount.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([accountId, browserMode]) => ({
+      account_id: accountId,
+      name: state.accounts.find(account => account.id === accountId)?.name ?? `Account #${accountId}`,
+      browser_mode: browserMode,
+    }));
+}
+
+function effectiveBrowserS3UserDetails(state: DemoState, user: DemoUser): EffectiveBrowserS3User[] {
+  const modesByUser = new Map<number, S3UserBrowserMode>();
+  const consider = (s3UserId: number, mode: S3UserBrowserMode | null | undefined) => {
+    if (!mode) return;
+    const current = modesByUser.get(s3UserId);
+    if (!current || S3_USER_BROWSER_MODE_PRIORITY[mode] > S3_USER_BROWSER_MODE_PRIORITY[current]) {
+      modesByUser.set(s3UserId, mode);
+    }
+  };
+  for (const link of user.s3_user_links ?? []) consider(link.s3_user_id, link.browser_mode);
+  for (const group of demoGroupsForUser(state, user.id)) {
+    for (const link of group.s3_user_links ?? []) consider(link.s3_user_id, link.browser_mode);
+  }
+  const names = new Map(demoS3UserResources(state).map(rgwUser => [rgwUser.id, rgwUser.name]));
+  return [...modesByUser.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([s3UserId, browserMode]) => ({
+      id: s3UserId,
+      name: names.get(s3UserId) ?? `S3 User #${s3UserId}`,
+      browser_mode: browserMode,
+    }));
+}
+
+function effectiveBrowserConnectionDetails(state: DemoState, user: DemoUser): EffectiveBrowserS3Connection[] {
+  const groupIds = new Set(demoGroupsForUser(state, user.id).map(group => group.id));
+  return state.connections
+    .filter(connection => connection.is_shared)
+    .flatMap(connection => {
+      const links = [...connection.user_details.filter(member => member.id === user.id),
+        ...connection.group_details.filter(group => groupIds.has(group.id))];
+      return links.some(link => link.browser_access) ? [{ id: connection.id, name: connection.name }] : [];
+    })
+    .sort((left, right) => left.id - right.id);
+}
+
 function demoEffectiveAccess(state: DemoState, user: DemoUser): EffectiveUserAccess {
   const groups = demoGroupsForUser(state, user.id);
   const roleSupportsTools = user.role !== "ui_none";
@@ -162,6 +233,9 @@ function demoEffectiveAccess(state: DemoState, user: DemoUser): EffectiveUserAcc
     account_links: effectiveAccountLinks(state, user),
     s3_user_details: effectiveS3UserDetails(state, user),
     s3_connection_details: effectiveConnectionDetails(state, user),
+    browser_account_links: effectiveBrowserAccountLinks(state, user),
+    browser_s3_user_details: effectiveBrowserS3UserDetails(state, user),
+    browser_s3_connection_details: effectiveBrowserConnectionDetails(state, user),
   };
 }
 

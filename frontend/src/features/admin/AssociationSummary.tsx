@@ -4,8 +4,10 @@ import type { FocusEvent, ReactNode } from "react";
 import type { UiGroupAvatarDescriptor } from "../../api/groups";
 import type { UserAvatarDescriptor } from "../../api/users";
 import type {
+  AccountBrowserMode,
   ManagerAccountRole,
   PortalAccountRole,
+  S3UserBrowserMode,
 } from "../../api/accountAccess";
 import type { UiRole } from "../../api/users";
 import GroupAvatar from "../../components/GroupAvatar";
@@ -13,6 +15,7 @@ import UserAvatar from "../../components/UserAvatar";
 import AnchoredPortalMenu from "../../components/ui/AnchoredPortalMenu";
 import { buildAdminPrincipalEditHref } from "./adminPrincipalEditLink";
 import type { UiLanguage } from "../../components/language";
+import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
 import { associationSummaryRoleText, associationSummaryText, useAssociationSummaryI18n } from "./associationSummaryMessage";
 
 export type AssociationChipItem = {
@@ -23,6 +26,7 @@ export type AssociationChipItem = {
 export type AssociationAccountItem = AssociationChipItem & {
   manager_role?: ManagerAccountRole | null;
   portal_role?: PortalAccountRole | null;
+  browser_mode?: AccountBrowserMode | null;
 };
 
 export type AssociationPrincipalItem = {
@@ -33,6 +37,8 @@ export type AssociationPrincipalItem = {
   avatar?: UserAvatarDescriptor | UiGroupAvatarDescriptor | null;
   manager_role?: ManagerAccountRole | null;
   portal_role?: PortalAccountRole | null;
+  browser_mode?: AccountBrowserMode | S3UserBrowserMode | null;
+  browser_access?: boolean | null;
   role_labels?: string[];
 };
 
@@ -62,9 +68,9 @@ type AssociationRoleTooltipDetailTone = "semantic" | "neutral";
 
 function roleBadgeTone(role: string): "warning" | "info" | "success" | "neutral" {
   const normalized = role.toLowerCase();
+  if (normalized.includes("browser")) return "success";
   if (normalized.includes("admin") || normalized.includes("manager")) return "warning";
   if (normalized.includes("portal")) return "info";
-  if (normalized.includes("browser")) return "success";
   return "neutral";
 }
 
@@ -223,6 +229,10 @@ export function AssociationRoleTooltip({
   );
 }
 
+export function browserAccessModeLabel(mode: AccountBrowserMode | S3UserBrowserMode, locale: UiLanguage): string {
+  return `Browser · ${BROWSER_ACCESS_LABELS[mode][locale]}`;
+}
+
 export function accountAssociationRoleLabels(account: AssociationAccountItem, locale: UiLanguage = "en"): string[] {
   const roles: string[] = [];
   if (account.manager_role === "account_administrator") {
@@ -230,6 +240,7 @@ export function accountAssociationRoleLabels(account: AssociationAccountItem, lo
   }
   if (account.portal_role === "portal_manager") roles.push(associationSummaryText("portalManager", locale));
   if (account.portal_role === "portal_user") roles.push(associationSummaryText("portalUser", locale));
+  if (account.browser_mode) roles.push(browserAccessModeLabel(account.browser_mode, locale));
   if (roles.length === 0) roles.push(associationSummaryText("member", locale));
   return roles;
 }
@@ -239,6 +250,20 @@ export function uiPrincipalRoleLabel(role?: UiRole | null, locale: UiLanguage = 
   if (role === "ui_admin") return associationSummaryText("admin", locale);
   if (role === "ui_none") return associationSummaryText("noUiAccess", locale);
   return associationSummaryText("user", locale);
+}
+
+export function s3UserBrowserRoleLabels(
+  browser_mode: S3UserBrowserMode | null | undefined,
+  locale: UiLanguage,
+): string[] {
+  return browser_mode ? [browserAccessModeLabel(browser_mode, locale)] : [];
+}
+
+export function connectionBrowserRoleLabels(
+  browser_access: boolean | null | undefined,
+  locale: UiLanguage,
+): string[] {
+  return browser_access ? [associationSummaryText("browserAccess", locale)] : [];
 }
 
 export function CompactAssociationSummary({
@@ -295,6 +320,8 @@ function principalTooltipEntry(item: AssociationPrincipalItem, locale: UiLanguag
   }
   if (item.portal_role === "portal_manager") roles.push(associationSummaryText("portalManager"));
   if (item.portal_role === "portal_user") roles.push(associationSummaryText("portalUser"));
+  if (item.browser_mode) roles.push(browserAccessModeLabel(item.browser_mode, locale));
+  if (item.browser_access) roles.push(associationSummaryText("browserAccess", locale));
   return {
     key: `${item.kind}:${item.id}`,
     identity,

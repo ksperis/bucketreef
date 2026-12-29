@@ -515,6 +515,63 @@ describe("UsersPage modal tabs", () => {
     expect(screen.queryByText("storage-operators")).not.toBeInTheDocument();
   });
 
+  it("shows persisted browser grants in the associations column", async () => {
+    generalSettingsState.portal_enabled = true;
+    listUsersMock.mockResolvedValue({
+      items: [
+        {
+          id: 13,
+          email: "browser.assoc@example.com",
+          role: "ui_user",
+          account_links: [],
+          effective_access: {
+            can_access_ceph_admin: false,
+            can_access_storage_ops: false,
+            can_create_manual_private_connections: false,
+            has_owned_private_connections: false,
+            manager_tool_access: {
+              bucket_compare: false,
+              bucket_integrity_check: false,
+              bucket_migration: false,
+              bucket_purge: false,
+              feature_rules: false,
+            },
+            browser_advanced_features_enabled: false,
+            account_links: [],
+            s3_user_details: [],
+            s3_connection_details: [],
+            browser_account_links: [
+              { account_id: 2, name: "browser-acc", browser_mode: "portal" },
+            ],
+            browser_s3_user_details: [
+              { id: 12, name: "browser-s3-user", browser_mode: "personal_key" },
+            ],
+            browser_s3_connection_details: [
+              { id: 22, name: "browser-conn" },
+            ],
+          },
+          s3_user_links: [],
+          s3_connection_details: [],
+          group_details: [],
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage();
+
+    const associations = await screen.findByLabelText("3 linked associations");
+    expect(associations).toHaveAccessibleDescription(
+      "Linked associations (3)\nRGW account: browser-acc — Roles: Browser · Portal access\nRGW user: browser-s3-user — Roles: Browser · Personal key access\nS3 connection: browser-conn — Roles: Browser access",
+    );
+    expect(screen.getByLabelText("1 accounts")).toBeInTheDocument();
+    expect(screen.getByLabelText("1 rgw users")).toBeInTheDocument();
+    expect(screen.getByLabelText("1 s3 connections")).toBeInTheDocument();
+  });
+
   it("uses the responsive shared table for the user list", async () => {
     listUsersMock.mockResolvedValue({
       items: [

@@ -3,7 +3,12 @@
 
 from app.services.access_context_contracts import EffectiveAccountGroupRole, EffectiveAccountLink
 from app.models.user import ManagerToolAccess
-from app.services.effective_access_contracts import EffectiveAccessSource, ResolvedUserAccess
+from app.services.effective_access_contracts import (
+    BrowserAccessDecision,
+    BrowserGrant,
+    EffectiveAccessSource,
+    ResolvedUserAccess,
+)
 from app.services.mappers.effective_access import effective_user_access_from_resolved
 
 
@@ -94,6 +99,7 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
         resolved,
         s3_user_names={7: "billing", 8: ""},
         shared_connection_names={11: "shared", 12: ""},
+        account_names={42: "main-account"},
     )
 
     assert mapped.group_can_access_ceph_admin is True
@@ -133,4 +139,99 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
     assert [item.model_dump() for item in mapped.s3_connection_details] == [
         {"id": 11, "name": "shared"},
         {"id": 12, "name": "Connection #12"},
+    ]
+
+
+def test_effective_access_mapper_projects_browser_axis_without_manager_grants() -> None:
+    direct = (EffectiveAccessSource(kind="direct"),)
+    resolved = ResolvedUserAccess(
+        group_ids=[],
+        account_links=[],
+        s3_user_sources={},
+        s3_user_browser_sources={},
+        s3_connection_sources={},
+        can_access_ceph_admin=False,
+        can_access_storage_ops=False,
+        can_create_manual_private_connections=False,
+        allow_multisite_endpoint_switching=False,
+        has_owned_private_connections=False,
+        manager_tool_access=ManagerToolAccess(),
+        browser_advanced_features_enabled=False,
+        browser_access={
+            ("account", 42): BrowserAccessDecision(
+                grants=(BrowserGrant("personal_iam", direct),),
+                mode=None,
+            ),
+            ("s3_user", 8): BrowserAccessDecision(
+                grants=(BrowserGrant("shared_key", direct),),
+                mode=None,
+            ),
+            ("connection", 12): BrowserAccessDecision(
+                grants=(BrowserGrant("connection", direct),),
+                mode=None,
+            ),
+        },
+    )
+
+    mapped = effective_user_access_from_resolved(
+        resolved,
+        s3_user_names={8: "billing"},
+        shared_connection_names={12: ""},
+        account_names={42: "browser-account", 43: ""},
+    )
+
+    # Manager-axis lists stay empty: no manager grants were resolved.
+    assert mapped.account_links == []
+    assert mapped.s3_user_details == []
+    assert mapped.s3_connection_details == []
+    assert [item.model_dump() for item in mapped.browser_account_links] == [
+        {"account_id": 42, "name": "browser-account", "browser_mode": "personal_iam"},
+    ]
+    assert [item.model_dump() for item in mapped.browser_s3_user_details] == [
+        {"id": 8, "name": "billing", "browser_mode": "shared_key"},
+    ]
+    assert [item.model_dump() for item in mapped.browser_s3_connection_details] == [
+        {"id": 12, "name": "Connection #12"},
+    ]
+
+
+def test_effective_access_mapper_browser_mode_uses_highest_persisted_priority() -> None:
+    direct = (EffectiveAccessSource(kind="direct"),)
+    group_source = EffectiveAccessSource(kind="group", group_id=4, group_name="Operators")
+    resolved = ResolvedUserAccess(
+        group_ids=[4],
+        account_links=[],
+        s3_user_sources={},
+        s3_user_browser_sources={},
+        s3_connection_sources={},
+        can_access_ceph_admin=False,
+        can_access_storage_ops=False,
+        can_create_manual_private_connections=False,
+        allow_multisite_endpoint_switching=False,
+        has_owned_private_connections=False,
+        manager_tool_access=ManagerToolAccess(),
+        browser_advanced_features_enabled=False,
+        browser_access={
+            ("account", 42): BrowserAccessDecision(
+                grants=(
+                    BrowserGrant("portal", group_source),
+                    BrowserGrant("account_root", direct),
+                    BrowserGrant("personal_iam", direct),
+                ),
+                mode="account_root",
+            ),
+        },
+    )
+
+    mapped = effective_user_access_from_resolved(
+        resolved,
+        s3_user_names={},
+        shared_connection_names={},
+        account_names={42: "browser-account"},
+    )
+
+    # The projection summarizes every persisted grant and keeps the highest
+    # priority mode even when workspace gates blocked the effective selection.
+    assert [item.model_dump() for item in mapped.browser_account_links] == [
+        {"account_id": 42, "name": "browser-account", "browser_mode": "account_root"},
     ]

@@ -9,6 +9,7 @@ from app.models.account_access import AccountAccessGrant, AccountRoleGrant, Conn
 from app.models.admin_listing import AdminPaginatedListingRequest, AdminSortDir
 from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.pagination import PaginatedResponse
+from app.core.domain_enums import AccountBrowserMode, S3UserBrowserMode
 from app.models.openstack import LinkedOpenStackCloud
 from app.models.ui_principal_access import (
     ManagerToolAccess,
@@ -147,6 +148,23 @@ class EffectiveAccountMembership(AccountRoleGrant):
         return self
 
 
+class EffectiveBrowserAccountLink(ApiModel):
+    account_id: int
+    name: str
+    browser_mode: AccountBrowserMode
+
+
+class EffectiveBrowserS3User(ApiModel):
+    id: int
+    name: str
+    browser_mode: S3UserBrowserMode
+
+
+class EffectiveBrowserS3Connection(ApiModel):
+    id: int
+    name: str
+
+
 class UserCreateAccessPayload(UiPrincipalAccessFields, UserCreateAssociationsPayload):
     role: UiRole
 
@@ -273,6 +291,9 @@ class EffectiveUserAccess(UiPrincipalAccessFields, ApiModel):
     account_links: list[EffectiveAccountMembership]
     s3_user_details: list[LinkedS3User]
     s3_connection_details: list[LinkedS3Connection]
+    browser_account_links: list[EffectiveBrowserAccountLink]
+    browser_s3_user_details: list[EffectiveBrowserS3User]
+    browser_s3_connection_details: list[EffectiveBrowserS3Connection]
 
 
 class UserOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):

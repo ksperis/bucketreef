@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.db import S3Connection, S3User
+from app.db import S3Account, S3Connection, S3User
 
 
 def _load_names(
@@ -31,6 +31,10 @@ def _load_names(
 
 def load_s3_user_names(db: Session, ids: Iterable[int]) -> dict[int, str]:
     return _load_names(db, S3User.id, S3User.name, ids)
+
+
+def load_s3_account_names(db: Session, ids: Iterable[int]) -> dict[int, str]:
+    return _load_names(db, S3Account.id, S3Account.name, ids)
 
 
 def load_shared_s3_connection_names(

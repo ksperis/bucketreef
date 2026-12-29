@@ -147,6 +147,9 @@ def test_effective_user_access_requires_complete_canonical_payload() -> None:
         "account_links",
         "s3_user_details",
         "s3_connection_details",
+        "browser_account_links",
+        "browser_s3_user_details",
+        "browser_s3_connection_details",
     }
 
 
