@@ -2185,5 +2185,9 @@
   "Could not load organization": "无法加载组织",
   "via UI group: {name}": "经由 UI 用户组：{name}",
   "Search by name or description": "按名称或描述搜索",
-  "Govern which UI principals and storage resources belong to an organization.": "管理哪些 UI 主体和存储资源属于某个组织。"
+  "Govern which UI principals and storage resources belong to an organization.": "管理哪些 UI 主体和存储资源属于某个组织。",
+  "Email contact": "联系邮箱",
+  "No matches": "无匹配结果",
+  "Unable to load RGW accounts.": "无法加载 RGW 账户。",
+  "Unable to load RGW users.": "无法加载 RGW 用户。"
 }

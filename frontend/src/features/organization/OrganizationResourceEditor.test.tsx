@@ -1,16 +1,21 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
   AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource, StorageAllocation,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
+import { OrganizationWorkspaceProvider } from "./OrganizationContext";
 import OrganizationResourceEditor from "./OrganizationResourceEditor";
 
 const mocks = vi.hoisted(() => ({
   clientGet: vi.fn(),
   clientPut: vi.fn(),
   clientPost: vi.fn(),
+  listDelegatedOrganizations: vi.fn(),
+  getDelegatedOrganization: vi.fn(),
+  onBack: vi.fn(),
 }));
 
 vi.mock("../../api/client", () => ({
@@ -20,6 +25,15 @@ vi.mock("../../api/client", () => ({
 
 vi.mock("../../api/organizations", () => ({
   organizationPath: (id: number) => `/organizations/${id}`,
+  listDelegatedOrganizations: mocks.listDelegatedOrganizations,
+  getDelegatedOrganization: mocks.getDelegatedOrganization,
+}));
+
+vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
+  useRecentWebAuthnStepUp: () => ({
+    runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
+    verificationDialog: null,
+  }),
 }));
 
 vi.mock("../../components/GeneralSettingsContext", () => ({
@@ -78,24 +92,48 @@ function deletionOperation(state: AllocationOperation["state"]): AllocationOpera
 function renderEditor(reconciliationRequired = false) {
   return render(
     <LanguageProvider>
-      <OrganizationResourceEditor path={RESOURCE_PATH} resource={resource}
-        allocation={{ ...allocation, reconciliation_required: reconciliationRequired }}
-        organization={organization} busy={false}
-        perform={async (mutation) => { await mutation(); }} />
+      <MemoryRouter initialEntries={["/organization/1/accounts"]}>
+        <Routes>
+          <Route path="/organization/:organizationId/accounts" element={(
+            <OrganizationWorkspaceProvider>
+              <OrganizationResourceEditor path={RESOURCE_PATH} resource={resource}
+                allocation={{ ...allocation, reconciliation_required: reconciliationRequired }}
+                organization={organization} busy={false} onBack={mocks.onBack}
+                perform={async (mutation) => { await mutation(); }} />
+            </OrganizationWorkspaceProvider>
+          )} />
+        </Routes>
+      </MemoryRouter>
     </LanguageProvider>,
   );
 }
 
-async function openQuotaDialog(reconciliationRequired = false) {
-  renderEditor(reconciliationRequired);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: "Edit quota" }));
-  const dialog = await screen.findByRole("dialog", { name: "Lab account" });
-  return { user, dialog };
+/** The workspace shell loads the organization list; the grants and operation polls share the client GET mock. */
+function mockClientGet(operationData: AllocationOperation) {
+  mocks.clientGet.mockImplementation((url: string) => Promise.resolve({
+    data: url.includes("/operations/") ? operationData : [],
+  }));
+}
+
+/** Each editor section is a <section> headed by its workflow heading. */
+function section(title: string): HTMLElement {
+  const heading = screen.getByRole("heading", { name: title });
+  const element = heading.closest("section");
+  expect(element).not.toBeNull();
+  return element!;
 }
 
 describe("OrganizationResourceEditor", () => {
+  beforeEach(() => {
+    mocks.clientGet.mockResolvedValue({ data: [] });
+    mocks.listDelegatedOrganizations.mockResolvedValue([
+      { id: 1, name: "Research", description: null, is_active: true },
+    ]);
+    mocks.getDelegatedOrganization.mockResolvedValue(organization);
+  });
+
   afterEach(() => {
+    window.localStorage.clear();
     vi.clearAllMocks();
   });
 
@@ -103,12 +141,11 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
-    await user.clear(within(dialog).getByLabelText("Name"));
-    await user.type(within(dialog).getByLabelText("Name"), "Renamed account");
-    await user.type(within(dialog).getByLabelText("Description"), "Renamed description");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const details = section("Account details");
+    await user.clear(within(details).getByLabelText("Name"));
+    await user.type(within(details).getByLabelText("Name"), "Renamed account");
+    await user.type(within(details).getByLabelText("Description"), "Renamed description");
+    await user.click(within(details).getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(RESOURCE_PATH, {
@@ -119,68 +156,75 @@ describe("OrganizationResourceEditor", () => {
 
   it("saves a quota change within the available capacity and follows the operation", async () => {
     mocks.clientPut.mockResolvedValue({ data: operation("reserved") });
-    mocks.clientGet.mockResolvedValue({ data: operation("confirmed") });
-    const { user, dialog } = await openQuotaDialog();
+    mockClientGet(operation("confirmed"));
+    const user = userEvent.setup();
+    renderEditor();
 
-    expect(within(dialog).getByLabelText("Storage quota")).toHaveValue(2);
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "3");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const quota = section("Storage quota");
+    expect(within(quota).getByLabelText("Storage quota")).toHaveValue(2);
+    await user.clear(within(quota).getByLabelText("Storage quota"));
+    await user.type(within(quota).getByLabelText("Storage quota"), "3");
+    await user.click(within(quota).getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/quota`, {
         quota_bytes: 3 * GIB, request_id: expect.any(String),
       });
     });
-    expect(await within(dialog).findByText("reserved (op-1)")).toBeVisible();
+    expect(await within(quota).findByText("reserved (op-1)")).toBeVisible();
 
-    await user.click(within(dialog).getByRole("button", { name: "Refresh status" }));
-    expect(await within(dialog).findByText("confirmed (op-1)")).toBeVisible();
+    await user.click(within(quota).getByRole("button", { name: "Refresh status" }));
+    expect(await within(quota).findByText("confirmed (op-1)")).toBeVisible();
     expect(mocks.clientGet).toHaveBeenCalledWith("/organizations/1/allocations/5/operations/op-1");
   });
 
   it("disables a quota above the available capacity but allows a decrease", async () => {
-    const { user, dialog } = await openQuotaDialog();
-
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "4");
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
-
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "1");
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
-  });
-
-  it("blocks quota increases while the allocation requires reconciliation", async () => {
-    const { user, dialog } = await openQuotaDialog(true);
-
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "3");
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
-
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "1");
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
-  });
-
-  it("disables a zero quota because the backend rejects it", async () => {
-    const { user, dialog } = await openQuotaDialog();
-
-    await user.clear(within(dialog).getByLabelText("Storage quota"));
-    await user.type(within(dialog).getByLabelText("Storage quota"), "0");
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
-  });
-
-  it("grants manager access to a selected member", async () => {
-    mocks.clientGet.mockResolvedValue({ data: [] });
     const user = userEvent.setup();
     renderEditor();
 
-    await user.click(screen.getByRole("button", { name: "Workspace access" }));
-    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
-    await user.selectOptions(within(dialog).getByLabelText("Principal"), "9");
-    await user.click(within(dialog).getByRole("checkbox", { name: "Manager" }));
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const quota = section("Storage quota");
+    await user.clear(within(quota).getByLabelText("Storage quota"));
+    await user.type(within(quota).getByLabelText("Storage quota"), "4");
+    expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.clear(within(quota).getByLabelText("Storage quota"));
+    await user.type(within(quota).getByLabelText("Storage quota"), "1");
+    expect(within(quota).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("blocks quota increases while the allocation requires reconciliation", async () => {
+    const user = userEvent.setup();
+    renderEditor(true);
+
+    const quota = section("Storage quota");
+    await user.clear(within(quota).getByLabelText("Storage quota"));
+    await user.type(within(quota).getByLabelText("Storage quota"), "3");
+    expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.clear(within(quota).getByLabelText("Storage quota"));
+    await user.type(within(quota).getByLabelText("Storage quota"), "1");
+    expect(within(quota).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("disables a zero quota because the backend rejects it", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    const quota = section("Storage quota");
+    await user.clear(within(quota).getByLabelText("Storage quota"));
+    await user.type(within(quota).getByLabelText("Storage quota"), "0");
+    expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("grants manager access to a selected member", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    const access = section("Workspace access");
+    const principal = await within(access).findByLabelText("Principal");
+    await user.selectOptions(principal, "9");
+    await user.click(within(access).getByRole("checkbox", { name: "Manager" }));
+    await user.click(within(access).getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
@@ -194,10 +238,10 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await user.click(screen.getByRole("button", { name: "Workspace access" }));
-    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
-    await user.selectOptions(within(dialog).getByLabelText("Principal"), "9");
-    await user.click(within(dialog).getByRole("button", { name: "Remove grant" }));
+    const access = section("Workspace access");
+    const principal = await within(access).findByLabelText("Principal");
+    await user.selectOptions(principal, "9");
+    await user.click(within(access).getByRole("button", { name: "Remove grant" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
@@ -213,13 +257,13 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await user.click(screen.getByRole("button", { name: "Workspace access" }));
-    const dialog = await screen.findByRole("dialog", { name: "Lab account" });
-    await user.selectOptions(within(dialog).getByLabelText("Principal"), "9");
+    const access = section("Workspace access");
+    const principal = await within(access).findByLabelText("Principal");
+    await user.selectOptions(principal, "9");
 
-    expect(within(dialog).getByText("The provider manages this workspace grant.")).toBeVisible();
-    expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "Remove grant" })).toBeNull();
+    expect(within(access).getByText("The provider manages this workspace grant.")).toBeVisible();
+    expect(within(access).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(within(access).queryByRole("button", { name: "Remove grant" })).toBeNull();
   });
 
   it("deletes an empty native resource only after confirmation", async () => {
@@ -238,12 +282,13 @@ describe("OrganizationResourceEditor", () => {
         confirmed: true, request_id: expect.any(String),
       });
     });
+    expect(mocks.onBack).toHaveBeenCalled();
     expect(await screen.findByText("confirmed (op-1)")).toBeVisible();
   });
 
   it("follows a pending native deletion and refreshes its status", async () => {
     mocks.clientPost.mockResolvedValue({ data: deletionOperation("applying") });
-    mocks.clientGet.mockResolvedValue({ data: deletionOperation("confirmed") });
+    mockClientGet(deletionOperation("confirmed"));
     const user = userEvent.setup();
     renderEditor();
 
@@ -256,23 +301,31 @@ describe("OrganizationResourceEditor", () => {
 
     expect(await screen.findByText("confirmed (op-1)")).toBeVisible();
     expect(mocks.clientGet).toHaveBeenCalledWith("/organizations/1/allocations/5/operations/op-1");
+    expect(mocks.onBack).toHaveBeenCalled();
   });
 
-  it("surfaces a refused native deletion through the mutation error handler", async () => {
-    const errors: string[] = [];
+  it("surfaces a refused native deletion through the inline workflow error", async () => {
     mocks.clientPost.mockRejectedValue(new Error("The native account still holds buckets."));
     const user = userEvent.setup();
     render(
       <LanguageProvider>
-        <OrganizationResourceEditor path={RESOURCE_PATH} resource={resource} allocation={allocation}
-          organization={organization} busy={false}
-          perform={async (mutation, onError) => {
-            try {
-              await mutation();
-            } catch (cause) {
-              (onError ?? ((message: string) => errors.push(message)))((cause as Error).message);
-            }
-          }} />
+        <MemoryRouter initialEntries={["/organization/1/accounts"]}>
+          <Routes>
+            <Route path="/organization/:organizationId/accounts" element={(
+              <OrganizationWorkspaceProvider>
+                <OrganizationResourceEditor path={RESOURCE_PATH} resource={resource} allocation={allocation}
+                  organization={organization} busy={false} onBack={mocks.onBack}
+                  perform={async (mutation, onError) => {
+                    try {
+                      await mutation();
+                    } catch (cause) {
+                      onError?.((cause as Error).message);
+                    }
+                  }} />
+              </OrganizationWorkspaceProvider>
+            )} />
+          </Routes>
+        </MemoryRouter>
       </LanguageProvider>,
     );
 
@@ -280,9 +333,7 @@ describe("OrganizationResourceEditor", () => {
     const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
-    await waitFor(() => {
-      expect(errors).toContain("The native account still holds buckets.");
-    });
+    expect(await screen.findByText("The native account still holds buckets.")).toBeVisible();
     expect(screen.queryByText("applying (op-1)")).toBeNull();
   });
 });

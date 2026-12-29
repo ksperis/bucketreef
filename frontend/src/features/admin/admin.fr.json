@@ -2216,5 +2216,9 @@
   "Could not load organization": "Impossible de charger l’organisation",
   "via UI group: {name}": "via le groupe UI : {name}",
   "Search by name or description": "Rechercher par nom ou description",
-  "Govern which UI principals and storage resources belong to an organization.": "Définir quelles identités UI et quelles ressources de stockage appartiennent à une organisation."
+  "Govern which UI principals and storage resources belong to an organization.": "Définir quelles identités UI et quelles ressources de stockage appartiennent à une organisation.",
+  "Email contact": "E-mail de contact",
+  "No matches": "Aucun résultat",
+  "Unable to load RGW accounts.": "Impossible de charger les comptes RGW.",
+  "Unable to load RGW users.": "Impossible de charger les utilisateurs RGW."
 }

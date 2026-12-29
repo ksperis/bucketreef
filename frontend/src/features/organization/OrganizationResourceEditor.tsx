@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import client from "../../api/client";
 import type {
   AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource,
@@ -7,7 +7,7 @@ import type {
 } from "../../api/organizations";
 import { organizationPath } from "../../api/organizations";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
-import { SettingsDialog } from "../../components/settings/SettingsControls";
+import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiButton from "../../components/ui/UiButton";
 import UiCheckboxField from "../../components/ui/UiCheckboxField";
@@ -15,10 +15,10 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
-import { uiMutedTextClass } from "../../components/ui/styles";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
+import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 
 type Props = {
   path: string;
@@ -27,34 +27,62 @@ type Props = {
   organization: DelegatedOrganization;
   busy: boolean;
   perform: OrganizationAction;
+  onBack: () => void;
 };
 
-export default function OrganizationResourceEditor({ path, resource, allocation, organization, busy, perform }: Props) {
+/**
+ * Full-page editor for one delegated RGW identity. The sections mirror the
+ * delegated ledger: identity metadata is a plain update, while quota and
+ * deletion run tracked allocation operations with a status refresh.
+ */
+export default function OrganizationResourceEditor({
+  path, resource, allocation, organization, busy, perform, onBack,
+}: Props) {
   const { text } = useAdminI18n();
+  const breadcrumbs = useOrganizationPageBreadcrumbs();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
-  const [dialog, setDialog] = useState<"details" | "quota" | "access" | null>(null);
-  const [grants, setGrants] = useState<DelegatedWorkspaceGrant[]>([]);
   const [name, setName] = useState(resource.name);
   const [description, setDescription] = useState(resource.description ?? "");
-  const [quota, setQuota] = useState("");
+  const [quota, setQuota] = useState(String(resource.quota_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
   const [quotaUnit, setQuotaUnit] = useState<QuotaSizeUnit>("GiB");
+  const [grants, setGrants] = useState<DelegatedWorkspaceGrant[] | null>(null);
   const [operation, setOperation] = useState<AllocationOperation | null>(null);
   const [deletion, setDeletion] = useState<AllocationOperation | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const attempts = useRef(new Map<string, string>());
-  const runInDialog: OrganizationAction = (mutation) => {
-    setDialogError(null);
-    return perform(mutation, setDialogError);
-  };
+  const runInWorkflow: OrganizationAction = (mutation, onError) => perform(mutation, onError ?? setDialogError);
   const loadGrants = async () => {
-    setGrants((await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`)).data);
+    const { data } = await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`);
+    setGrants(data);
   };
+  useEffect(() => {
+    const abort = new AbortController();
+    void client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`, { signal: abort.signal })
+      .then(({ data }) => { if (!abort.signal.aborted) setGrants(data); })
+      .catch(() => { if (!abort.signal.aborted) setGrants([]); });
+    return () => abort.abort();
+  }, [path]);
+  const pollOperation = (target: "quota" | "deletion", current: AllocationOperation) =>
+    void runInWorkflow(async () => {
+      const { data } = await client.get<AllocationOperation>(
+        `${organizationPath(organization.id)}/allocations/${allocation.id}/operations/${current.id}`,
+      );
+      if (target === "quota") setOperation(data);
+      else setDeletion(data);
+      if (data.state === "confirmed" || data.state === "failed") {
+        for (const [signature, id] of attempts.current) {
+          if (id === data.id) attempts.current.delete(signature);
+        }
+        if (target === "deletion" && data.state === "confirmed") onBack();
+      }
+    });
   const confirmDeletion = () => {
     requestConfirmation({
       title: text("Delete native resource"),
       description: text("Delete this RGW identity only if it is empty."),
       confirmLabel: text("Delete"),
-      onConfirm: () => perform(async () => {
+      onConfirm: () => void perform(async () => {
+        setDialogError(null);
         const signature = JSON.stringify([path, "delete"]);
         const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
         attempts.current.set(signature, requestId);
@@ -62,100 +90,93 @@ export default function OrganizationResourceEditor({ path, resource, allocation,
           confirmed: true, request_id: requestId,
         });
         setDeletion(result);
-        if (result.state === "confirmed") attempts.current.delete(signature);
-      }),
+        if (result.state === "confirmed") {
+          attempts.current.delete(signature);
+          onBack();
+        }
+      }, setDialogError),
     });
   };
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
   const canSetQuota = canSetAllocationQuota(allocation, resource.quota_bytes, quotaBytes);
+  const nameDirty = name !== resource.name || description !== (resource.description ?? "");
   return (
-    <>
-      <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
-        setDialogError(null);
-        setName(resource.name);
-        setDescription(resource.description ?? "");
-        setDialog("details");
-      }}>{text("Edit")}</UiButton>
-      <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => {
-        setDialogError(null);
-        setQuota(String(resource.quota_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
-        setQuotaUnit("GiB");
-        setDialog("quota");
-      }}>{text("Edit quota")}</UiButton>
-      <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
-        await loadGrants();
-        setDialogError(null);
-        setDialog("access");
-      })}>{text("Workspace access")}</UiButton>
-      <UiButton size="sm" variant="danger" disabled={busy} onClick={confirmDeletion}>{text("Delete")}</UiButton>
-      {deletion && <span className={uiMutedTextClass}>
-        {text(deletion.state)} ({deletion.id})
-        {!["confirmed", "failed"].includes(deletion.state) &&
-          <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => {
-            const { data } = await client.get<AllocationOperation>(
-              `${organizationPath(organization.id)}/allocations/${allocation.id}/operations/${deletion.id}`,
-            );
-            setDeletion(data);
-            if (data.state === "confirmed" || data.state === "failed") {
-              for (const [signature, id] of attempts.current) {
-                if (id === data.id) attempts.current.delete(signature);
-              }
-            }
-          })}>{text("Refresh status")}</UiButton>}
-      </span>}
-      {confirmationDialog}
-      {dialog && <SettingsDialog title={resource.name} onClose={() => setDialog(null)}
-        closeLabel={text("Close")} closeDisabled={busy}>
+    <WorkflowPage title={resource.name}
+      breadcrumbs={breadcrumbs(resource.kind === "account" ? "accounts" : "users", { label: resource.name })}
+      backLabel={text("Back")} backDisabled={busy} onBack={onBack}>
+      <div className="space-y-4">
         {dialogError && <UiInlineMessage tone="error">{dialogError}</UiInlineMessage>}
-        {dialog === "details" ? <form className="space-y-3" onSubmit={(event) => {
-          event.preventDefault();
-          void runInDialog(async () => {
-            await client.put(path, { name, description: description || null });
-            setDialog(null);
-          });
-        }}>
-          <UiInput label={text("Name")} value={name} maxLength={255} required disabled={busy}
-            onChange={(event) => setName(event.target.value)} />
-          <UiTextarea label={text("Description")} value={description} maxLength={2000} disabled={busy}
-            onChange={(event) => setDescription(event.target.value)} />
-          <UiButton type="submit" disabled={busy || !name.trim()}>{text("Save")}</UiButton>
-        </form> : dialog === "quota" ? <form className="space-y-3" onSubmit={(event) => {
-          event.preventDefault();
-          void runInDialog(async () => {
-            const signature = JSON.stringify([path, "quota", quotaBytes]);
-            const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
-            attempts.current.set(signature, requestId);
-            const { data: result } = await client.put<AllocationOperation>(`${path}/quota`, {
-              quota_bytes: quotaBytes, request_id: requestId,
+        <WorkflowSection title={text(resource.kind === "account" ? "Account details" : "User details")}
+          description={<code className="break-all font-mono text-xs">{resource.rgw_identifier}</code>}>
+          <form className="space-y-3" onSubmit={(event) => {
+            event.preventDefault();
+            void runInWorkflow(async () => {
+              await client.put(path, { name: name.trim(), description: description.trim() || null });
             });
-            setOperation(result);
-            if (result.state === "confirmed") attempts.current.delete(signature);
-          });
-        }}>
-          <OrganizationQuotaInput label={text("Storage quota")} value={quota} unit={quotaUnit}
-            onValue={setQuota} onUnit={setQuotaUnit} />
-          {operation && <div className="space-y-2">
-            <UiInlineMessage tone={operation.state === "confirmed" ? "success" : "warning"}>
-              {text(operation.state)} ({operation.id})
-            </UiInlineMessage>
-            {!["confirmed", "failed"].includes(operation.state) &&
-              <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => void runInDialog(async () => {
-                const { data } = await client.get<AllocationOperation>(
-                  `${organizationPath(organization.id)}/allocations/${allocation.id}/operations/${operation.id}`,
-                );
-                setOperation(data);
-                if (data.state === "confirmed" || data.state === "failed") {
-                  for (const [signature, id] of attempts.current) {
-                    if (id === data.id) attempts.current.delete(signature);
-                  }
-                }
-              })}>{text("Refresh status")}</UiButton>}
-          </div>}
-          <UiButton type="submit" disabled={busy || !canSetQuota}>{text("Save")}</UiButton>
-        </form> : <GrantEditor account={resource.kind === "account"} path={path} organization={organization}
-          grants={grants} onSaved={loadGrants} busy={busy} perform={runInDialog} />}
-      </SettingsDialog>}
-    </>
+          }}>
+            <UiInput label={text("Name")} value={name} maxLength={255} required disabled={busy}
+              onChange={(event) => setName(event.target.value)} />
+            <UiTextarea label={text("Description")} value={description} maxLength={2000} disabled={busy}
+              onChange={(event) => setDescription(event.target.value)} />
+            <UiButton type="submit" disabled={busy || !name.trim() || !nameDirty}>{text("Save")}</UiButton>
+          </form>
+        </WorkflowSection>
+        <WorkflowSection title={text("Storage quota")}>
+          <form className="space-y-3" onSubmit={(event) => {
+            event.preventDefault();
+            void runInWorkflow(async () => {
+              const signature = JSON.stringify([path, "quota", quotaBytes]);
+              const requestId = attempts.current.get(signature) ?? crypto.randomUUID();
+              attempts.current.set(signature, requestId);
+              const { data: result } = await client.put<AllocationOperation>(`${path}/quota`, {
+                quota_bytes: quotaBytes, request_id: requestId,
+              });
+              setOperation(result);
+              if (result.state === "confirmed") attempts.current.delete(signature);
+            });
+          }}>
+            <OrganizationQuotaInput label={text("Storage quota")} value={quota} unit={quotaUnit}
+              onValue={setQuota} onUnit={setQuotaUnit} />
+            {operation && (
+              <div className="space-y-2">
+                <UiInlineMessage tone={operation.state === "confirmed" ? "success" : "warning"}>
+                  {text(operation.state)} ({operation.id})
+                </UiInlineMessage>
+                {!["confirmed", "failed"].includes(operation.state) &&
+                  <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => pollOperation("quota", operation)}>
+                    {text("Refresh status")}
+                  </UiButton>}
+              </div>
+            )}
+            <UiButton type="submit" disabled={busy || !canSetQuota}>{text("Save")}</UiButton>
+          </form>
+        </WorkflowSection>
+        <WorkflowSection title={text("Workspace access")}>
+          {grants === null ? <p role="status">{text("Loading…")}</p> : (
+            <GrantEditor account={resource.kind === "account"} path={path} organization={organization}
+              grants={grants} onSaved={loadGrants} busy={busy} perform={runInWorkflow} />
+          )}
+        </WorkflowSection>
+        <WorkflowSection title={text("Delete native resource")}
+          description={text("Delete this RGW identity only if it is empty.")}>
+          <div className="space-y-2">
+            {deletion && (
+              <div className="space-y-2">
+                <UiInlineMessage tone={deletion.state === "confirmed" ? "success" : deletion.state === "failed" ? "error" : "warning"}>
+                  {text(deletion.state)} ({deletion.id})
+                </UiInlineMessage>
+                {!["confirmed", "failed"].includes(deletion.state) &&
+                  <UiButton size="sm" variant="secondary" disabled={busy} onClick={() => pollOperation("deletion", deletion)}>
+                    {text("Refresh status")}
+                  </UiButton>}
+              </div>
+            )}
+            <UiButton variant="danger" disabled={busy} onClick={confirmDeletion}>{text("Delete")}</UiButton>
+          </div>
+        </WorkflowSection>
+      </div>
+      {confirmationDialog}
+    </WorkflowPage>
   );
 }
 

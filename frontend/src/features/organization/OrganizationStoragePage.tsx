@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import {
-  allocationResourcePath, organizationPath, type NativeResourceKind,
+  organizationPath, type NativeResourceKind,
 } from "../../api/organizations";
 import PageHeader from "../../components/PageHeader";
 import UiButton from "../../components/ui/UiButton";
@@ -9,7 +9,6 @@ import { useAdminI18n } from "../admin/adminI18n";
 import OrganizationAllocationPanel from "../admin/OrganizationAllocationPanel";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { useOrganizationReport } from "./OrganizationReporting";
-import OrganizationResourceEditor from "./OrganizationResourceEditor";
 import { useOrganizationWorkspace } from "./OrganizationContext";
 
 export default function OrganizationStoragePage() {
@@ -34,10 +33,7 @@ export default function OrganizationStoragePage() {
         const path = `${base}/allocations/${allocation.id}`;
         return <OrganizationAllocationPanel key={allocation.id} allocation={allocation} path={path}
           busy={busy} canProvision={provisionKinds.length > 0} provisionKinds={provisionKinds} perform={perform}
-          usage={report?.allocations.find((row) => row.allocation_id === allocation.id)?.usage}
-          resourceActions={(resource) => <OrganizationResourceEditor resource={resource} allocation={allocation}
-            organization={organization}
-            path={allocationResourcePath(path, resource.kind, resource.id)} busy={busy} perform={perform} />} />;
+          usage={report?.allocations.find((row) => row.allocation_id === allocation.id)?.usage} />;
       })}
     </div>
   );

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
   getOrganizationReport: vi.fn(),
+  clientGet: vi.fn(),
+  clientPut: vi.fn(),
+  clientPost: vi.fn(),
+  clientDelete: vi.fn(),
 }));
 
 vi.mock("../../api/organizations", () => ({
@@ -31,7 +35,9 @@ vi.mock("../../api/organizations", () => ({
 }));
 
 vi.mock("../../api/client", () => ({
-  default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() },
+  default: {
+    get: mocks.clientGet, put: mocks.clientPut, post: mocks.clientPost, delete: mocks.clientDelete,
+  },
   isApiError: () => false,
 }));
 
@@ -39,6 +45,15 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
   useRecentWebAuthnStepUp: () => ({
     runWithStepUp: (mutation: () => Promise<unknown>) => mutation(),
     verificationDialog: null,
+  }),
+}));
+
+vi.mock("../../components/GeneralSettingsContext", () => ({
+  useGeneralSettings: () => ({
+    generalSettings: {
+      manager_enabled: true, portal_enabled: true, browser_enabled: true,
+      browser_root_enabled: true, browser_portal_enabled: true,
+    },
   }),
 }));
 
@@ -58,7 +73,7 @@ function allocation(id: number, endpoint: string, resources: OrganizationResourc
     capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: `zone-${id}`,
     assigned_bytes: resources.reduce((sum, resource) => sum + resource.quota_bytes, 0),
     reserved_bytes: 0,
-    available_bytes: 0,
+    available_bytes: GIB,
     reconciliation_required: false,
     resources,
     ...overrides,
@@ -124,11 +139,11 @@ function renderList(kind: NativeResourceKind) {
   );
 }
 
-/** The row label span holds the name, quota, endpoint and usage state of one resource. */
-function rowLabel(name: string): HTMLElement {
-  const row = screen.getByText(name, { exact: true }).closest("li");
-  expect(row).not.toBeNull();
-  return row!.firstElementChild as HTMLElement;
+/** One inventory row holds the name, RGW identifier, endpoint, quota and usage state. */
+function row(name: string): HTMLElement {
+  const cell = screen.getByText(name, { exact: true }).closest("tr");
+  expect(cell).not.toBeNull();
+  return cell!;
 }
 
 describe("OrganizationResourceList", () => {
@@ -148,6 +163,7 @@ describe("OrganizationResourceList", () => {
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
     mocks.getOrganizationReport.mockImplementation(() => Promise.resolve(mocks.report!));
+    mocks.clientGet.mockResolvedValue({ data: [] });
   });
 
   afterEach(() => {
@@ -155,17 +171,15 @@ describe("OrganizationResourceList", () => {
     vi.clearAllMocks();
   });
 
-  it("derives a flat account list from the allocations with quota, endpoint and usage state", async () => {
+  it("derives a flat account table from the allocations with quota, endpoint and usage state", async () => {
     renderList("account");
 
     expect(await screen.findByText("Lab account")).toBeVisible();
-    expect(rowLabel("Lab account").textContent).toBe(`Lab account · ${formatBytes(GIB)} · Ceph canonical · Recent usage`);
-    expect(rowLabel("Archive account").textContent).toBe(
-      `Archive account · ${formatBytes(2 * GIB)} · Ceph archive · Partial coverage`,
-    );
-    for (const button of ["Edit", "Edit quota", "Workspace access"]) {
-      expect(screen.getAllByRole("button", { name: button }).length).toBeGreaterThan(0);
-    }
+    expect(row("Lab account").textContent).toContain("RGW3");
+    expect(row("Lab account").textContent).toContain("Ceph canonical");
+    expect(row("Lab account").textContent).toContain(formatBytes(GIB));
+    expect(row("Lab account").textContent).toContain("Recent usage");
+    expect(row("Archive account").textContent).toContain("Partial coverage");
   });
 
   it("filters the flat list by allocation", async () => {
@@ -180,6 +194,16 @@ describe("OrganizationResourceList", () => {
     expect(screen.getByText("Lab account")).toBeVisible();
   });
 
+  it("narrows the list with the search box", async () => {
+    const user = userEvent.setup();
+    renderList("account");
+
+    await screen.findByText("Lab account");
+    await user.type(screen.getByPlaceholderText("Search by name, RGW ID, user email, group, or tag"), "archive");
+    expect(screen.getByText("Archive account")).toBeVisible();
+    expect(screen.queryByText("Lab account")).toBeNull();
+  });
+
   it("hides the allocation filter when a single allocation carries the kind", async () => {
     mocks.organization!.allocations = [allocation(5, "Ceph canonical", [accountResource(3, "Lab account", GIB)])];
     renderList("account");
@@ -188,12 +212,12 @@ describe("OrganizationResourceList", () => {
     expect(screen.queryByLabelText("Allocation")).toBeNull();
   });
 
-  it("shows the empty state and the provisioning CTA to the storage page", async () => {
+  it("shows the empty state without a creation action when no allocation has headroom", async () => {
     mocks.organization!.allocations = [];
     renderList("account");
 
     expect(await screen.findByText("No RGW accounts")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add RGW Accounts" })).toHaveAttribute("href", "/organization/1/storage");
+    expect(screen.queryByRole("button", { name: "Create RGW account" })).toBeNull();
   });
 
   it("renders the RGW users page with its own kind and empty state", async () => {
@@ -201,17 +225,79 @@ describe("OrganizationResourceList", () => {
     renderList("s3_user");
 
     expect(await screen.findByText("No RGW users")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add RGW Users" })).toHaveAttribute("href", "/organization/1/storage");
+    expect(screen.getByRole("button", { name: "Create RGW user" })).toBeVisible();
     expect(screen.queryByText("Lab account")).toBeNull();
   });
 
-  it("hides the provisioning CTA when the kind cannot be provisioned", async () => {
-    mocks.organization!.allocations = [];
+  it("hides the creation action when the kind cannot be provisioned", async () => {
     mocks.organization!.can_provision_accounts = false;
     renderList("account");
 
-    expect(await screen.findByText("No RGW accounts")).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Add RGW Accounts" })).toBeNull();
+    expect(await screen.findByText("Lab account")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Create RGW account" })).toBeNull();
+  });
+
+  it("provisions an account from the page with the extended delegated fields", async () => {
+    mocks.clientPost.mockResolvedValue({
+      data: {
+        id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
+        action: "provision", state: "confirmed", target_bytes: GIB, reserved_bytes: GIB,
+      },
+    });
+    const user = userEvent.setup();
+    renderList("account");
+
+    await user.click(await screen.findByRole("button", { name: "Create RGW account" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create RGW account" });
+    expect(within(dialog).getByLabelText("Name")).toBeVisible();
+    expect(within(dialog).getByLabelText("Description")).toBeVisible();
+    expect(within(dialog).getByLabelText("Email contact")).toBeVisible();
+    expect(within(dialog).getByLabelText("Object quota")).toBeVisible();
+    await user.type(within(dialog).getByLabelText("Name"), "New account");
+    await user.type(within(dialog).getByLabelText("Description"), "Extended fields");
+    await user.type(within(dialog).getByLabelText("Email contact"), "contact@example.com");
+    await user.clear(within(dialog).getByLabelText("Storage quota"));
+    await user.type(within(dialog).getByLabelText("Storage quota"), "1");
+    await user.type(within(dialog).getByLabelText("Object quota"), "5");
+    await user.click(within(dialog).getByRole("button", { name: "Create RGW account" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/allocations/5/accounts", {
+        name: "New account", description: "Extended fields", email: "contact@example.com",
+        quota_bytes: GIB, quota_max_objects: 5, request_id: expect.any(String),
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Create RGW account" })).toBeNull();
+    });
+  });
+
+  it("blocks the creation submit above the allocation available capacity", async () => {
+    const user = userEvent.setup();
+    renderList("account");
+
+    await user.click(await screen.findByRole("button", { name: "Create RGW account" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create RGW account" });
+    await user.type(within(dialog).getByLabelText("Name"), "New account");
+    await user.clear(within(dialog).getByLabelText("Storage quota"));
+    await user.type(within(dialog).getByLabelText("Storage quota"), "2");
+    expect(within(dialog).getByRole("button", { name: "Create RGW account" })).toBeDisabled();
+    await user.clear(within(dialog).getByLabelText("Storage quota"));
+    await user.type(within(dialog).getByLabelText("Storage quota"), "1");
+    expect(within(dialog).getByRole("button", { name: "Create RGW account" })).toBeEnabled();
+  });
+
+  it("opens the full-page editor from a row action and returns to the list", async () => {
+    const user = userEvent.setup();
+    renderList("account");
+
+    await screen.findByText("Lab account");
+    await user.click(within(row("Lab account")).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("heading", { name: "Account details" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Lab account" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Lab account")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Account details" })).toBeNull();
   });
 
   it("retries a failed organization report load", async () => {
@@ -223,11 +309,11 @@ describe("OrganizationResourceList", () => {
     renderList("account");
 
     expect(await screen.findByText("Could not load organization report")).toBeVisible();
-    expect(rowLabel("Lab account").textContent).not.toContain("Recent usage");
+    expect(row("Lab account").textContent).not.toContain("Recent usage");
     failReport = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => {
-      expect(rowLabel("Lab account").textContent).toContain("Recent usage");
+      expect(row("Lab account").textContent).toContain("Recent usage");
     });
   });
 });
