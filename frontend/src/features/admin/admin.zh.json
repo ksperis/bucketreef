@@ -1108,6 +1108,7 @@
   "Optional tenant": "可选Tenant",
   "Options for users signing in with S3 credentials.": "使用 S3 凭据登录的用户选项。",
   "Organization": "组织",
+  "Organization: {name}": "组织：{name}",
   "Other": "其他",
   "Other operations": "其他操作",
   "Others": "其他",

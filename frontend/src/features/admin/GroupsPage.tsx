@@ -168,7 +168,7 @@ export default function GroupsPage() {
     initialFilter: principalEditRequest?.search ?? "",
     initialSort: { field: "name", direction: "asc" },
   });
-  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
+  const { organizationId, listFilter: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadGroupsPage = useCallback(() => listGroups({
     page,
     page_size: pageSize,
@@ -719,12 +719,12 @@ export default function GroupsPage() {
       {actionError && <PageBanner tone="error">{actionError}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
 
-      {organizationFilter}
       <AdminGroupsList
         groups={groups}
         loading={loading}
         error={error}
         filter={filter}
+        organizationFilter={organizationFilter}
         sort={sort}
         page={page}
         pageSize={pageSize}

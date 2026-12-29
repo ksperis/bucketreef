@@ -1063,6 +1063,7 @@
   "Optional tenant": "Optionaler Tenant",
   "Options for users signing in with S3 credentials.": "Optionen für Benutzer, die sich mit S3-Zeugnissen anmelden.",
   "Organization": "Organisation",
+  "Organization: {name}": "Organisation: {name}",
   "Other": "Andere",
   "Other operations": "Weitere Operationen",
   "Others": "Sonstige",

@@ -20,6 +20,7 @@ const listS3AccountsMock = vi.fn();
 const listS3UsersMock = vi.fn();
 const listS3ConnectionsMock = vi.fn();
 const listAdminOpenStackCloudsMock = vi.fn();
+const listOrganizationsMock = vi.fn();
 
 function canonicalS3UserSummary(id: number, name: string): S3UserSummary {
   return {
@@ -138,6 +139,7 @@ const generalSettingsState = {
   allow_login_access_keys: false,
   allow_login_endpoint_list: false,
   allow_login_custom_endpoint: false,
+  organizations_enabled: false,
 };
 
 vi.mock("../../components/GeneralSettingsContext", () => ({
@@ -184,8 +186,18 @@ vi.mock("../../api/openstack", () => ({
   listAdminOpenStackCloudOptions: (params?: unknown) => listAdminOpenStackCloudsMock(params),
 }));
 
-function renderPage() {
-  return render(<LanguageProvider><MemoryRouter><GroupsPage /></MemoryRouter></LanguageProvider>);
+vi.mock("../../api/organizations", () => ({
+  listOrganizations: (...args: unknown[]) => listOrganizationsMock(...args),
+}));
+
+function renderPage(initialEntries?: string[]) {
+  return render(
+    <LanguageProvider>
+      <MemoryRouter initialEntries={initialEntries}>
+        <GroupsPage />
+      </MemoryRouter>
+    </LanguageProvider>,
+  );
 }
 
 describe("GroupsPage", () => {
@@ -194,6 +206,7 @@ describe("GroupsPage", () => {
     localStorage.removeItem(CLIENT_STORAGE_KEYS.languagePreference);
     window.history.replaceState({}, "", "/admin/groups");
     generalSettingsState.portal_enabled = false;
+    generalSettingsState.organizations_enabled = false;
     generalSettingsState.managed_rgw_accounts_enabled = true;
     generalSettingsState.managed_rgw_users_enabled = true;
     generalSettingsState.shared_s3_connections_enabled = true;
@@ -244,6 +257,9 @@ describe("GroupsPage", () => {
       page_size: 10,
       has_next: false,
     });
+    listOrganizationsMock.mockResolvedValue([
+      { id: 7, name: "Acme", description: null, is_active: true, allocation_count: 0 },
+    ]);
     createGroupMock.mockResolvedValue({ id: 50, name: "ops-group" });
     updateGroupMock.mockResolvedValue({ id: 50, name: "ops-group-updated" });
     deleteGroupMock.mockResolvedValue(undefined);
@@ -937,4 +953,57 @@ describe("GroupsPage", () => {
     expect(deleteGroupAvatarMock).not.toHaveBeenCalled();
   });
 
+});
+
+describe("GroupsPage organization filter", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.replaceState({}, "", "/admin/groups");
+    generalSettingsState.organizations_enabled = false;
+    listGroupsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25, has_next: false });
+    listUserOptionsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
+    listS3AccountsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
+    listS3UsersMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
+    listS3ConnectionsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
+    listAdminOpenStackCloudsMock.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10, has_next: false });
+    listOrganizationsMock.mockResolvedValue([
+      { id: 7, name: "Acme", description: null, is_active: true, allocation_count: 0 },
+    ]);
+  });
+
+  it("renders the Organization filter in the list toolbar and filters groups by the selected organization", async () => {
+    generalSettingsState.organizations_enabled = true;
+    listGroupsMock.mockResolvedValue({
+      items: [{ id: 50, name: "ops-group", description: null, account_links: [] }],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      has_next: false,
+    });
+
+    renderPage(["/admin/groups?organization_id=7"]);
+
+    const select = await screen.findByLabelText("Organization");
+    expect(select.closest(".ui-list-toolbar-filters")).not.toBeNull();
+    expect((select as HTMLSelectElement).value).toBe("7");
+    await waitFor(() =>
+      expect(listGroupsMock).toHaveBeenCalledWith(expect.objectContaining({ organization_id: 7 })),
+    );
+
+    fireEvent.change(select, { target: { value: "" } });
+
+    await waitFor(() => {
+      const lastRequest = listGroupsMock.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
+      expect(lastRequest?.organization_id).toBeUndefined();
+    });
+  });
+
+  it("hides the Organization filter and skips the organization fetch when the feature is disabled", async () => {
+    renderPage();
+
+    await waitFor(() => expect(listGroupsMock).toHaveBeenCalled());
+
+    expect(screen.queryByLabelText("Organization")).not.toBeInTheDocument();
+    expect(listOrganizationsMock).not.toHaveBeenCalled();
+  });
 });

@@ -194,7 +194,7 @@ export default function S3UsersPage() {
     Boolean(showCreateModal || editingUser)
   );
 
-  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
+  const { organizationId, listFilter: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadUsersPage = useCallback(() => {
     const quick = filter.trim();
     return listS3Users({
@@ -762,13 +762,13 @@ export default function S3UsersPage() {
       {error && <PageBanner tone="error">{error}</PageBanner>}
       {actionMessage && <PageBanner tone="success">{actionMessage}</PageBanner>}
 
-      {organizationFilter}
       <AdminS3UsersList
         users={users}
         loading={loading}
         error={error}
         filter={filter}
         quickFilterMode={quickFilterMode}
+        organizationFilter={organizationFilter}
         sort={sort}
         page={page}
         pageSize={pageSize}

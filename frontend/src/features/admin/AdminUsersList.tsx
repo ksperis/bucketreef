@@ -24,6 +24,7 @@ import {
 import { buildAccessAuditHref } from "./accessAuditLink";
 import type { UsersText } from "./usersMessage";
 import type { UiLanguage } from "../../components/language";
+import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
 
 type Props = {
   users: User[];
@@ -40,6 +41,7 @@ type Props = {
   totalUsers: number;
   filter: string;
   onFilterChange: (value: string) => void;
+  organizationFilter?: AdminOrganizationListFilter;
   sort: { field: AdminUserSortBy; direction: "asc" | "desc" };
   onSort: (field: AdminUserSortBy) => void;
   page: number;
@@ -65,6 +67,7 @@ export default function AdminUsersList({
   totalUsers,
   filter,
   onFilterChange,
+  organizationFilter,
   sort,
   onSort,
   page,
@@ -272,6 +275,9 @@ export default function AdminUsersList({
           className="min-w-0 flex-1 sm:w-64 md:w-72"
         />
       )}
+      filters={organizationFilter?.control}
+      activeFilterCount={organizationFilter?.active ? 1 : 0}
+      onResetFilters={organizationFilter?.onClear}
     >
       <DataTableShell
         columns={columns}

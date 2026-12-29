@@ -245,7 +245,7 @@ export default function UsersPage() {
     initialFilter: principalEditRequest?.search ?? "",
     initialSort: { field: "name", direction: "asc" },
   });
-  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
+  const { organizationId, listFilter: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadUsersPage = useCallback(() => {
     const searchValue = filter.trim();
     return listUsers({
@@ -963,7 +963,6 @@ export default function UsersPage() {
         </WorkflowPage>
       )}
 
-      {organizationFilter}
       <AdminUsersList
         users={users}
         accountOptionsById={accountOptionsById}
@@ -979,6 +978,7 @@ export default function UsersPage() {
         totalUsers={totalUsers}
         filter={filter}
         onFilterChange={handleFilterChange}
+        organizationFilter={organizationFilter}
         sort={sort}
         onSort={toggleSort}
         page={page}

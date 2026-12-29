@@ -156,7 +156,7 @@ export default function S3AccountsPage() {
     loadPermissions: loadEndpointPermissions,
   } = useAdminEndpointAdminOpsPermissions({ formatError: extractError });
 
-  const { organizationId, control: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
+  const { organizationId, listFilter: organizationFilter } = useAdminOrganizationFilter(() => handlePageChange(1));
   const loadAccountsPage = useCallback(() => {
     const quick = filter.trim();
     return listS3Accounts({
@@ -596,7 +596,6 @@ export default function S3AccountsPage() {
         }
       />
 
-      {organizationFilter}
       {error && <PageBanner tone="error">{error}</PageBanner>}
       {actionMessage && <UiInlineMessage tone="success" role="status">{actionMessage}</UiInlineMessage>}
 
@@ -718,19 +717,34 @@ export default function S3AccountsPage() {
             />
           }
           activeFilters={
-            quickFilterActive ? (
+            quickFilterActive || organizationFilter?.active ? (
               <ActiveFiltersBar
                 label={adminText("Active filters summary")}
                 items={[
-                  {
-                    id: "search",
-                    label: `Search ${quickFilterMode === "exact" ? "exact" : "contains"}: ${filter.trim()}`,
-                  },
+                  ...(quickFilterActive
+                    ? [{
+                        id: "search",
+                        label: `Search ${quickFilterMode === "exact" ? "exact" : "contains"}: ${filter.trim()}`,
+                      }]
+                    : []),
+                  ...(organizationFilter?.active
+                    ? [{
+                        id: "organization",
+                        label: organizationFilter.chipLabel,
+                        onRemove: organizationFilter.onClear,
+                      }]
+                    : []),
                 ]}
-                onClearAll={clearAllFilters}
+                onClearAll={() => {
+                  clearAllFilters();
+                  organizationFilter?.onClear();
+                }}
               />
             ) : null
           }
+          filters={organizationFilter?.control}
+          activeFilterCount={organizationFilter?.active ? 1 : 0}
+          onResetFilters={organizationFilter?.onClear}
       >
         <DataTableShell
           columns={accountTableColumns}

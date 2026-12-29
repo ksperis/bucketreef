@@ -25,6 +25,7 @@ import {
 } from "./AssociationSummary";
 import { buildAccessAuditHref } from "./accessAuditLink";
 import { useAdminI18n } from "./adminI18n";
+import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
 
 export type AdminS3UsersSortField = "name" | "uid";
 
@@ -34,6 +35,7 @@ type AdminS3UsersListProps = {
   error: string | null;
   filter: string;
   quickFilterMode: TextMatchMode;
+  organizationFilter?: AdminOrganizationListFilter;
   sort: { field: AdminS3UsersSortField; direction: "asc" | "desc" };
   page: number;
   pageSize: number;
@@ -54,6 +56,7 @@ export default function AdminS3UsersList({
   error,
   filter,
   quickFilterMode,
+  organizationFilter,
   sort,
   page,
   pageSize,
@@ -230,22 +233,35 @@ export default function AdminS3UsersList({
         />
       }
       activeFilters={
-        quickFilterActive ? (
+        quickFilterActive || organizationFilter?.active ? (
           <ActiveFiltersBar
             label={adminText("Active filters summary")}
             items={[
-              {
-                id: "search",
-                label: `Search ${quickFilterMode === "exact" ? "exact" : "contains"}: ${filter.trim()}`,
-              },
+              ...(quickFilterActive
+                ? [{
+                    id: "search",
+                    label: `Search ${quickFilterMode === "exact" ? "exact" : "contains"}: ${filter.trim()}`,
+                  }]
+                : []),
+              ...(organizationFilter?.active
+                ? [{
+                    id: "organization",
+                    label: organizationFilter.chipLabel,
+                    onRemove: organizationFilter.onClear,
+                  }]
+                : []),
             ]}
             onClearAll={() => {
               onFilterChange("");
               onQuickFilterModeChange("contains");
+              organizationFilter?.onClear();
             }}
           />
         ) : null
       }
+      filters={organizationFilter?.control}
+      activeFilterCount={organizationFilter?.active ? 1 : 0}
+      onResetFilters={organizationFilter?.onClear}
     >
       <DataTableShell
         columns={columns}

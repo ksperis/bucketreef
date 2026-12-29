@@ -30,6 +30,7 @@ import {
 } from "./AssociationSummary";
 import { buildAccessAuditHref } from "./accessAuditLink";
 import { useGroupsI18n } from "./groupsMessage";
+import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
 
 export type GroupSortField = "name" | "created_at" | "updated_at";
 
@@ -38,6 +39,7 @@ type AdminGroupsListProps = {
   loading: boolean;
   error: string | null;
   filter: string;
+  organizationFilter?: AdminOrganizationListFilter;
   sort: { field: GroupSortField; direction: "asc" | "desc" };
   page: number;
   pageSize: number;
@@ -57,6 +59,7 @@ export default function AdminGroupsList({
   loading,
   error,
   filter,
+  organizationFilter,
   sort,
   page,
   pageSize,
@@ -307,6 +310,9 @@ export default function AdminGroupsList({
           className="w-full sm:w-64 md:w-80"
         />
       }
+      filters={organizationFilter?.control}
+      activeFilterCount={organizationFilter?.active ? 1 : 0}
+      onResetFilters={organizationFilter?.onClear}
     >
       <DataTableShell
         columns={columns}
