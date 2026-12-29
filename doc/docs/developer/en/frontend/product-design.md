@@ -228,8 +228,6 @@ explicitly declared default action as the desktop row, when available. Selection
 secondary controls, disabled actions and text selection retain their own behavior.
 Mobile table cards use automatic height. Defaults of
 `UiButton`, settings and other form controls are independent of this contract.
-See the [component inventory and validation map](../records/listing-presentation-inventory.md)
-for every table, secondary surface and documented geometry exception.
 
 ## Adaptive density
 
@@ -399,8 +397,7 @@ or permissions validation.
 - A switch changes the current form draft; it does not imply immediate saving.
   Preserve the owning form's Save/Cancel, error and permission behavior.
   Keep `UiCheckboxField` for list selections and acknowledgements. For settings
-  outside the delivered compact-settings scope, follow the
-  [implementation record and deferred scope](../records/settings-ui-follow-up.md#deferred-scope)
+  outside the delivered compact-settings scope, keep the existing form patterns
   before adopting the switch pattern.
 
 ## Compact badges and tags
@@ -612,9 +609,6 @@ technical terms such as Endpoint, Bucket, Object Lock, Passkey, S3, Ceph and
 RGW stable across locales. Shared controls accept explicit labels and default
 to English; never make a shared component translate unrelated consumers
 implicitly.
-
-Delivered adoption and the remaining explicit scope are recorded in the
-[Settings UI implementation record](../records/settings-ui-follow-up.md).
 
 ## Page or modal decision
 

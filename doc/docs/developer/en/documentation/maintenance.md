@@ -40,7 +40,7 @@ happens to render the screen.
 | Guide | Owns |
 |---|---|
 | **Administration** | Deployment, configuration, security, Admin, Ceph Admin, Storage Ops, platform governance, observability, backup, recovery, and day-2 operations. |
-| **Developer** | Architecture, contribution, local development, testing, CI/CD, releases, implementation records, API/reference, and documentation maintenance. |
+| **Developer** | Architecture, contribution, local development, testing, CI/CD, releases, API/reference, and documentation maintenance. |
 | **Manager** | Account/context-scoped S3 administration: buckets, IAM, topics, Manager tools, and Browser behavior embedded in Manager. |
 | **Portal** | Simple end-user and Portal Manager tasks around projects, Storage Spaces, files, collaboration, activity, capacity, external tools, and Help requests. |
 | **Browser** | Standalone Browser contexts, object operations, versions, transfers, favorites, and Browser-specific troubleshooting. |
@@ -87,9 +87,7 @@ The build orchestrator derives each guide's expected search scope from its
 current Markdown source tree. It requires the French Portal tree to mirror the
 English Portal Markdown page set, verifies that each search index contains
 exactly that guide/language source tree, and assembles one publishable
-`doc/site/` artifact. The [reorganization migration matrix](reorganization-matrix.md)
-remains a historical cutover record rather than a registry that must be edited
-when new documentation pages are added.
+`doc/site/` artifact.
 
 ## Portal translations
 

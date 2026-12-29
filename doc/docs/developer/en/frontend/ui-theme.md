@@ -581,9 +581,9 @@ columns, prioritizing columns marked `mobileLayout="compact"` and then table
 order. Additional selected columns remain available through details. A single navigation action
 uses a chevron. `PageHeader`/`PageShell` opt in with `actionPresentation="listing"` and
 page context inputs reuse `ui-list-control`, so unrelated form headers and
-controls keep their existing appearance. See the
-[presentation inventory](../records/listing-presentation-inventory.md) for the exceptions
-and validation command.
+controls keep their existing appearance. The static `listings:check` guard
+keeps listing geometry in the shared stylesheet and its reviewed allowlist owns
+the accepted raw table render sites.
 
 
 ### Consultation toolbar scope
