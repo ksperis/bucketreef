@@ -70,7 +70,9 @@ An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
 existing verification flow. The `/api/organizations` routes do not accept
 Admin API tokens or access-key sessions. A global administrator calling
-these routes also needs an explicit organization grant.
+these routes also needs an explicit organization grant. Once any RGW identity
+belongs to a storage allocation, access-key login is disabled platform-wide,
+so browser sessions become the only way to sign in, administrators included.
 
 Delegated administrators can manage in-scope groups and workspace grants,
 create local ordinary members with an initial password, disable existing
