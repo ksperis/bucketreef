@@ -22,11 +22,12 @@ export function buildStorageEndpointSubmission(form: FormState, editing: boolean
   const zonegroupId = topology === "multisite" ? form.zonegroup_id.trim() : "";
   const zoneId = topology === "none" ? "" : form.zone_id.trim();
   if (topology === "multisite") {
+    // The backend keys multisite destinations by the complete trio; a zone
+    // alone would be persisted as a standalone zone and silently drop the
+    // declared topology.
+    if (!realmId) errors.realm_id = "Realm ID is required when the RGW multisite topology is declared.";
+    if (!zonegroupId) errors.zonegroup_id = "Zonegroup ID is required when the RGW multisite topology is declared.";
     if (!zoneId) errors.zone_id = "Zone ID is required when the RGW topology is declared.";
-    if (realmId || zonegroupId) {
-      if (!realmId) errors.realm_id = "Realm ID is required when the RGW multisite topology is declared.";
-      if (!zonegroupId) errors.zonegroup_id = "Zonegroup ID is required when the RGW multisite topology is declared.";
-    }
   } else if (topology === "standalone" && !zoneId) {
     errors.zone_id = "Zone ID is required for a standalone zone.";
   }

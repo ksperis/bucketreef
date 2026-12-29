@@ -158,6 +158,27 @@ describe("feature-dependent Ceph service credentials", () => {
     expect(buildStorageEndpointSubmission(form, false).errors).toBeUndefined();
   });
 
+  it("rejects a multisite declaration that carries only the zone ID", () => {
+    const form = createEmptyForm();
+    Object.assign(form, {
+      name: "Ceph zone-only multisite",
+      endpoint_url: "https://ceph-zone-only.example.test",
+      service_identity_mode: "external",
+      topology: "multisite",
+      zone_id: "zone-a",
+    });
+    form.features.metrics.enabled = false;
+    form.features.usage.enabled = false;
+    form.features.healthcheck.enabled = false;
+
+    const result = buildStorageEndpointSubmission(form, false);
+    // The backend persists a zone alone as a standalone zone, which would
+    // silently drop the declared multisite topology.
+    expect(result.errors).toHaveProperty("realm_id");
+    expect(result.errors).toHaveProperty("zonegroup_id");
+    expect(result.errors).not.toHaveProperty("zone_id");
+  });
+
   it("accepts a standalone Ceph zone registered with its zone ID alone", () => {
     const form = createEmptyForm();
     Object.assign(form, {
