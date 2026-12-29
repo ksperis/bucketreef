@@ -70,7 +70,7 @@ class S3AccountUpdateService:
     ) -> S3AccountSchema:
         account = self.repository.get(account_id)
         if (ACCOUNT_QUOTA_FIELDS | {"storage_endpoint_id"}) & payload.model_fields_set:
-            with hold_rgw_identity_mutation(self.db, "account", account.rgw_account_id, legacy=True):
+            with hold_rgw_identity_mutation(self.db, "account", account.rgw_account_id):
                 return self._update_account(account, payload)
         return self._update_account(account, payload)
 

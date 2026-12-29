@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 import sqlite3
 
@@ -16,14 +16,17 @@ def fail_next_transaction_commit(
     db: Session,
     *,
     occurrence: int = 1,
+    when: Callable[[], bool] | None = None,
 ) -> Iterator[None]:
-    """Fail one selected real transaction commit on the session's engine."""
+    """Fail one real commit, counting only commits that satisfy ``when``."""
 
     bind = db.get_bind()
     commit_count = 0
 
     def fail_commit(_connection) -> None:
         nonlocal commit_count
+        if when is not None and not when():
+            return
         commit_count += 1
         if commit_count == occurrence:
             raise RuntimeError("commit failed")

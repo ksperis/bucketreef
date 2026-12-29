@@ -257,9 +257,16 @@ def test_ceph_admin_route_rejects_allocated_identity_from_an_alias(client, monke
     assert "storage allocation workflow" in response.json()["detail"]
 
 
-def test_attachment_waits_for_legacy_identity_mutation(db_session, allocation_records, rgw_quota):
+@pytest.mark.parametrize("scope_kind", ["zone", "realm"])
+def test_attachment_waits_for_existing_identity_mutation(db_session, allocation_records, rgw_quota, scope_kind):
     allocation, actor, first, _second = allocation_records
     quotas, _writes, _failures = rgw_quota
+    if scope_kind == "realm":
+        endpoint = db_session.get(StorageEndpoint, allocation.storage_endpoint_id)
+        endpoint.realm_id = "rgw-test-realm"
+        endpoint.zonegroup_id = "rgw-test-zonegroup"
+        allocation.scope_kind = scope_kind
+        allocation.scope_key = endpoint.realm_id
     first.storage_allocation_id = None
     first.allocated_quota_bytes = None
     db_session.commit()
@@ -269,8 +276,8 @@ def test_attachment_waits_for_legacy_identity_mutation(db_session, allocation_re
         request_id=uuid4(), validate_attachment=lambda *_: None,
     )
     service = StorageAllocationQuotaService(db_session)
-    with Session(db_session.get_bind()) as legacy_db:
-        with hold_rgw_identity_mutation(legacy_db, "account", first.rgw_account_id, legacy=True):
+    with Session(db_session.get_bind()) as mutation_db:
+        with hold_rgw_identity_mutation(mutation_db, "account", first.rgw_account_id):
             with pytest.raises(AllocatedResourceMutationError, match="already running"):
                 service.attach(**args)
             assert db_session.get(S3Account, first.id).storage_allocation_id is None

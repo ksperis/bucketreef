@@ -2037,7 +2037,7 @@ def test_update_user_combines_verified_settings_capture_and_compensation(
     monkeypatch.setattr(fake, "update_user", write_limit)
     payload = S3UserUpdate(feature_overrides={"bucket_usage_stats": True}, max_buckets=12, quota_max_objects=25)
     if commit_fails:
-        with fail_next_transaction_commit(db_session):
+        with fail_next_transaction_commit(db_session, when=lambda: bool(mutations)):
             with pytest.raises(RuntimeError, match="commit failed"):
                 S3UserUpdateService(db_session).update_user(created.id, payload)
         assert mutations == ["quota", "limit", "limit", "quota"]
@@ -2212,7 +2212,7 @@ def test_update_user_reports_quota_compensation_failure(db_session, monkeypatch)
 
     monkeypatch.setattr(fake, "set_user_quota", fail_restore)
 
-    with fail_next_transaction_commit(db_session):
+    with fail_next_transaction_commit(db_session, when=lambda: calls > 0):
         with pytest.raises(
             CompensationFailureError,
             match="Local or RGW rollback also failed",
@@ -2716,13 +2716,13 @@ def test_delete_remote_user_retries_sqlite_busy_without_replaying_remote_delete(
 
 
 @pytest.mark.parametrize(
-    ("failure_call", "expected_remote_completed"),
-    [(2, False), (3, True)],
+    ("commit_after_remote_write", "expected_remote_completed"),
+    [(1, False), (2, True)],
 )
 def test_delete_user_key_cleanup_recovers_after_commit_failure_without_replay(
     db_session,
     monkeypatch,
-    failure_call,
+    commit_after_remote_write,
     expected_remote_completed,
 ):
     endpoint = _seed_ceph_endpoint(db_session)
@@ -2732,7 +2732,7 @@ def test_delete_user_key_cleanup_recovers_after_commit_failure_without_replay(
     created = service.create_user(
         S3UserCreate(
             name="RetryableDelete",
-            uid=f"retryable-delete-{failure_call}",
+            uid=f"retryable-delete-{commit_after_remote_write}",
             rgw_tenant="",
             storage_endpoint_id=endpoint.id,
         )
@@ -2740,7 +2740,9 @@ def test_delete_user_key_cleanup_recovers_after_commit_failure_without_replay(
     s3_user = db_session.get(S3User, created.id)
     assert s3_user is not None
     access_key = s3_user.rgw_access_key
-    with fail_next_transaction_commit(db_session, occurrence=failure_call):
+    with fail_next_transaction_commit(
+        db_session, occurrence=commit_after_remote_write, when=lambda: bool(fake.deleted_keys),
+    ):
         with pytest.raises(RuntimeError, match="commit failed"):
             service.delete_user(created.id, delete_rgw=False)
 
@@ -2775,13 +2777,13 @@ def test_delete_user_key_cleanup_recovers_after_commit_failure_without_replay(
 
 
 @pytest.mark.parametrize(
-    ("failure_call", "expected_remote_completed"),
-    [(2, False), (3, True)],
+    ("commit_after_remote_write", "expected_remote_completed"),
+    [(1, False), (2, True)],
 )
 def test_delete_remote_user_recovers_after_commit_failure_without_replay(
     db_session,
     monkeypatch,
-    failure_call,
+    commit_after_remote_write,
     expected_remote_completed,
 ):
     endpoint = _seed_ceph_endpoint(db_session)
@@ -2790,7 +2792,7 @@ def test_delete_remote_user_recovers_after_commit_failure_without_replay(
     created = service.create_user(
         S3UserCreate(
             name="RetryableRemoteDelete",
-            uid=f"retryable-remote-delete-{failure_call}",
+            uid=f"retryable-remote-delete-{commit_after_remote_write}",
             rgw_tenant="",
             storage_endpoint_id=endpoint.id,
         )
@@ -2806,7 +2808,9 @@ def test_delete_remote_user_recovers_after_commit_failure_without_replay(
 
     monkeypatch.setattr(fake, "get_user", get_user_with_real_missing_contract)
     monkeypatch.setattr(s3_client, "list_buckets", lambda **_kwargs: [])
-    with fail_next_transaction_commit(db_session, occurrence=failure_call):
+    with fail_next_transaction_commit(
+        db_session, occurrence=commit_after_remote_write, when=lambda: bool(fake.deleted_users),
+    ):
         with pytest.raises(RuntimeError, match="commit failed"):
             service.delete_user(created.id, delete_rgw=True)
 

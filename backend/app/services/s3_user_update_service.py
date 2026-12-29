@@ -52,7 +52,7 @@ class S3UserUpdateService:
     def update_user(self, user_id: int, payload: S3UserUpdate) -> S3UserSchema:
         s3_user = self.repository.get(user_id)
         if {"quota_max_size_bytes", "quota_max_objects"} & payload.model_fields_set:
-            with hold_rgw_identity_mutation(self.db, "s3_user", s3_user.rgw_user_uid, s3_user.rgw_tenant, legacy=True):
+            with hold_rgw_identity_mutation(self.db, "s3_user", s3_user.rgw_user_uid, s3_user.rgw_tenant):
                 return self._update_user(s3_user, payload)
         return self._update_user(s3_user, payload)
 

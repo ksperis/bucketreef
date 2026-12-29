@@ -30,7 +30,7 @@ def require_unallocated_ceph_target(
         if identifier is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "RGW identity is required.")
     try:
-        with hold_rgw_identity_mutation(db, kind, identifier, tenant, legacy=True):
+        with hold_rgw_identity_mutation(db, kind, identifier, tenant):
             require_unallocated_ceph_identity(db, kind, identifier, tenant)
             yield
     except AllocatedResourceMutationError as exc:

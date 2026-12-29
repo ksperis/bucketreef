@@ -14,7 +14,8 @@ and 70 to a standalone User. The global delegate can switch between two
 organizations. The ordinary member can use only the workspace granted to them.
 The fixture exercises insufficient capacity, concurrent admission via the
 shared ledger tests, revocation during remote preflight, scoped reporting, quota
-alert routing and audit provenance.
+alert routing and audit provenance. The ledger suite also checks that attachment
+waits for identity mutations in both standalone zones and multisite realms.
 
 Run the API, migration, ledger and runtime checks from `backend/`:
 

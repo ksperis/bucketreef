@@ -28,18 +28,9 @@ class AllocatedResourceMutationError(ValueError):
 
 @contextmanager
 def hold_rgw_identity_mutation(
-    db: Session, kind: ResourceKind, identifier: str, tenant: str | None = None, *, legacy: bool = False,
+    db: Session, kind: ResourceKind, identifier: str, tenant: str | None = None,
 ):
-    """Prevent attachment from racing an in-flight legacy identity mutation."""
-    if legacy and db.scalar(select(StorageEndpoint.id).where(
-        StorageEndpoint.provider == "ceph",
-        StorageEndpoint.zone_id.is_not(None),
-        StorageEndpoint.realm_id.is_(None),
-    ).limit(1)) is None:
-        # A standalone zone must already be registered before admission. Keep
-        # the historical transaction boundaries on installations without one.
-        yield
-        return
+    """Serialize attachment with other writes to the same native identity."""
     identity = identifier.strip() if kind == "account" else rgw_qualified_uid(identifier, tenant)
     key = sha256(identity.encode("utf-8")).hexdigest()
     # End the request's read snapshot before it rechecks the allocation guard.

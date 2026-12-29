@@ -82,7 +82,7 @@ class S3AccountsService:
     def delete_account(self, account_id: int, delete_rgw: bool = False) -> None:
         account = self.repository.get(account_id)
         db = self.rgw_context.db
-        with hold_rgw_identity_mutation(db, "account", account.rgw_account_id, legacy=True):
+        with hold_rgw_identity_mutation(db, "account", account.rgw_account_id):
             require_unallocated_rgw_identity(db, "account", account.rgw_account_id)
             admin = None
             endpoint = None
