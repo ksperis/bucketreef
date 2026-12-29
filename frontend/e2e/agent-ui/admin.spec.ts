@@ -113,6 +113,16 @@ test("switches between explicitly delegated organizations without exposing an un
   await page.goto(new URL(page.url()).pathname);
   await expect(main.getByText("No members")).toBeVisible();
 
+  // A delegate creates a local member with an initial password: the role is
+  // fixed, the identity stays scoped, and the new row appears in the list.
+  await page.getByRole("button", { name: "Create member", exact: true }).click();
+  const memberDialog = page.getByRole("dialog", { name: "Create member", exact: true });
+  await memberDialog.getByLabel("Email", { exact: true }).fill(`lab.member.${stamp}@example.com`);
+  await memberDialog.getByLabel("Full name", { exact: true }).fill("Lab member");
+  await memberDialog.getByLabel("Password", { exact: true }).fill("A-Long-Initial-Password-1");
+  await memberDialog.getByRole("button", { name: "Create member", exact: true }).click();
+  await expect(main.locator("tbody tr", { hasText: `lab.member.${stamp}@example.com` })).toBeVisible();
+
   // The RGW accounts and users pages derive flat lists from the allocations;
   // a fresh organization has no allocation, so both show their empty state
   // without a creation action (there is no headroom to provision into).
