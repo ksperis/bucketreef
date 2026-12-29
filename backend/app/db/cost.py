@@ -78,7 +78,6 @@ class CostUsageDaily(Base):
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     s3_account_id = Column(
         Integer,
@@ -155,7 +154,6 @@ class CostStorageDaily(Base):
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     s3_account_id = Column(
         Integer,

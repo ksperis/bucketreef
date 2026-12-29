@@ -22,11 +22,11 @@ class UserNotification(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     organization_id = Column(Integer, ForeignKey(
         "organizations.id", name="fk_user_notifications_organization_id", ondelete="SET NULL",
     ), nullable=True, index=True)
-    notification_type = Column(String, nullable=False, index=True)
+    notification_type = Column(String, nullable=False)
     severity = Column(String, nullable=False)
     title = Column(String, nullable=False)
     message = Column(Text, nullable=False)
@@ -41,13 +41,11 @@ class UserNotification(Base):
         Integer,
         ForeignKey("s3_accounts.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
     )
     s3_user_id = Column(
         Integer,
         ForeignKey("s3_users.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
     )
     event_key = Column(String, nullable=False)
     payload = Column(JSON, nullable=False, default=dict, server_default="{}")

@@ -52,21 +52,20 @@ class WebhookDelivery(Base):
         UniqueConstraint("delivery_id", name="uq_webhook_deliveries_delivery_id"),
         Index("ix_webhook_deliveries_due", "status", "next_attempt_at", "id"),
         Index("ix_webhook_deliveries_endpoint_created", "endpoint_id", "created_at", "id"),
-        Index("ix_webhook_deliveries_event", "event_id", "endpoint_id"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
     delivery_id = Column(String, nullable=False)
-    event_id = Column(String, nullable=False, index=True)
-    endpoint_id = Column(Integer, ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False, index=True)
-    event_type = Column(String, nullable=False, index=True)
+    event_id = Column(String, nullable=False)
+    endpoint_id = Column(Integer, ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False)
+    event_type = Column(String, nullable=False)
     payload = Column(JSON, nullable=False)
     is_test = Column(Boolean, nullable=False, default=False, server_default="0")
-    status = Column(String, nullable=False, default="pending", server_default="pending", index=True)
+    status = Column(String, nullable=False, default="pending", server_default="pending")
     attempt_count = Column(Integer, nullable=False, default=0, server_default="0")
-    next_attempt_at = Column(UTCDateTime(), nullable=False, default=utcnow, index=True)
+    next_attempt_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     last_http_status = Column(Integer, nullable=True)
     last_error = Column(Text, nullable=True)
-    created_at = Column(UTCDateTime(), nullable=False, default=utcnow, index=True)
+    created_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     updated_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     delivered_at = Column(UTCDateTime(), nullable=True)

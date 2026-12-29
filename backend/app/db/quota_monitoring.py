@@ -208,19 +208,16 @@ class QuotaAlertState(Base):
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     s3_account_id = Column(
         Integer,
         ForeignKey("s3_accounts.id", ondelete="CASCADE"),
         nullable=True,
-        index=True,
     )
     s3_user_id = Column(
         Integer,
         ForeignKey("s3_users.id", ondelete="CASCADE"),
         nullable=True,
-        index=True,
     )
     last_level = Column(String, nullable=False, default="normal", server_default="normal")
     created_at = Column(UTCDateTime(), nullable=False, default=utcnow)

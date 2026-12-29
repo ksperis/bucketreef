@@ -11,6 +11,7 @@
 ### Changed
 
 - Admin healthcheck API responses no longer expose the constant `check_type` and `scope` fields. Endpoint health persistence drops those dimensions from the latest, status segment and rollup tables, plus the rollup `resolution_seconds` column (always 300 seconds); rollups are now unique per endpoint, check mode and bucket start.
+- Drop 16 redundant indexes on `user_notifications`, `webhook_deliveries`, `quota_alert_states`, `cost_usage_daily` and `cost_storage_daily` (single-column duplicates of composite index prefixes, plus indexes no query filters alone). Load-bearing indexes for listing, worker dispatch, retention deletes, aggregations and foreign-key cascades are preserved.
 
 ### Fixed
 
@@ -20,6 +21,7 @@
 
 - Apply migrations `0293` through `0297` with the matching backend, frontend and scheduler. Existing resources and grants remain unassigned and organization administration defaults to disabled. Migration `0297` backfills each existing allocation scope from its canonical endpoint (standalone zone or multisite realm) and enforces one allocation per organization and scope.
 - Apply migration `0298_drop_healthcheck_dimensions` with the matching backend and frontend. The endpoint health latest, status segment and rollup tables drop the constant `check_type`/`scope` columns and the rollup `resolution_seconds` column, and the rollup unique key narrows to endpoint, check mode and bucket start. The migration refuses rollup rows that would become duplicate buckets under the narrowed key.
+- Apply migration `0299_drop_redundant_indexes` with the matching backend. Index-only change on notification, webhook delivery, quota alert and cost daily tables; no data or API change. The downgrade recreates the dropped indexes.
 - For a split deployment, opt the user profile into the `organization` runtime surface. The provider keeps allocation governance and scheduled reconciliation on the admin profile.
 - The Admin listing APIs now return `organization_id` and `organization_name` for UI users, UI groups, RGW accounts and RGW users. Deploy the matching backend and frontend together; no new migration is required.
 

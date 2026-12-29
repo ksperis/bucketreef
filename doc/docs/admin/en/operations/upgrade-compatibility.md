@@ -1,5 +1,16 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Redundant index cleanup
+
+Apply migration `0299_drop_redundant_indexes` with the matching backend. This
+is an index-only change on `user_notifications`, `webhook_deliveries`,
+`quota_alert_states`, `cost_usage_daily` and `cost_storage_daily`: 16
+single-column indexes that duplicate composite index prefixes or are never
+filtered alone are dropped. Listing, webhook worker dispatch, retention
+deletes, cost aggregations and foreign-key cascade lookups keep dedicated
+indexes. No API, data or frontend change; the downgrade recreates every
+dropped index.
+
 ## Healthcheck dimension columns
 
 Apply migration `0298_drop_healthcheck_dimensions` with the matching backend

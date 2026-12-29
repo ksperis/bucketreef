@@ -18387,17 +18387,6 @@
           "comments": null
         },
         {
-          "id": "index:cost_usage_daily:ix_cost_usage_daily_storage_endpoint_id",
-          "name": "ix_cost_usage_daily_storage_endpoint_id",
-          "unique": false,
-          "fieldIds": [
-            "field:cost_usage_daily.storage_endpoint_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:cost_usage_daily:uq_cost_usage_daily_account",
           "name": "uq_cost_usage_daily_account",
           "unique": true,
@@ -18726,17 +18715,6 @@
           "unique": false,
           "fieldIds": [
             "field:cost_storage_daily.s3_user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:cost_storage_daily:ix_cost_storage_daily_storage_endpoint_id",
-          "name": "ix_cost_storage_daily_storage_endpoint_id",
-          "unique": false,
-          "fieldIds": [
-            "field:cost_storage_daily.storage_endpoint_id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -20253,39 +20231,6 @@
           "comments": null
         },
         {
-          "id": "index:quota_alert_states:ix_quota_alert_states_s3_account_id",
-          "name": "ix_quota_alert_states_s3_account_id",
-          "unique": false,
-          "fieldIds": [
-            "field:quota_alert_states.s3_account_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:quota_alert_states:ix_quota_alert_states_s3_user_id",
-          "name": "ix_quota_alert_states_s3_user_id",
-          "unique": false,
-          "fieldIds": [
-            "field:quota_alert_states.s3_user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:quota_alert_states:ix_quota_alert_states_storage_endpoint_id",
-          "name": "ix_quota_alert_states_storage_endpoint_id",
-          "unique": false,
-          "fieldIds": [
-            "field:quota_alert_states.storage_endpoint_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:quota_alert_states:uq_quota_alert_states_account",
           "name": "uq_quota_alert_states_account",
           "unique": true,
@@ -20685,44 +20630,11 @@
           "comments": null
         },
         {
-          "id": "index:user_notifications:ix_user_notifications_notification_type",
-          "name": "ix_user_notifications_notification_type",
-          "unique": false,
-          "fieldIds": [
-            "field:user_notifications.notification_type"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:user_notifications:ix_user_notifications_organization_id",
           "name": "ix_user_notifications_organization_id",
           "unique": false,
           "fieldIds": [
             "field:user_notifications.organization_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_notifications:ix_user_notifications_s3_account_id",
-          "name": "ix_user_notifications_s3_account_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_notifications.s3_account_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_notifications:ix_user_notifications_s3_user_id",
-          "name": "ix_user_notifications_s3_user_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_notifications.s3_user_id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -20770,17 +20682,6 @@
           "fieldIds": [
             "field:user_notifications.user_id",
             "field:user_notifications.created_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_notifications:ix_user_notifications_user_id",
-          "name": "ix_user_notifications_user_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_notifications.user_id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -28388,17 +28289,6 @@
           "comments": null
         },
         {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_created_at",
-          "name": "ix_webhook_deliveries_created_at",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.created_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:webhook_deliveries:ix_webhook_deliveries_due",
           "name": "ix_webhook_deliveries_due",
           "unique": false,
@@ -28425,78 +28315,11 @@
           "comments": null
         },
         {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_endpoint_id",
-          "name": "ix_webhook_deliveries_endpoint_id",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.endpoint_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_event",
-          "name": "ix_webhook_deliveries_event",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.event_id",
-            "field:webhook_deliveries.endpoint_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_event_id",
-          "name": "ix_webhook_deliveries_event_id",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.event_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_event_type",
-          "name": "ix_webhook_deliveries_event_type",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.event_type"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:webhook_deliveries:ix_webhook_deliveries_id",
           "name": "ix_webhook_deliveries_id",
           "unique": false,
           "fieldIds": [
             "field:webhook_deliveries.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_next_attempt_at",
-          "name": "ix_webhook_deliveries_next_attempt_at",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.next_attempt_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_status",
-          "name": "ix_webhook_deliveries_status",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_deliveries.status"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
