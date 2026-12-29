@@ -24,6 +24,7 @@ from app.routers.dependencies import get_current_account_user
 from app.routers.dependencies_internal.auth_session import current_auth_session
 from app.routers.identity_security_policy import require_self_service_security_action
 from app.routers.organization_errors import organization_route_errors
+from app.routers.organization_operation_audit import allocation_operation_audit
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.access_audit_service import AccessAuditService
 from app.services.audit_service import AuditService
@@ -72,12 +73,8 @@ def _audit(db: Session, actor: User, organization_id: int, action: str, **data) 
 def _operation(
     db: Session, actor: User, organization_id: int, outcome: StorageAllocationOperation, response: Response,
 ) -> AllocationOperationOut:
-    result = AllocationOperationOut.model_validate(outcome)
-    _audit(
-        db, actor, organization_id, f"allocation_{result.action}", allocation_id=outcome.allocation_id,
-        operation_id=outcome.id, resource_id=result.resource_id, resource_kind=result.resource_kind,
-        previous_bytes=outcome.expected_bytes, target_bytes=result.target_bytes, outcome=result.state,
-    )
+    result, action, metadata = allocation_operation_audit(outcome)
+    _audit(db, actor, organization_id, action, **metadata)
     if result.state in PENDING_STATES:
         response.status_code = status.HTTP_202_ACCEPTED
     return result

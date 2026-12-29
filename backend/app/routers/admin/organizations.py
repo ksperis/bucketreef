@@ -22,6 +22,7 @@ from app.models.organization import (
 from app.routers.dependencies import get_audit_service, get_current_ui_admin
 from app.routers.identity_security_policy import require_admin_sensitive_action
 from app.routers.organization_errors import organization_route_errors
+from app.routers.organization_operation_audit import allocation_operation_audit
 from app.services.audit_service import AuditService
 from app.services.organization_admin_service import OrganizationAdminService
 from app.services.storage_allocation_ledger import PENDING_STATES
@@ -54,12 +55,8 @@ class ProviderMutation:
         )
 
     def operation(self, organization_id: int, outcome: StorageAllocationOperation) -> AllocationOperationOut:
-        result = AllocationOperationOut.model_validate(outcome)
-        self.record(
-            f"allocation_{result.action}", organization_id, allocation_id=outcome.allocation_id,
-            operation_id=outcome.id, resource_id=result.resource_id, resource_kind=result.resource_kind,
-            previous_bytes=outcome.expected_bytes, target_bytes=result.target_bytes, outcome=result.state,
-        )
+        result, action, metadata = allocation_operation_audit(outcome)
+        self.record(action, organization_id, **metadata)
         return result
 
 
