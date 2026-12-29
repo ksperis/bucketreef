@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import client from "../../api/client";
 import { listGroupOptions } from "../../api/groups";
 import {
@@ -282,10 +281,6 @@ export default function OrganizationPrincipalsPanel({ organization, busy, perfor
   const membersAddDisabled = busy || !organization.is_active;
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-3">
-        <Link to={`/admin/users?organization_id=${organization.id}`}>{text("UI Users")} ({organization.users.length})</Link>
-        <Link to={`/admin/groups?organization_id=${organization.id}`}>{text("UI Groups")} ({organization.groups.length})</Link>
-      </div>
       <SettingsSection presentation="compact" title={text("Administrators")}>
         <div className="space-y-3">
           <AdminAssociationSectionHeader

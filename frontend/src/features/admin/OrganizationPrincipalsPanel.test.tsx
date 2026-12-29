@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizationDetail } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
@@ -50,13 +49,11 @@ const organization: OrganizationDetail = {
 function renderPanel(overrides: Partial<OrganizationDetail> = {}, perform?: OrganizationAction) {
   return render(
     <LanguageProvider>
-      <MemoryRouter>
-        <OrganizationPrincipalsPanel
-          organization={{ ...organization, ...overrides }}
-          busy={false}
-          perform={perform ?? (async (mutation) => { await mutation(); })}
-        />
-      </MemoryRouter>
+      <OrganizationPrincipalsPanel
+        organization={{ ...organization, ...overrides }}
+        busy={false}
+        perform={perform ?? (async (mutation) => { await mutation(); })}
+      />
     </LanguageProvider>,
   );
 }
@@ -91,11 +88,8 @@ describe("OrganizationPrincipalsPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("links the scoped provider pages and lists members and administrators with identity", () => {
+  it("lists members and administrators with identity", () => {
     renderPanel();
-
-    expect(screen.getByRole("link", { name: /UI Users/ })).toHaveAttribute("href", "/admin/users?organization_id=1");
-    expect(screen.getByRole("link", { name: /UI Groups/ })).toHaveAttribute("href", "/admin/groups?organization_id=1");
 
     const members = sectionScope("Members");
     expect(members.getByText("2 linked")).toBeInTheDocument();
