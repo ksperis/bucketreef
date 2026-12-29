@@ -124,6 +124,8 @@ function routeRows(frontendRoot) {
                 ? "ceph-admin"
                 : pathValue.startsWith("/storage-ops") || pathValue.startsWith("storage-ops")
                 ? "storage-ops"
+                : pathValue.startsWith("/organization") || pathValue.startsWith("organization")
+                ? "organization"
                 : "shared"
     );
   }
