@@ -245,9 +245,15 @@ class TopicsService:
         return self._list_standard_topics(access_key, secret_key, client_kwargs)
 
     def count_visible_topics(self, context: S3ExecutionContext) -> int:
+        # Mirror list_topics so callers proving an account empty (the RGW
+        # account deletion guard) count exactly the topics the listing shows,
+        # including the Ceph notification-entry handling.
         access_key, secret_key = self._context_credentials(context)
+        client_kwargs = self._client_kwargs(context)
+        if self._is_ceph_endpoint(context):
+            return len(self._list_ceph_topics(access_key, secret_key, client_kwargs))
         return len(sns_client.list_topics(
-            access_key=access_key, secret_key=secret_key, **self._client_kwargs(context),
+            access_key=access_key, secret_key=secret_key, **client_kwargs,
         ))
 
     def _serialize_configuration(self, configuration: Optional[dict]) -> dict[str, str]:

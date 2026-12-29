@@ -336,6 +336,54 @@ def test_list_topics_keeps_standard_sns_behavior(monkeypatch):
     assert topics[0].name == "standard-topic"
 
 
+def test_count_visible_topics_follows_the_ceph_listing_path(monkeypatch):
+    service = TopicsService()
+    arn = "arn:aws:sns:default:tenant:topic-counted"
+    monkeypatch.setattr(
+        sns_client,
+        "list_topics_raw",
+        lambda *_, **__: [
+            {"TopicArn": arn, "Name": "topic-counted"},
+            {
+                "TopicArn": arn,
+                "Name": "notification-binding",
+                "EndpointAddress": "https://notify.example.test/hooks/topic",
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        sns_client,
+        "list_topics",
+        lambda *_, **__: (_ for _ in ()).throw(AssertionError("standard listing must not run for Ceph")),
+    )
+    monkeypatch.setattr(
+        sns_client,
+        "get_topic_attributes",
+        lambda topic_arn, *_, **__: {"TopicArn": topic_arn},
+    )
+
+    assert service.count_visible_topics(_ceph_account()) == 1
+
+
+def test_count_visible_topics_keeps_standard_sns_behavior(monkeypatch):
+    service = TopicsService()
+    monkeypatch.setattr(
+        sns_client,
+        "list_topics_raw",
+        lambda *_, **__: (_ for _ in ()).throw(AssertionError("Ceph listing must not run")),
+    )
+    monkeypatch.setattr(
+        sns_client,
+        "list_topics",
+        lambda *_, **__: [
+            {"TopicArn": "arn:aws:sns:us-east-1:123456789012:standard-topic"},
+            {"TopicArn": "arn:aws:sns:us-east-1:123456789012:second-topic"},
+        ],
+    )
+
+    assert service.count_visible_topics(_account(StorageProvider.AWS.value)) == 2
+
+
 def test_topics_service_types_missing_credentials() -> None:
     service = TopicsService()
     context = SimpleNamespace(effective_rgw_credentials=lambda: (None, None))
