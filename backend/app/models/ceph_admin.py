@@ -138,6 +138,22 @@ class CephAdminRgwQuotaConfig(ApiModel):
     max_size_bytes: Optional[int] = None
     max_objects: Optional[int] = None
 
+    @classmethod
+    def from_optional_values(
+        cls,
+        enabled: Optional[bool],
+        max_size_bytes: Optional[int],
+        max_objects: Optional[int],
+    ) -> Optional["CephAdminRgwQuotaConfig"]:
+        """Build the quota view only when RGW reported at least one quota field."""
+        if enabled is None and max_size_bytes is None and max_objects is None:
+            return None
+        return cls(
+            enabled=enabled,
+            max_size_bytes=max_size_bytes,
+            max_objects=max_objects,
+        )
+
 
 class CephAdminRgwAccessKey(ApiModel):
     access_key: str

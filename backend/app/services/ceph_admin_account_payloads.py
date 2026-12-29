@@ -58,19 +58,6 @@ def extract_account_bucket_list(
     return matched if ownership_metadata_seen else entries
 
 
-def _quota_config(
-    values: tuple[Optional[bool], Optional[int], Optional[int]],
-) -> Optional[CephAdminRgwQuotaConfig]:
-    enabled, max_size_bytes, max_objects = values
-    if enabled is None and max_size_bytes is None and max_objects is None:
-        return None
-    return CephAdminRgwQuotaConfig(
-        enabled=enabled,
-        max_size_bytes=max_size_bytes,
-        max_objects=max_objects,
-    )
-
-
 def build_account_detail(payload: dict[str, Any], account_id_fallback: str) -> CephAdminRgwAccountDetail:
     account_id = (
         extract_rgw_account_id(payload)
@@ -89,6 +76,10 @@ def build_account_detail(payload: dict[str, Any], account_id_fallback: str) -> C
         max_access_keys=extract_rgw_account_limit(payload, "max_access_keys"),
         bucket_count=extract_rgw_account_bucket_count(payload),
         user_count=extract_rgw_account_user_count(payload),
-        quota=_quota_config(extract_rgw_account_quota_config(payload, preserve_zero=True)),
-        bucket_quota=_quota_config(extract_rgw_account_bucket_quota_config(payload, preserve_zero=True)),
+        quota=CephAdminRgwQuotaConfig.from_optional_values(
+            *extract_rgw_account_quota_config(payload, preserve_zero=True)
+        ),
+        bucket_quota=CephAdminRgwQuotaConfig.from_optional_values(
+            *extract_rgw_account_bucket_quota_config(payload, preserve_zero=True)
+        ),
     )

@@ -89,20 +89,6 @@ def extract_user_fields(
     )
 
 
-def _quota_config(fields: CephAdminRgwUserFields) -> Optional[CephAdminRgwQuotaConfig]:
-    if (
-        fields.quota_enabled is None
-        and fields.quota_max_size_bytes is None
-        and fields.quota_max_objects is None
-    ):
-        return None
-    return CephAdminRgwQuotaConfig(
-        enabled=fields.quota_enabled,
-        max_size_bytes=fields.quota_max_size_bytes,
-        max_objects=fields.quota_max_objects,
-    )
-
-
 def build_user_detail(
     payload: dict[str, Any],
     *,
@@ -135,6 +121,10 @@ def build_user_detail(
         ),
         default_storage_class=extract_rgw_user_scalar(payload, "default_storage_class"),
         caps=canonicalize_rgw_caps(extract_rgw_user_caps(payload)),
-        quota=_quota_config(fields),
+        quota=CephAdminRgwQuotaConfig.from_optional_values(
+            fields.quota_enabled,
+            fields.quota_max_size_bytes,
+            fields.quota_max_objects,
+        ),
         keys=keys or [],
     )
