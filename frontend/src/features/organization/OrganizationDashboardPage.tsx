@@ -8,7 +8,7 @@ import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import { organizationPagePath } from "../../navigation/workspacePages";
 import { formatBytes } from "../../utils/format";
-import { usageStateLabel } from "../admin/OrganizationAllocationPanel";
+import { usageStateLabel } from "../admin/OrganizationFields";
 import { useAdminI18n } from "../admin/adminI18n";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { useOrganizationReport, OrganizationReportSummary } from "./OrganizationReporting";

@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import type { PaginatedResponse } from "../../api/types";
-import type { OrganizationPrincipal, StorageAllocation } from "../../api/organizations";
+import type { OrganizationPrincipal, OrganizationUsage, StorageAllocation } from "../../api/organizations";
 import PaginationControls from "../../components/PaginationControls";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
@@ -10,6 +10,15 @@ import { QUOTA_SIZE_UNITS, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "./adminI18n";
 
 export type OrganizationAction = (mutation: () => Promise<unknown>, onError?: (error: string) => void) => Promise<void>;
+
+/** Honest usage-coverage wording shared by the admin and delegated surfaces. */
+export const usageStateLabel: Record<OrganizationUsage["state"], string> = {
+  empty: "No resources",
+  missing: "No usage samples",
+  partial: "Partial coverage",
+  stale: "Stale usage",
+  fresh: "Recent usage",
+};
 
 /** Free bytes remain assignable while the allocation reconciles and holds capacity. */
 export function allocationHasQuotaHeadroom(

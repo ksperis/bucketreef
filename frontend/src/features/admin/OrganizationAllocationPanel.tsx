@@ -20,7 +20,7 @@ import { formatBytes } from "../../utils/format";
 import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "./adminI18n";
 import {
-  OrganizationInventoryPicker, OrganizationQuotaInput, allocationHasQuotaHeadroom, canSetAllocationQuota,
+  OrganizationInventoryPicker, OrganizationQuotaInput, allocationHasQuotaHeadroom, canSetAllocationQuota, usageStateLabel,
   type OrganizationAction,
 } from "./OrganizationFields";
 
@@ -248,11 +248,3 @@ export default function OrganizationAllocationPanel({
     </SettingsSection>
   );
 }
-
-export const usageStateLabel: Record<OrganizationUsage["state"], string> = {
-  empty: "No resources",
-  missing: "No usage samples",
-  partial: "Partial coverage",
-  stale: "Stale usage",
-  fresh: "Recent usage",
-};

@@ -12,7 +12,7 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiSelect from "../../components/ui/UiSelect";
 import { formatBytes } from "../../utils/format";
 import { useAdminI18n } from "../admin/adminI18n";
-import { usageStateLabel } from "../admin/OrganizationAllocationPanel";
+import { usageStateLabel } from "../admin/OrganizationFields";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { useOrganizationWorkspace } from "./OrganizationContext";
 import { useOrganizationReport } from "./OrganizationReporting";
