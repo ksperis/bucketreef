@@ -485,6 +485,7 @@ export default function GeneralSettingsPage() {
           "organizations_enabled",
           "Organizations",
           "Enable delegated organization administration. Existing isolation and storage allocations stay in effect when disabled.",
+          true,
         )}
         {feature(
           "managed_rgw_accounts_enabled",

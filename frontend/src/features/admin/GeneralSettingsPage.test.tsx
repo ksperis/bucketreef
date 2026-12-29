@@ -327,19 +327,23 @@ describe("GeneralSettingsPage branding", () => {
     expect(screen.queryByLabelText("Bucket compare tool")).not.toBeInTheDocument();
   });
 
-  it("shows Experimental badges on OpenStack, Portal, and Cost feature toggles", async () => {
+  it("shows Experimental badges on Organizations, OpenStack, Portal, and Cost feature toggles", async () => {
     renderPage();
 
-    const openStackToggle = await screen.findByLabelText("OpenStack Clouds feature");
-    const portalToggle = await screen.findByLabelText("Portal feature");
+    const organizationsToggle = await screen.findByLabelText("Organizations feature");
+    const openStackToggle = screen.getByLabelText("OpenStack Clouds feature");
+    const portalToggle = screen.getByLabelText("Portal feature");
     const costToggle = screen.getByLabelText("Cost feature");
+    const organizationsRow = organizationsToggle.closest(".settings-item-compact");
     const openStackRow = openStackToggle.closest(".settings-item-compact");
     const portalRow = portalToggle.closest(".settings-item-compact");
     const costRow = costToggle.closest(".settings-item-compact");
 
+    expect(organizationsRow).not.toBeNull();
     expect(openStackRow).not.toBeNull();
     expect(portalRow).not.toBeNull();
     expect(costRow).not.toBeNull();
+    expect(within(organizationsRow as HTMLElement).getByText("Experimental")).toBeInTheDocument();
     expect(within(openStackRow as HTMLElement).getByText("Experimental")).toBeInTheDocument();
     expect(within(portalRow as HTMLElement).getByText("Experimental")).toBeInTheDocument();
     expect(within(costRow as HTMLElement).getByText("Experimental")).toBeInTheDocument();
