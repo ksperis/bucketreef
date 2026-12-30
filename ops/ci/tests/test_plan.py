@@ -57,7 +57,7 @@ def test_commit_template_change_requires_only_baseline_checks():
     ("external_pull_request_event", "main", True, "auto", ""),
     ("push", "main", False, "auto", ""),
     ("push", "feature", True, "auto", ""),
-    ("web", "dev", True, "qualify", ""),
+    ("web", "staging", True, "qualify", ""),
     ("schedule", "main", True, "auto", ""),
     ("web", "main", True, "auto", "v1.2.3"),
     ("push", "main", True, "auto", "v1.2.3-rc1"),
@@ -80,7 +80,7 @@ def test_profiles_are_disjoint():
         assert "docs-deploy" not in plan["jobs"]
     assert "frontend-audit" in select("security", None)["jobs"]
     assert select("integration", ["README.md"], version=True)["profile"] == "qualify"
-    assert select("integration", ["README.md"], ref="dev", version=True)["profile"] == "integration"
+    assert select("integration", ["README.md"], ref="staging", version=True)["profile"] == "integration"
 
 
 @pytest.mark.parametrize("source", ["web", "api"])
@@ -108,7 +108,7 @@ def test_resume_release_is_explicit_main_only_manual_mode(source):
 def test_manual_modes_still_require_protected_main(source):
     for mode in ("build-images", "prepare-release"):
         for values in [
-            dict(source=source, ref="dev", protected=True),
+            dict(source=source, ref="staging", protected=True),
             dict(source=source, ref="main", protected=False),
         ]:
             with pytest.raises(ValueError):

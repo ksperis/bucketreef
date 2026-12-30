@@ -3,7 +3,6 @@ name: Public CI
   pull_request:
     branches:
     - main
-    - dev
   merge_group:
     types:
     - checks_requested

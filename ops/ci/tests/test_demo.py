@@ -29,7 +29,7 @@ def test_demo_refresh_requires_protected_main_and_an_explicit_launch():
     for source in ("web", "api"):
         assert classify(source=source, ref="main", protected=True, mode="refresh-demo") == "refresh-demo"
     for source, ref, protected in (("push", "main", True), ("schedule", "main", True),
-                                   ("web", "dev", True), ("api", "main", False)):
+                                   ("web", "staging", True), ("api", "main", False)):
         with pytest.raises(ValueError):
             classify(source=source, ref=ref, protected=protected, mode="refresh-demo")
     workflow = yaml.safe_load((Path(__file__).resolve().parents[3] / ".gitlab-ci.yml").read_text())["workflow"]
