@@ -46,6 +46,7 @@ backend:
     API_PREFIX: /api
     PUBLIC_ORIGIN: https://bucketreef.local
     PUBLIC_ORIGINS: '[]'
+    UI_INVITATION_ORIGIN: ""
     CORS_ORIGINS: '["https://bucketreef.local"]'
     ALLOWED_HOSTS: '["bucketreef.local"]'
     USER_SUPPLIED_S3_ENDPOINT_ALLOWED_HOSTS: '[]'

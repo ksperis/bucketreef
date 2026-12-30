@@ -256,6 +256,12 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
+    route_path = getattr(request.scope.get("route"), "path", "")
+    if route_path.endswith(("/invitations", "/invitations/accept", "/invitation/resend", "/invitation/revoke")):
+        return JSONResponse(
+            status_code=422, content={"detail": {"code": "invitation_invalid_request"}},
+            headers={"Cache-Control": "no-store"},
+        )
     if request.url.path.startswith(f"{settings.api_prefix}/me/openstack") or request.url.path.startswith(f"{settings.api_prefix}/admin/openstack-clouds"):
         errors = [{key: error[key] for key in ("loc", "msg", "type") if key in error} for error in exc.errors()]
         return JSONResponse(status_code=422, content={"detail": errors}, headers={"Cache-Control": "no-store"})

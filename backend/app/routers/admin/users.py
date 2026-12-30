@@ -7,16 +7,19 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.db import User as DbUser
-from app.core.domain_enums import UserRole, is_superadmin_ui_role
+from app.core.domain_enums import UserRole, is_admin_ui_role, is_superadmin_ui_role
 from app.models.admin_listing import AdminOptionListingRequest
 from app.models.user import (
     AdminUserListingRequest,
     PaginatedUserSummariesResponse,
     PaginatedUsersResponse,
     UserCreate,
+    UserCreateIdentity,
+    UserInvitationCreate,
     UserOut,
     UserUpdate,
 )
+from app.models.user_invitation import InvitationRevocation
 from app.models.admin_ldap_import import LDAPImportRequest, LDAPImportSearchResponse
 from app.routers.dependencies import (
     get_audit_service,
@@ -28,6 +31,7 @@ from app.routers.identity_security_policy import (
     require_admin_interactive_session,
     require_admin_sensitive_action,
 )
+from app.routers.user_invitation_errors import invitation_route_errors
 from app.services.audit_service import AuditService
 from app.services.user_associations_service import UserAssociationsService
 from app.services.admin_ldap_user_import_service import AdminLdapUserImportService
@@ -40,6 +44,7 @@ from app.services.ldap_service import (
 from app.services.avatar_image_service import MAX_AVATAR_BYTES
 from app.services.asset_service import AssetService
 from app.services.user_deletion_service import UserDeletionService
+from app.services.user_invitation_service import UserInvitationService
 from app.services.user_output_service import UserOutputService
 from app.services.user_provisioning_service import UserProvisioningService
 from app.services.user_query_service import UserQueryService
@@ -234,7 +239,22 @@ def import_ldap_user(
         entity_id=str(user.id),
         metadata={"provider_id": provider_id, "mode": payload.action},
     )
-    return UserOutputService(db).to_out(user)
+    return UserOutputService(db).to_out(user, include_invitation=True)
+
+
+def _authorize_user_creation(actor: DbUser, db: Session, payload: UserCreateIdentity) -> None:
+    ensure_actor_can_assign_role(actor, payload.role)
+    _require_superadmin_for_privileged_change(
+        actor, role=payload.role, can_access_ceph_admin=payload.can_access_ceph_admin,
+    )
+    _require_superadmin_for_group_privileges(actor, db, group_ids=payload.group_ids)
+
+
+def _live_invitation_admin(db: Session, actor_id: int) -> DbUser:
+    actor = db.get(DbUser, actor_id, populate_existing=True)
+    if actor is None or not actor.is_active or not is_admin_ui_role(actor.role):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    return actor
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -245,20 +265,7 @@ def create_user(
     audit_service: AuditService = Depends(get_audit_service),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    ensure_actor_can_assign_role(
-        current_user,
-        payload.role,
-    )
-    _require_superadmin_for_privileged_change(
-        current_user,
-        role=payload.role,
-        can_access_ceph_admin=payload.can_access_ceph_admin,
-    )
-    _require_superadmin_for_group_privileges(
-        current_user,
-        db,
-        group_ids=payload.group_ids,
-    )
+    _authorize_user_creation(current_user, db, payload)
     require_admin_sensitive_action(request, db, current_user)
     try:
         user = UserProvisioningService(db).create_user(payload)
@@ -281,6 +288,67 @@ def create_user(
         return UserOutputService(db).to_out(user)
     except ValueError as exc:
         raise_bad_request_from_value_error(exc)
+
+
+@router.post("/invitations", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def invite_user(
+    request: Request,
+    payload: UserInvitationCreate,
+    current_user: DbUser = Depends(get_current_ui_admin),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    require_admin_sensitive_action(request, db, current_user)
+    actor_id = current_user.id
+
+    def authorize(write_db: Session) -> None:
+        _authorize_user_creation(_live_invitation_admin(write_db, actor_id), write_db, payload)
+
+    with invitation_route_errors():
+        user_id = UserInvitationService(db).create(
+            payload, language=payload.language, actor_id=actor_id, authorize=authorize,
+        )
+        return UserOutputService(db).to_out(_require_user(UserQueryService(db), user_id), include_invitation=True)
+
+
+@router.post("/{user_id}/invitation/resend", response_model=UserOut)
+def resend_user_invitation(
+    request: Request,
+    user_id: int,
+    current_user: DbUser = Depends(get_current_ui_admin),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    require_admin_sensitive_action(request, db, current_user)
+    actor_id = current_user.id
+
+    def authorize(write_db: Session, user: DbUser) -> None:
+        actor = _live_invitation_admin(write_db, actor_id)
+        ensure_actor_can_manage_user(actor, user)
+        _require_superadmin_for_group_privileges(
+            actor, write_db, group_ids=[link.group_id for link in user.ui_group_links],
+        )
+
+    with invitation_route_errors():
+        UserInvitationService(db).resend(user_id, actor_id=actor_id, authorize=authorize)
+        return UserOutputService(db).to_out(_require_user(UserQueryService(db), user_id), include_invitation=True)
+
+
+@router.post("/{user_id}/invitation/revoke", response_model=UserOut)
+def revoke_user_invitation(
+    request: Request,
+    user_id: int,
+    payload: InvitationRevocation,
+    current_user: DbUser = Depends(get_current_ui_admin),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    require_admin_sensitive_action(request, db, current_user)
+    actor_id = current_user.id
+
+    def authorize(write_db: Session, user: DbUser) -> None:
+        ensure_actor_can_manage_user(_live_invitation_admin(write_db, actor_id), user)
+
+    with invitation_route_errors():
+        UserInvitationService(db).revoke(user_id, actor_id=actor_id, authorize=authorize)
+        return UserOutputService(db).to_out(_require_user(UserQueryService(db), user_id), include_invitation=True)
 
 
 @router.patch("/{user_id}", response_model=UserOut)
@@ -327,7 +395,7 @@ def update_user(
             entity_id=str(user_id),
             metadata=_safe_update_audit_metadata(payload),
         )
-        return UserOutputService(db).to_out(user)
+        return UserOutputService(db).to_out(user, include_invitation=True)
     except ValueError as exc:
         raise_http_error_from_value_error(exc)
 

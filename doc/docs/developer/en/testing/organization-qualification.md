@@ -45,6 +45,9 @@ The authenticated Admin suite creates an organization, then separately
 switches a user between two delegated organizations, creates a group, checks
 the report and audit, and rejects an ungranted deep link.
 
+Run `npm run test:invitations:e2e` to qualify invitation delivery and sign-in
+without an RGW lab. See [the Mailpit harness](authenticated-ui-ai-agents.md#qualify-email-invitations-with-mailpit).
+
 ## Native scenarios
 
 Provision a single-zone RGW lab with a loopback listener. Configure a test

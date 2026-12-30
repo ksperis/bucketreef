@@ -985,9 +985,9 @@ def test_paginate_users_and_detached_user_use_canonical_preload(db_session, monk
     preload_calls: list[list[int]] = []
     original_preload = UserOutputService.preload
 
-    def track_preload(output_service, users):
+    def track_preload(output_service, users, *, include_invitation=False):
         preload_calls.append([int(item.id) for item in users])
-        return original_preload(output_service, users)
+        return original_preload(output_service, users, include_invitation=include_invitation)
 
     with monkeypatch.context() as projection_patch:
         projection_patch.setattr(UserOutputService, "preload", track_preload)

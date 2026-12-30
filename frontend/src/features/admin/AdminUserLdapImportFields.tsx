@@ -10,8 +10,9 @@ import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { uiPanelMutedClass } from "../../components/ui/styles";
 import type { UsersText } from "./usersMessage";
+import { useSharedI18n } from "../shared/sharedI18n";
 
-export type UserCreationSource = "local" | "ldap";
+export type UserCreationSource = "local" | "invitation" | "ldap";
 
 export default function AdminUserLdapImportFields({
   source,
@@ -56,6 +57,7 @@ export default function AdminUserLdapImportFields({
   busy: boolean;
   text: UsersText;
 }) {
+  const { text: sharedText } = useSharedI18n();
   const canSearch = !busy && !searchLoading && Boolean(providerId) && query.trim().length >= 2;
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -76,6 +78,15 @@ export default function AdminUserLdapImportFields({
             checked={source === "local"}
             disabled={busy}
             onChange={() => onSourceChange("local")}
+          />
+          <SettingsChoiceRow
+            type="radio"
+            name="user-creation-source"
+            title={sharedText("Email invitation")}
+            description={sharedText("The recipient chooses their password from a link valid for 48 hours.")}
+            checked={source === "invitation"}
+            disabled={busy}
+            onChange={() => onSourceChange("invitation")}
           />
           <SettingsChoiceRow
             type="radio"

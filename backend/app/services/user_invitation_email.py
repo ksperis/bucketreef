@@ -1,0 +1,114 @@
+# Copyright (c) 2026 Laurent Barbe
+# Licensed under the Apache License, Version 2.0
+import smtplib
+import ssl
+from urllib.parse import urlsplit
+
+from pydantic import EmailStr, TypeAdapter, ValidationError
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.domain_enums import is_admin_ui_role
+from app.models.user_invitation import InvitationDelivery
+from app.services.app_settings_service import load_app_settings_for_db
+from app.services.smtp_mailer import SMTPMailer, build_configured_mailer
+from app.utils.normalize import normalize_whitespace
+
+
+class InvitationConfigurationError(ValueError):
+    pass
+
+
+_EMAIL_TEXT = {
+    "en": (
+        "Your BucketReef invitation",
+        "You have been invited to create a BucketReef account.",
+        "Organization: {organization}",
+        "Choose your password using this single-use link, valid for 48 hours:",
+    ),
+    "fr": (
+        "Votre invitation BucketReef",
+        "Vous avez été invité à créer un compte BucketReef.",
+        "Organisation : {organization}",
+        "Choisissez votre mot de passe avec ce lien à usage unique, valable 48 heures :",
+    ),
+    "de": (
+        "Ihre BucketReef-Einladung",
+        "Sie wurden eingeladen, ein BucketReef-Konto zu erstellen.",
+        "Organisation: {organization}",
+        "Wählen Sie Ihr Passwort über diesen einmaligen Link. Er ist 48 Stunden gültig:",
+    ),
+    "zh": (
+        "您的 BucketReef 邀请",
+        "您已受邀创建 BucketReef 账户。",
+        "组织：{organization}",
+        "请使用以下一次性链接设置密码。链接有效期为 48 小时：",
+    ),
+}
+_EMAIL_ADDRESS = TypeAdapter(EmailStr)
+
+
+def invitation_language(locale: str) -> str:
+    language = locale.strip().lower().replace("_", "-").split("-")[0]
+    return language if language in _EMAIL_TEXT else "en"
+
+
+def invitation_origin(role: str) -> str:
+    settings = get_settings()
+    configured = settings.public_origin
+    if not is_admin_ui_role(role) and settings.ui_invitation_origin:
+        configured = settings.ui_invitation_origin
+    origin = configured.strip().rstrip("/")
+    try:
+        parsed = urlsplit(origin)
+        valid = (
+            parsed.scheme in {"http", "https"} and parsed.hostname and parsed.username is None
+            and parsed.password is None and not parsed.path and not parsed.query and not parsed.fragment
+            and (parsed.port is None or parsed.port > 0)
+            and not any(character.isspace() or character in "\\?#" for character in origin)
+        )
+    except ValueError:
+        valid = False
+    if not valid or origin not in settings.effective_public_origins():
+        raise InvitationConfigurationError("The invitation origin must be a configured trusted public origin.")
+    if settings.app_env == "production" and parsed.scheme != "https":
+        raise InvitationConfigurationError("The invitation origin must use HTTPS in production.")
+    return origin
+
+
+def invitation_mailer(db: Session) -> SMTPMailer:
+    config = load_app_settings_for_db(db).quota_notifications
+    password = (get_settings().smtp_password or "").strip() or None
+    mailer, error = build_configured_mailer(config, password, verify_tls=True)
+    if mailer is None:
+        raise InvitationConfigurationError(error)
+    if mailer.username and not password:
+        raise InvitationConfigurationError("SMTP_PASSWORD is required when SMTP authentication is configured.")
+    try:
+        mailer.from_email = _EMAIL_ADDRESS.validate_python(mailer.from_email)
+    except ValidationError:
+        raise InvitationConfigurationError("A valid SMTP sender address is required.") from None
+    if mailer.from_name and ("\n" in mailer.from_name or "\r" in mailer.from_name):
+        raise InvitationConfigurationError("The SMTP sender name must be a single line.")
+    return mailer
+
+
+def send_invitation_email(
+    mailer: SMTPMailer, *, recipient: str, origin: str, token: str,
+    language: str, organization_name: str | None,
+) -> InvitationDelivery:
+    subject, intro, organization_label, instruction = _EMAIL_TEXT[language]
+    paragraphs = [intro]
+    if organization_name:
+        paragraphs.append(organization_label.format(organization=normalize_whitespace(organization_name)))
+    paragraphs.append(f"{instruction}\n{origin}/accept-invitation#token={token}")
+    try:
+        mailer.send(recipients=[recipient], subject=subject, body="\n\n".join(paragraphs))
+    except (
+        smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError,
+        ConnectionRefusedError, ssl.SSLCertVerificationError, ValueError,
+    ):
+        return "failed"
+    except OSError:
+        return "uncertain"
+    return "sent"

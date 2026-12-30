@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0304_ui_user_invitations",
     "0303_allocation_operation_origin",
     "0302_derive_allocation_reservations",
     "0301_feature_overrides_json",
@@ -179,6 +180,28 @@ def _alembic_config() -> Config:
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     config.attributes["configure_logger"] = False
     return config
+
+
+def test_ui_user_invitation_upgrade_preserves_existing_users(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'before-invitations.sqlite'}"
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+    try:
+        command.upgrade(config, "0303_allocation_operation_origin")
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                "INSERT INTO users (id, email, hashed_password, role, is_active, updated_at) "
+                "VALUES (81, 'Historical@Example.com', 'password-hash', 'ui_user', 0, CURRENT_TIMESTAMP)"
+            ))
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.execute(sa.text(
+                "SELECT email, hashed_password, role, is_active FROM users WHERE id = 81"
+            )).one() == ("Historical@Example.com", "password-hash", "ui_user", 0)
+            assert connection.scalar(sa.text("SELECT COUNT(*) FROM ui_user_invitations")) == 0
+    finally:
+        engine.dispose()
 
 
 def test_upgrade_from_0275_preserves_independent_browser_favorites(tmp_path):

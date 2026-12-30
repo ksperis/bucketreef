@@ -26,6 +26,7 @@ import type { UsersText } from "./usersMessage";
 import type { UiLanguage } from "../../components/language";
 import type { AdminOrganizationListFilter } from "./useAdminOrganizationFilter";
 import OrganizationBadge from "./OrganizationBadge";
+import { UserInvitationBadge } from "../shared/UserInvitationPanel";
 
 type Props = {
   users: User[];
@@ -166,6 +167,7 @@ export default function AdminUsersList({
               <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="min-w-0 break-words">{fullName || user.email}</span>
                 <OrganizationBadge name={user.organization_name} />
+                {user.invitation && <UserInvitationBadge invitation={user.invitation} />}
               </span>
               {fullName && (
                 <span className={cx("block break-all text-[11px] font-medium", uiMutedTextClass)}>

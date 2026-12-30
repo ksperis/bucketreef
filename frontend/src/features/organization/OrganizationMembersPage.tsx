@@ -1,10 +1,11 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import client from "../../api/client";
 import {
-  listOrganizationMemberGrants, organizationPath,
-  type OrganizationMember, type OrganizationMemberGrant,
+  inviteOrganizationMember, listOrganizationMemberGrants, organizationPath,
+  type DelegatedOrganization, type OrganizationMember, type OrganizationMemberGrant,
 } from "../../api/organizations";
+import { changeUserInvitation, type InvitationAction } from "../../api/userInvitations";
 import type { UiLanguage } from "../../components/language";
 import AdminPrincipalIdentity from "../admin/AdminPrincipalIdentity";
 import PageHeader from "../../components/PageHeader";
@@ -21,23 +22,28 @@ import { uiMutedTextClass } from "../../components/ui/styles";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
+import UiSelect from "../../components/ui/UiSelect";
 import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
-import { extractApiError } from "../../utils/apiError";
+import { extractApiError, extractApiErrorCode } from "../../utils/apiError";
 import { type AdminTextValues, useAdminI18n } from "../admin/adminI18n";
 import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
+import { useSharedI18n } from "../shared/sharedI18n";
+import UserInvitationPanel, { UserInvitationBadge } from "../shared/UserInvitationPanel";
+import { userInvitationError } from "../shared/userInvitationError";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { useOrganizationWorkspace } from "./OrganizationContext";
 
-/**
- * Delegated member inventory and local creation. Creation only mints a local
- * ``ui_user`` identity with a delegate-chosen initial password: the role
- * stays fixed, no workspace association is applied, and the provider remains
- * the only authority for reactivation and federated identities.
- */
 export default function OrganizationMembersPage() {
+  const { organization, organizationId } = useOrganizationWorkspace();
+  if (!organization || organization.id !== organizationId) return null;
+  return <OrganizationMembers key={organization.id} organization={organization} />;
+}
+
+function OrganizationMembers({ organization }: { organization: DelegatedOrganization }) {
   const { text } = useAdminI18n();
-  const { organization, busy, perform } = useOrganizationWorkspace();
+  const { locale, text: sharedText } = useSharedI18n();
+  const { busy, perform, refreshDetail } = useOrganizationWorkspace();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -46,8 +52,9 @@ export default function OrganizationMembersPage() {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const [sendInvitation, setSendInvitation] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  if (!organization) return null;
+  const submitting = useRef(false);
   const member = organization.users.find((row) => row.id === selectedId) ?? null;
   const base = organizationPath(organization.id);
   const query = filter.trim().toLowerCase();
@@ -63,6 +70,7 @@ export default function OrganizationMembersPage() {
     setEmail("");
     setFullName("");
     setPassword("");
+    setSendInvitation(false);
     setDialogError(null);
     setCreating(true);
   };
@@ -70,15 +78,39 @@ export default function OrganizationMembersPage() {
     setCreating(false);
     setDialogError(null);
   };
+  const performInvitation = async (mutation: () => Promise<void>, creatingInvite: boolean, onError?: (error: string) => void) => {
+    if (submitting.current || busy) return;
+    submitting.current = true;
+    try {
+      await perform(async () => {
+        try {
+          await mutation();
+        } catch (cause) {
+          if (extractApiErrorCode(cause) === "invitation_already_accepted") refreshDetail();
+          const message = userInvitationError(cause, sharedText, creatingInvite);
+          if (message) throw new Error(message);
+          throw cause;
+        }
+      }, onError);
+    } finally {
+      submitting.current = false;
+    }
+  };
   const submitCreation = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting.current || busy) return;
+    const identity = { email: email.trim(), full_name: fullName.trim() || null };
+    setDialogError(null);
+    if (sendInvitation) {
+      void performInvitation(async () => {
+        const invited = await inviteOrganizationMember(organization.id, { ...identity, language: locale });
+        setSelectedId(invited.id);
+        closeCreate();
+      }, true, setDialogError);
+      return;
+    }
     void perform(async () => {
-      setDialogError(null);
-      await client.post(`${base}/users`, {
-        email: email.trim(),
-        full_name: fullName.trim() || null,
-        password,
-      });
+      await client.post(`${base}/users`, { ...identity, password });
       closeCreate();
     }, setDialogError);
   };
@@ -90,11 +122,23 @@ export default function OrganizationMembersPage() {
         <WorkflowSection title={text("Member")}>
           <p>{text(member.is_active ? "Active" : "Inactive")}</p>
           <p className={uiMutedTextClass}>{member.email}</p>
-          {!member.is_active && <p className={uiMutedTextClass}>{text("The provider re-enables inactive members.")}</p>}
+          {!member.is_active && !member.invitation?.can_revoke && (
+            <p className={uiMutedTextClass}>{text("The provider re-enables inactive members.")}</p>
+          )}
           {member.can_disable && <UiButton variant="danger" disabled={busy} onClick={() => disable(member)}>
             {text("Disable")}
           </UiButton>}
         </WorkflowSection>
+        {member.invitation && (
+          <UserInvitationPanel
+            key={member.id}
+            invitation={member.invitation}
+            busy={busy}
+            onChange={(action: InvitationAction) => performInvitation(async () => {
+              await changeUserInvitation(`${base}/users`, member.id, action);
+            }, false)}
+          />
+        )}
         <WorkflowSection title={text("Received grants")}>
           <MemberGrants organizationId={organization.id} member={member} />
         </WorkflowSection>
@@ -124,7 +168,9 @@ export default function OrganizationMembersPage() {
     {
       id: "status",
       label: text("Status"),
-      render: (user) => text(user.is_active ? "Active" : "Inactive"),
+      render: (user) => user.invitation
+        ? <UserInvitationBadge invitation={user.invitation} />
+        : text(user.is_active ? "Active" : "Inactive"),
     },
     {
       id: "actions",
@@ -184,17 +230,33 @@ export default function OrganizationMembersPage() {
         <SettingsDialog title={text("Create member")} onClose={closeCreate} closeDisabled={busy}>
           <SettingsForm label={text("Create member")} presentation="dialog"
             busy={busy} onSubmit={submitCreation} onCancel={closeCreate}
-            submitLabel={text("Create member")} busyLabel={text("Creating...")}
-            submitDisabled={email.trim() === "" || password === ""}>
-            <p className={uiMutedTextClass}>{text("Create the UI user with a BucketReef password.")}</p>
+            submitLabel={sendInvitation ? sharedText("Send invitation") : text("Create member")}
+            busyLabel={sendInvitation ? sharedText("Sending invitation…") : text("Creating...")}
+            submitDisabled={!email.trim() || (!sendInvitation && !password)}>
+            <UiSelect label={sharedText("Account setup")} value={sendInvitation ? "invitation" : "password"} disabled={busy}
+              onChange={(event) => {
+                setSendInvitation(event.target.value === "invitation");
+                setPassword("");
+                setDialogError(null);
+              }}>
+              <option value="password">{text("Password")}</option>
+              <option value="invitation">{sharedText("Email invitation")}</option>
+            </UiSelect>
+            <p className={uiMutedTextClass}>{sendInvitation
+              ? sharedText("The recipient chooses their password from a link valid for 48 hours.")
+              : text("Create the UI user with a BucketReef password.")}</p>
             {dialogError && <UiInlineMessage tone="error" role="alert">{dialogError}</UiInlineMessage>}
             <UiInput label={text("Email")} type="email" value={email} required disabled={busy}
               onChange={(event) => setEmail(event.target.value)} />
             <UiInput label={text("Full name")} value={fullName} maxLength={255} disabled={busy}
               onChange={(event) => setFullName(event.target.value)} />
-            <UiInput label={text("Password")} type="password" value={password} required disabled={busy}
-              autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
-            <p className={uiMutedTextClass}>{text("At least 12 characters.")}</p>
+            {!sendInvitation && (
+              <>
+                <UiInput label={text("Password")} type="password" value={password} required disabled={busy}
+                  autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
+                <p className={uiMutedTextClass}>{text("At least 12 characters.")}</p>
+              </>
+            )}
           </SettingsForm>
         </SettingsDialog>
       )}

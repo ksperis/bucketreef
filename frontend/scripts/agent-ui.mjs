@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,7 +23,10 @@ const DEFAULT_PORTS = Object.freeze({
 });
 
 const activeProcesses = new Set();
+let stopMailpit;
+let invitationRuntime;
 let shuttingDown = false;
+let requestedSignal;
 let shutdownRequested;
 const shutdownPromise = new Promise((resolveShutdown) => {
   shutdownRequested = resolveShutdown;
@@ -33,12 +38,14 @@ const unexpectedFailurePromise = new Promise((resolveFailure) => {
 });
 
 function usage() {
-  return `Usage: node scripts/agent-ui.mjs <serve|check> [options]
+  return `Usage: node scripts/agent-ui.mjs <serve|check|invitations> [options]
 
 Options:
   --frontend-port <port>  Frontend origin port (default: ${DEFAULT_PORTS.frontend})
   --backend-port <port>   FastAPI port (default: ${DEFAULT_PORTS.backend})
   --s3-port <port>        Moto S3 port (default: ${DEFAULT_PORTS.s3})
+  --smtp-port <port>      Mailpit SMTP port for invitations (default: 1025)
+  --mailpit-port <port>   Mailpit inbox port for invitations (default: 8025)
   --help                  Show this help
 `;
 }
@@ -57,8 +64,8 @@ export function parseArguments(argv) {
   if (mode === "--help" || mode === "-h") {
     return { help: true, mode: "serve", ports: { ...DEFAULT_PORTS } };
   }
-  if (mode !== "serve" && mode !== "check") {
-    throw new Error("The first argument must be 'serve' or 'check'");
+  if (!["serve", "check", "invitations"].includes(mode)) {
+    throw new Error("The first argument must be 'serve', 'check' or 'invitations'");
   }
 
   const ports = { ...DEFAULT_PORTS };
@@ -67,11 +74,20 @@ export function parseArguments(argv) {
     "--backend-port": "backend",
     "--s3-port": "s3",
   };
+  let mailpitService = false;
+  if (mode === "invitations") {
+    Object.assign(ports, { smtp: 1025, mailpit: 8025 });
+    Object.assign(optionToPort, { "--smtp-port": "smtp", "--mailpit-port": "mailpit" });
+  }
 
   while (args.length > 0) {
     const option = args.shift();
     if (option === "--help" || option === "-h") {
       return { help: true, mode, ports };
+    }
+    if (option === "--mailpit-service" && mode === "invitations" && process.env.GITLAB_CI === "true") {
+      mailpitService = true;
+      continue;
     }
     const [name, inlineValue] = option.split("=", 2);
     const portName = optionToPort[name];
@@ -86,9 +102,9 @@ export function parseArguments(argv) {
   }
 
   if (new Set(Object.values(ports)).size !== Object.values(ports).length) {
-    throw new Error("Frontend, backend, and S3 ports must be distinct");
+    throw new Error("Local service ports must be distinct");
   }
-  return { help: false, mode, ports };
+  return { help: false, mode, ports, ...(mailpitService ? { mailpitService } : {}) };
 }
 
 function checkPortAvailable(port) {
@@ -140,6 +156,13 @@ function spawnProcess(label, command, args, options = {}) {
   });
   child.agentUiLabel = label;
   activeProcesses.add(child);
+  child.once("error", (error) => {
+    activeProcesses.delete(child);
+    if (options.longLived && !shuttingDown && !unexpectedFailure) {
+      unexpectedFailure = new Error(`${label} could not start: ${error.message}`);
+      reportUnexpectedFailure(unexpectedFailure);
+    }
+  });
   child.once("exit", (code, signal) => {
     activeProcesses.delete(child);
     if (options.longLived && !shuttingDown && !unexpectedFailure) {
@@ -170,6 +193,7 @@ function waitForProcess(child, label) {
 async function waitForHttp(url, label, timeoutMs = 120_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (requestedSignal) throw new Error(`Interrupted by ${requestedSignal}`);
     if (unexpectedFailure) throw unexpectedFailure;
     try {
       const response = await globalThis.fetch(url, {
@@ -203,22 +227,70 @@ async function cleanup() {
   if (shuttingDown) return;
   shuttingDown = true;
   const children = [...activeProcesses].reverse();
-  await Promise.all(children.map((child) => stopProcess(child)));
+  try {
+    await Promise.all(children.map((child) => stopProcess(child)));
+    if (stopMailpit) await stopMailpit();
+  } finally {
+    if (invitationRuntime) await rm(invitationRuntime, { recursive: true, force: true });
+  }
 }
 
 function installSignalHandlers() {
   for (const signal of ["SIGINT", "SIGTERM"]) {
-    process.once(signal, () => shutdownRequested(signal));
+    process.once(signal, () => {
+      requestedSignal = signal;
+      shutdownRequested(signal);
+    });
   }
+}
+
+async function waitForCheck(promise) {
+  await Promise.race([
+    promise,
+    shutdownPromise.then((signal) => { throw new Error(`Interrupted by ${signal}`); }),
+    unexpectedFailurePromise.then((error) => { throw error; }),
+  ]);
 }
 
 async function runPlaywright(mode, environment, playwrightExecutable) {
   const args = ["test", "-c", "playwright.agent.config.ts"];
   if (mode === "serve") args.push("--project=setup");
+  if (mode === "invitations") args.push("--project=agent-invitations");
   const child = spawnProcess("Playwright authenticated setup", playwrightExecutable, args, {
     env: environment,
   });
-  await waitForProcess(child, "Playwright authenticated setup");
+  await waitForCheck(waitForProcess(child, "Playwright authenticated setup"));
+}
+
+async function startInvitationLab(options, environment) {
+  invitationRuntime = await mkdtemp(resolve(tmpdir(), "bucketreef-invitations-"));
+  const { smtp, mailpit } = options.ports;
+  const host = options.mailpitService ? "mailpit" : "127.0.0.1";
+  const httpOrigin = `http://${host}:${mailpit}`;
+  Object.assign(environment, {
+    E2E_RUNTIME_DIR: invitationRuntime,
+    E2E_AUTH_DIR: resolve(invitationRuntime, "auth"),
+    E2E_MAILPIT_HTTP_ORIGIN: httpOrigin,
+    E2E_SMTP_HOST: host,
+    E2E_SMTP_PORT: String(smtp),
+    E2E_MAILPIT_PORT: String(mailpit),
+    VITE_API_URL: "/api",
+    DEBUG: "",
+    PWDEBUG: "0",
+  });
+  if (!options.mailpitService) {
+    const compose = [
+      "compose", "-p", `bucketreef-invitations-${randomUUID()}`,
+      "-f", resolve(repositoryRoot, "ops/testing/mailpit.compose.yaml"),
+    ];
+    stopMailpit = () => waitForProcess(
+      spawnProcess("Mailpit cleanup", "docker", [...compose, "down", "--volumes"], { env: environment }),
+      "Mailpit cleanup",
+    );
+    const child = spawnProcess("Mailpit", "docker", [...compose, "up", "--detach"], { env: environment });
+    await waitForCheck(waitForProcess(child, "Mailpit"));
+  }
+  await waitForHttp(`${httpOrigin}/readyz`, "Mailpit inbox", 30_000);
 }
 
 async function run(options) {
@@ -227,7 +299,8 @@ async function run(options) {
   const backendOrigin = `http://127.0.0.1:${backend}`;
   const s3Origin = `http://127.0.0.1:${s3}`;
 
-  await assertPortsAvailable(options.ports);
+  const localPorts = options.mailpitService ? { frontend, backend, s3 } : options.ports;
+  await assertPortsAvailable(localPorts);
   const pythonExecutable = await resolveExecutable(
     [resolve(backendRoot, ".venv/bin/python3"), resolve(backendRoot, ".venv/bin/python")],
     "Backend virtualenv Python",
@@ -253,6 +326,7 @@ async function run(options) {
     E2E_S3_ENDPOINT: s3Origin,
     VITE_API_PROXY_TARGET: backendOrigin,
   };
+  if (options.mode === "invitations") await startInvitationLab(options, environment);
 
   spawnProcess("Moto S3", motoExecutable, ["-H", "127.0.0.1", "-p", String(s3)], {
     env: environment,
@@ -281,6 +355,10 @@ async function run(options) {
 
   if (options.mode === "check") {
     process.stdout.write("Authenticated agent UI check passed for Admin and Browser.\n");
+    return;
+  }
+  if (options.mode === "invitations") {
+    process.stdout.write("Invitation qualification passed using the Mailpit SMTP inbox.\n");
     return;
   }
 

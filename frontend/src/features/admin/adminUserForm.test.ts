@@ -3,7 +3,7 @@ import { DEFAULT_MANAGER_TOOL_ACCESS } from "./adminAccessConfig";
 import {
   adminUserCreatePayload,
   adminUserEditForm,
-  adminUserLdapCreatePayload,
+  adminUserPasswordlessCreatePayload,
   adminUserRoleAccessPatch,
   adminUserUpdatePayload,
   emptyAdminUserCreateForm,
@@ -155,9 +155,9 @@ describe("adminUserForm", () => {
       true,
     );
 
-    expect(adminUserLdapCreatePayload(payload)).toEqual(
+    expect(adminUserPasswordlessCreatePayload(payload)).toEqual(
       expect.objectContaining({ email: "ldap@example.test", role: "ui_admin" }),
     );
-    expect(adminUserLdapCreatePayload(payload)).not.toHaveProperty("password");
+    expect(adminUserPasswordlessCreatePayload(payload)).not.toHaveProperty("password");
   });
 });

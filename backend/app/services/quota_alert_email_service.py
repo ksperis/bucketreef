@@ -29,36 +29,7 @@ class QuotaAlertEmailService:
         self,
         notification_settings: QuotaNotificationSettings,
     ) -> tuple[Optional[smtp_mailer.SMTPMailer], Optional[str]]:
-        host = notification_settings.smtp_host
-        from_email = notification_settings.smtp_from_email
-        username = notification_settings.smtp_username
-
-        if not host or not from_email:
-            return (
-                None,
-                "SMTP not configured: smtp_host and smtp_from_email are "
-                "required for quota notifications.",
-            )
-        if self.smtp_password and not username:
-            return (
-                None,
-                "SMTP configuration invalid: SMTP_PASSWORD is set but "
-                "smtp_username is empty.",
-            )
-
-        return (
-            smtp_mailer.SMTPMailer(
-                host=host,
-                port=notification_settings.smtp_port,
-                username=username,
-                password=self.smtp_password,
-                from_email=from_email,
-                from_name=notification_settings.smtp_from_name,
-                starttls=notification_settings.smtp_starttls,
-                timeout_seconds=notification_settings.smtp_timeout_seconds,
-            ),
-            None,
-        )
+        return smtp_mailer.build_configured_mailer(notification_settings, self.smtp_password)
 
     def send_test_email(
         self,

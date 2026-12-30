@@ -228,6 +228,22 @@ erDiagram
         datetime expires_at
         datetime consumed_at
     }
+    ui_user_invitations {
+        integer user_id PK, FK "NN"
+        varchar email "NN"
+        varchar role "NN"
+        integer organization_id
+        integer auth_version "NN"
+        varchar_2 language "NN"
+        varchar_64 token_digest UK
+        varchar_36 attempt_id "NN"
+        datetime issued_at "NN"
+        datetime expires_at "NN"
+        datetime send_deadline "NN"
+        varchar_12 delivery "NN"
+        datetime accepted_at
+        datetime revoked_at
+    }
     s3_sessions {
         varchar id PK "NN"
         varchar access_key_enc
@@ -362,6 +378,7 @@ erDiagram
     webauthn_credentials }o--|| users : "user_id to id; ON DELETE CASCADE"
     auth_challenges }o--|| users : "user_id to id; ON DELETE CASCADE"
     recovery_codes }o--|| users : "user_id to id; ON DELETE CASCADE"
+    ui_user_invitations o|--|| users : "user_id to id; ON DELETE CASCADE"
     oidc_login_states }o--o| external_identity_link_attempts : "link_attempt_id to id; ON DELETE CASCADE"
     browser_favorites }o--|| users : "user_id to id; ON DELETE CASCADE"
     onboarding_preferences o|--|| users : "user_id to id; ON DELETE CASCADE"

@@ -4,6 +4,7 @@
  */
 import client, { timeoutForRequestProfile } from "./client";
 import { PaginatedResponse } from "./types";
+import type { InviteUserIdentity, UserInvitation } from "./userInvitations";
 import type {
   AccountAccessGrant,
   AccountBrowserMode,
@@ -152,6 +153,7 @@ export type User = PlatformAccessFields & UiPrincipalStorageAssociationsOut & {
   group_details: { id: number; name: string }[];
   effective_access: EffectiveUserAccess;
   last_login_at: string | null;
+  invitation?: UserInvitation | null;
 };
 
 export type UserSummary = {
@@ -259,6 +261,10 @@ export async function listUserOptions(params: {
 export async function createUser(payload: CreateUserPayload): Promise<User> {
   const { data } = await client.post<User>("/admin/users", payload);
   return data;
+}
+
+export async function inviteUser(payload: Omit<CreateUserPayload, "password"> & InviteUserIdentity): Promise<User> {
+  return (await client.post<User>("/admin/users/invitations", payload)).data;
 }
 
 export async function searchLdapUsers(providerId: string, query: string): Promise<LdapImportSearchResponse> {

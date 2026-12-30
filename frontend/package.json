@@ -22,6 +22,7 @@
     "ui:agent": "node ./scripts/agent-ui.mjs serve",
     "ui:agent:check": "node ./scripts/agent-ui.mjs check",
     "ui:agent:test": "node --test ./scripts/agent-ui.test.mjs",
+    "test:invitations:e2e": "node ./scripts/agent-ui.mjs invitations",
     "nginx:cache:test": "node --test ./scripts/nginx-cache-policy.test.mjs",
     "refactor:inventory": "node ./scripts/refactor-inventory.mjs",
     "deadcode:check": "knip --config knip.json --include files,dependencies,unlisted,unresolved,exports,types",

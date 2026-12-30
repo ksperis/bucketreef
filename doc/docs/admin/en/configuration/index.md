@@ -97,7 +97,8 @@ Key areas:
   `WEBHOOK_RETENTION_DAYS`. In split deployments, event publication uses the
   shared PostgreSQL queue but outbound dispatch runs only on the Admin-capable
   release; `user` and any runtime with Admin disabled never dispatch.
-- Quota SMTP secret: `SMTP_PASSWORD`.
+- Email delivery for quota alerts and UI invitations: `SMTP_PASSWORD` and optional
+  `UI_INVITATION_ORIGIN`.
 - Interactive storage budgets: `STORAGE_INTERACTIVE_CONNECT_TIMEOUT_SECONDS` (default `2`),
   `STORAGE_INTERACTIVE_READ_TIMEOUT_SECONDS` (default `5`), and
   `STORAGE_INTERACTIVE_MAX_ATTEMPTS` (default `2`). These bound UI-facing S3,
@@ -146,6 +147,18 @@ deployments, configure both origins on each backend and use a shared
 `WEBAUTHN_RP_ID` that is the common DNS parent (or exact host) of every
 WebAuthn origin. `CORS_ORIGINS` and `ALLOWED_HOSTS` must cover the same public
 boundary.
+
+### UI invitation links
+
+By default, links use `PUBLIC_ORIGIN`. In a split deployment, set
+`UI_INVITATION_ORIGIN` to the User pool origin on both backends so Admin can send
+standard-account invitations to the User site; Organization invitations use
+that origin as well. Keep both origins trusted on each backend and use HTTPS
+in production. The Admin pool's `PUBLIC_ORIGIN` must remain its own public
+origin for privileged account invitations. In Helm set
+`backend.env.UI_INVITATION_ORIGIN`; in Compose use `UI_INVITATION_ORIGIN` in
+`.env`. The same SMTP settings are shared, but each sending pool needs its own
+runtime access to the SMTP secret and relay.
 
 ## First-administrator bootstrap
 

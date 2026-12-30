@@ -14,10 +14,12 @@ import {
   deleteUser,
   deleteUserAvatar,
   importLdapUser,
+  inviteUser,
   listUsers,
   updateUser,
   uploadUserAvatar,
 } from "../../api/users";
+import { changeUserInvitation, type InvitationAction } from "../../api/userInvitations";
 import { listAccessAudit, type AccessAuditRow } from "../../api/accessAudit";
 import {
   buildAdminInheritedAssociations,
@@ -52,9 +54,12 @@ import AdminUserIdentityFields, { userIdentityErrors, type UserIdentityErrors } 
 import AdminUserLdapImportFields, { type UserCreationSource } from "./AdminUserLdapImportFields";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import { useProfileI18n } from "../shared/profileMessages";
+import { useSharedI18n } from "../shared/sharedI18n";
+import UserInvitationPanel from "../shared/UserInvitationPanel";
+import { userInvitationError } from "../shared/userInvitationError";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 
-import { extractApiError } from "../../utils/apiError";
+import { extractApiError, extractApiErrorCode } from "../../utils/apiError";
 import { isAdminLikeRole, isSuperAdminRole, readStoredUser, setSessionUserCache } from "../../utils/workspaces";
 import {
   clearAdminPrincipalEditRequest,
@@ -87,7 +92,7 @@ import { buildAdminAssociationLookup } from "./adminAssociationOptions";
 import {
   adminUserCreatePayload,
   adminUserEditForm,
-  adminUserLdapCreatePayload,
+  adminUserPasswordlessCreatePayload,
   adminUserRoleAccessPatch,
   adminUserUpdatePayload,
   emptyAdminUserCreateForm,
@@ -110,6 +115,7 @@ function focusIdentityError(prefix: string, errors: UserIdentityErrors) {
 export default function UsersPage() {
   const showBrowserRights = useShowBrowserRights();
   const { locale, text } = useUsersI18n();
+  const { text: sharedText } = useSharedI18n();
   const { text: adminUserText } = useAdminUserI18n();
   const { text: adminProfileText } = useProfileI18n();
   const textRef = useRef(text);
@@ -545,9 +551,10 @@ export default function UsersPage() {
   const handleCreateSourceChange = (source: UserCreationSource) => {
     setCreateSource(source);
     setCreateAttempted(false);
+    setActionError(null);
     clearLdapResults();
+    if (source !== "local") setForm((current) => ({ ...current, password: "" }));
     if (source === "ldap") {
-      setForm((current) => ({ ...current, password: "" }));
       void ensureLdapProviders();
     } else {
       handleLdapQueryChange("");
@@ -643,12 +650,21 @@ export default function UsersPage() {
     savingRef.current = true;
     setCreating(true);
     try {
+      if (createSource === "invitation") {
+        const invited = await runWithStepUp(() => inviteUser({
+          ...adminUserPasswordlessCreatePayload(payload), language: locale,
+        }));
+        closeCreateModal();
+        startEdit(invited);
+        await fetchUsers();
+        return;
+      }
       if (createSource === "ldap" && selectedLdapEntry) {
         await runWithStepUp(() =>
           importLdapUser({
             selection_token: selectedLdapEntry.selection_token,
             action: "create",
-            create: adminUserLdapCreatePayload(payload),
+            create: adminUserPasswordlessCreatePayload(payload),
           })
         );
       } else {
@@ -663,7 +679,8 @@ export default function UsersPage() {
       setShowCreateModal(false);
     } catch (err) {
       if (!isRecentWebAuthnVerificationCancelled(err)) {
-        setActionError(extractApiError(err, text("unexpectedError")));
+        const invitationError = createSource === "invitation" ? userInvitationError(err, sharedText, true) : null;
+        setActionError(invitationError ?? extractApiError(err, text("unexpectedError")));
       }
     } finally {
       savingRef.current = false;
@@ -722,6 +739,31 @@ export default function UsersPage() {
   };
 
   useOpenRequestedAdminPrincipal(principalEditRequest, users, startEdit);
+
+  const handleInvitationAction = async (target: User, action: InvitationAction) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setBusyId(target.id);
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      const updated = await runWithStepUp(() => changeUserInvitation<User>("/admin/users", target.id, action));
+      setEditingUser((current) => current?.id === target.id ? updated : current);
+      updateUserInList(target.id, () => updated);
+      await fetchUsers();
+    } catch (error) {
+      if (!isRecentWebAuthnVerificationCancelled(error)) {
+        if (extractApiErrorCode(error) === "invitation_already_accepted") {
+          closeEditModal();
+          await fetchUsers();
+        }
+        setActionError(userInvitationError(error, sharedText, false) ?? extractApiError(error, text("unexpectedError")));
+      }
+    } finally {
+      savingRef.current = false;
+      setBusyId(null);
+    }
+  };
 
   const submitEdit = async (e: FormEvent) => {
     e.preventDefault();
@@ -879,7 +921,11 @@ export default function UsersPage() {
             onCancel={createCloseGuard.requestClose} submitLabel={text("create")} busyLabel={text("creating")}
             actions={<>
               <SettingsButton variant="secondary" disabled={creating} onClick={createCloseGuard.requestClose}>{text("cancel")}</SettingsButton>
-              <SettingsButton type="submit" disabled={creating}>{text(creating ? "creating" : "create")}</SettingsButton>
+              <SettingsButton type="submit" disabled={creating}>
+                {createSource === "invitation"
+                  ? sharedText(creating ? "Sending invitation…" : "Send invitation")
+                  : text(creating ? "creating" : "create")}
+              </SettingsButton>
             </>}>
             <WorkflowTabs<UserModalTab>
               panelClassName={createModalTab === "groups" || createModalTab === "associations" ? adminAssociationPanelClass : undefined}
@@ -1039,6 +1085,14 @@ export default function UsersPage() {
             <PageBanner tone="success" className="mb-3">
               {actionMessage}
             </PageBanner>
+          )}
+          {editingUser.invitation && (
+            <UserInvitationPanel
+              key={editingUser.id}
+              invitation={editingUser.invitation}
+              busy={busyId === editingUser.id || avatarBusy || authenticationBusy || editDirty}
+              onChange={(action) => handleInvitationAction(editingUser, action)}
+            />
           )}
           <SettingsForm label={text("editUiUser")} busy={busyId === editingUser.id || avatarBusy} onSubmit={submitEdit}
             onCancel={editCloseGuard.requestClose} submitLabel={text("save")} busyLabel={text("saving")}

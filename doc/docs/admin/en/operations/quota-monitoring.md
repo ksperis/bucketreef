@@ -40,18 +40,30 @@ group, or RGW-user access also hides older quota alerts.
 
 ## SMTP configuration
 
-SMTP non-secret fields are in app settings (`quota_notifications`).
+Set the relay host, port, sender and STARTTLS option in **Admin → General
+settings → Email delivery**. These non-secret fields are stored in
+`quota_notifications`. The relay also sends [UI account invitations](../platform/index.md#invite-a-ui-user-by-email),
+even when quota alerts are disabled. Invitation delivery verifies the relay
+certificate when STARTTLS is enabled.
 
 SMTP password is runtime-only:
 
 - `SMTP_PASSWORD`
 
 If SMTP is incomplete, quota runs continue and alert emails are skipped.
+Invitation creation reports the configuration error before creating a user.
+After a relay refusal or unconfirmed send, the user record remains inactive.
+Use **Resend invitation** on that record after restoring the relay. The
+default recovery window for an interrupted send is five minutes; longer
+configured SMTP timeouts can extend it.
 
 Deployment notes:
 
 - Docker Compose: set `SMTP_PASSWORD` in `.env`.
-- Helm: inject `SMTP_PASSWORD` through backend environment overrides/secrets policy used in your cluster.
+- Helm: set the `smtp-password` key in the backend's referenced Secret (or
+  configure `backend.secretKeys.smtpPassword`). Allow SMTP egress from every
+  backend pool that sends invitations, including the User pool if it serves
+  **Organization**.
 
 ## Manual run
 
@@ -70,7 +82,7 @@ curl -X POST "http://localhost:8000/api/internal/usage-history/collect" \
 
 ## SMTP test from UI
 
-Admin General Settings includes a `Send test email` action in the quota SMTP section.
+**Send test email** in **Email delivery** checks the SMTP configuration.
 
 Backend API used by UI:
 

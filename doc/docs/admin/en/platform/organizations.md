@@ -41,7 +41,8 @@ until the provider verifies the native state.
 The **Members** page lists the organization's ordinary users with their
 identity, email and status. **Create member** mints a local ordinary UI user
 for the organization: the delegate chooses the email, the optional display
-name and the initial password, and the role stays fixed; email uniqueness is
+name and either sets an initial password or chooses **Email invitation**. Creation
+keeps the ordinary role and does not add storage grants. Email uniqueness is
 global, so an existing platform identity is refused. Members are re-enabled
 by the provider only; the page can disable an active member, which revokes
 their sessions and workspace access. Opening a member shows their status,
@@ -52,6 +53,13 @@ members. **New group** and **Edit** open the full editor
 for the name, description and members on the existing delegated endpoints;
 membership of a group managed by the provider stays read-only, and deleting a
 group also removes its workspace grants.
+
+For an invited member, the account stays inactive until the recipient chooses
+their password using a single-use link valid for **48 hours**. Open the member
+to check delivery, resend a fresh link, or revoke the pending invitation.
+Organization suspension blocks acceptance. Invitations use the platform's
+[SMTP relay](../operations/quota-monitoring.md#smtp-configuration); correct
+delivery failures before resending from the same member record.
 
 The **RGW Accounts** and **RGW Users** pages list the native identities of
 the organization in a flat inventory derived from its allocations: name,
@@ -75,7 +83,7 @@ belongs to a storage allocation, access-key login is disabled platform-wide,
 so browser sessions become the only way to sign in, administrators included.
 
 Delegated administrators can manage in-scope groups and workspace grants,
-create local ordinary members with an initial password, disable existing
+create local ordinary members with a password or invitation, disable existing
 ordinary members, provision native identities, change their
 finite byte quotas, and delete an allocated RGW identity once it is empty.
 They cannot change allocation capacity, select an endpoint or a tenant,

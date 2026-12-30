@@ -17,6 +17,7 @@ from app.models.ui_principal_access import (
     UiPrincipalAccessFields,
     UiPrincipalAccessPatchFields,
 )
+from app.models.user_invitation import InvitationDetails, InvitationPreferences
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 UiLanguage = Literal["en", "fr", "de", "zh"]
@@ -209,10 +210,17 @@ class UserAssociationDetail(ApiModel):
     avatar: Optional[UserAvatar]
 
 
-class UserCreate(UserCreateAccessPayload):
+class UserCreateIdentity(UserCreateAccessPayload):
     email: EmailStr
-    password: str
     full_name: Optional[str] = None
+
+
+class UserCreate(UserCreateIdentity):
+    password: str
+
+
+class UserInvitationCreate(UserCreateIdentity, InvitationPreferences):
+    pass
 
 
 class UserProfilePreferencesUpdate(ApiModel):
@@ -315,6 +323,7 @@ class UserOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):
     group_details: list[LinkedUiGroup]
     effective_access: EffectiveUserAccess
     last_login_at: Optional[datetime]
+    invitation: InvitationDetails | None = None
 
 
 class PaginatedUsersResponse(PaginatedResponse):

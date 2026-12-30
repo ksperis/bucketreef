@@ -65,7 +65,13 @@ class EffectiveAccessService:
 
     def organization_admin_ids(self, user: User) -> set[int]:
         """Resolve delegated administration without conferring a storage grant."""
-        if not user.is_active or user.role not in MANAGER_TOOL_ROLES:
+        if not user.is_active:
+            return set()
+        return self.configured_organization_admin_ids(user)
+
+    def configured_organization_admin_ids(self, user: User) -> set[int]:
+        """Resolve administration grants even before an invited user can sign in."""
+        if user.role not in MANAGER_TOOL_ROLES:
             return set()
         if not app_settings_service.load_app_settings_for_db(self.db).general.organizations_enabled:
             return set()

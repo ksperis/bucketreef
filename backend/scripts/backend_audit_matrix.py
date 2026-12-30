@@ -45,6 +45,7 @@ SIGNAL_FIELDS = {
     "delegated_manager_iam_mutation_audit": "run_audited_iam_mutation(",
     "delegated_bucket_migration_action_audit": "_run_migration_action(",
     "delegated_organization_audit": "_audit(",
+    "delegated_user_invitation_audit": "UserInvitationService(",
 }
 DELEGATED_AUDIT_SIGNALS = frozenset(
     {
@@ -75,6 +76,7 @@ DELEGATED_AUDIT_SIGNALS = frozenset(
         "delegated_manager_iam_mutation_audit",
         "delegated_bucket_migration_action_audit",
         "delegated_organization_audit",
+        "delegated_user_invitation_audit",
     }
 )
 
@@ -195,6 +197,17 @@ def _calls_named_function(node: ast.AST, function_name: str) -> bool:
     )
 
 
+def _calls_service_method(node: ast.AST, methods: dict[str, set[str]]) -> bool:
+    return any(
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and isinstance(call.func.value, ast.Call)
+        and isinstance(call.func.value.func, ast.Name)
+        and call.func.attr in methods.get(call.func.value.func.id, set())
+        for call in ast.walk(node)
+    )
+
+
 def _calls_bucket_config_mutation(node: ast.AST) -> bool:
     for call in ast.walk(node):
         if not isinstance(call, ast.Call):
@@ -255,6 +268,10 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
                 route_file == "organizations.py"
                 and any(_calls_named_function(node, helper) for helper in ("_audit", "_operation", "_provision"))
             )
+            signals["delegated_user_invitation_audit"] = _calls_service_method(node, {
+                "UserInvitationService": {"create", "resend", "revoke", "accept"},
+                "OrganizationDelegationService": {"invite_member", "change_member_invitation"},
+            })
             signals["delegated_purge_stream"] = any(
                 _calls_named_function(node, helper_name)
                 for helper_name in (
@@ -305,15 +322,7 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
                 },
                 "NativeS3AccessService": {"remove_self_service"},
             }
-            signals["delegated_private_access_audit"] = any(
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Attribute)
-                and isinstance(call.func.value, ast.Call)
-                and isinstance(call.func.value.func, ast.Name)
-                and call.func.attr
-                in private_access_audited_methods.get(call.func.value.func.id, set())
-                for call in ast.walk(node)
-            )
+            signals["delegated_private_access_audit"] = _calls_service_method(node, private_access_audited_methods)
             auth_attempt_names = {
                 target.id
                 for assignment in ast.walk(node)

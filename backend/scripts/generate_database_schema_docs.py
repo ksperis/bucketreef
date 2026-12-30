@@ -74,6 +74,7 @@ DOMAINS = (
             "recovery_codes",
             "auth_rate_limits",
             "first_admin_bootstrap",
+            "ui_user_invitations",
             "s3_sessions",
             "oidc_providers",
             "oidc_provider_issuer_pins",

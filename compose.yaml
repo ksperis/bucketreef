@@ -27,6 +27,7 @@ services:
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://127.0.0.1:8080", "http://localhost:8080"]}'
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
       PUBLIC_ORIGINS: '${PUBLIC_ORIGINS:-[]}'
+      UI_INVITATION_ORIGIN: ${UI_INVITATION_ORIGIN:-}
       WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8080}
       WEBAUTHN_ORIGINS: '${WEBAUTHN_ORIGINS:-[]}'
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}

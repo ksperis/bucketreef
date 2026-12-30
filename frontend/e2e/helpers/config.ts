@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 
 export const E2E_FRONTEND_BASE_URL = process.env.E2E_FRONTEND_BASE_URL ?? "http://localhost:4173";
 export const E2E_S3_ENDPOINT = process.env.E2E_S3_ENDPOINT ?? "http://localhost:5000";
@@ -21,11 +22,9 @@ export const E2E_BROWSER_CONNECTION_NAME =
   "Browser Moto E2E";
 export const E2E_BUCKET_NAME = process.env.E2E_BUCKET_NAME ?? "browser-e2e";
 
-export const E2E_ADMIN_STORAGE_STATE_PATH = fileURLToPath(
-  new URL("../.auth/agent-admin.json", import.meta.url),
-);
-export const E2E_STORAGE_STATE_PATH = fileURLToPath(new URL("../.auth/browser-user.json", import.meta.url));
+const authDir = process.env.E2E_AUTH_DIR ?? fileURLToPath(new URL("../.auth", import.meta.url));
+export const E2E_ADMIN_STORAGE_STATE_PATH = resolve(authDir, "agent-admin.json");
+export const E2E_STORAGE_STATE_PATH = resolve(authDir, "browser-user.json");
 export const E2E_UPLOAD_FIXTURE_PATH = fileURLToPath(new URL("../fixtures/upload-smoke.txt", import.meta.url));
-export const E2E_BOOTSTRAP_URL_PATH = fileURLToPath(
-  new URL("../../../backend/.browser-e2e-runtime/first-admin-bootstrap-url", import.meta.url),
-);
+const runtimeDir = process.env.E2E_RUNTIME_DIR ?? fileURLToPath(new URL("../../../backend/.browser-e2e-runtime", import.meta.url));
+export const E2E_BOOTSTRAP_URL_PATH = resolve(runtimeDir, "first-admin-bootstrap-url");

@@ -11,6 +11,7 @@ from app.models.base import ApiModel
 from app.models.pagination import PaginatedResponse
 from app.models.ui_group import UiGroupAvatar
 from app.models.user import UserAvatar
+from app.models.user_invitation import InvitationDetails, InvitationPreferences
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 
@@ -118,6 +119,7 @@ class OrganizationMember(OrganizationPrincipal):
     avatar: UserAvatar | None = None
     is_active: bool
     can_disable: bool
+    invitation: InvitationDetails | None = None
 
 
 class OrganizationGroup(OrganizationPrincipal):
@@ -144,17 +146,17 @@ class DelegatedGroupWrite(ApiModel):
     user_ids: list[Annotated[int, Field(gt=0)]] | None = None
 
 
-class DelegatedMemberCreate(ApiModel):
-    """Delegated local member creation: the role stays fixed to ``ui_user``.
-
-    The provider remains the only authority for identity reactivation and for
-    federated or privileged identities, so the payload cannot carry a role,
-    an organization, or any association (ApiModel rejects unknown fields).
-    """
-
+class DelegatedMemberIdentity(ApiModel):
     email: EmailStr
     full_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] | None = None
+
+
+class DelegatedMemberCreate(DelegatedMemberIdentity):
     password: str
+
+
+class DelegatedMemberInvite(DelegatedMemberIdentity, InvitationPreferences):
+    pass
 
 
 class DelegatedAccountGrant(ApiModel):

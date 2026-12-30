@@ -37,6 +37,7 @@ import {
   type SettingsPath,
 } from "./settings/appSettingsDraft";
 import { useAdminI18n } from "./adminI18n";
+import { useSharedI18n } from "../shared/sharedI18n";
 
 const featureFields = [
   "organizations_enabled",
@@ -189,6 +190,7 @@ function validate(values: AppSettingsValues): FieldErrors {
 
 export default function GeneralSettingsPage() {
   const { text: adminText } = useAdminI18n();
+  const { text: sharedText } = useSharedI18n();
   const navigate = useNavigate();
   const { status: onboardingStatus } = useOnboardingStatus();
   const [locks, setLocks] = useState<GeneralFeatureLocks | null>(null);
@@ -375,6 +377,8 @@ export default function GeneralSettingsPage() {
                     }
                   />
                 </div>
+                <p className="text-xs text-[var(--ui-text-muted)]">
+                  {sharedText("This SMTP relay sends UI account invitations and quota notifications. Invitations work even when quota notifications are disabled.")}</p>
                 <p className="text-xs text-[var(--ui-text-muted)]">
                   {adminText("SMTP_PASSWORD is managed by the environment. A test uses this draft without saving it.")}</p>
                 <SettingsButton

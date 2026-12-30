@@ -61,6 +61,10 @@ export async function bootstrapFirstAdmin(
   return data;
 }
 
+export async function acceptUserInvitation(token: string, password: string): Promise<void> {
+  await client.post("/auth/invitations/accept", { token, password });
+}
+
 export type AuthSessionInfo = {
   id: string;
   principal_type: string;

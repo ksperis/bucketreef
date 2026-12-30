@@ -232,6 +232,12 @@ frontend-browser-e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.58.2-noble
   needs: []
+  services:
+  - name: axllent/mailpit:v1.27.8
+    alias: mailpit
+    variables:
+      MP_ENABLE_CHAOS: 'true'
+      HEALTHCHECK_TCP_PORT: '8025'
   variables:
     E2E_S3_ENDPOINT: http://localhost:5000
     E2E_S3_ACCESS_KEY: minio

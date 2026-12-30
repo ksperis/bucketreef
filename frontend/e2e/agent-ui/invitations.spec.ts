@@ -1,0 +1,231 @@
+/* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { collectApplicationErrors } from "../helpers/application-errors";
+import { E2E_FRONTEND_BASE_URL, E2E_USER_EMAIL, E2E_USER_PASSWORD } from "../helpers/config";
+
+const mailpitOrigin = process.env.E2E_MAILPIT_HTTP_ORIGIN!;
+const password = "An invitation test password";
+const anonymousStorage = { cookies: [], origins: [] };
+const relayAccepted = "Invitation email accepted by the relay.";
+const unavailable = "This invitation link is unavailable. Ask the person who invited you for help.";
+
+type MailpitAddress = { Address: string };
+type MailpitSummary = { ID: string; To: MailpitAddress[] };
+
+async function findMessage(inbox: APIRequestContext, email: string, previousId?: string) {
+  const response = await inbox.get(`${mailpitOrigin}/api/v1/search`, { params: { query: `to:${email}` } });
+  expect(response.status(), "Mailpit message search").toBe(200);
+  const { messages } = await response.json() as { messages: MailpitSummary[] | null };
+  return messages?.find((item) => item.ID !== previousId && item.To.some(({ Address }) => Address === email));
+}
+
+async function receivedInvitation(inbox: APIRequestContext, email: string, organization?: string, previousId?: string) {
+  let summary: MailpitSummary | undefined;
+  await expect.poll(async () => {
+    summary = await findMessage(inbox, email, previousId);
+    return Boolean(summary);
+  }, { message: "SMTP invitation reached Mailpit", timeout: 10_000 }).toBe(true);
+
+  const response = await inbox.get(`${mailpitOrigin}/api/v1/message/${summary!.ID}`);
+  expect(response.status(), "Read captured invitation").toBe(200);
+  const message = await response.json() as { Subject: string; To: MailpitAddress[]; Text: string };
+  expect(message.To.map(({ Address }) => Address)).toEqual([email]);
+  expect(message.Subject).toBe("Your BucketReef invitation");
+  expect(message.Text.includes("48 hours"), "Message describes the expiry").toBe(true);
+  if (organization) {
+    expect(message.Text.includes(`Organization: ${organization}`), "Message names the organization").toBe(true);
+  }
+  const expectedPrefix = `${E2E_FRONTEND_BASE_URL}/accept-invitation#token=`;
+  const link = message.Text.split(/\s+/).find((word) => word.startsWith(expectedPrefix));
+  expect(Boolean(link && /^[A-Za-z0-9_-]+$/.test(link.slice(expectedPrefix.length))), "Message contains a valid local link").toBe(true);
+  return { link: link!, id: summary!.ID };
+}
+
+async function adminHeaders(page: Page) {
+  const csrf = (await page.context().cookies()).find(({ name }) => name === "csrf_token");
+  expect(Boolean(csrf), "Bootstrap established a browser session").toBe(true);
+  return { Origin: E2E_FRONTEND_BASE_URL, "X-CSRF-Token": csrf!.value };
+}
+
+async function createOrganization(page: Page, name: string) {
+  const response = await page.request.post("/api/admin/organizations", { headers: await adminHeaders(page), data: { name } });
+  expect(response.status()).toBe(201);
+  return (await response.json() as { id: number }).id;
+}
+
+async function findUiUser(page: Page, email: string) {
+  const response = await page.request.get("/api/admin/users", { params: { search: email } });
+  expect(response.status()).toBe(200);
+  const { items } = await response.json();
+  return items.find((user: { email: string }) => user.email === email);
+}
+
+async function signIn(page: Page, email: string, secret: string) {
+  await page.locator('input[type="email"]').fill(email);
+  await page.locator('input[type="password"]').fill(secret);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(async () => (await page.request.get("/api/auth/session")).status()).toBe(200);
+}
+
+async function openInvitation(page: Page, link: string) {
+  try {
+    await page.goto(link);
+  } catch {
+    throw new Error("Could not open the captured invitation in the browser.");
+  }
+  await expect(page.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
+  await expect.poll(async () => new URL(page.url()).hash === "", {
+    message: "The browser removed the invitation token from the address bar",
+  }).toBe(true);
+}
+
+async function submitPassword(page: Page) {
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Activate account", exact: true }).click();
+}
+
+async function verifyRecipient(page: Page, link: string, email: string, organizationId: number | null, dark: boolean) {
+  const errors = collectApplicationErrors(page);
+  await openInvitation(page, link);
+  if (dark) await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+  expect((await page.request.get("/api/auth/session")).status()).toBe(401);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
+  await submitPassword(page);
+  await expect(page.getByText("Your account is active. Sign in with your new password.")).toBeVisible();
+  expect((await page.request.get("/api/auth/session")).status(), "Acceptance must not log the recipient in").toBe(401);
+  await openInvitation(page, link);
+  await submitPassword(page);
+  await expect(page.getByText(unavailable)).toBeVisible();
+  await page.getByRole("link", { name: "Return to sign in" }).click();
+  await signIn(page, email, password);
+  const me = await page.request.get("/api/users/me");
+  expect(me.status()).toBe(200);
+  expect(await me.json()).toMatchObject({
+    email, role: "ui_user", organization_id: organizationId,
+    is_active: true, account_links: [], s3_user_links: [], group_details: [], s3_connection_details: [],
+  });
+  expect((await page.request.get("/api/admin/users")).status()).toBe(403);
+  expect(await (await page.request.get("/api/organizations")).json()).toEqual([]);
+  expect(errors.length, "No application errors in the recipient browser").toBe(0);
+}
+
+async function inviteFromAdmin(page: Page, email: string) {
+  await page.goto("/admin/users");
+  await page.getByRole("button", { name: "Create user", exact: true }).click();
+  await page.getByRole("radio", { name: /Email invitation/ }).check();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Send invitation", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Email invitation", exact: true })).toBeVisible();
+}
+
+test("delivers Admin and Organization invitations, consumes links once, and recovers from SMTP refusal", async ({
+  browser, page, request,
+}) => {
+  const errors = collectApplicationErrors(page);
+  const organizationName = "Invitation Research";
+  const standardEmail = "invited.ui@example.com";
+  const memberEmail = "invited.member@example.com";
+  const failureEmail = "invited.retry@example.com";
+  const desktop = await browser.newContext({
+    baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "dark", storageState: anonymousStorage,
+  });
+  const mobile = await browser.newContext({
+    baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "light", storageState: anonymousStorage,
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  try {
+    await test.step("Admin creates an inactive account and the recipient activates it from the SMTP inbox", async () => {
+      await inviteFromAdmin(page, standardEmail);
+      await expect(page.getByText(relayAccepted)).toBeVisible();
+      expect(await findUiUser(page, standardEmail)).toMatchObject({ is_active: false, has_local_password: false });
+      const { link } = await receivedInvitation(request, standardEmail);
+      await verifyRecipient(await desktop.newPage(), link, standardEmail, null, true);
+      await page.getByRole("button", { name: "Revoke invitation", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Revoke invitation", exact: true }).click();
+      await expect(page.getByText("This invitation has already been accepted. Disable the account from its record to remove access.")).toBeVisible();
+    });
+
+    await test.step("An organization delegate sends and replaces a scoped invitation", async () => {
+      const organizationId = await createOrganization(page, organizationName);
+      const otherId = await createOrganization(page, "Private organization");
+      const delegate = await findUiUser(page, E2E_USER_EMAIL);
+      expect(delegate.role).toBe("ui_user");
+      const grant = await page.request.put(`/api/admin/organizations/${organizationId}/administrators/user/${delegate.id}`, {
+        headers: await adminHeaders(page),
+      });
+      expect(grant.status()).toBe(204);
+
+      const delegatePage = await mobile.newPage();
+      const delegateErrors = collectApplicationErrors(delegatePage);
+      await delegatePage.goto("/login");
+      await signIn(delegatePage, E2E_USER_EMAIL, E2E_USER_PASSWORD);
+      expect((await delegatePage.request.get(`/api/organizations/${otherId}`)).status()).toBe(404);
+      await delegatePage.goto(`/organization/${organizationId}/members`);
+      await delegatePage.getByRole("button", { name: "Create member", exact: true }).click();
+      const dialog = delegatePage.getByRole("dialog", { name: "Create member" });
+      await dialog.getByLabel("Account setup").selectOption("invitation");
+      await expect(dialog.getByLabel("Password", { exact: true })).toHaveCount(0);
+      await dialog.getByLabel("Email", { exact: true }).fill(memberEmail);
+      await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
+      await expect(delegatePage.getByText(relayAccepted)).toBeVisible();
+      expect(await delegatePage.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
+      const first = await receivedInvitation(request, memberEmail, organizationName);
+      await delegatePage.getByRole("button", { name: "Resend invitation", exact: true }).click();
+      const replacement = await receivedInvitation(request, memberEmail, organizationName, first.id);
+      expect(first.link !== replacement.link, "Resending issues a fresh link").toBe(true);
+      expect(delegateErrors.length, "No application errors in the Organization workspace").toBe(0);
+
+      const recipientContext = await browser.newContext({
+        baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "light", storageState: anonymousStorage,
+        viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+      });
+      try {
+        const recipient = await recipientContext.newPage();
+        await openInvitation(recipient, first.link);
+        await submitPassword(recipient);
+        await expect(recipient.getByText(unavailable)).toBeVisible();
+        await verifyRecipient(recipient, replacement.link, memberEmail, organizationId, false);
+      } finally {
+        await recipientContext.close();
+      }
+    });
+
+    await test.step("A guaranteed SMTP refusal leaves a recoverable inactive account", async () => {
+      const chaos = `${mailpitOrigin}/api/v1/chaos`;
+      const enabled = await request.put(chaos, { data: { Recipient: { ErrorCode: 550, Probability: 100 } } });
+      expect(enabled.status()).toBe(200);
+      let failedUserId: number;
+      try {
+        await inviteFromAdmin(page, failureEmail);
+        await expect(page.getByText("Account created. The invitation email could not be sent.")).toBeVisible();
+        const refused = await findUiUser(page, failureEmail);
+        expect(refused).toMatchObject({ is_active: false, has_local_password: false, invitation: { delivery: "failed" } });
+        failedUserId = refused.id;
+        expect(Boolean(await findMessage(request, failureEmail)), "Rejected mail never reached the inbox").toBe(false);
+      } finally {
+        expect((await request.put(chaos, { data: {} })).status()).toBe(200);
+      }
+
+      await page.getByRole("button", { name: "Resend invitation", exact: true }).click();
+      await expect(page.getByText(relayAccepted)).toBeVisible();
+      expect((await findUiUser(page, failureEmail)).id).toBe(failedUserId);
+      const { link } = await receivedInvitation(request, failureEmail);
+      await page.getByRole("button", { name: "Revoke invitation", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Revoke invitation", exact: true }).click();
+      await expect(page.getByText("Invitation revoked", { exact: true }).filter({ visible: true })).toBeVisible();
+      const anonymous = await desktop.newPage();
+      await desktop.clearCookies();
+      await openInvitation(anonymous, link);
+      await submitPassword(anonymous);
+      await expect(anonymous.getByText(unavailable)).toBeVisible();
+      expect(await findUiUser(page, failureEmail)).toMatchObject({ id: failedUserId, is_active: false });
+    });
+    expect(errors.length, "No application errors in the Admin workspace").toBe(0);
+  } finally {
+    await desktop.close();
+    await mobile.close();
+  }
+});

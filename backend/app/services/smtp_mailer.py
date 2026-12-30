@@ -4,7 +4,10 @@
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 import smtplib
+import ssl
 from typing import Optional
+
+from app.models.app_settings import QuotaNotificationSettings
 
 
 class SMTPMailer:
@@ -21,6 +24,7 @@ class SMTPMailer:
         from_name: Optional[str],
         starttls: bool,
         timeout_seconds: int,
+        verify_tls: bool = False,
     ) -> None:
         self.host = host
         self.port = port
@@ -30,6 +34,7 @@ class SMTPMailer:
         self.from_name = from_name
         self.starttls = starttls
         self.timeout_seconds = timeout_seconds
+        self.verify_tls = verify_tls
 
     def send(
         self,
@@ -54,18 +59,24 @@ class SMTPMailer:
         message["Date"] = formatdate(localtime=True)
         message.set_content(body)
 
-        with smtplib.SMTP(
-            self.host,
-            self.port,
-            timeout=self.timeout_seconds,
-        ) as smtp:
-            smtp.ehlo()
-            if self.starttls:
-                smtp.starttls()
+        accepted = False
+        try:
+            with smtplib.SMTP(self.host, self.port, timeout=self.timeout_seconds) as smtp:
                 smtp.ehlo()
-            if self.username or self.password:
-                smtp.login(self.username or "", self.password or "")
-            smtp.send_message(message)
+                if self.starttls:
+                    if self.verify_tls:
+                        smtp.starttls(context=ssl.create_default_context())
+                    else:
+                        smtp.starttls()
+                    smtp.ehlo()
+                if self.username or self.password:
+                    smtp.login(self.username or "", self.password or "")
+                smtp.send_message(message)
+                accepted = True
+        except OSError:
+            if not accepted:
+                raise
+            # A failed QUIT does not undo the relay's acceptance of DATA.
 
     def _message_id_domain(self) -> str:
         sender = (self.from_email or "").strip()
@@ -73,3 +84,25 @@ class SMTPMailer:
             return "localhost"
         domain = sender.rsplit("@", 1)[1].strip()
         return domain or "localhost"
+
+
+def build_configured_mailer(
+    settings: QuotaNotificationSettings, password: str | None,
+    *, verify_tls: bool = False,
+) -> tuple[SMTPMailer | None, str | None]:
+    if not settings.smtp_host or not settings.smtp_from_email:
+        return None, "SMTP not configured: smtp_host and smtp_from_email are required."
+    if password and not settings.smtp_username:
+        return None, "SMTP configuration invalid: SMTP_PASSWORD is set but smtp_username is empty."
+
+    return SMTPMailer(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        username=settings.smtp_username,
+        password=password,
+        from_email=settings.smtp_from_email,
+        from_name=settings.smtp_from_name,
+        starttls=settings.smtp_starttls,
+        timeout_seconds=settings.smtp_timeout_seconds,
+        verify_tls=verify_tls,
+    ), None

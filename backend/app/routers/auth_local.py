@@ -24,6 +24,7 @@ from app.models.first_admin_bootstrap import (
     FirstAdminBootstrapCreate,
     FirstAdminBootstrapStatus,
 )
+from app.models.user_invitation import InvitationAcceptance
 from app.routers.auth_common import AuthAttemptContext, _finish_user_primary_auth
 from app.routers.dependencies import get_audit_service
 from app.services.audit_service import AuditService
@@ -33,6 +34,7 @@ from app.services.first_admin_bootstrap_service import (
     FirstAdminBootstrapUnavailableError,
 )
 from app.services.user_login_service import UserLoginService
+from app.services.user_invitation_service import InvitationUnavailableError, UserInvitationService
 from app.services.user_query_service import UserQueryService
 from app.utils.http_errors import raise_http_exception_from_exception
 from app.utils.request_security import require_trusted_origin
@@ -129,6 +131,41 @@ def create_first_admin_from_bootstrap(
         auth_type="bootstrap",
     )
 
+
+
+@router.post("/invitations/accept", status_code=status.HTTP_204_NO_CONTENT)
+def accept_user_invitation(
+    request: Request,
+    payload: InvitationAcceptance,
+    audit_service: AuditService = Depends(get_audit_service),
+    db: Session = Depends(get_db),
+) -> None:
+    origin = require_trusted_origin(request)
+    attempt = AuthAttemptContext.from_request(
+        request=request, db=db, audit_service=audit_service, account_key="ui-user-invitation",
+    )
+    attempt.check_rate_limit(
+        user_email=None, scope="security", action="ui_user_invitation_rate_limited", entity_type="ui_user",
+        audit_message="Invitation acceptance rate limit exceeded",
+        public_detail="Too many invitation attempts. Please try again later.",
+    )
+    try:
+        UserInvitationService(db).accept(
+            payload.token.get_secret_value(), payload.password.get_secret_value(), origin=origin,
+        )
+    except InvitationUnavailableError:
+        attempt.record_failure(
+            user_email=None, scope="security", action="ui_user_invitation_rejected", entity_type="ui_user",
+            message="Invitation is unavailable",
+        )
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "invitation_unavailable"}) from None
+    except ValueError:
+        attempt.record_failure(
+            user_email=None, scope="security", action="ui_user_invitation_rejected", entity_type="ui_user",
+            message="Invitation password policy was not satisfied",
+        )
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail={"code": "invitation_password_policy"}) from None
+    attempt.clear_rate_limit()
 
 
 @router.post("/login", response_model=AuthenticationResponse)

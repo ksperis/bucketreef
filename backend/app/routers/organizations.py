@@ -13,7 +13,7 @@ from app.db import StorageAllocationOperation, User
 from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAuditResponse
 from app.models.organization import (
     AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupWrite,
-    DelegatedMemberCreate, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant,
+    DelegatedMemberCreate, DelegatedMemberInvite, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant,
     NativeResourceKind, OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
     OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
     OrganizationWorkspaceGrant,
@@ -21,11 +21,13 @@ from app.models.organization import (
 from app.models.organization_reporting import OrganizationAuditEvent, OrganizationReport
 from app.models.s3_account import S3AccountCreate
 from app.models.s3_user import S3UserCreate
+from app.models.user_invitation import InvitationRevocation
 from app.routers.dependencies import get_current_account_user
 from app.routers.dependencies_internal.auth_session import current_auth_session
 from app.routers.identity_security_policy import require_self_service_security_action
 from app.routers.organization_errors import organization_route_errors
 from app.routers.organization_operation_audit import allocation_operation_audit
+from app.routers.user_invitation_errors import invitation_route_errors
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.access_audit_service import AccessAuditService
 from app.services.audit_service import AuditService
@@ -161,7 +163,10 @@ def list_audit(
         return [
             OrganizationAuditEvent(
                 id=row.id, created_at=row.created_at, action=row.action, actor_id=row.user_id, status=row.status,
-                actor_kind="provider" if row.scope == "admin" else "scheduler" if row.scope == "internal" else "delegate",
+                actor_kind=(
+                    "recipient" if row.action == "ui_user_invitation_accepted"
+                    else {"admin": "provider", "internal": "scheduler"}.get(row.scope, "delegate")
+                ),
                 **{field: (row.audit_metadata or {}).get(field) for field in (
                     "allocation_id", "principal_id", "principal_kind", "resource_id", "resource_kind",
                     "operation_id", "previous_bytes", "target_bytes", "previous_state", "outcome",
@@ -211,6 +216,26 @@ def disable_user(organization_id: int, user_id: int, payload: OrganizationAction
         member = OrganizationDelegationService(db, actor.id).disable_member(organization_id, user_id)
         _audit(db, actor, organization_id, "organization_member_disable", principal_kind="user", principal_id=member.id)
         return member
+
+
+@router.post("/{organization_id}/users/invitations", response_model=OrganizationMember, status_code=status.HTTP_201_CREATED)
+def invite_member(organization_id: int, payload: DelegatedMemberInvite, db: Db, actor: SensitiveActor):
+    with invitation_route_errors():
+        return OrganizationDelegationService(db, actor.id).invite_member(organization_id, payload)
+
+
+@router.post("/{organization_id}/users/{user_id}/invitation/resend", response_model=OrganizationMember)
+def resend_member_invitation(organization_id: int, user_id: int, db: Db, actor: SensitiveActor):
+    with invitation_route_errors():
+        return OrganizationDelegationService(db, actor.id).change_member_invitation(organization_id, user_id, revoke=False)
+
+
+@router.post("/{organization_id}/users/{user_id}/invitation/revoke", response_model=OrganizationMember)
+def revoke_member_invitation(
+    organization_id: int, user_id: int, payload: InvitationRevocation, db: Db, actor: SensitiveActor,
+):
+    with invitation_route_errors():
+        return OrganizationDelegationService(db, actor.id).change_member_invitation(organization_id, user_id, revoke=True)
 
 
 @router.get("/{organization_id}/users/{user_id}/grants", response_model=list[OrganizationMemberGrant])

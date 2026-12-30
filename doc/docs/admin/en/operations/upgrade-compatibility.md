@@ -1,5 +1,18 @@
 # Operations: Upgrade and Compatibility Notes
 
+## UI account email invitations
+
+Apply `0304_ui_user_invitations` with the matching backend and frontend. It adds
+the invitation table without changing existing users, passwords or grants.
+Configure [Email delivery](quota-monitoring.md#smtp-configuration) before
+creating invitations. In split deployments review
+[UI invitation links](../configuration/index.md#ui-invitation-links) and allow
+SMTP egress on the sending pools.
+
+Downgrading drops invitation records and invalidates outstanding links.
+Accounts created by invitation remain in the database with their current
+activation state. Review outstanding accounts before a downgrade.
+
 ## Allocation operation origin
 
 Apply `0303_allocation_operation_origin` with the matching backend. The migration

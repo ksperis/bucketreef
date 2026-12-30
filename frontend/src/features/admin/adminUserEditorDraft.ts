@@ -22,7 +22,7 @@ type AdminUserEditorDraftInput = {
 
 type AdminUserCreateDraftInput = {
   editor: AdminUserEditorDraft;
-  source: "local" | "ldap";
+  source: "local" | "invitation" | "ldap";
   providerId?: string;
   directoryDn?: string | null;
 };

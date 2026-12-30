@@ -28,6 +28,7 @@ from app.services.portal_role_sync import (
 from app.services.user_associations_service import UserAssociationsService
 from app.services.asset_service import AssetService
 from app.services.user_query_service import UserQueryService
+from app.services.user_invitation_state import close_invitation_for_local_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +111,10 @@ class UserUpdateService:
         self.associations.apply_updates(user, payload)
         if security_changed:
             user.auth_version += 1
+            if payload.is_active is True or payload.password:
+                # Keep the invitation and user lock order consistent with acceptance.
+                self.db.flush()
+                close_invitation_for_local_credentials(self.db, user.id)
         return security_changed, stage_personal_key_revocations(self.db, before)
 
     @staticmethod

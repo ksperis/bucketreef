@@ -3,6 +3,7 @@ import client from "./client";
 import type { UiGroupAvatarDescriptor } from "./groups";
 import type { PaginatedResponse } from "./types";
 import type { UserAvatarDescriptor } from "./users";
+import type { InviteUserIdentity, UserInvitation } from "./userInvitations";
 
 export type OrganizationForm = { name: string; description: string | null; is_active: boolean };
 export type OrganizationSummary = OrganizationForm & { id: number };
@@ -60,6 +61,7 @@ export type OrganizationMember = OrganizationPrincipal & {
   avatar: UserAvatarDescriptor | null;
   is_active: boolean;
   can_disable: boolean;
+  invitation?: UserInvitation | null;
 };
 export type OrganizationGroup = OrganizationPrincipal & {
   description: string | null;
@@ -149,7 +151,7 @@ export type OrganizationAuditEvent = {
   created_at: string;
   action: string;
   actor_id: number | null;
-  actor_kind: "delegate" | "provider" | "scheduler";
+  actor_kind: "delegate" | "provider" | "scheduler" | "recipient";
   status: "success" | "failure" | "partial";
   allocation_id: number | null;
   principal_id: number | null;
@@ -196,6 +198,10 @@ export async function listOrganizationAudit(
   signal: AbortSignal,
 ): Promise<OrganizationAuditEvent[]> {
   return (await client.get<OrganizationAuditEvent[]>(`${organizationPath(id)}/audit`, { params, signal })).data;
+}
+
+export async function inviteOrganizationMember(id: number, payload: InviteUserIdentity): Promise<OrganizationMember> {
+  return (await client.post<OrganizationMember>(`${organizationPath(id)}/users/invitations`, payload)).data;
 }
 
 export async function listOrganizationMemberGrants(

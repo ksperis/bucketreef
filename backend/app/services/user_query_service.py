@@ -162,7 +162,7 @@ class UserQueryService:
             page_size=request.page_size,
         )
         output_service = UserOutputService(self.db)
-        preloaded = output_service.preload(rows)
+        preloaded = output_service.preload(rows, include_invitation=True)
         items = [
             output_service.to_out(user, preloaded=preloaded)
             for user in rows

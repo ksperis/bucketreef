@@ -260,6 +260,28 @@ carry a compact organization badge beside their name in these lists, and the
 matching editor headers display the organization name; global entries show no
 badge.
 
+### Invite a UI user by email
+
+In **Admin → UI Users → Create user**, choose **Email invitation**. Enter the
+recipient's email and choose the role, groups, and resource access as for a local
+account. The email must not already belong to a UI identity. BucketReef creates
+the account inactive, and the recipient sets their password using the single-use
+link within **48 hours**. They then sign in normally, with the passkey policy
+configured for their role. **Local account** and **LDAP directory** remain
+available for other provisioning flows.
+
+Open the user's record to see the invitation status. **Resend invitation**
+replaces the previous link and starts a new 48-hour window. **Revoke invitation**
+permanently invalidates that invitation and leaves the account inactive. To
+block access after acceptance, disable the account using the usual user editor.
+Changing a pending user's email, role, or organization invalidates the old link.
+
+If delivery fails or is unconfirmed, check [Email delivery](../operations/quota-monitoring.md#smtp-configuration)
+and resend from the existing record. An accepted SMTP message only confirms
+the relay received it. After an interrupted send, refresh the user's record
+once the send window has passed before resending. BucketReef never retries
+delivery automatically.
+
 The UI User editor uses **Profile and preferences** and **Security**, matching
 the personal profile. Profile and preferences includes identity, avatar,
 language and quota email preferences. Global quota watch is available only for

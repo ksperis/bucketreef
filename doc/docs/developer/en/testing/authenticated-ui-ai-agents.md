@@ -116,6 +116,44 @@ then stops every process it started.
 The full check also accepts `--frontend-port`, `--backend-port`, and
 `--s3-port` after `--`.
 
+## Qualify email invitations with Mailpit
+
+From the repository root, with Docker Compose and Chromium available:
+
+```bash
+npm --prefix frontend run test:invitations:e2e
+```
+
+The command starts its own Mailpit Compose project, Vite, FastAPI and Moto.
+Mailpit captures mail on `127.0.0.1:1025` without forwarding it. Playwright
+reads the actual message from the inbox at `http://127.0.0.1:8025` and opens its
+link in a separate browser context. The scenario covers Admin and delegated
+Organization invitations, password setup and login, replacement and revocation,
+organization scope, and recovery after a deterministic SMTP refusal. Browser
+traces, screenshots, and videos are off for this scenario. The stack and its
+temporary database, inbox, and browser profiles are removed when the command
+exits.
+
+Use `-- --smtp-port 11025 --mailpit-port 18025` (or the same frontend, backend,
+and S3 port options as the regular harness) if a local port is taken. GitLab's
+browser qualification uses a job-local Mailpit service with the same version
+and SMTP behavior. Unit tests do not require Mailpit.
+
+For manual inspection, start a separate local project and the standard isolated
+UI harness:
+
+```bash
+docker compose -p bucketreef-mail-inspection -f ops/testing/mailpit.compose.yaml up -d
+E2E_SMTP_PORT=1025 npm --prefix frontend run ui:agent
+```
+
+Open the inbox at `http://127.0.0.1:8025`. Use only fictitious `@example.com`
+recipients. Stop the UI harness with `Ctrl+C`, then run
+`docker compose -p bucketreef-mail-inspection -f ops/testing/mailpit.compose.yaml down --volumes`
+to remove that test inbox.
+
+## Validate the browser transport boundary
+
 For the production CSP and worker transport contract, run
 `npm --prefix frontend run test:transfer-policy` with Nginx available on `PATH`
 or `E2E_NGINX_BIN` pointing to a binary built with `http_auth_request_module`.

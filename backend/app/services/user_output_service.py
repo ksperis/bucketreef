@@ -16,11 +16,13 @@ from app.models.user import (
     UserAvatar,
     UserOut,
 )
+from app.models.user_invitation import InvitationDetails
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.organization_scope import organization_names_by_id
 from app.services.ui_principal_access import read_principal_access
 from app.services.ui_principal_storage_projection import load_principal_storage_associations
 from app.services.asset_service import AssetService
+from app.services.user_invitation_state import invitation_details
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class UserOutputPreload:
     effective_access_by_user: dict[int, EffectiveUserAccess]
     organization_names_by_id: dict[int, str]
     avatar_by_user: dict[int, UserAvatar]
+    invitations_by_user: dict[int, InvitationDetails]
 
 
 class UserOutputService:
@@ -38,7 +41,7 @@ class UserOutputService:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def preload(self, users: list[User]) -> UserOutputPreload:
+    def preload(self, users: list[User], *, include_invitation: bool = False) -> UserOutputPreload:
         user_ids = [int(user.id) for user in users]
         groups_by_user: dict[int, list[LinkedUiGroup]] = {
             user_id: [] for user_id in user_ids
@@ -66,6 +69,7 @@ class UserOutputService:
             effective_access_by_user,
             organization_names,
             avatar_by_user,
+            invitation_details(self.db, users) if include_invitation else {},
         )
 
     def to_out(
@@ -73,8 +77,9 @@ class UserOutputService:
         user: User,
         *,
         preloaded: UserOutputPreload | None = None,
+        include_invitation: bool = False,
     ) -> UserOut:
-        projection = preloaded or self.preload([user])
+        projection = preloaded or self.preload([user], include_invitation=include_invitation)
         user_id = int(user.id)
 
         return UserOut(
@@ -102,4 +107,5 @@ class UserOutputService:
             group_details=projection.groups_by_user[user_id],
             effective_access=projection.effective_access_by_user[user_id],
             last_login_at=user.last_login_at,
+            invitation=projection.invitations_by_user.get(user_id),
         )

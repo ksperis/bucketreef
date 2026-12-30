@@ -1,6 +1,9 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 
+import smtplib
+import ssl
+
 from app.services import smtp_mailer
 from app.services.smtp_mailer import SMTPMailer
 
@@ -58,3 +61,32 @@ def test_smtp_mailer_adds_message_id_and_date_headers(monkeypatch):
     assert message["Message-ID"] is not None
     assert str(message["Message-ID"]).endswith("@example.test>")
     assert message["Date"] is not None
+
+
+def test_smtp_mailer_can_verify_starttls_and_retains_acceptance_after_quit_failure(monkeypatch):
+    class _Relay:
+        def __init__(self, _host, _port, *, timeout):
+            assert timeout == 5
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, _exc, _traceback):
+            if exc_type is None:
+                raise smtplib.SMTPResponseException(421, b"Relay closed after accepting DATA")
+
+        def ehlo(self):
+            pass
+
+        def starttls(self, *, context):
+            assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+
+        def send_message(self, _message):
+            pass
+
+    monkeypatch.setattr(smtp_mailer.smtplib, "SMTP", _Relay)
+    mailer = SMTPMailer(
+        host="smtp.example.com", port=587, username=None, password=None,
+        from_email="bucketreef@example.com", from_name=None, starttls=True, timeout_seconds=5, verify_tls=True,
+    )
+    mailer.send(recipients=["recipient@example.com"], subject="Invitation", body="Test message")

@@ -149,6 +149,7 @@ EXPECTED_GUARDS: dict[tuple[str, str], str] = {
     **_entries("usage_history.py", ADMIN_AUTH, "collect_usage_history"),
     **_entries("usage_stats.py", ADMIN_AUTH, "stream_admin_managed_usage_stats_aggregate"),
     **_entries("users.py", RECENT_WEBAUTHN, "create_user", "import_ldap_user", "update_user", "delete_user"),
+    **_entries("users.py", RECENT_WEBAUTHN, "invite_user", "resend_user_invitation", "revoke_user_invitation"),
     **_entries("users.py", INTERACTIVE_UI, "upload_user_avatar", "delete_user_avatar"),
     **_entries(
         "webhooks.py",

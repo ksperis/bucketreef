@@ -225,6 +225,9 @@ class Settings(BaseSettings):
         default_factory=list,
         description="Additional trusted browser origins sharing the deployment boundary",
     )
+    ui_invitation_origin: Optional[str] = Field(
+        None, description="Trusted public origin for standard UI account invitation links"
+    )
     allowed_hosts: list[str] = Field(default_factory=lambda: ["localhost", "127.0.0.1", "testserver"])
     trusted_proxy_cidrs: list[str] = Field(default_factory=list)
     user_supplied_s3_endpoint_allowed_hosts: list[str] = Field(

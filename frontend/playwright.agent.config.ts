@@ -1,10 +1,14 @@
 import { defineConfig } from "@playwright/test";
+import { resolve } from "node:path";
 
 import {
   E2E_ADMIN_STORAGE_STATE_PATH,
   E2E_FRONTEND_BASE_URL,
   E2E_STORAGE_STATE_PATH,
 } from "./e2e/helpers/config";
+
+const invitationLab = Boolean(process.env.E2E_MAILPIT_HTTP_ORIGIN);
+const privateArtifacts = { trace: "off", screenshot: "off", video: "off" } as const;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -13,6 +17,7 @@ export default defineConfig({
   timeout: 120_000,
   retries: 0,
   reporter: [["list"]],
+  ...(process.env.E2E_RUNTIME_DIR ? { outputDir: resolve(process.env.E2E_RUNTIME_DIR, "playwright-results") } : {}),
   use: {
     baseURL: E2E_FRONTEND_BASE_URL,
     viewport: { width: 1728, height: 972 },
@@ -23,7 +28,15 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
-  projects: [
+  projects: invitationLab ? [
+    { name: "setup", testMatch: "setup/**/*.setup.ts", use: privateArtifacts },
+    {
+      name: "agent-invitations",
+      dependencies: ["setup"],
+      testMatch: "agent-ui/invitations.spec.ts",
+      use: { browserName: "chromium", storageState: E2E_ADMIN_STORAGE_STATE_PATH, ...privateArtifacts },
+    },
+  ] : [
     {
       name: "agent-openstack",
       dependencies: ["setup"],

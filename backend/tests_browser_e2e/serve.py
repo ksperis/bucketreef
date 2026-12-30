@@ -52,7 +52,7 @@ def _frontend_origins() -> tuple[str, list[str]]:
     return canonical, [canonical, f"http://127.0.0.1:{port}"]
 
 
-def _build_app_settings_payload() -> str:
+def _build_app_settings_payload(smtp_port: int | None = None, smtp_host: str = "127.0.0.1") -> str:
     payload = {
         "general": {
             "manager_enabled": False,
@@ -77,6 +77,16 @@ def _build_app_settings_payload() -> str:
             "allow_proxy_transfers": True,
         },
     }
+    if smtp_port is not None:
+        payload["general"]["organizations_enabled"] = True
+        payload["quota_notifications"] = {
+            "smtp_host": smtp_host,
+            "smtp_port": smtp_port,
+            "smtp_from_email": "bucketreef@example.com",
+            "smtp_from_name": "BucketReef",
+            "smtp_starttls": False,
+            "smtp_timeout_seconds": 5,
+        }
     return json.dumps(payload)
 
 
@@ -86,7 +96,7 @@ def _prepare_environment(backend_root: Path) -> dict[str, str]:
         if key.startswith("OIDC_PROVIDERS__") or key.startswith("LDAP_PROVIDERS__"):
             env.pop(key, None)
 
-    runtime_dir = backend_root / ".browser-e2e-runtime"
+    runtime_dir = Path(_env_str("E2E_RUNTIME_DIR") or backend_root / ".browser-e2e-runtime")
     runtime_dir.mkdir(exist_ok=True)
     database_path = runtime_dir / "browser-e2e.db"
     app_settings_path = runtime_dir / "app_settings.json"
@@ -145,7 +155,22 @@ def _prepare_environment(backend_root: Path) -> dict[str, str]:
     env["BUCKET_MIGRATION_WORKER_ENABLED"] = "false"
     env["PYTHONUNBUFFERED"] = "1"
 
-    app_settings_path.write_text(_build_app_settings_payload(), encoding="utf-8")
+    smtp_port_setting = _env_str("E2E_SMTP_PORT")
+    smtp_port = int(smtp_port_setting) if smtp_port_setting else None
+    smtp_host = _env_str("E2E_SMTP_HOST") or "127.0.0.1"
+    if smtp_port is not None:
+        allowed_host = smtp_host == "127.0.0.1" or (smtp_host == "mailpit" and env.get("GITLAB_CI") == "true")
+        if not allowed_host or not 1 <= smtp_port <= 65535:
+            raise ValueError("The invitation test must use the isolated Mailpit service.")
+        env["UI_INVITATION_ORIGIN"] = ""
+        env["PUBLIC_ORIGINS"] = "[]"
+        env["ALLOWED_HOSTS"] = '["localhost", "127.0.0.1"]'
+        env["SMTP_PASSWORD"] = ""
+        env.pop("ENV_STORAGE_ENDPOINTS", None)
+        env.pop("RUNTIME_SURFACES", None)
+        env["DEPLOYMENT_PROFILE"] = "full"
+        env["DEPLOYMENT_CONFIG"] = ""
+    app_settings_path.write_text(_build_app_settings_payload(smtp_port, smtp_host), encoding="utf-8")
 
     pythonpath = env.get("PYTHONPATH", "")
     backend_root_str = str(backend_root)
@@ -207,7 +232,7 @@ def main() -> int:
     try:
         _wait_for_backend(process)
         bootstrap_url = _issue_bootstrap_url(backend_root, env)
-        bootstrap_url_path = backend_root / ".browser-e2e-runtime" / BOOTSTRAP_URL_FILENAME
+        bootstrap_url_path = Path(env["APP_SETTINGS_PATH"]).with_name(BOOTSTRAP_URL_FILENAME)
         bootstrap_url_path.write_text(f"{bootstrap_url}\n", encoding="utf-8")
         bootstrap_url_path.chmod(0o600)
         return process.wait()

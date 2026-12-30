@@ -7276,8 +7276,8 @@
       "id": "table:webauthn_credentials",
       "name": "webauthn_credentials",
       "schema": null,
-      "x": 1320,
-      "y": 2746,
+      "x": 60,
+      "y": 3362,
       "fields": [
         {
           "id": "field:webauthn_credentials.id",
@@ -7997,7 +7997,7 @@
       "id": "table:auth_rate_limits",
       "name": "auth_rate_limits",
       "schema": null,
-      "x": 60,
+      "x": 480,
       "y": 3362,
       "fields": [
         {
@@ -15961,7 +15961,7 @@
       "id": "table:ldap_providers",
       "name": "ldap_providers",
       "schema": null,
-      "x": 900,
+      "x": 1320,
       "y": 3362,
       "fields": [
         {
@@ -16805,8 +16805,8 @@
       "id": "table:oidc_authorization_codes",
       "name": "oidc_authorization_codes",
       "schema": null,
-      "x": 1320,
-      "y": 3362,
+      "x": 60,
+      "y": 4158,
       "fields": [
         {
           "id": "field:oidc_authorization_codes.id",
@@ -16975,7 +16975,7 @@
       "id": "table:oidc_providers",
       "name": "oidc_providers",
       "schema": null,
-      "x": 480,
+      "x": 900,
       "y": 4158,
       "fields": [
         {
@@ -17386,7 +17386,7 @@
       "id": "table:oidc_provider_issuer_pins",
       "name": "oidc_provider_issuer_pins",
       "schema": null,
-      "x": 60,
+      "x": 480,
       "y": 4158,
       "fields": [
         {
@@ -20129,7 +20129,7 @@
       "id": "table:ui_assets",
       "name": "ui_assets",
       "schema": null,
-      "x": 900,
+      "x": 1320,
       "y": 4158,
       "fields": [
         {
@@ -26717,7 +26717,7 @@
       "id": "table:first_admin_bootstrap",
       "name": "first_admin_bootstrap",
       "schema": null,
-      "x": 480,
+      "x": 900,
       "y": 3362,
       "fields": [
         {
@@ -26836,6 +26836,343 @@
       "parentAreaId": "area:identity-ui-access"
     },
     {
+      "id": "table:ui_user_invitations",
+      "name": "ui_user_invitations",
+      "schema": null,
+      "x": 1320,
+      "y": 2746,
+      "fields": [
+        {
+          "id": "field:ui_user_invitations.user_id",
+          "name": "user_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": true,
+          "unique": true,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.email",
+          "name": "email",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.role",
+          "name": "role",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.organization_id",
+          "name": "organization_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.auth_version",
+          "name": "auth_version",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.language",
+          "name": "language",
+          "type": {
+            "id": "varchar(2)",
+            "name": "varchar(2)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "2",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.token_digest",
+          "name": "token_digest",
+          "type": {
+            "id": "varchar(64)",
+            "name": "varchar(64)"
+          },
+          "primaryKey": false,
+          "unique": true,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "64",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.attempt_id",
+          "name": "attempt_id",
+          "type": {
+            "id": "varchar(36)",
+            "name": "varchar(36)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "36",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.issued_at",
+          "name": "issued_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.expires_at",
+          "name": "expires_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.send_deadline",
+          "name": "send_deadline",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.delivery",
+          "name": "delivery",
+          "type": {
+            "id": "varchar(12)",
+            "name": "varchar(12)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "12",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.accepted_at",
+          "name": "accepted_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.revoked_at",
+          "name": "revoked_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        }
+      ],
+      "indexes": [
+        {
+          "id": "index:ui_user_invitations:primary-key",
+          "name": "",
+          "unique": true,
+          "fieldIds": [
+            "field:ui_user_invitations.user_id"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": true,
+          "comments": null
+        },
+        {
+          "id": "unique:ui_user_invitations:uq_ui_user_invitations_token_digest",
+          "name": "uq_ui_user_invitations_token_digest",
+          "unique": true,
+          "fieldIds": [
+            "field:ui_user_invitations.token_digest"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": "SQLAlchemy UniqueConstraint"
+        }
+      ],
+      "checkConstraints": [],
+      "color": "#4F46E5",
+      "isView": false,
+      "isMaterializedView": false,
+      "createdAt": 0,
+      "width": 360,
+      "comments": null,
+      "order": 86,
+      "expanded": true,
+      "parentAreaId": "area:identity-ui-access"
+    },
+    {
       "id": "table:onboarding_preferences",
       "name": "onboarding_preferences",
       "schema": null,
@@ -26926,7 +27263,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 86,
+      "order": 87,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27158,7 +27495,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 87,
+      "order": 88,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27371,7 +27708,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 88,
+      "order": 89,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27512,7 +27849,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 89,
+      "order": 90,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27907,7 +28244,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 90,
+      "order": 91,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     }
@@ -29574,6 +29911,19 @@
       "sourceFieldId": "field:portal_admin_request_messages.author_user_id",
       "targetFieldId": "field:users.id",
       "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
+      "id": "relationship:ui_user_invitations.user_id->users.id",
+      "name": "fk_ui_user_invitations_user_id_users_id [ON DELETE CASCADE]",
+      "sourceSchema": null,
+      "sourceTableId": "table:ui_user_invitations",
+      "targetSchema": null,
+      "targetTableId": "table:users",
+      "sourceFieldId": "field:ui_user_invitations.user_id",
+      "targetFieldId": "field:users.id",
+      "sourceCardinality": "one",
       "targetCardinality": "one",
       "createdAt": 0
     },

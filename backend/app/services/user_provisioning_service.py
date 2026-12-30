@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.security import get_password_hash
 from app.db import User
-from app.models.user import UserCreate, validate_password_policy
+from app.models.user import UserCreate, UserCreateIdentity, validate_password_policy
 from app.services.ui_principal_access import user_access_column_values
 from app.services.user_associations_service import UserAssociationsService
 from app.services.user_query_service import UserQueryService
@@ -39,21 +39,7 @@ class UserProvisioningService:
             if password_hash is None:
                 validate_password_policy(payload.password)
                 password_hash = get_password_hash(payload.password)
-            user = User(
-                email=payload.email,
-                full_name=payload.full_name,
-                hashed_password=password_hash,
-                is_active=True,
-                role=role,
-                **user_access_column_values(payload, role=role),
-            )
-            write_db.add(user)
-            write_db.flush()
-
-            UserAssociationsService(write_db).apply_updates(user, payload)
-            write_db.add(user)
-            write_db.flush()
-            return int(user.id)
+            return int(UserProvisioningService(write_db).stage_local_user(payload, password_hash=password_hash).id)
 
         user_id = run_replayable_db_unit(self.db, create_once)
         user = self.query.require_by_id(user_id)
@@ -64,4 +50,27 @@ class UserProvisioningService:
             user.email,
             role,
         )
+        return user
+
+    def stage_local_user(
+        self,
+        payload: UserCreateIdentity,
+        *,
+        password_hash: str | None,
+        organization_id: int | None = None,
+    ) -> User:
+        """Insert a local identity and its associations in the caller's transaction."""
+        user = User(
+            email=payload.email,
+            full_name=payload.full_name,
+            hashed_password=password_hash,
+            is_active=password_hash is not None,
+            role=payload.role,
+            organization_id=organization_id,
+            **user_access_column_values(payload, role=payload.role),
+        )
+        self.db.add(user)
+        self.db.flush()
+        self.associations.apply_updates(user, payload)
+        self.db.flush()
         return user

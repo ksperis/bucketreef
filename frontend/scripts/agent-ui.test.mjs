@@ -47,6 +47,13 @@ test("rejects duplicate ports", () => {
   );
 });
 
+test("isolates the additional ports in invitation mode", () => {
+  const { ports } = parseArguments(["invitations", "--smtp-port", "11025", "--mailpit-port=18025"]);
+  assert.equal(ports.smtp, 11025);
+  assert.equal(ports.mailpit, 18025);
+  assert.throws(() => parseArguments(["invitations", "--smtp-port", "4173"]), /must be distinct/);
+});
+
 test("refuses to reuse an occupied port", async () => {
   await assert.rejects(
     assertPortsAvailable({ frontend: occupiedPort }),

@@ -18,14 +18,15 @@ from app.db import (
 )
 from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.organization import (
-    DelegatedAccountGrant, DelegatedGroupWrite, DelegatedMemberCreate, DelegatedOrganizationDetail,
+    DelegatedAccountGrant, DelegatedGroupWrite, DelegatedMemberCreate, DelegatedMemberInvite, DelegatedOrganizationDetail,
     DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind, OrganizationGroup, OrganizationMember,
     OrganizationMemberGrant, OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
     OrganizationWorkspaceGrant, StorageAllocationSummary,
 )
 from app.models.ui_group import UiGroupCreate, UiGroupUpdate
 from app.models.ui_principal_access import ManagerToolAccess, UI_PRINCIPAL_BOOLEAN_ACCESS_FIELD_NAMES
-from app.models.user import UserUpdate, validate_password_policy
+from app.models.user import UserCreateIdentity, UserUpdate, validate_password_policy
+from app.models.user_invitation import InvitationDetails
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.association_sync import update_workspace_access_link
 from app.services.effective_access_service import EffectiveAccessService, standalone_browser_enabled
@@ -40,6 +41,9 @@ from app.services.storage_allocation_queries import allocation_resource_summary,
 from app.services.ui_groups_service import UiGroupsService
 from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
+from app.services.user_provisioning_service import UserProvisioningService
+from app.services.user_invitation_service import UserInvitationService
+from app.services.user_invitation_state import invitation_details
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.rgw_identifiers import validate_rgw_account_name
 
@@ -66,6 +70,14 @@ def _workspace_grant_fields(row) -> dict:
         "browser_mode": row.browser_mode,
         "provider_managed": _protected_grant(row),
     }
+
+
+def _member_identity(payload: DelegatedMemberCreate | DelegatedMemberInvite) -> UserCreateIdentity:
+    return UserCreateIdentity(
+        email=payload.email, full_name=payload.full_name, role=UserRole.UI_USER,
+        manager_tool_access=ManagerToolAccess(),
+        **dict.fromkeys(UI_PRINCIPAL_BOOLEAN_ACCESS_FIELD_NAMES, False),
+    )
 
 
 class OrganizationDelegationService:
@@ -97,14 +109,15 @@ class OrganizationDelegationService:
     def detail(self, organization_id: int) -> DelegatedOrganizationDetail:
         organization = self.organization(organization_id)
         settings = load_app_settings_for_db(self.db).general
-        users = self.db.scalars(select(User).where(User.organization_id == organization_id).order_by(User.email, User.id))
+        users = list(self.db.scalars(select(User).where(User.organization_id == organization_id).order_by(User.email, User.id)))
+        invitations = invitation_details(self.db, users)
         groups = self.db.scalars(select(UiGroup).where(
             UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None),
         ).order_by(UiGroup.name, UiGroup.id))
         return DelegatedOrganizationDetail(
             **OrganizationSummary.model_validate(organization).model_dump(),
             allocations=list_allocation_summaries(self.db, organization_id),
-            users=[self._member_out(user, organization_id) for user in users],
+            users=[self._member_out(user, organization_id, invitations.get(user.id)) for user in users],
             groups=[self._group_out(group, organization_id) for group in groups],
             can_provision_accounts=settings.managed_rgw_accounts_enabled,
             can_provision_s3_users=settings.managed_rgw_users_enabled,
@@ -260,13 +273,30 @@ class OrganizationDelegationService:
     def _provider_manages_member(self, member: User, organization_id: int) -> bool:
         return member.id == self.actor_id or organization_id in EffectiveAccessService(self.db).organization_admin_ids(member)
 
-    def _member_out(self, user: User, organization_id: int) -> OrganizationMember:
+    def _can_manage_invitation(self, user: User, organization_id: int) -> bool:
+        return (
+            user.role == UserRole.UI_USER and user.id != self.actor_id
+            and organization_id not in EffectiveAccessService(self.db).configured_organization_admin_ids(user)
+        )
+
+    def _member_out(
+        self, user: User, organization_id: int, invitation: InvitationDetails | None = None,
+    ) -> OrganizationMember:
+        if invitation and invitation.can_revoke and not self._can_manage_invitation(user, organization_id):
+            invitation = invitation.model_copy(update={"can_resend": False, "can_revoke": False})
         return OrganizationMember(
             id=user.id, name=user.full_name or user.email, email=user.email, full_name=user.full_name,
             avatar=AssetService(self.db).user_avatar_descriptor(user), is_active=user.is_active,
             can_disable=user.is_active and user.role in (UserRole.UI_USER, UserRole.UI_NONE)
             and not self._provider_manages_member(user, organization_id),
+            invitation=invitation,
         )
+
+    def _active_organization(self, organization_id: int, *, locked: bool = False) -> Organization:
+        organization = self.organization(organization_id, locked=locked)
+        if not organization.is_active:
+            raise ResourceConflictError("The organization is inactive.")
+        return organization
 
     def create_member(self, organization_id: int, payload: DelegatedMemberCreate) -> OrganizationMember:
         """Create a local ``ui_user`` member owned by the delegated organization.
@@ -276,32 +306,52 @@ class OrganizationDelegationService:
         group or workspace association is applied. Email uniqueness stays
         global so a delegate can never claim an existing platform identity.
         """
-        organization = self.organization(organization_id)
-        if not organization.is_active:
-            raise ResourceConflictError("The organization is inactive.")
+        self._active_organization(organization_id)
         validate_password_policy(payload.password)
         password_hash = get_password_hash(payload.password)
+        identity = _member_identity(payload)
 
         def persist(db: Session) -> OrganizationMember:
             service = OrganizationDelegationService(db, self.actor_id)
-            organization = service.organization(organization_id, locked=True)
-            if not organization.is_active:
-                raise ResourceConflictError("The organization is inactive.")
+            service._active_organization(organization_id, locked=True)
             if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
                 raise ValueError("User already exists")
-            user = User(
-                email=payload.email,
-                full_name=payload.full_name,
-                hashed_password=password_hash,
-                is_active=True,
-                role=UserRole.UI_USER.value,
-                organization_id=organization_id,
+            user = UserProvisioningService(db).stage_local_user(
+                identity, password_hash=password_hash, organization_id=organization_id,
             )
-            db.add(user)
-            db.flush()
             return service._member_out(user, organization_id)
 
         return run_replayable_db_unit(self.db, persist)
+
+    def invite_member(self, organization_id: int, payload: DelegatedMemberInvite) -> OrganizationMember:
+        def authorize(db: Session) -> Organization:
+            return OrganizationDelegationService(db, self.actor_id)._active_organization(organization_id, locked=True)
+
+        user_id = UserInvitationService(self.db).create(
+            _member_identity(payload), language=payload.language, actor_id=self.actor_id, authorize=authorize,
+        )
+        return self._invited_member_out(organization_id, user_id)
+
+    def change_member_invitation(
+        self, organization_id: int, user_id: int, *, revoke: bool,
+    ) -> OrganizationMember:
+        self.organization(organization_id)
+
+        def authorize(db: Session, user: User) -> None:
+            service = OrganizationDelegationService(db, self.actor_id)
+            service.organization(organization_id)
+            if not service._can_manage_invitation(user, organization_id):
+                raise ResourceConflictError("The provider manages invitations for this UI user.")
+
+        invitations = UserInvitationService(self.db)
+        change = invitations.revoke if revoke else invitations.resend
+        change(user_id, actor_id=self.actor_id, authorize=authorize, organization_id=organization_id)
+        return self._invited_member_out(organization_id, user_id)
+
+    def _invited_member_out(self, organization_id: int, user_id: int) -> OrganizationMember:
+        self.organization(organization_id)
+        user = self._principal(organization_id, "user", user_id)
+        return self._member_out(user, organization_id, invitation_details(self.db, [user]).get(user_id))
 
     def disable_member(self, organization_id: int, user_id: int) -> OrganizationMember:
         self.organization(organization_id)

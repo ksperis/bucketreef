@@ -187,7 +187,7 @@ export function adminUserUpdatePayload(
   };
 }
 
-export function adminUserLdapCreatePayload(
+export function adminUserPasswordlessCreatePayload(
   payload: CreateUserPayload,
 ): Omit<CreateUserPayload, "password"> {
   const { password: _password, ...create } = payload;

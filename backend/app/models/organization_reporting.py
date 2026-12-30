@@ -49,7 +49,7 @@ class OrganizationAuditEvent(ApiModel):
     created_at: datetime
     action: str
     actor_id: int | None
-    actor_kind: Literal["delegate", "provider", "scheduler"]
+    actor_kind: Literal["delegate", "provider", "scheduler", "recipient"]
     status: Literal["success", "failure", "partial"]
     allocation_id: int | None
     principal_id: int | None
