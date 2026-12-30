@@ -16,6 +16,7 @@
 #                       (default "docker": the DinD service alias in GitLab CI)
 #   Z1_PORT             published port of the primary zone (default 7480)
 #   Z2_PORT             published port of the secondary zone (default 7481)
+#   CEPH_NETWORK       existing or new Docker network (default unique per run)
 #   REPORTS_DIR         artifact directory, repo-relative (default gl-test-reports)
 #   SUITE_ARGS          extra pytest arguments appended to the suite command
 #   CEPH_HARNESS_KEEP   set to 1 to keep the containers for debugging
@@ -25,7 +26,8 @@ set -euo pipefail
 : "${CEPH_RELEASE:?CEPH_RELEASE is required (ops/ci/ceph-compat.yml)}"
 CEPH_MS_TOPOLOGY="${CEPH_MS_TOPOLOGY:-multisite}"
 case "$CEPH_MS_TOPOLOGY" in
-  multisite | mono) ;;
+  multisite) MULTISITE_ENABLED=true ;;
+  mono) MULTISITE_ENABLED=false ;;
   *) echo "CEPH_MS_TOPOLOGY must be multisite or mono, got '$CEPH_MS_TOPOLOGY'" >&2; exit 1 ;;
 esac
 RGW_HOST="${RGW_HOST:-docker}"
@@ -35,9 +37,13 @@ REPORTS_DIR="${REPORTS_DIR:-gl-test-reports}"
 SUITE_ARGS="${SUITE_ARGS:-}"
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 ENTRYPOINT="$ROOT/ops/ci/ceph/entrypoint.sh"
-NETWORK="${CEPH_NETWORK:-ceph-ci}"
-Z1_CONTAINER=ceph-z1
-Z2_CONTAINER=ceph-z2
+RUN_ID="$(python3 -c 'import secrets; print(secrets.token_hex(4))')"
+NETWORK="${CEPH_NETWORK:-ceph-ci-$RUN_ID}"
+Z1_CONTAINER="ceph-z1-$RUN_ID"
+Z2_CONTAINER="ceph-z2-$RUN_ID"
+Z1_CONTAINER_ID=""
+Z2_CONTAINER_ID=""
+CREATED_NETWORK=""
 # Container-internal RGW port (entrypoint default); the published ports differ.
 RGW_PORT=7480
 
@@ -49,8 +55,14 @@ cleanup() {
     log "CEPH_HARNESS_KEEP=1: leaving the zone containers running for debugging"
     return 0
   fi
-  docker rm -f "$Z1_CONTAINER" "$Z2_CONTAINER" >/dev/null 2>&1 || true
-  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+  local container_id
+  for container_id in "$Z2_CONTAINER_ID" "$Z1_CONTAINER_ID"; do
+    [ -n "$container_id" ] || continue
+    docker rm -f "$container_id" >/dev/null 2>&1 || true
+  done
+  if [ -n "$CREATED_NETWORK" ]; then
+    docker network rm "$CREATED_NETWORK" >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 
@@ -65,7 +77,9 @@ for _ in $(seq 1 60); do
 done
 $daemon_ready || fail "Docker daemon not reachable (DOCKER_HOST=${DOCKER_HOST:-unset})"
 
-docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
+  CREATED_NETWORK="$(docker network create "$NETWORK")"
+fi
 
 log "Pulling $CEPH_IMAGE"
 docker pull "$CEPH_IMAGE" >/dev/null
@@ -94,16 +108,16 @@ SYNC_ACCESS_KEY="$(printf '%s\n' "$CREDENTIALS" | sed -n 5p)"
 SYNC_SECRET_KEY="$(printf '%s\n' "$CREDENTIALS" | sed -n 6p)"
 
 start_zone() {
-  container="$1"
-  zone="$2"
-  published="$3"
-  join_url="$4"
-  docker rm -f "$container" >/dev/null 2>&1 || true
+  local container="$1" zone="$2" published="$3" join_url="$4"
+  local port_mapping="${published}:${RGW_PORT}" container_id
+  case "$RGW_HOST" in
+    localhost | 127.0.0.1) port_mapping="127.0.0.1:${port_mapping}" ;;
+  esac
   # The entrypoint lives in the job checkout, which the DinD daemon cannot
   # mount: create the container, copy the script into it, then start it. An
   # empty CEPH_MS_JOIN_URL marks the primary node (see the entrypoint).
-  docker create --name "$container" --network "$NETWORK" \
-    -p "${published}:${RGW_PORT}" \
+  container_id="$(docker create --name "$container" --network "$NETWORK" \
+    -p "$port_mapping" \
     -e RGW_ADMIN_ACCESS_KEY="$ADMIN_ACCESS_KEY" \
     -e RGW_ADMIN_SECRET_KEY="$ADMIN_SECRET_KEY" \
     -e CEPH_ADMIN_ACCESS_KEY="$CEPH_ADMIN_ACCESS_KEY" \
@@ -112,15 +126,20 @@ start_zone() {
     -e RGW_SYNC_ACCESS_KEY="$SYNC_ACCESS_KEY" \
     -e RGW_SYNC_SECRET_KEY="$SYNC_SECRET_KEY" \
     -e OSD_SIZE_GB=8 \
-    -e CEPH_MS_ENABLED=true \
+    -e CEPH_MS_ENABLED="$MULTISITE_ENABLED" \
     -e CEPH_MS_REALM=default \
     -e RGW_ZONE="$zone" \
     -e CEPH_MS_ZONE="$zone" \
     -e CEPH_MS_SELF_ENDPOINT="http://${container}:${RGW_PORT}" \
     -e CEPH_MS_JOIN_URL="$join_url" \
-    "$CEPH_IMAGE" /bin/bash /bkr-entrypoint.sh >/dev/null
-  docker cp "$ENTRYPOINT" "$container:/bkr-entrypoint.sh" >/dev/null
-  docker start "$container" >/dev/null
+    "$CEPH_IMAGE" /bin/bash /bkr-entrypoint.sh)"
+  if [ "$zone" = z1 ]; then
+    Z1_CONTAINER_ID="$container_id"
+  else
+    Z2_CONTAINER_ID="$container_id"
+  fi
+  docker cp "$ENTRYPOINT" "$container_id:/bkr-entrypoint.sh" >/dev/null
+  docker start "$container_id" >/dev/null
 }
 
 wait_ready() {
@@ -208,6 +227,7 @@ if [ "$CEPH_MS_TOPOLOGY" = "mono" ]; then
   log "Starting $Z1_CONTAINER (standalone RGW, $CEPH_RELEASE)"
   start_zone "$Z1_CONTAINER" z1 "$Z1_PORT" ""
   wait_ready "$Z1_CONTAINER" 300 || fail "$Z1_CONTAINER did not become ready"
+  ZONE1_ID="$(json_id "$Z1_CONTAINER" zone get)"
 else
   log "Starting $Z1_CONTAINER (primary zone z1, $CEPH_RELEASE)"
   start_zone "$Z1_CONTAINER" z1 "$Z1_PORT" ""
@@ -253,12 +273,16 @@ export CEPH_TEST_CEPH_ADMIN_SECRET_KEY="$CEPH_ADMIN_SECRET_KEY"
 export CEPH_TEST_LAB_VERIFY_TLS=false
 export CEPH_TEST_LAB_FORCE_PATH_STYLE=true
 export CEPH_TEST_RGW_VERIFY_TLS=false
+export CEPH_TEST_RGW_ZONE_ID_Z1="$ZONE1_ID"
 if [ "$CEPH_MS_TOPOLOGY" = "multisite" ]; then
   export CEPH_TEST_LAB_S3_ENDPOINT_Z2="http://${RGW_HOST}:${Z2_PORT}"
+  export CEPH_TEST_RGW_ADMIN_ENDPOINT_Z2="$CEPH_TEST_LAB_S3_ENDPOINT_Z2"
   export CEPH_TEST_RGW_REALM_ID="$REALM_ID"
   export CEPH_TEST_RGW_ZONEGROUP_ID="$ZONEGROUP_ID"
-  export CEPH_TEST_RGW_ZONE_ID_Z1="$ZONE1_ID"
   export CEPH_TEST_RGW_ZONE_ID_Z2="$ZONE2_ID"
+else
+  export CEPH_TEST_LAB_S3_ENDPOINT_Z2="" CEPH_TEST_RGW_ADMIN_ENDPOINT_Z2=""
+  export CEPH_TEST_RGW_REALM_ID="" CEPH_TEST_RGW_ZONEGROUP_ID="" CEPH_TEST_RGW_ZONE_ID_Z2=""
 fi
 
 mkdir -p "$REPORTS_DIR"

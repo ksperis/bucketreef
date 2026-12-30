@@ -170,6 +170,17 @@ def test_ci_endpoint_payload_can_seed_multisite_topology(monkeypatch):
     ]
 
 
+def test_ci_endpoint_payload_can_seed_a_standalone_zone(monkeypatch):
+    _seed_required_endpoint_env(monkeypatch)
+    monkeypatch.delenv("CEPH_TEST_LAB_S3_ENDPOINT_Z2", raising=False)
+    monkeypatch.setenv("CEPH_TEST_RGW_ZONE_ID_Z1", "zone-a")
+
+    entry, = json.loads(run_ci._build_endpoint_payload())
+
+    assert entry["zone_id"] == "zone-a"
+    assert "realm_id" not in entry and "zonegroup_id" not in entry
+
+
 def test_ci_endpoint_payload_rejects_partial_multisite_topology(monkeypatch):
     _seed_required_endpoint_env(monkeypatch)
     monkeypatch.setenv("CEPH_TEST_RGW_REALM_ID", "realm-a")

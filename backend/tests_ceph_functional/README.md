@@ -48,7 +48,8 @@ for the matrix and the digest-pinned images). Each member executes
    RGW) from the pinned image with `ops/ci/ceph/entrypoint.sh`. The default
    topology is multisite: zone z1 (primary) and zone z2 (secondary) share a
    realm/zonegroup with metadata and data replication enabled.
-   `CEPH_MS_TOPOLOGY=mono` runs a single zone instead.
+   `CEPH_MS_TOPOLOGY=mono` runs a standalone zone with no realm and registers
+   its zone ID in the test backend.
 2. Create the BucketReef identities and the cross-zone sync system identity
    with credentials generated fresh per run, then wait for identity replication
    to the secondary and period convergence on the primary.
@@ -83,8 +84,10 @@ CEPH_RELEASE=v20.2.6 RGW_HOST=localhost CEPH_HARNESS_KEEP=1 \
   bash ops/ci/ceph/ms-harness.sh
 ```
 
-`CEPH_HARNESS_KEEP=1` leaves the zone containers running for debugging; the
-suite then runs exactly as it does in CI (JUnit report under `gl-test-reports/`).
+Each run uses its own container names and Docker network by default. Local runs
+with `RGW_HOST=localhost` publish RGW on loopback; set `Z1_PORT` and `Z2_PORT` if
+the default ports are in use. `CEPH_HARNESS_KEEP=1` leaves that run's zone
+containers running for debugging. The JUnit report is under `gl-test-reports/`.
 
 For manual or exceptional runs against an already deployed backend, `tests_ceph_functional/run.py`
 still supports the original external-backend mode with:

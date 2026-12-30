@@ -206,15 +206,15 @@ def _build_endpoint_payload(source: dict[str, str] | None = None) -> str:
     admin_endpoint_z2 = _env_str("CEPH_TEST_RGW_ADMIN_ENDPOINT_Z2", source=env)
 
     topology_values = (realm_id, zonegroup_id, zone_id_z1)
-    if any(topology_values) and not all(topology_values):
+    if (realm_id or zonegroup_id) and not all(topology_values):
         raise RuntimeError(
             "CEPH_TEST_RGW_REALM_ID, CEPH_TEST_RGW_ZONEGROUP_ID, and "
             "CEPH_TEST_RGW_ZONE_ID_Z1 must be configured together."
         )
-    if s3_endpoint_z2 and any((*topology_values, zone_id_z2)) and not zone_id_z2:
+    if s3_endpoint_z2 and any(topology_values) and not zone_id_z2:
         raise RuntimeError(
             "CEPH_TEST_RGW_ZONE_ID_Z2 is required when the second lab zone is "
-            "configured with RGW multisite metadata."
+            "registered alongside a zone with declared topology."
         )
 
     common_credentials = {
@@ -261,12 +261,13 @@ def _build_endpoint_payload(source: dict[str, str] | None = None) -> str:
             },
             "is_default": is_default,
         }
-        if realm_id and zonegroup_id and zone_id:
+        if zone_id:
+            entry["zone_id"] = zone_id
+        if realm_id and zonegroup_id:
             entry.update(
                 {
                     "realm_id": realm_id,
                     "zonegroup_id": zonegroup_id,
-                    "zone_id": zone_id,
                 }
             )
         if ceph_admin_access_key and ceph_admin_secret_key:
