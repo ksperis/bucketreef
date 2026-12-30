@@ -71,8 +71,10 @@ def test_get_or_create_oidc_user_retries_jit_insert_from_fresh_sqlite_snapshot(d
 
 
 def test_get_or_create_oidc_user_requires_approval_for_existing_email(db_session):
+    # Stored emails are canonical after migration 0306; the IdP claim below
+    # carries a case variant that the service normalizes before the lookup.
     existing = User(
-        email="Existing@Example.com",
+        email="existing@example.com",
         full_name="Existing",
         hashed_password="hash",
         is_active=True,
@@ -87,7 +89,7 @@ def test_get_or_create_oidc_user_requires_approval_for_existing_email(db_session
             provider="google",
             issuer=OIDC_ISSUER,
             subject="sub-456",
-            email="existing@example.com",
+            email="Existing@Example.com",
             full_name="Existing Linked",
             picture_url=None,
         )

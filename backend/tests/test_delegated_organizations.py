@@ -296,6 +296,9 @@ def test_delegate_creates_local_member_with_fixed_role(client, db_session, orgs)
     db_session.commit()
     duplicate = client.post(f"{base}/users", headers=headers, json={**payload, "email": taken.email})
     assert duplicate.status_code == 400 and duplicate.json()["detail"] == "User already exists"
+    # Uniqueness is canonical: a case variant of the stored address is refused too.
+    case_variant = client.post(f"{base}/users", headers=headers, json={**payload, "email": "TAKEN@example.com"})
+    assert case_variant.status_code == 400 and case_variant.json()["detail"] == "User already exists"
     # Organizations without a delegation grant stay invisible.
     assert client.post(f"/api/organizations/{c.id}/users", headers=headers, json=payload).status_code == 404
     response = client.post(f"{base}/users", headers=headers, json=payload)

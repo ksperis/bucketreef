@@ -32,15 +32,12 @@ class UserQueryService:
         self.db = db
 
     def get_by_email(self, email: str) -> User | None:
-        return self.db.scalar(select(User).where(User.email == email).limit(1))
-
-    def get_by_email_case_insensitive(self, email: str) -> User | None:
+        # Stored emails are canonical (trimmed, lowercased), so normalizing the
+        # lookup input makes every email search share the same canonical rule.
         normalized = normalize_optional_email(email)
         if not normalized:
             return None
-        return self.db.scalar(
-            select(User).where(func.lower(User.email) == normalized).limit(1)
-        )
+        return self.db.scalar(select(User).where(User.email == normalized).limit(1))
 
     def get_by_id(self, user_id: int) -> User | None:
         return self.db.get(User, user_id)

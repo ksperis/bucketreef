@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0306_canonical_user_emails",
     "0305_app_settings_revision",
     "0304_ui_user_invitations",
     "0303_allocation_operation_origin",
@@ -197,9 +198,11 @@ def test_ui_user_invitation_upgrade_preserves_existing_users(tmp_path):
             ))
         command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
         with engine.connect() as connection:
+            # The invitation upgrade preserves the account; 0306 canonicalizes
+            # the historical address casing without touching credentials.
             assert connection.execute(sa.text(
                 "SELECT email, hashed_password, role, is_active FROM users WHERE id = 81"
-            )).one() == ("Historical@Example.com", "password-hash", "ui_user", 0)
+            )).one() == ("historical@example.com", "password-hash", "ui_user", 0)
             assert connection.scalar(sa.text("SELECT COUNT(*) FROM ui_user_invitations")) == 0
     finally:
         engine.dispose()

@@ -2,8 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 
 import logging
+
 from collections.abc import Callable
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -27,8 +29,10 @@ from app.services.portal_role_sync import (
 )
 from app.services.user_associations_service import UserAssociationsService
 from app.services.asset_service import AssetService
+from app.services.user_provisioning_service import is_ui_user_email_uniqueness_conflict
 from app.services.user_query_service import UserQueryService
 from app.services.user_invitation_state import close_invitation_for_local_credentials
+from app.utils.normalize import normalize_optional_email
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +53,16 @@ class UserUpdateService:
         password_hash: str | None = None,
     ) -> bool:
         security_changed = False
-        if payload.email and payload.email != user.email:
-            existing = self.query.get_by_email(payload.email)
-            if existing and existing.id != user.id:
-                raise ValueError("Email already in use")
-            user.email = payload.email
-            security_changed = True
+        if payload.email:
+            # Compare and store the canonical address so an email differing
+            # only by case cannot duplicate or hide an existing identity.
+            normalized_email = normalize_optional_email(payload.email)
+            if normalized_email and normalized_email != user.email:
+                existing = self.query.get_by_email(normalized_email)
+                if existing and existing.id != user.id:
+                    raise ValueError("Email already in use")
+                user.email = normalized_email
+                security_changed = True
         if "full_name" in payload.model_fields_set:
             normalized_name = (payload.full_name or "").strip()
             user.full_name = normalized_name or None
@@ -198,22 +206,29 @@ class UserUpdateService:
             user_ids=[user.id],
             account_ids=affected_portal_account_ids,
         )
-        if authorize is None and self._can_retry_without_portal_side_effects(payload, portal_roles_before):
-            user, security_changed, retire = self._persist_retryable_update(user_id, payload)
-        else:
-            if authorize is None:
-                acquire_portal_role_write_transaction(self.db)
-            security_changed, retire = self._apply_update_mutations(user, payload)
-            self.db.add(user)
-            self.db.flush()
-            commit_portal_role_changes(
-                self.db,
-                before=portal_roles_before,
-                user_ids=[user.id],
-                account_ids=affected_portal_account_ids,
-                restore_existing_access=restore_existing_access,
-            )
-            self.db.refresh(user)
+        try:
+            if authorize is None and self._can_retry_without_portal_side_effects(payload, portal_roles_before):
+                user, security_changed, retire = self._persist_retryable_update(user_id, payload)
+            else:
+                if authorize is None:
+                    acquire_portal_role_write_transaction(self.db)
+                security_changed, retire = self._apply_update_mutations(user, payload)
+                self.db.add(user)
+                self.db.flush()
+                commit_portal_role_changes(
+                    self.db,
+                    before=portal_roles_before,
+                    user_ids=[user.id],
+                    account_ids=affected_portal_account_ids,
+                    restore_existing_access=restore_existing_access,
+                )
+                self.db.refresh(user)
+        except IntegrityError as exc:
+            # A concurrent update can win the canonical email first even though
+            # the pre-check passed on the caller's snapshot.
+            if is_ui_user_email_uniqueness_conflict(exc):
+                raise ValueError("Email already in use") from None
+            raise
         if security_changed:
             from app.services.auth_session_service import AuthSessionService
 

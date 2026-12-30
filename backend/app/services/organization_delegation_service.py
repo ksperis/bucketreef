@@ -43,6 +43,7 @@ from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
 from app.services.user_provisioning_service import UserProvisioningService
 from app.services.user_invitation_service import UserInvitationService
+from app.utils.normalize import normalize_optional_email
 from app.services.user_invitation_state import invitation_details
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.rgw_identifiers import validate_rgw_account_name
@@ -314,7 +315,9 @@ class OrganizationDelegationService:
         def persist(db: Session) -> OrganizationMember:
             service = OrganizationDelegationService(db, self.actor_id)
             service._active_organization(organization_id, locked=True)
-            if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
+            if db.scalar(
+                select(User.id).where(User.email == normalize_optional_email(payload.email))
+            ) is not None:
                 raise ValueError("User already exists")
             user = UserProvisioningService(db).stage_local_user(
                 identity, password_hash=password_hash, organization_id=organization_id,

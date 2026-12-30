@@ -23,7 +23,7 @@ from app.services.ldap_service import LDAPAuthService, LDAPIdentity
 from app.services.user_associations_service import UserAssociationsService
 from app.services.ui_principal_access import user_access_column_values
 from app.services.user_query_service import UserQueryService
-from app.utils.normalize import normalize_optional_string
+from app.utils.normalize import normalize_optional_email, normalize_optional_string
 from app.utils.time import utcnow
 
 
@@ -68,7 +68,7 @@ class AdminLdapUserImportService:
         for identity in identities:
             mapping = self._identity_mapping(identity)
             linked_user = self.db.get(User, mapping.user_id) if mapping else None
-            email_match = self.user_queries.get_by_email_case_insensitive(identity.email) if identity.email else None
+            email_match = self.user_queries.get_by_email(identity.email) if identity.email else None
             if mapping and mapping.revoked_at is not None:
                 state = "revoked"
             elif mapping:
@@ -185,8 +185,8 @@ class AdminLdapUserImportService:
         external_identity_id: str,
         created_at: datetime,
     ) -> User:
-        email = payload.email.lower()
-        if self.user_queries.get_by_email_case_insensitive(email):
+        email = normalize_optional_email(payload.email)
+        if self.user_queries.get_by_email(email):
             raise ValueError("A UI user with this email already exists; link the LDAP identity instead")
         role = payload.role
         user = User(

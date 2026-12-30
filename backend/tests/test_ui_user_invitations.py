@@ -161,7 +161,10 @@ def test_duplicate_protected_roles_and_missing_settings_do_not_create_accounts(c
     result = client.post(f"{ADMIN}/invitations", headers=headers, json=_admin_payload("missing@example.com"))
     assert result.status_code == 503
     assert result.json()["detail"]["code"] == "invitation_configuration"
-    db_session.add(User(email="Existing@Example.com", is_active=False))
+    # The stored address is canonical after migration 0306; the invitation
+    # payload below still carries a case variant to prove the duplicate check
+    # normalizes its input.
+    db_session.add(User(email="existing@example.com", is_active=False))
     db_session.commit()
     taken = client.post(f"{ADMIN}/invitations", headers=headers, json=_admin_payload("existing@example.COM"))
     assert taken.status_code == 409

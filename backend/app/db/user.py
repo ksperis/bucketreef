@@ -42,6 +42,9 @@ class User(UiPrincipalAccessMixin, Base):
         Integer, ForeignKey("organizations.id", name="fk_users_organization_id", ondelete="RESTRICT"),
         nullable=True, index=True,
     )
+    # Canonical identity: every writer stores the trimmed, lowercased address,
+    # so uq_users_email below enforces canonical email uniqueness on both
+    # dialects. The 0306_canonical_user_emails migration rewrote historical rows.
     email = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
     picture_url = Column(String, nullable=True)

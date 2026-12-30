@@ -459,7 +459,13 @@ def test_passkey_requirement_follows_role_policy(
     user_required,
     expected_status,
 ):
-    user = _user(db_session, email=f"policy-{role}-{admin_required}-{user_required}@example.com", role=role)
+    # Stored emails are canonical: keep the parametrized suffix lowercased so
+    # the seeded address matches what migration 0306 would persist.
+    user = _user(
+        db_session,
+        email=f"policy-{role}-{str(admin_required).lower()}-{str(user_required).lower()}@example.com",
+        role=role,
+    )
     _set_general_setting(db_session, "require_passkey_for_admins", admin_required)
     _set_general_setting(db_session, "require_passkey_for_users", user_required)
 

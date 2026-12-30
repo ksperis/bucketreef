@@ -1,5 +1,20 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Canonical UI user emails
+
+Apply `0306_canonical_user_emails` with the matching backend. The migration
+rewrites every stored `users.email` to its canonical form (trimmed,
+lowercased) so UI identity uniqueness no longer depends on casing. Accounts
+whose addresses differ only by case or surrounding whitespace block the
+upgrade: the migration lists the colliding addresses and user ids and refuses
+to merge identities automatically. Resolve each collision explicitly (rename,
+deactivate or delete one account), then re-run the upgrade. The existing
+`uq_users_email` constraint then enforces canonical uniqueness, and every
+lookup (login, creation, edits, LDAP/OIDC association and invitation)
+normalizes its input, so case variants of an address resolve to the same
+account. The downgrade is a no-op for data: canonicalization is one-way and
+the original casing is not recoverable.
+
 ## Application settings revision
 
 Apply `0305_app_settings_revision` with the matching backend and frontend. The

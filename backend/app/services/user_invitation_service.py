@@ -30,7 +30,7 @@ from app.services.user_invitation_email import (
     send_invitation_email,
 )
 from app.services.user_invitation_state import has_external_identity, invitation_delivery, invitation_state
-from app.services.user_provisioning_service import UserProvisioningService
+from app.services.user_provisioning_service import UserProvisioningService, is_ui_user_email_uniqueness_conflict
 from app.services.user_query_service import UserQueryService
 from app.utils.time import utcnow
 
@@ -73,11 +73,6 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _is_email_conflict(exc: IntegrityError) -> bool:
-    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-    return constraint == "uq_users_email" or str(exc.orig) == "UNIQUE constraint failed: users.email"
-
-
 def _locked_user(db: Session, user_id: int, organization_id: int | None) -> User:
     user = db.get(User, user_id, populate_existing=True, with_for_update=True)
     if user is None or user.organization_id != organization_id:
@@ -101,7 +96,7 @@ class UserInvitationService:
         def persist(db: Session) -> _Attempt:
             _lock_sqlite_writer(db)
             organization = authorize(db)
-            if UserQueryService(db).get_by_email_case_insensitive(canonical_payload.email):
+            if UserQueryService(db).get_by_email(canonical_payload.email):
                 raise ResourceConflictError("Email address is unavailable.")
             mailer = invitation_mailer(db)
             origin = invitation_origin(payload.role)
@@ -118,7 +113,7 @@ class UserInvitationService:
         try:
             attempt = run_replayable_db_unit(self.db, persist)
         except IntegrityError as exc:
-            if _is_email_conflict(exc):
+            if is_ui_user_email_uniqueness_conflict(exc):
                 raise ResourceConflictError("Email address is unavailable.") from None
             raise
 

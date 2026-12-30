@@ -3,6 +3,7 @@
 
 import logging
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -12,8 +13,15 @@ from app.models.user import UserCreate, UserCreateIdentity, validate_password_po
 from app.services.ui_principal_access import user_access_column_values
 from app.services.user_associations_service import UserAssociationsService
 from app.services.user_query_service import UserQueryService
+from app.utils.normalize import normalize_optional_email
 
 logger = logging.getLogger(__name__)
+
+
+def is_ui_user_email_uniqueness_conflict(exc: IntegrityError) -> bool:
+    """True when an IntegrityError comes from the canonical email uniqueness."""
+    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+    return constraint == "uq_users_email" or str(exc.orig) == "UNIQUE constraint failed: users.email"
 
 
 class UserProvisioningService:
@@ -41,7 +49,14 @@ class UserProvisioningService:
                 password_hash = get_password_hash(payload.password)
             return int(UserProvisioningService(write_db).stage_local_user(payload, password_hash=password_hash).id)
 
-        user_id = run_replayable_db_unit(self.db, create_once)
+        try:
+            user_id = run_replayable_db_unit(self.db, create_once)
+        except IntegrityError as exc:
+            # Two concurrent creations can pass the pre-check with addresses
+            # differing only by case; the canonical unique constraint decides.
+            if is_ui_user_email_uniqueness_conflict(exc):
+                raise ValueError("User already exists") from None
+            raise
         user = self.query.require_by_id(user_id)
         self.db.refresh(user)
         logger.debug(
@@ -60,8 +75,13 @@ class UserProvisioningService:
         organization_id: int | None = None,
     ) -> User:
         """Insert a local identity and its associations in the caller's transaction."""
+        # Every local identity is stored under its canonical email so the
+        # uniqueness constraint covers case- and whitespace-variants.
+        email = normalize_optional_email(payload.email)
+        if not email:
+            raise ValueError("Email is required")
         user = User(
-            email=payload.email,
+            email=email,
             full_name=payload.full_name,
             hashed_password=password_hash,
             is_active=password_hash is not None,

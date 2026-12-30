@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import ExternalIdentity, ExternalIdentityLinkRequest, User
@@ -84,8 +84,10 @@ class ExternalIdentityQueryService:
         return self.db.scalar(statement)
 
     def find_email_candidates(self, email: str) -> list[User]:
+        # Callers pass the canonical (trimmed, lowercased) address; stored
+        # emails are canonical too, so the lookup is an exact match.
         return self.db.scalars(
-            select(User).where(func.lower(User.email) == email)
+            select(User).where(User.email == email)
         ).all()
 
     def has_alternate_primary_login(

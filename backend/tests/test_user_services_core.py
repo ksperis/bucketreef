@@ -226,6 +226,62 @@ def test_authenticate_password_retries_last_login_on_sqlite_busy(db_session):
     assert authenticated.last_login_at is not None
 
 
+def test_create_user_stores_canonical_email_and_rejects_case_variant(db_session):
+    service = UserProvisioningService(db_session)
+    created = service.create_user(
+        UserCreate(
+            **_create_user_payload(
+                email="Canonical.Create@Example.com",
+                full_name="Canonical Create",
+            )
+        )
+    )
+    assert created.email == "canonical.create@example.com"
+
+    with pytest.raises(ValueError, match="User already exists"):
+        service.create_user(
+            UserCreate(**_create_user_payload(email="CANONICAL.CREATE@EXAMPLE.COM"))
+        )
+
+
+def test_authenticate_password_matches_canonical_email_regardless_of_case(db_session):
+    # Migration 0306 keeps stored addresses canonical; the lookup normalizes
+    # the supplied address, so any casing authenticates the same identity.
+    _seed_user(db_session, "login.canon@example.com", password="verylongpass123")
+    login = UserLoginService(db_session)
+    assert login.authenticate_password("Login.Canon@EXAMPLE.com", "verylongpass123") is not None
+    assert login.authenticate_password("  login.canon@example.com  ", "verylongpass123") is not None
+    assert login.authenticate_password("login.canon@example.com", "wrong-password") is None
+
+
+def test_update_user_canonicalizes_email_and_rejects_existing_case_variant(db_session):
+    user = _seed_user(db_session, "update.canon@example.com")
+    _seed_user(db_session, "already-taken@example.com")
+
+    with pytest.raises(ValueError, match="Email already in use"):
+        UserUpdateService(db_session).update_user(
+            user.id, UserUpdate(email="Already-Taken@EXAMPLE.com")
+        )
+
+    updated = UserUpdateService(db_session).update_user(
+        user.id, UserUpdate(email="Update.Canon.New@Example.com")
+    )
+    assert updated.email == "update.canon.new@example.com"
+
+
+def test_create_user_maps_concurrent_canonical_email_conflict(db_session, monkeypatch):
+    UserProvisioningService(db_session).create_user(
+        UserCreate(**_create_user_payload(email="race.canon@example.com"))
+    )
+    # Simulate a concurrent writer that passed the pre-check on a stale
+    # snapshot: the canonical unique constraint is the final arbiter.
+    monkeypatch.setattr(UserQueryService, "get_by_email", lambda self, email: None)
+    with pytest.raises(ValueError, match="User already exists"):
+        UserProvisioningService(db_session).create_user(
+            UserCreate(**_create_user_payload(email="RACE.CANON@example.com"))
+        )
+
+
 def test_user_query_require_by_id_types_missing_user_without_changing_optional_lookup(db_session):
     query = UserQueryService(db_session)
     missing_id = 987654321

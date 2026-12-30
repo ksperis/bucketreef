@@ -164,7 +164,7 @@ class PortalCollaboratorRequestsService:
         target_name: str,
         target_email: str,
     ) -> tuple[User, bool]:
-        target = self.users.get_by_email_case_insensitive(target_email)
+        target = self.users.get_by_email(target_email)
         if target:
             if not target.is_active:
                 raise ValueError("Target user is inactive")
@@ -209,7 +209,7 @@ class PortalCollaboratorRequestsService:
         if not target_email:
             raise ValueError("Target user email is required")
 
-        target = self.users.get_by_email_case_insensitive(target_email)
+        target = self.users.get_by_email(target_email)
         if not target:
             raise ValueError("Target user was not found")
 
