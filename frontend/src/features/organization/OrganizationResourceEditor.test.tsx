@@ -51,14 +51,14 @@ const RESOURCE_PATH = "/organizations/1/allocations/5/resources/account/3";
 
 const resource: OrganizationResource = {
   kind: "account", id: 3, name: "Lab account", description: null,
-  rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: 2 * GIB,
+  rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: String(2 * GIB),
 };
 
 const allocation: StorageAllocation = {
   id: 5, storage_endpoint_id: 5, storage_endpoint_name: "Ceph canonical",
-  capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: "zone-5",
-  assigned_bytes: 2 * GIB, reserved_bytes: 0,
-  available_bytes: GIB, reconciliation_required: false, resources: [resource],
+  capacity_bytes: String(4 * GIB), scope_kind: "zone", scope_key: "zone-5",
+  assigned_bytes: String(2 * GIB), reserved_bytes: "0",
+  available_bytes: String(GIB), reconciliation_required: false, resources: [resource],
 };
 
 const organization: DelegatedOrganization = {
@@ -82,14 +82,14 @@ function workspaceGrant(overrides: Partial<DelegatedWorkspaceGrant> = {}): Deleg
 function operation(state: AllocationOperation["state"]): AllocationOperation {
   return {
     id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGW3", rgw_tenant: "",
-    action: "quota", state, target_bytes: 3 * GIB, reserved_bytes: 0,
+    action: "quota", state, target_bytes: String(3 * GIB), reserved_bytes: "0",
   };
 }
 
 function deletionOperation(state: AllocationOperation["state"]): AllocationOperation {
   return {
     id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGW3", rgw_tenant: "",
-    action: "delete", state, target_bytes: null, reserved_bytes: 0,
+    action: "delete", state, target_bytes: null, reserved_bytes: "0",
   };
 }
 
@@ -172,7 +172,7 @@ describe("OrganizationResourceEditor", () => {
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/quota`, {
-        quota_bytes: 3 * GIB, request_id: expect.any(String),
+        quota_bytes: String(3 * GIB), request_id: expect.any(String),
       });
     });
     expect(await within(quota).findByText("reserved (op-1)")).toBeVisible();

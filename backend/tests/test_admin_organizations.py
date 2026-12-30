@@ -96,13 +96,13 @@ def test_provider_configures_two_allocations_and_checks_attachment_impact(client
     db_session.commit()
 
     assert client.get(f"{resource_url}/preview").json() == {
-        "blockers": [], "quota_bytes": 60, "available_bytes": 100,
+        "blockers": [], "quota_bytes": "60", "available_bytes": "100",
     }
     attachment = {"request_id": str(uuid4()), "expected_quota_bytes": 60}
     for _ in range(2):
         response = client.post(f"{resource_url}/attach", json=attachment)
         assert response.status_code == 200 and response.json()["state"] == "confirmed", response.json()
-    assert client.get(org_url).json()["allocations"][0]["available_bytes"] == 40
+    assert client.get(org_url).json()["allocations"][0]["available_bytes"] == "40"
     assert client.delete(allocation_url).status_code == 400
     assert client.delete(org_url).status_code == 400
     assert client.put(allocation_url, json={"capacity_bytes": 59}).status_code == 400
@@ -282,3 +282,97 @@ def test_org_governance_requires_a_platform_admin_and_interactive_session(client
         app.dependency_overrides, get_current_ui_admin, lambda: User(email="member@example.test", role="ui_user"),
     )
     assert client.get("/api/admin/organizations").status_code == 403
+
+
+def test_allocation_quantities_round_trip_as_exact_decimal_strings(client, db_session, monkeypatch):
+    """Byte quantities survive JSON, edits and the attach precondition exactly.
+
+    The values above 2**53 are the regression target: a JavaScript ``number``
+    would round them, so the API carries exact decimal strings while Python
+    keeps the integer quantities.
+    """
+    class FakeRGW:
+        max_size = 2**53 + 1
+
+        def __init__(self, endpoint):
+            self.endpoint = endpoint
+
+        def server_release(self):
+            return "Ceph Object Gateway (umbrella)"
+
+        def get_user_by_access_key(self, *_args, **_kwargs):
+            assert not db_session.in_transaction()
+            return {"caps": [{"type": kind, "perm": "*"} for kind in ("users", "accounts", "buckets")]}
+
+        def get_account(self, identifier, **_kwargs):
+            return {"id": identifier, "tenant": "", "quota": {"enabled": True, "max_size": FakeRGW.max_size}}
+
+    monkeypatch.setattr(S3AccountRgwContextService, "admin_for_endpoint", staticmethod(FakeRGW))
+    monkeypatch.setattr(organizations, "require_admin_sensitive_action", lambda *_: None)
+    provider = User(email="provider@example.test", role="ui_admin")
+    endpoint = StorageEndpoint(
+        name="Ceph a", endpoint_url="https://a.example.test", zone_id="a",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+    )
+    db_session.add_all([provider, endpoint])
+    db_session.flush()
+    account = S3Account(
+        name="Exact account", rgw_account_id="RGW00000000000000001", rgw_user_uid="root",
+        storage_endpoint_id=endpoint.id,
+    )
+    db_session.add(account)
+    db_session.commit()
+    actor_id, endpoint_id, account_id = provider.id, endpoint.id, account.id
+    db_session.rollback()
+    monkeypatch.setitem(app.dependency_overrides, get_current_ui_admin, lambda: db_session.get(User, actor_id))
+
+    prefix = "/api/admin/organizations"
+    org_id = client.post(prefix, json={"name": "Exact"}).json()["id"]
+    org_url = f"{prefix}/{org_id}"
+    allocations_url = f"{org_url}/allocations"
+
+    # The canonical JSON form is a decimal string; the SQL BIGINT bound passes.
+    created = client.post(
+        allocations_url, json={"storage_endpoint_id": endpoint_id, "capacity_bytes": "9223372036854775807"},
+    )
+    assert created.status_code == 201, created.json()
+    assert created.json()["capacity_bytes"] == "9223372036854775807"
+    assert created.json()["assigned_bytes"] == "0" and created.json()["reserved_bytes"] == "0"
+    assert created.json()["available_bytes"] == "9223372036854775807"
+    allocation_url = f"{allocations_url}/{created.json()['id']}"
+
+    # Exact integers remain accepted on input; non-canonical forms are rejected.
+    for payload in (
+        {"capacity_bytes": "0"}, {"capacity_bytes": "-1"}, {"capacity_bytes": "abc"},
+        {"capacity_bytes": "1.5"}, {"capacity_bytes": "9223372036854775808"},
+        {"capacity_bytes": 1.5}, {"capacity_bytes": True},
+    ):
+        assert client.put(allocation_url, json=payload).status_code == 422, payload
+
+    resized = client.put(allocation_url, json={"capacity_bytes": 2**53 + 1})
+    assert resized.status_code == 200, resized.json()
+    assert resized.json()["capacity_bytes"] == "9007199254740993"
+
+    resource_url = f"{allocation_url}/resources/account/{account_id}"
+    preview = client.get(f"{resource_url}/preview").json()
+    assert preview == {"blockers": [], "quota_bytes": "9007199254740993", "available_bytes": "9007199254740993"}
+
+    # The precondition carries the exact stored quantity: once the native quota
+    # drifts, the stale preview value is refused instead of rounding through.
+    monkeypatch.setattr(FakeRGW, "max_size", 2**53)
+    stale = client.post(
+        f"{resource_url}/attach", json={"request_id": str(uuid4()), "expected_quota_bytes": "9007199254740993"},
+    )
+    assert stale.status_code == 400 and "native quota changed" in stale.json()["detail"]
+
+    attached = client.post(
+        f"{resource_url}/attach", json={"request_id": str(uuid4()), "expected_quota_bytes": "9007199254740992"},
+    )
+    assert attached.status_code == 200 and attached.json()["state"] == "confirmed", attached.json()
+    assert attached.json()["target_bytes"] == "9007199254740992"
+    assert attached.json()["reserved_bytes"] == "0"
+
+    allocation = client.get(org_url).json()["allocations"][0]
+    assert allocation["assigned_bytes"] == "9007199254740992"
+    assert allocation["available_bytes"] == str(2**53 + 1 - 2**53)
+    assert allocation["resources"][0]["quota_bytes"] == "9007199254740992"

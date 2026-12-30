@@ -23,9 +23,9 @@ const GIB = 1024 * 1024 * 1024;
 
 const allocation: StorageAllocation = {
   id: 5, storage_endpoint_id: 3, storage_endpoint_name: "Ceph canonical",
-  capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: "zone-5",
-  assigned_bytes: GIB, reserved_bytes: 0,
-  available_bytes: 3 * GIB, reconciliation_required: false, resources: [],
+  capacity_bytes: String(4 * GIB), scope_kind: "zone", scope_key: "zone-5",
+  assigned_bytes: String(GIB), reserved_bytes: "0",
+  available_bytes: String(3 * GIB), reconciliation_required: false, resources: [],
 };
 
 const organization: DelegatedOrganization = {
@@ -68,7 +68,7 @@ describe("OrganizationAudit", () => {
   it("lists delegated audit events with raw action identifiers and ledger references", async () => {
     mocks.listOrganizationAudit.mockResolvedValue([event({
       previous_state: "confirmed", outcome: "applied",
-      previous_bytes: GIB, target_bytes: 2 * GIB,
+      previous_bytes: String(GIB), target_bytes: String(2 * GIB),
     })]);
     renderAudit();
 

@@ -38,15 +38,15 @@ const GIB = 1024 * 1024 * 1024;
 function allocation(id: number, endpoint: string): StorageAllocation {
   return {
     id, storage_endpoint_id: id, storage_endpoint_name: endpoint,
-    capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: `zone-${id}`,
-    assigned_bytes: 0, reserved_bytes: 0, available_bytes: 4 * GIB,
+    capacity_bytes: String(4 * GIB), scope_kind: "zone", scope_key: `zone-${id}`,
+    assigned_bytes: "0", reserved_bytes: "0", available_bytes: String(4 * GIB),
     reconciliation_required: false, resources: [],
   };
 }
 
 function usageRow() {
   return {
-    used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+    used_bytes: String(GIB / 4), observed_resources: 1, fresh_resources: 1, total_resources: 1,
     oldest_sample_at: null, latest_sample_at: null, state: "fresh" as const,
   };
 }
@@ -103,7 +103,7 @@ describe("OrganizationAllocationsPage", () => {
     const primary = mocks.organization!.allocations[0];
     primary.resources = [{
       kind: "account", id: 3, name: "Lab account", description: null,
-      rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: GIB,
+      rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: String(GIB),
     }];
     mocks.organization!.allocations.push(allocation(6, "Ceph eu"));
     renderAllocationsPage();

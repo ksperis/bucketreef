@@ -60,20 +60,20 @@ vi.mock("../../components/GeneralSettingsContext", () => ({
 const GIB = 1024 * 1024 * 1024;
 
 function accountResource(id: number, name: string, quota: number): OrganizationResource {
-  return { kind: "account", id, name, description: null, rgw_identifier: `RGW${id}`, rgw_tenant: "", quota_bytes: quota };
+  return { kind: "account", id, name, description: null, rgw_identifier: `RGW${id}`, rgw_tenant: "", quota_bytes: String(quota) };
 }
 
 function s3UserResource(id: number, name: string, quota: number): OrganizationResource {
-  return { kind: "s3_user", id, name, description: null, rgw_identifier: `UID${id}`, rgw_tenant: "", quota_bytes: quota };
+  return { kind: "s3_user", id, name, description: null, rgw_identifier: `UID${id}`, rgw_tenant: "", quota_bytes: String(quota) };
 }
 
 function allocation(id: number, endpoint: string, resources: OrganizationResource[], overrides: Partial<StorageAllocation> = {}): StorageAllocation {
   return {
     id, storage_endpoint_id: id, storage_endpoint_name: endpoint,
-    capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: `zone-${id}`,
-    assigned_bytes: resources.reduce((sum, resource) => sum + resource.quota_bytes, 0),
-    reserved_bytes: 0,
-    available_bytes: GIB,
+    capacity_bytes: String(4 * GIB), scope_kind: "zone", scope_key: `zone-${id}`,
+    assigned_bytes: String(resources.reduce((sum, resource) => sum + Number(resource.quota_bytes), 0)),
+    reserved_bytes: "0",
+    available_bytes: String(GIB),
     reconciliation_required: false,
     resources,
     ...overrides,
@@ -86,7 +86,7 @@ function report(allocations: OrganizationReport["allocations"]): OrganizationRep
     generated_at: "2026-12-28T10:00:00.000Z",
     month: "2026-12",
     usage: {
-      used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+      used_bytes: String(GIB / 4), observed_resources: 1, fresh_resources: 1, total_resources: 1,
       oldest_sample_at: null, latest_sample_at: null, state: "fresh",
     },
     cost_enabled: false,
@@ -103,7 +103,7 @@ function allocationUsage(allocationId: number, state: AllocationUsageRow["usage"
     allocation_id: allocationId,
     endpoint_name: `Endpoint ${allocationId}`,
     usage: {
-      used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+      used_bytes: String(GIB / 4), observed_resources: 1, fresh_resources: 1, total_resources: 1,
       oldest_sample_at: null, latest_sample_at: null, state,
     },
     cost: null,
@@ -241,7 +241,7 @@ describe("OrganizationResourceList", () => {
     mocks.clientPost.mockRejectedValueOnce(new Error("Response lost")).mockResolvedValueOnce({
       data: {
         id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
-        action: "provision", state: "confirmed", target_bytes: GIB, reserved_bytes: 0,
+        action: "provision", state: "confirmed", target_bytes: String(GIB), reserved_bytes: "0",
       },
     });
     const user = userEvent.setup();
@@ -269,7 +269,7 @@ describe("OrganizationResourceList", () => {
     await waitFor(() => {
       expect(mocks.clientPost).toHaveBeenNthCalledWith(2, "/organizations/1/allocations/5/accounts", {
         name: "New account", description: "Extended fields", email: "contact@example.com",
-        quota_bytes: GIB, quota_max_objects: 5, request_id: requestId,
+        quota_bytes: String(GIB), quota_max_objects: 5, request_id: requestId,
       });
     });
     await waitFor(() => {
@@ -282,13 +282,13 @@ describe("OrganizationResourceList", () => {
     const [source, other] = availableOrganization.allocations;
     const operation = {
       resource_id: null, resource_kind: "account", rgw_identifier: "RGWNEW", rgw_tenant: "",
-      action: "provision", target_bytes: GIB,
+      action: "provision", target_bytes: String(GIB),
     };
     mocks.clientPost.mockImplementationOnce(async (_path, payload) => {
       mocks.organization = {
-        ...availableOrganization, allocations: [{ ...source, available_bytes: 0, reserved_bytes: GIB }, other],
+        ...availableOrganization, allocations: [{ ...source, available_bytes: "0", reserved_bytes: String(GIB) }, other],
       };
-      return { data: { ...operation, state: "applying", reserved_bytes: GIB, id: payload.request_id } };
+      return { data: { ...operation, state: "applying", reserved_bytes: String(GIB), id: payload.request_id } };
     });
     const user = userEvent.setup();
     renderList("account");
@@ -307,7 +307,7 @@ describe("OrganizationResourceList", () => {
 
     mocks.clientGet.mockImplementationOnce(async () => {
       mocks.organization = availableOrganization;
-      return { data: { ...operation, state: "failed", reserved_bytes: 0, id: requestId } };
+      return { data: { ...operation, state: "failed", reserved_bytes: "0", id: requestId } };
     });
     await user.click(dialog.getByRole("button", { name: "Refresh status" }));
     expect(mocks.clientGet).toHaveBeenCalledWith(`/organizations/1/allocations/5/operations/${requestId}`);
@@ -315,7 +315,7 @@ describe("OrganizationResourceList", () => {
     await waitFor(() => expect(submit).toBeEnabled());
 
     mocks.clientPost.mockImplementationOnce(async (_path, payload) => ({
-      data: { ...operation, state: "confirmed", reserved_bytes: 0, id: payload.request_id },
+      data: { ...operation, state: "confirmed", reserved_bytes: "0", id: payload.request_id },
     }));
     await user.click(submit);
     expect(mocks.clientPost.mock.calls[1][0]).toBe("/organizations/1/allocations/5/accounts");

@@ -22,12 +22,12 @@ function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocati
     id: 5,
     storage_endpoint_id: 3,
     storage_endpoint_name: "Ceph canonical",
-    capacity_bytes: 4 * GIB,
+    capacity_bytes: String(4 * GIB),
     scope_kind: "zone",
     scope_key: "zone-5",
-    assigned_bytes: GIB,
-    reserved_bytes: 0,
-    available_bytes: 3 * GIB,
+    assigned_bytes: String(GIB),
+    reserved_bytes: "0",
+    available_bytes: String(3 * GIB),
     reconciliation_required: false,
     resources: [],
     ...overrides,
@@ -54,7 +54,7 @@ function reportRow(allocationId: number): OrganizationReport["allocations"][numb
     allocation_id: allocationId,
     endpoint_name: "Ceph canonical",
     usage: {
-      used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+      used_bytes: String(GIB / 4), observed_resources: 1, fresh_resources: 1, total_resources: 1,
       oldest_sample_at: null, latest_sample_at: null, state: "fresh",
     },
     cost: null,
@@ -67,7 +67,7 @@ function reportRow(allocationId: number): OrganizationReport["allocations"][numb
 describe("organization dashboard model", () => {
   it("joins allocation capacity with report usage and hides available capacity on reconciliation", () => {
     const rows = buildOrganizationAllocationRows(
-      [allocation({ reconciliation_required: true, available_bytes: 987654321 })],
+      [allocation({ reconciliation_required: true, available_bytes: "987654321" })],
       [reportRow(5)],
     );
 
@@ -75,19 +75,19 @@ describe("organization dashboard model", () => {
     expect(rows[0]).toMatchObject({
       id: 5,
       name: "Ceph canonical",
-      capacityBytes: 4 * GIB,
-      assignedBytes: GIB,
+      capacityBytes: String(4 * GIB),
+      assignedBytes: String(GIB),
       assignedPercent: 25,
       availableBytes: null,
       reconciliationRequired: true,
     });
-    expect(rows[0].usage?.used_bytes).toBe(GIB / 4);
+    expect(rows[0].usage?.used_bytes).toBe(String(GIB / 4));
   });
 
   it("leaves usage undefined when the report has no row for the allocation", () => {
     const [row] = buildOrganizationAllocationRows([allocation()], []);
     expect(row.usage).toBeUndefined();
-    expect(row.availableBytes).toBe(3 * GIB);
+    expect(row.availableBytes).toBe(String(3 * GIB));
   });
 
   it("ranks native resources by quota and keeps at most the limit", () => {
@@ -96,16 +96,16 @@ describe("organization dashboard model", () => {
         allocation({
           id: 5,
           resources: [
-            { kind: "account", id: 1, name: "big", description: null, rgw_identifier: "big", rgw_tenant: "t", quota_bytes: 3 * GIB },
-            { kind: "account", id: 2, name: "small", description: null, rgw_identifier: "small", rgw_tenant: "t", quota_bytes: GIB },
+            { kind: "account", id: 1, name: "big", description: null, rgw_identifier: "big", rgw_tenant: "t", quota_bytes: String(3 * GIB) },
+            { kind: "account", id: 2, name: "small", description: null, rgw_identifier: "small", rgw_tenant: "t", quota_bytes: String(GIB) },
           ],
         }),
         allocation({
           id: 6,
           storage_endpoint_name: "Ceph secondary",
           resources: [
-            { kind: "s3_user", id: 3, name: "middle", description: null, rgw_identifier: "middle", rgw_tenant: "t", quota_bytes: 2 * GIB },
-            { kind: "s3_user", id: 4, name: "tiny", description: null, rgw_identifier: "tiny", rgw_tenant: "t", quota_bytes: GIB / 2 },
+            { kind: "s3_user", id: 3, name: "middle", description: null, rgw_identifier: "middle", rgw_tenant: "t", quota_bytes: String(2 * GIB) },
+            { kind: "s3_user", id: 4, name: "tiny", description: null, rgw_identifier: "tiny", rgw_tenant: "t", quota_bytes: String(GIB / 2) },
           ],
         }),
       ],
@@ -115,6 +115,22 @@ describe("organization dashboard model", () => {
       .toEqual(["big", "middle", "small"]);
     expect(buildOrganizationResourceRows(base, 10).map((row) => row.allocationName))
       .toEqual(["Ceph canonical", "Ceph secondary", "Ceph canonical", "Ceph secondary"]);
+  });
+
+  it("ranks quotas exactly beyond the float-safe integer range", () => {
+    // The two quantities differ by one byte beyond 2**53: a numeric parse
+    // would collapse them to the same value and fall back to the name order.
+    const org = organization({
+      allocations: [allocation({
+        id: 5,
+        resources: [
+          { kind: "account", id: 1, name: "aaa", description: null, rgw_identifier: "a", rgw_tenant: "t", quota_bytes: "9007199254740992" },
+          { kind: "account", id: 2, name: "bbb", description: null, rgw_identifier: "b", rgw_tenant: "t", quota_bytes: "9007199254740993" },
+        ],
+      })],
+    });
+
+    expect(buildOrganizationResourceRows(org, 2).map((row) => row.resource.name)).toEqual(["bbb", "aaa"]);
   });
 
   it("orders members and groups by name and counts memberships", () => {

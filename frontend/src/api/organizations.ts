@@ -30,19 +30,20 @@ export type OrganizationResource = {
   description: string | null;
   rgw_identifier: string;
   rgw_tenant: string;
-  quota_bytes: number;
+  /** Exact decimal byte string; converts to an approximate number for display only. */
+  quota_bytes: string;
 };
 
 export type StorageAllocation = {
   id: number;
   storage_endpoint_id: number;
   storage_endpoint_name: string;
-  capacity_bytes: number;
+  capacity_bytes: string;
   scope_kind: "zone" | "realm";
   scope_key: string;
-  assigned_bytes: number;
-  reserved_bytes: number;
-  available_bytes: number;
+  assigned_bytes: string;
+  reserved_bytes: string;
+  available_bytes: string;
   reconciliation_required: boolean;
   resources: OrganizationResource[];
 };
@@ -101,8 +102,8 @@ export type OrganizationMemberGrant = {
 
 export type AttachmentPreview = {
   blockers: string[];
-  quota_bytes: number | null;
-  available_bytes: number | null;
+  quota_bytes: string | null;
+  available_bytes: string | null;
 };
 
 export type AllocationOperation = {
@@ -113,12 +114,12 @@ export type AllocationOperation = {
   rgw_tenant: string;
   action: "attach" | "provision" | "quota" | "delete";
   state: "reserved" | "applying" | "uncertain" | "confirmed" | "failed";
-  target_bytes: number | null;
-  reserved_bytes: number;
+  target_bytes: string | null;
+  reserved_bytes: string;
 };
 
 export type OrganizationUsage = {
-  used_bytes: number | null;
+  used_bytes: string | null;
   observed_resources: number;
   fresh_resources: number;
   total_resources: number;
@@ -159,8 +160,8 @@ export type OrganizationAuditEvent = {
   resource_id: number | null;
   resource_kind: NativeResourceKind | null;
   operation_id: string | null;
-  previous_bytes: number | null;
-  target_bytes: number | null;
+  previous_bytes: string | null;
+  target_bytes: string | null;
   previous_state: string | null;
   outcome: string | null;
 };

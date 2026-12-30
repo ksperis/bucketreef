@@ -717,7 +717,7 @@ def test_reports_do_not_reassign_history_or_expose_other_allocations(client, db_
     url = f"/api/organizations/{a.id}"
     report = client.get(f"{url}/report?month=2026-12").json()
     assert report["usage"] == {
-        "used_bytes": 30, "observed_resources": 2, "fresh_resources": 1, "total_resources": 3,
+        "used_bytes": "30", "observed_resources": 2, "fresh_resources": 1, "total_resources": 3,
         "oldest_sample_at": "2026-12-14T05:00:00Z", "latest_sample_at": "2026-12-14T08:00:00Z", "state": "partial",
     }
     assert report["estimated_cost"] == pytest.approx(3)
@@ -734,6 +734,58 @@ def test_reports_do_not_reassign_history_or_expose_other_allocations(client, db_
     settings.general.cost_enabled = False
     save_app_settings_for_db(db_session, settings)
     assert client.get(f"{url}/report").json()["estimated_cost"] is None
+
+
+def test_report_and_csv_keep_quantities_exact_beyond_float_precision(client, db_session, monkeypatch):
+    endpoint = StorageEndpoint(
+        name="Exact RGW", endpoint_url="https://exact.example.test", zone_id="exact-zone",
+        features=persisted_endpoint_features('{"features":{"admin":{"enabled":true}}}'),
+    )
+    organization = Organization(name="Exact quantities")
+    db_session.add_all([endpoint, organization])
+    db_session.flush()
+    allocation = StorageAllocation(
+        organization_id=organization.id, storage_endpoint_id=endpoint.id,
+        capacity_bytes=2**63 - 1, scope_kind="zone", scope_key="exact-zone",
+    )
+    db_session.add(allocation)
+    db_session.flush()
+    account = S3Account(
+        name="Exact account", rgw_account_id="RGW00000000000000009", rgw_user_uid="root-exact",
+        storage_endpoint_id=endpoint.id, storage_allocation_id=allocation.id, allocated_quota_bytes=2**53 + 1,
+    )
+    delegate = User(email="exact-delegate@example.test", role="ui_user")
+    provider = User(email="exact-provider@example.test", role="ui_admin")
+    db_session.add_all([account, delegate, provider])
+    db_session.flush()
+    db_session.add(UserOrganizationAdminGrant(organization_id=organization.id, user_id=delegate.id))
+    now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.services.organization_reporting_service.utcnow", lambda: now)
+    _record_onboarding(db_session, allocation, account, provider, now - timedelta(hours=3))
+    db_session.add(QuotaUsageHourly(
+        hour_ts=now.replace(minute=0), collected_at=now, used_bytes=2**52,
+        storage_endpoint_id=endpoint.id, s3_account_id=account.id,
+    ))
+    db_session.commit()
+    settings = load_app_settings_for_db(db_session)
+    settings.general.organizations_enabled = True
+    settings.general.usage_history_enabled = True
+    save_app_settings_for_db(db_session, settings)
+
+    _session(client, db_session, delegate)
+    url = f"/api/organizations/{organization.id}"
+    report = client.get(f"{url}/report?month=2026-12").json()
+    row = report["allocations"][0]
+    assert row["capacity_bytes"] == "9223372036854775807"
+    assert row["assigned_bytes"] == "9007199254740993"
+    assert row["reserved_bytes"] == "0"
+    assert row["available_bytes"] == str(2**63 - 1 - (2**53 + 1))
+    assert report["usage"]["used_bytes"] == str(2**52)
+
+    csv = client.get(f"{url}/report.csv?month=2026-12")
+    assert csv.status_code == 200
+    # The CSV export keeps the exact integer quantities written by the ledger.
+    assert "9223372036854775807" in csv.text and "9007199254740993" in csv.text
 
 
 def test_scoped_alerts_and_audit_follow_effective_delegation(client, db_session, orgs):
@@ -771,7 +823,7 @@ def test_scoped_alerts_and_audit_follow_effective_delegation(client, db_session,
     url = f"/api/organizations/{a.id}"
     result = client.get(f"{url}/audit?outcome=partial&allocation_id={alloc_a.id}").json()
     assert len(result) == 1
-    assert result[0]["previous_bytes"] == 100 and result[0]["allocation_id"] == alloc_a.id
+    assert result[0]["previous_bytes"] == "100" and result[0]["allocation_id"] == alloc_a.id
     assert "internal_only" not in result[0]
     assert client.get(f"/api/organizations/{b.id}/audit").status_code == 404
     assert client.get(f"{url}/audit?outcome=success").json() == []

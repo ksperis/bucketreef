@@ -1,5 +1,17 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Organization byte quantities
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The organization API now carries byte quantities — allocation
+capacity, assigned, reserved and available bytes, native resource quotas,
+allocation operation receipts, attachment previews, usage reports and audit
+entries — as exact decimal strings in JSON, so quantities beyond the 2^53
+range survive the round trip without rounding. Write payloads (capacity,
+quota and attachment edits) accept the same decimal strings or plain
+integers within the SQL BIGINT bound. Stored quantities, the CSV report
+export and the audit metadata remain exact integers.
+
 ## Canonical UI user emails
 
 Apply `0306_canonical_user_emails` with the matching backend. The migration

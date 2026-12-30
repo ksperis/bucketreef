@@ -92,7 +92,7 @@ export function portalRequestPayloadSummary(request: PortalAdminRequest): string
     if (typeof bytes !== "number" || !isQuotaSizeUnit(unit)) return direction;
     const value = bytes / QUOTA_SIZE_UNIT_BYTES[unit];
     const rounded = value.toFixed(2);
-    const display = quotaValueToBytes(rounded, unit) === bytes ? Number(rounded) : value;
+    const display = quotaValueToBytes(rounded, unit) === String(bytes) ? Number(rounded) : value;
     return `${direction} to ${display} ${unit}`;
   }
   if (request.request_type === "portal_setting_change") {

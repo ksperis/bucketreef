@@ -14,7 +14,7 @@ import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiSelect from "../../components/ui/UiSelect";
 import { formatBytes } from "../../utils/format";
-import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
+import { compareQuotaBytes, quotaBytesToUnitValue, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import OrganizationAllocationSummary from "../shared/OrganizationAllocationSummary";
 import useAllocationRequests from "../shared/useAllocationRequests";
 import { useAdminI18n } from "./adminI18n";
@@ -32,7 +32,9 @@ export default function OrganizationAllocationPanel({ allocation, path, busy, pe
   const { text, intlLocale } = useAdminI18n();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const requests = useAllocationRequests();
-  const [cap, setCap] = useState(String(allocation.capacity_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
+  // Seed the exact decimal expansion of the stored capacity: re-converting the
+  // input reproduces the stored bytes without display rounding.
+  const [cap, setCap] = useState(() => quotaBytesToUnitValue(allocation.capacity_bytes, "GiB"));
   const [capUnit, setCapUnit] = useState<QuotaSizeUnit>("GiB");
   const [resourceKind, setResourceKind] = useState<NativeResourceKind>("account");
   const [selected, setSelected] = useState(0);
@@ -43,11 +45,11 @@ export default function OrganizationAllocationPanel({ allocation, path, busy, pe
   const resourceUrl = allocationResourcePath(path, resourceKind, selected);
 
   useEffect(() => {
-    setCap(String(allocation.capacity_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
+    setCap(quotaBytesToUnitValue(allocation.capacity_bytes, "GiB"));
     setCapUnit("GiB");
   }, [allocation.capacity_bytes]);
 
-  function attachResource(expectedQuotaBytes: number | null) {
+  function attachResource(expectedQuotaBytes: string | null) {
     return perform(async () => {
       const result = await requests.submit("post", `${resourceUrl}/attach`, {
         expected_quota_bytes: expectedQuotaBytes,
@@ -87,7 +89,8 @@ export default function OrganizationAllocationPanel({ allocation, path, busy, pe
               onClick={() => void perform(() => client.put(path, { capacity_bytes: capacityBytes }))}>
               {text("Resize allocation")}
             </UiButton>
-            <UiButton variant="danger" disabled={busy || !!allocation.resources.length || !!allocation.reserved_bytes}
+            <UiButton variant="danger" disabled={busy || !!allocation.resources.length
+              || compareQuotaBytes(allocation.reserved_bytes, "0") !== 0}
               onClick={confirmAllocationDeletion}>{text("Delete allocation")}</UiButton>
           </div>
           <UiSelect label={text("Resource type")} value={resourceKind} onChange={(event) => {

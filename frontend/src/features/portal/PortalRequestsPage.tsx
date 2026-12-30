@@ -204,15 +204,18 @@ export default function PortalRequestsPage() {
     () => quotaValueToBytes(quotaValue, quotaUnit),
     [quotaUnit, quotaValue],
   );
+  // The portal quota-request contract still carries plain numbers; the exact
+  // decimal string converts once at this boundary.
+  const targetQuotaNumber = targetQuotaBytes === null ? null : Number(targetQuotaBytes);
   const quotaBelowUsed =
     usedBytes != null &&
-    targetQuotaBytes != null &&
-    targetQuotaBytes < usedBytes;
+    targetQuotaNumber != null &&
+    targetQuotaNumber < usedBytes;
   const quotaDirectionMismatch =
     currentQuotaBytes != null &&
-    targetQuotaBytes != null &&
-    ((quotaDirection === "increase" && targetQuotaBytes <= currentQuotaBytes) ||
-      (quotaDirection === "decrease" && targetQuotaBytes >= currentQuotaBytes));
+    targetQuotaNumber != null &&
+    ((quotaDirection === "increase" && targetQuotaNumber <= currentQuotaBytes) ||
+      (quotaDirection === "decrease" && targetQuotaNumber >= currentQuotaBytes));
   const removableCollaborators = useMemo(
     () =>
       collaborators.filter(
@@ -263,7 +266,7 @@ export default function PortalRequestsPage() {
   const handleQuotaRequest = async (event: FormEvent) => {
     event.preventDefault();
     if (!accountIdForApi) return;
-    if (targetQuotaBytes === null) {
+    if (targetQuotaNumber === null) {
       setRequestError(
         t({
           en: "Storage limit must be greater than zero.",
@@ -310,7 +313,7 @@ export default function PortalRequestsPage() {
       await createPortalRequest(accountIdForApi, {
         request_type: "account_quota_change",
         direction: quotaDirection,
-        target_quota_bytes: targetQuotaBytes,
+        target_quota_bytes: targetQuotaNumber,
         target_quota_unit: quotaUnit,
         reason: quotaReason.trim() || null,
       });
@@ -804,7 +807,7 @@ export default function PortalRequestsPage() {
           <PortalQuotaChangePreview
             usedBytes={usedBytes}
             currentQuotaBytes={currentQuotaBytes}
-            targetQuotaBytes={targetQuotaBytes}
+            targetQuotaBytes={targetQuotaNumber}
             loading={usageLoading}
             belowUsed={quotaBelowUsed}
             directionMismatch={quotaDirectionMismatch}

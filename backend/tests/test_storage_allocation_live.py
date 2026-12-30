@@ -291,7 +291,7 @@ def test_delegate_provisions_and_polls_verified_native_quota(client, db_session,
             patch.setattr(type(admin), write_method, lose_reply)
             response = client.put(path, headers=headers, json={"quota_bytes": 3 * 1024**2, "request_id": quota_id})
             assert response.status_code == 202
-            assert response.json()["state"] == "uncertain" and response.json()["reserved_bytes"] == 1024**2
+            assert response.json()["state"] == "uncertain" and response.json()["reserved_bytes"] == str(1024**2)
         StorageAllocationReconciliationService(db_session).run()
         assert client.get(f"{base}/operations/{quota_id}").json()["state"] == "confirmed"
         assert allocation_budget(db_session, db_session.get(StorageAllocation, allocation_id)).assigned_bytes == 3 * 1024**2

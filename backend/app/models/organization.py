@@ -1,10 +1,13 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    BeforeValidator, ConfigDict, EmailStr, Field, PlainSerializer, StringConstraints, WithJsonSchema,
+)
 
 from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel
@@ -16,9 +19,44 @@ from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleVa
 
 
 OrganizationName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
-ByteQuota = Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
 NativeResourceKind = Literal["account", "s3_user"]
 OrganizationPrincipalKind = Literal["user", "group"]
+
+
+def _canonical_byte_quantity(value: object) -> object:
+    """Normalize the canonical JSON form of a byte quantity: a decimal string.
+
+    Exact integers stay accepted on input; both forms survive JSON without the
+    rounding a JavaScript ``number`` would apply above 2**53.
+    """
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
+        return int(value)
+    return value
+
+
+def _serialize_byte_quantity(value: int) -> str:
+    return str(value)
+
+
+#: Byte quantity carried as an exact decimal string over JSON. Python callers
+#: keep working with ``int``; only the serialized API form is a string.
+ByteQuantity = Annotated[
+    int,
+    BeforeValidator(_canonical_byte_quantity),
+    PlainSerializer(_serialize_byte_quantity, return_type=str, when_used="json"),
+]
+
+#: Positive allocation byte quantity, bounded by the SQL BIGINT column range.
+ByteQuota = Annotated[
+    int,
+    BeforeValidator(_canonical_byte_quantity),
+    Field(strict=True, gt=0, le=2**63 - 1),
+    PlainSerializer(_serialize_byte_quantity, return_type=str, when_used="json"),
+    WithJsonSchema(
+        {"anyOf": [{"type": "integer"}, {"type": "string", "pattern": "^[0-9]+$"}]},
+        mode="validation",
+    ),
+]
 
 
 class OrganizationWrite(ApiModel):
@@ -68,19 +106,19 @@ class OrganizationResource(ApiModel):
     description: str | None
     rgw_identifier: str
     rgw_tenant: str
-    quota_bytes: int
+    quota_bytes: ByteQuantity
 
 
 class StorageAllocationSummary(ApiModel):
     id: int
     storage_endpoint_id: int
     storage_endpoint_name: str
-    capacity_bytes: int
+    capacity_bytes: ByteQuantity
     scope_kind: Literal["zone", "realm"]
     scope_key: str
-    assigned_bytes: int
-    reserved_bytes: int
-    available_bytes: int
+    assigned_bytes: ByteQuantity
+    reserved_bytes: ByteQuantity
+    available_bytes: ByteQuantity
     reconciliation_required: bool
     resources: list[OrganizationResource]
 
@@ -208,8 +246,8 @@ class AllocationCreate(AllocationCapacityWrite):
 
 class AttachmentPreview(ApiModel):
     blockers: list[str]
-    quota_bytes: int | None = None
-    available_bytes: int | None = None
+    quota_bytes: ByteQuantity | None = None
+    available_bytes: ByteQuantity | None = None
 
 
 class AllocationMutation(ApiModel):
@@ -254,6 +292,6 @@ class AllocationOperationOut(ApiModel):
     rgw_tenant: str
     action: Literal["attach", "provision", "quota", "delete"]
     state: Literal["reserved", "applying", "uncertain", "confirmed", "failed"]
-    target_bytes: int | None
-    reserved_bytes: int
+    target_bytes: ByteQuantity | None
+    reserved_bytes: ByteQuantity
     updated_at: datetime

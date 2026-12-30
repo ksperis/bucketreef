@@ -27,6 +27,7 @@ import { triggerBlobDownload } from "../../utils/download";
 import { formatBytes, formatNumber, formatPercentage } from "../../utils/format";
 import { extractApiError } from "../../utils/apiError";
 import { clampedPercentageOf } from "../../utils/numbers";
+import { compareQuotaBytes, sumQuotaBytes } from "../../utils/quotaUnits";
 import { organizationPagePath } from "../../navigation/workspacePages";
 import { usageStateLabel } from "../admin/OrganizationFields";
 import { useAdminI18n } from "../admin/adminI18n";
@@ -163,7 +164,7 @@ function StorageAllocationsCard({ rows, storagePath }: { rows: OrganizationAlloc
               {row.reconciliationRequired && (
                 <UiInlineMessage tone="warning">{text("Reconciliation required")}</UiInlineMessage>
               )}
-              {row.reservedBytes > 0 && (
+              {compareQuotaBytes(row.reservedBytes, "0") > 0 && (
                 <UiInlineMessage tone="warning">
                   {text("Pending operations")}: {formatBytes(row.reservedBytes, intlLocale)}
                 </UiInlineMessage>
@@ -443,14 +444,18 @@ export default function OrganizationDashboardPage() {
   const organizationId = organization.id;
   const allocationRows = buildOrganizationAllocationRows(organization.allocations, report?.allocations);
   const usage = report?.usage ?? null;
-  const totalCapacityBytes = organization.allocations.reduce((total, allocation) => total + allocation.capacity_bytes, 0);
-  const totalAssignedBytes = organization.allocations.reduce((total, allocation) => total + allocation.assigned_bytes, 0);
+  // Allocation totals add up exactly as decimal strings; only the display
+  // percentages and byte formatting convert to an approximate number.
+  const totalCapacityBytes = sumQuotaBytes(organization.allocations.map((allocation) => allocation.capacity_bytes));
+  const totalAssignedBytes = sumQuotaBytes(organization.allocations.map((allocation) => allocation.assigned_bytes));
   const resources = organization.allocations.flatMap((allocation) => allocation.resources);
   const accountCount = resources.filter((resource) => resource.kind === "account").length;
   const s3UserCount = resources.length - accountCount;
   const membershipCount = countOrganizationGroupMemberships(organization.groups);
-  const assignedPercent = clampedPercentageOf(totalAssignedBytes, totalCapacityBytes);
-  const usedPercent = usage == null ? null : clampedPercentageOf(usage.used_bytes, totalCapacityBytes);
+  const assignedPercent = clampedPercentageOf(Number(totalAssignedBytes), Number(totalCapacityBytes));
+  const usedPercent = usage == null || usage.used_bytes == null
+    ? null
+    : clampedPercentageOf(Number(usage.used_bytes), Number(totalCapacityBytes));
 
   const metrics: WorkspaceDashboardMetric[] = [
     {

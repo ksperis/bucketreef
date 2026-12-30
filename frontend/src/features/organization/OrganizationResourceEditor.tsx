@@ -15,7 +15,7 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
-import { QUOTA_SIZE_UNIT_BYTES, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
+import { quotaBytesToUnitValue, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
 import useAllocationRequests, { allocationOperationPending } from "../shared/useAllocationRequests";
@@ -44,7 +44,8 @@ export default function OrganizationResourceEditor({
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const [name, setName] = useState(resource.name);
   const [description, setDescription] = useState(resource.description ?? "");
-  const [quota, setQuota] = useState(String(resource.quota_bytes / QUOTA_SIZE_UNIT_BYTES.GiB));
+  // Exact decimal seeding: re-converting the input reproduces the stored quota.
+  const [quota, setQuota] = useState(() => quotaBytesToUnitValue(resource.quota_bytes, "GiB"));
   const [quotaUnit, setQuotaUnit] = useState<QuotaSizeUnit>("GiB");
   const [grants, setGrants] = useState<DelegatedWorkspaceGrant[] | null>(null);
   const [operation, setOperation] = useState<AllocationOperation | null>(null);

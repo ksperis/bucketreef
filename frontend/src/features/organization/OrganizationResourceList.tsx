@@ -22,7 +22,7 @@ import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
 import { formatBytes } from "../../utils/format";
-import { quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
+import { compareQuotaBytes, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import {
   OrganizationQuotaInput, allocationHasQuotaHeadroom, usageStateLabel,
@@ -92,8 +92,11 @@ export default function OrganizationResourceList({ kind }: Props) {
     : undefined;
   const createAllocation = allocationChoices.find((row) => row.id === (pendingCreation?.allocationId ?? createAllocationId));
   const quotaBytes = quotaValueToBytes(quota, quotaUnit);
+  // Exact headroom check: quotaValueToBytes already guarantees a positive
+  // quantity, the comparison against the free bytes stays on decimal strings.
   const canSubmitCreation = canProvision && !pendingCreation && createAllocation !== undefined
-    && Boolean(name.trim()) && quotaBytes !== null && quotaBytes > 0 && quotaBytes <= createAllocation.available_bytes;
+    && Boolean(name.trim()) && quotaBytes !== null
+    && compareQuotaBytes(quotaBytes, createAllocation.available_bytes) <= 0;
 
   const openCreate = () => {
     setCreateAllocationId(provisionableAllocations[0]?.id ?? null);

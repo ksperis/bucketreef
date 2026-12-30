@@ -37,15 +37,15 @@ const PATH = "/admin/organizations/1/allocations/5";
 
 const resource: OrganizationResource = {
   kind: "account", id: 3, name: "Lab account", description: null,
-  rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: 2 * GIB,
+  rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: String(2 * GIB),
 };
 
 function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocation {
   return {
     id: 5, storage_endpoint_id: 5, storage_endpoint_name: "Ceph canonical",
-    capacity_bytes: 4 * GIB, scope_kind: "zone", scope_key: "zone-a",
-    assigned_bytes: GIB, reserved_bytes: 0,
-    available_bytes: 3 * GIB, reconciliation_required: false, resources: [resource],
+    capacity_bytes: String(4 * GIB), scope_kind: "zone", scope_key: "zone-a",
+    assigned_bytes: String(GIB), reserved_bytes: "0",
+    available_bytes: String(3 * GIB), reconciliation_required: false, resources: [resource],
     ...overrides,
   };
 }
@@ -53,7 +53,7 @@ function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocati
 function operation(state: AllocationOperation["state"]): AllocationOperation {
   return {
     id: "op-1", resource_id: 3, resource_kind: "account", rgw_identifier: "RGW3", rgw_tenant: "",
-    action: "quota", state, target_bytes: 3 * GIB, reserved_bytes: 0,
+    action: "quota", state, target_bytes: String(3 * GIB), reserved_bytes: "0",
   };
 }
 
@@ -93,7 +93,7 @@ describe("OrganizationAllocationPanel", () => {
   });
 
   it("attaches a previewed native identity and reuses the request ID while the outcome is pending", async () => {
-    mocks.clientGet.mockResolvedValue({ data: { blockers: [], quota_bytes: 2 * GIB, available_bytes: 3 * GIB } });
+    mocks.clientGet.mockResolvedValue({ data: { blockers: [], quota_bytes: String(2 * GIB), available_bytes: String(3 * GIB) } });
     mocks.clientPost
       .mockResolvedValueOnce({ data: { ...operation("reserved"), action: "attach", resource_id: 8 } })
       .mockResolvedValueOnce({ data: { ...operation("confirmed"), action: "attach", resource_id: 8 } });
@@ -111,7 +111,7 @@ describe("OrganizationAllocationPanel", () => {
     await user.click(attach);
     expect(await panel().findByText("confirmed (op-1)")).toBeVisible();
     expect(mocks.clientPost).toHaveBeenCalledWith(`${PATH}/resources/account/8/attach`, {
-      expected_quota_bytes: 2 * GIB, request_id: expect.any(String),
+      expected_quota_bytes: String(2 * GIB), request_id: expect.any(String),
     });
     expect(mocks.clientPost).toHaveBeenCalledTimes(2);
     expect(mocks.clientPost.mock.calls[0]).toEqual(mocks.clientPost.mock.calls[1]);

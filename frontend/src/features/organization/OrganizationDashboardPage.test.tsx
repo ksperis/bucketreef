@@ -51,15 +51,15 @@ function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocati
     id: 5,
     storage_endpoint_id: 3,
     storage_endpoint_name: "Ceph canonical",
-    capacity_bytes: 4 * GIB,
+    capacity_bytes: String(4 * GIB),
     scope_kind: "zone",
     scope_key: "zone-5",
-    assigned_bytes: GIB,
-    reserved_bytes: 0,
-    available_bytes: 3 * GIB,
+    assigned_bytes: String(GIB),
+    reserved_bytes: "0",
+    available_bytes: String(3 * GIB),
     reconciliation_required: false,
     resources: [
-      { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: GIB },
+      { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: String(GIB) },
     ],
     ...overrides,
   };
@@ -72,7 +72,7 @@ function allocationUsage(overrides: Partial<AllocationUsageRow> = {}): Allocatio
     allocation_id: 5,
     endpoint_name: "Ceph canonical",
     usage: {
-      used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+      used_bytes: String(GIB / 4), observed_resources: 1, fresh_resources: 1, total_resources: 1,
       oldest_sample_at: null, latest_sample_at: null, state: "fresh",
     },
     cost: null,
@@ -85,7 +85,7 @@ function allocationUsage(overrides: Partial<AllocationUsageRow> = {}): Allocatio
 
 function usageRow(overrides: Partial<OrganizationUsage> = {}): OrganizationUsage {
   return {
-    used_bytes: GIB / 4, observed_resources: 1, fresh_resources: 1, total_resources: 1,
+    used_bytes: String(GIB / 4), observed_resources: 1, fresh_resources: 1, total_resources: 1,
     oldest_sample_at: null, latest_sample_at: null, state: "fresh",
     ...overrides,
   };
@@ -227,8 +227,8 @@ describe("OrganizationDashboardPage", () => {
     ];
     mocks.organization!.allocations = [allocation({
       resources: [
-        { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: GIB },
-        { kind: "s3_user", id: 2, name: "lab-user", description: null, rgw_identifier: "lab-user", rgw_tenant: "research", quota_bytes: GIB / 4 },
+        { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: String(GIB) },
+        { kind: "s3_user", id: 2, name: "lab-user", description: null, rgw_identifier: "lab-user", rgw_tenant: "research", quota_bytes: String(GIB / 4) },
       ],
     })];
     renderDashboard();
@@ -240,7 +240,7 @@ describe("OrganizationDashboardPage", () => {
   });
 
   it("hides the available capacity and warns while reconciliation is required", async () => {
-    mocks.organization!.allocations = [allocation({ reconciliation_required: true, available_bytes: 987654321 })];
+    mocks.organization!.allocations = [allocation({ reconciliation_required: true, available_bytes: "987654321" })];
     renderDashboard();
 
     expect(await screen.findByText("Reconciliation required")).toBeVisible();
@@ -250,14 +250,14 @@ describe("OrganizationDashboardPage", () => {
 
   it("surfaces pending operations from the reserved capacity", async () => {
     const reserved = 24 * 1024 * 1024;
-    mocks.organization!.allocations = [allocation({ reserved_bytes: reserved })];
+    mocks.organization!.allocations = [allocation({ reserved_bytes: String(reserved) })];
     renderDashboard();
 
     expect(await screen.findByText(`Pending operations: ${formatBytes(reserved)}`)).toBeVisible();
   });
 
   it("marks unknown usage as unavailable instead of zero", async () => {
-    mocks.organization!.allocations = [allocation({ reserved_bytes: GIB / 8 })];
+    mocks.organization!.allocations = [allocation({ reserved_bytes: String(GIB / 8) })];
     mocks.report = report([allocationUsage({
       usage: {
         used_bytes: null, observed_resources: 0, fresh_resources: 0, total_resources: 1,

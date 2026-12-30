@@ -6,7 +6,7 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
-import { QUOTA_SIZE_UNITS, type QuotaSizeUnit } from "../../utils/quotaUnits";
+import { QUOTA_SIZE_UNITS, compareQuotaBytes, sumQuotaBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "./adminI18n";
 
 export type OrganizationAction = (mutation: () => Promise<unknown>, onError?: (error: string) => void) => Promise<void>;
@@ -24,23 +24,25 @@ export const usageStateLabel: Record<OrganizationUsage["state"], string> = {
 export function allocationHasQuotaHeadroom(
   allocation: Pick<StorageAllocation, "available_bytes" | "reconciliation_required">,
 ): boolean {
-  return !allocation.reconciliation_required && allocation.available_bytes > 0;
+  return !allocation.reconciliation_required && compareQuotaBytes(allocation.available_bytes, "0") > 0;
 }
 
 /**
  * Quota changes stay positive and within the allocation headroom: a decrease
  * is always allowed, an increase only while the allocation still has free
- * bytes (the backend rejects zero quotas).
+ * bytes (the backend rejects zero quotas). Comparisons stay exact on the
+ * decimal byte strings the API carries.
  */
 export function canSetAllocationQuota(
   allocation: Pick<StorageAllocation, "available_bytes" | "reconciliation_required">,
-  currentQuotaBytes: number,
-  nextQuotaBytes: number | null,
+  currentQuotaBytes: string,
+  nextQuotaBytes: string | null,
 ): boolean {
-  if (nextQuotaBytes === null || nextQuotaBytes <= 0) return false;
-  return nextQuotaBytes <= currentQuotaBytes + (
-    allocationHasQuotaHeadroom(allocation) ? allocation.available_bytes : 0
-  );
+  if (nextQuotaBytes === null || compareQuotaBytes(nextQuotaBytes, "0") <= 0) return false;
+  const ceiling = allocationHasQuotaHeadroom(allocation)
+    ? sumQuotaBytes([currentQuotaBytes, allocation.available_bytes])
+    : currentQuotaBytes;
+  return compareQuotaBytes(nextQuotaBytes, ceiling) <= 0;
 }
 
 export function OrganizationQuotaInput({ label, value, unit, onValue, onUnit }: {

@@ -2,11 +2,15 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-export function formatBytes(value?: number | null, locale?: string): string {
+export function formatBytes(value?: number | string | null, locale?: string): string {
   if (value === undefined || value === null) return "-";
-  if (value === 0) return "0 B";
+  // Decimal byte strings (the exact API form) become a display number here;
+  // any approximation stays at this display boundary.
+  const bytes = typeof value === "string" ? Number(value) : value;
+  if (!Number.isFinite(bytes)) return "-";
+  if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  let size = value;
+  let size = bytes;
   let idx = 0;
   while (size >= 1024 && idx < units.length - 1) {
     size /= 1024;

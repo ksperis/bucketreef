@@ -42,8 +42,8 @@ function organization(id: number, name: string, allocations: number): DelegatedO
     id, name, description: null, is_active: true,
     allocations: Array.from({ length: allocations }, (_, index) => ({
       id: index + 1, storage_endpoint_id: index + 1, storage_endpoint_name: `Endpoint ${index + 1}`,
-      capacity_bytes: 0, scope_kind: "zone" as const, scope_key: `zone-${index + 1}`,
-      assigned_bytes: 0, reserved_bytes: 0, available_bytes: 0,
+      capacity_bytes: "0", scope_kind: "zone" as const, scope_key: `zone-${index + 1}`,
+      assigned_bytes: "0", reserved_bytes: "0", available_bytes: "0",
       reconciliation_required: false, resources: [],
     })),
     users: [], groups: [],

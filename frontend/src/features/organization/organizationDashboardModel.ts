@@ -4,6 +4,7 @@ import type {
 } from "../../api/organizations";
 import { getBackendRelativeTime } from "../../utils/dateTime";
 import { clampedPercentageOf } from "../../utils/numbers";
+import { compareQuotaBytes } from "../../utils/quotaUnits";
 
 export type OrganizationDashboardTextFunction = (
   message: string,
@@ -13,11 +14,11 @@ export type OrganizationDashboardTextFunction = (
 export type OrganizationAllocationRow = {
   id: number;
   name: string;
-  capacityBytes: number;
-  assignedBytes: number;
-  reservedBytes: number;
+  capacityBytes: string;
+  assignedBytes: string;
+  reservedBytes: string;
   /** Null while reconciliation is required: available capacity stays hidden. */
-  availableBytes: number | null;
+  availableBytes: string | null;
   assignedPercent: number | null;
   reconciliationRequired: boolean;
   usage?: OrganizationUsage;
@@ -56,7 +57,8 @@ export function buildOrganizationAllocationRows(
     assignedBytes: allocation.assigned_bytes,
     reservedBytes: allocation.reserved_bytes,
     availableBytes: allocation.reconciliation_required ? null : allocation.available_bytes,
-    assignedPercent: clampedPercentageOf(allocation.assigned_bytes, allocation.capacity_bytes),
+    // The percentage is a display ratio: the float conversion stays at this boundary.
+    assignedPercent: clampedPercentageOf(Number(allocation.assigned_bytes), Number(allocation.capacity_bytes)),
     reconciliationRequired: allocation.reconciliation_required,
     usage: reportAllocations?.find((row) => row.allocation_id === allocation.id)?.usage,
   }));
@@ -73,7 +75,8 @@ export function buildOrganizationResourceRows(
       allocationName: allocation.storage_endpoint_name,
     })))
     .sort((left, right) =>
-      right.resource.quota_bytes - left.resource.quota_bytes || left.resource.name.localeCompare(right.resource.name))
+      compareQuotaBytes(right.resource.quota_bytes, left.resource.quota_bytes)
+      || left.resource.name.localeCompare(right.resource.name))
     .slice(0, limit);
 }
 

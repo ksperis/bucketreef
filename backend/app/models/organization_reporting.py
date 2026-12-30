@@ -5,11 +5,11 @@ from typing import Literal
 
 from app.models.base import ApiModel
 from app.models.cost import CostBreakdown
-from app.models.organization import NativeResourceKind
+from app.models.organization import ByteQuantity, NativeResourceKind
 
 
 class OrganizationUsageSummary(ApiModel):
-    used_bytes: int | None
+    used_bytes: ByteQuantity | None
     observed_resources: int
     fresh_resources: int
     total_resources: int
@@ -21,10 +21,10 @@ class OrganizationUsageSummary(ApiModel):
 class OrganizationAllocationReport(ApiModel):
     allocation_id: int
     endpoint_name: str
-    capacity_bytes: int
-    assigned_bytes: int
-    reserved_bytes: int
-    available_bytes: int | None
+    capacity_bytes: ByteQuantity
+    assigned_bytes: ByteQuantity
+    reserved_bytes: ByteQuantity
+    available_bytes: ByteQuantity | None
     reconciliation_required: bool
     usage: OrganizationUsageSummary
     cost: CostBreakdown | None
@@ -57,7 +57,7 @@ class OrganizationAuditEvent(ApiModel):
     resource_id: int | None
     resource_kind: NativeResourceKind | None
     operation_id: str | None
-    previous_bytes: int | None
-    target_bytes: int | None
+    previous_bytes: ByteQuantity | None
+    target_bytes: ByteQuantity | None
     previous_state: str | None
     outcome: str | None
