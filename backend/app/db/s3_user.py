@@ -3,7 +3,10 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import (
+    BigInteger, Boolean, CheckConstraint, Column, ForeignKey, ForeignKeyConstraint, Index, Integer, JSON, String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
 from app.core.security import EncryptedString
@@ -23,6 +26,14 @@ class S3User(Base):
             "(storage_allocation_id IS NULL AND allocated_quota_bytes IS NULL) OR "
             "(storage_allocation_id IS NOT NULL AND allocated_quota_bytes IS NOT NULL AND allocated_quota_bytes > 0)",
             name="ck_s3_users_allocation_quota",
+        ),
+        # An allocated RGW user always lives on its allocation's endpoint; the
+        # NULL allocation leg leaves unmanaged users unconstrained.
+        ForeignKeyConstraint(
+            ("storage_endpoint_id", "storage_allocation_id"),
+            ("storage_allocations.storage_endpoint_id", "storage_allocations.id"),
+            name="fk_s3_users_endpoint_allocation",
+            ondelete="RESTRICT",
         ),
     )
 

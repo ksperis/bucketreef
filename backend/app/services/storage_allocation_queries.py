@@ -34,23 +34,22 @@ def list_allocation_summaries(
         return []
 
     allocation_ids = scope.with_only_columns(StorageAllocation.id)
-    endpoint_ids = {allocation.id: allocation.storage_endpoint_id for allocation, _ in allocations}
     assigned: defaultdict[int, int] = defaultdict(int)
     resources: defaultdict[int, list[OrganizationResource]] = defaultdict(list)
     for model, identifier in ((S3Account, S3Account.rgw_account_id), (S3User, S3User.rgw_user_uid)):
         rows = db.scalars(select(model).options(
             lazyload("*"),
             load_only(
-                model.storage_allocation_id, model.storage_endpoint_id, model.name, model.description,
+                model.storage_allocation_id, model.name, model.description,
                 model.rgw_tenant, model.allocated_quota_bytes, identifier,
             ),
         ).where(model.storage_allocation_id.in_(allocation_ids)).order_by(model.name, model.id))
         for resource in rows:
             owner_id = resource.storage_allocation_id
-            # Count all assigned bytes, even if a stale endpoint link hides a resource from the inventory.
+            # The endpoint link is a database constraint: every allocated
+            # resource belongs to its allocation's endpoint inventory.
             assigned[owner_id] += resource.allocated_quota_bytes
-            if resource.storage_endpoint_id == endpoint_ids.get(owner_id):
-                resources[owner_id].append(allocation_resource_summary(resource))
+            resources[owner_id].append(allocation_resource_summary(resource))
 
     reservations = allocation_reservations(db, StorageAllocationOperation.allocation_id.in_(allocation_ids))
     summaries = []

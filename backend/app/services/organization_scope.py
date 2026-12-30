@@ -20,12 +20,13 @@ def native_resource_in_scope(
 ) -> ColumnElement[bool]:
     """A global principal sees global links; any allocation must prove the same scope."""
     scope = literal(organization_id) if organization_id is None or isinstance(organization_id, int) else organization_id
+    # The endpoint link is a database constraint: an allocated resource always
+    # lives on its allocation's endpoint, so the allocation alone proves it.
     allocation = (
         select(StorageAllocation.id)
         .join(Organization, Organization.id == StorageAllocation.organization_id)
         .where(
             StorageAllocation.id == resource.storage_allocation_id,
-            StorageAllocation.storage_endpoint_id == resource.storage_endpoint_id,
             StorageAllocation.organization_id == scope,
         )
         .correlate_except(StorageAllocation, Organization)
@@ -41,11 +42,10 @@ def native_resource_organization_id(db: Session, resource: S3Account | S3User) -
     organization_id = db.scalar(
         select(StorageAllocation.organization_id).where(
             StorageAllocation.id == resource.storage_allocation_id,
-            StorageAllocation.storage_endpoint_id == resource.storage_endpoint_id,
         )
     )
     if organization_id is None:
-        raise ValueError("The resource allocation does not match its endpoint.")
+        raise ValueError("The resource allocation is missing.")
     return organization_id
 
 
@@ -66,12 +66,11 @@ def organization_names_by_id(
 def allocation_organization_scopes(
     db: Session,
     allocation_ids: Iterable[int],
-) -> dict[tuple[int, int], tuple[int, str]]:
-    """Map ``(allocation id, endpoint id)`` to ``(organization id, organization name)``.
+) -> dict[int, tuple[int, str]]:
+    """Map allocation ids to their organization identity.
 
-    The endpoint component mirrors :func:`native_resource_in_scope`: a native
-    resource only resolves to an organization when its allocation matches its
-    current endpoint.
+    The endpoint link is a database constraint, so the allocation id alone
+    resolves the organization scope of every allocated resource.
     """
     wanted = {int(allocation_id) for allocation_id in allocation_ids}
     if not wanted:
@@ -79,7 +78,6 @@ def allocation_organization_scopes(
     rows = db.execute(
         select(
             StorageAllocation.id,
-            StorageAllocation.storage_endpoint_id,
             StorageAllocation.organization_id,
             Organization.name,
         )
@@ -87,8 +85,8 @@ def allocation_organization_scopes(
         .where(StorageAllocation.id.in_(wanted))
     ).all()
     return {
-        (allocation_id, endpoint_id): (organization_id, name)
-        for allocation_id, endpoint_id, organization_id, name in rows
+        allocation_id: (organization_id, name)
+        for allocation_id, organization_id, name in rows
     }
 
 

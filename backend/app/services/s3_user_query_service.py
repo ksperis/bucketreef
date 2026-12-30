@@ -100,7 +100,7 @@ class S3UserQueryService:
                 quota_mode=quota_mode,
                 include_buckets=include_buckets,
                 organization_scope=(
-                    organization_scopes.get((row.storage_allocation_id, row.storage_endpoint_id))
+                    organization_scopes.get(row.storage_allocation_id)
                     if row.storage_allocation_id is not None
                     else None
                 ),

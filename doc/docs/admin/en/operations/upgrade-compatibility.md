@@ -1,5 +1,18 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Allocation endpoint link
+
+Apply `0307_allocation_endpoint_link` with the matching backend. The migration
+first inventories allocated RGW accounts and users whose storage endpoint
+diverges from their allocation's endpoint; any divergence blocks the upgrade
+with an explicit list, because re-pointing an RGW identity is an operator
+decision, never an automatic rewrite. Once clean, it adds a composite foreign
+key keeping every allocated resource on its allocation's endpoint (unmanaged
+resources stay unconstrained) and the unique key it references. The read paths
+that used to hide stale endpoint links are removed: the allocation inventory
+and the organization scopes now rely on the constraint. Downgrade drops the
+constraint and restores the previous read behaviour.
+
 ## Organization byte quantities
 
 Deploy the backend and the bundled frontend together; no migration is

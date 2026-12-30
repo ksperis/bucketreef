@@ -224,9 +224,14 @@ def _foreign_keys(source_tables: tuple[str, ...] | None = None):
     for source_table_name in table_names:
         table = Base.metadata.tables[source_table_name]
         for column in table.columns:
+            # The constraint name keeps the order total: a composite link can
+            # share its target pair with a single-column key, and set iteration
+            # order would otherwise vary between processes.
             for foreign_key in sorted(
                 column.foreign_keys,
-                key=lambda item: (item.column.table.name, item.column.name),
+                key=lambda item: (
+                    item.column.table.name, item.column.name, item.constraint.name or "",
+                ),
             ):
                 yield source_table_name, column.name, foreign_key
 
@@ -594,6 +599,7 @@ def _chartdb_layout() -> tuple[
 
 def _chartdb_relationships() -> list[dict[str, object]]:
     relationships = []
+    seen_ids: set[str] = set()
     for source_table, source_column, foreign_key in _foreign_keys():
         target_table = foreign_key.column.table.name
         target_column = foreign_key.column.name
@@ -602,12 +608,18 @@ def _chartdb_relationships() -> list[dict[str, object]]:
         )
         if foreign_key.ondelete:
             name += f" [ON DELETE {foreign_key.ondelete}]"
+        relationship_id = (
+            f"relationship:{source_table}.{source_column}"
+            f"->{target_table}.{target_column}"
+        )
+        if relationship_id in seen_ids:
+            # A composite link shares its column pair with a single-column
+            # key; keep every documented edge uniquely identifiable.
+            relationship_id = f"{relationship_id}#{name.split(' [')[0]}"
+        seen_ids.add(relationship_id)
         relationships.append(
             {
-                "id": (
-                    f"relationship:{source_table}.{source_column}"
-                    f"->{target_table}.{target_column}"
-                ),
+                "id": relationship_id,
                 "name": name,
                 "sourceSchema": None,
                 "sourceTableId": f"table:{source_table}",

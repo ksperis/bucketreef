@@ -127,11 +127,6 @@ def test_allocation_summaries_batch_inventory_and_reservations(allocation_db, al
             storage_allocation_id=archive_id, allocated_quota_bytes=30,
             rgw_access_key="test-key", rgw_secret_key="test-secret",
         ),
-        S3User(
-            name="Stale endpoint link", rgw_user_uid="stale-user", storage_endpoint_id=endpoint.id,
-            storage_allocation_id=first_id, allocated_quota_bytes=5,
-            rgw_access_key="test-key", rgw_secret_key="test-secret",
-        ),
         StorageAllocationOperation(
             id=str(uuid4()), allocation_id=first_id, requested_by_user_id=actor.id,
             resource_kind="account", resource_id=account.id, rgw_identifier=account.rgw_account_id, rgw_tenant="",
@@ -142,7 +137,9 @@ def test_allocation_summaries_batch_inventory_and_reservations(allocation_db, al
 
     first, second = load_summaries()
     assert (first.id, second.id) == (first_id, archive_id)
-    assert (first.assigned_bytes, first.reserved_bytes, first.available_bytes) == (175, 20, 5)
+    # The endpoint link is a database constraint: the inventory lists every
+    # allocated resource and counts exactly its quota.
+    assert (first.assigned_bytes, first.reserved_bytes, first.available_bytes) == (170, 20, 10)
     assert first.reconciliation_required is True
     assert [resource.id for resource in first.resources] == account_ids
     assert all(resource.kind == "account" for resource in first.resources)

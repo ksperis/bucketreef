@@ -7,7 +7,7 @@
       "id": "table:storage_endpoints",
       "name": "storage_endpoints",
       "schema": null,
-      "x": 2100,
+      "x": 2520,
       "y": 132,
       "fields": [
         {
@@ -568,7 +568,7 @@
       "name": "endpoint_service_identities",
       "schema": null,
       "x": 2940,
-      "y": 3242,
+      "y": 3602,
       "fields": [
         {
           "id": "field:endpoint_service_identities.id",
@@ -917,7 +917,7 @@
       "name": "key_rotation_intents",
       "schema": null,
       "x": 3360,
-      "y": 3242,
+      "y": 3602,
       "fields": [
         {
           "id": "field:key_rotation_intents.id",
@@ -1320,7 +1320,7 @@
       "name": "manager_access_key_metadata",
       "schema": null,
       "x": 2940,
-      "y": 1544,
+      "y": 1904,
       "fields": [
         {
           "id": "field:manager_access_key_metadata.id",
@@ -1714,7 +1714,7 @@
       "id": "table:s3_accounts",
       "name": "s3_accounts",
       "schema": null,
-      "x": 2520,
+      "x": 2100,
       "y": 132,
       "fields": [
         {
@@ -2219,7 +2219,7 @@
       "name": "s3_account_import_intents",
       "schema": null,
       "x": 2520,
-      "y": 3858,
+      "y": 4218,
       "fields": [
         {
           "id": "field:s3_account_import_intents.id",
@@ -2578,7 +2578,7 @@
       "name": "s3_account_deletions",
       "schema": null,
       "x": 2100,
-      "y": 3858,
+      "y": 4218,
       "fields": [
         {
           "id": "field:s3_account_deletions.id",
@@ -2863,7 +2863,7 @@
       "name": "user_s3_accounts",
       "schema": null,
       "x": 3360,
-      "y": 2836,
+      "y": 3196,
       "fields": [
         {
           "id": "field:user_s3_accounts.id",
@@ -3145,7 +3145,7 @@
       "name": "account_iam_users",
       "schema": null,
       "x": 2100,
-      "y": 1544,
+      "y": 1904,
       "fields": [
         {
           "id": "field:account_iam_users.id",
@@ -8476,7 +8476,7 @@
       "name": "openstack_cloud_users",
       "schema": null,
       "x": 2100,
-      "y": 2250,
+      "y": 2610,
       "fields": [
         {
           "id": "field:openstack_cloud_users.cloud_id",
@@ -8551,7 +8551,7 @@
       "name": "openstack_cloud_groups",
       "schema": null,
       "x": 3360,
-      "y": 1544,
+      "y": 1904,
       "fields": [
         {
           "id": "field:openstack_cloud_groups.cloud_id",
@@ -8626,7 +8626,7 @@
       "name": "openstack_clouds",
       "schema": null,
       "x": 2940,
-      "y": 1108,
+      "y": 928,
       "fields": [
         {
           "id": "field:openstack_clouds.id",
@@ -8879,7 +8879,7 @@
       "name": "openstack_connections",
       "schema": null,
       "x": 2520,
-      "y": 1108,
+      "y": 928,
       "fields": [
         {
           "id": "field:openstack_connections.id",
@@ -9072,7 +9072,7 @@
       "name": "openstack_sessions",
       "schema": null,
       "x": 3360,
-      "y": 1108,
+      "y": 928,
       "fields": [
         {
           "id": "field:openstack_sessions.id",
@@ -9264,7 +9264,7 @@
       "name": "openstack_project_contexts",
       "schema": null,
       "x": 2520,
-      "y": 2250,
+      "y": 2610,
       "fields": [
         {
           "id": "field:openstack_project_contexts.id",
@@ -9536,7 +9536,7 @@
       "name": "openstack_project_credentials",
       "schema": null,
       "x": 2940,
-      "y": 2250,
+      "y": 2610,
       "fields": [
         {
           "id": "field:openstack_project_credentials.id",
@@ -10153,7 +10153,7 @@
       "name": "s3_user_import_intents",
       "schema": null,
       "x": 3360,
-      "y": 3858,
+      "y": 4218,
       "fields": [
         {
           "id": "field:s3_user_import_intents.id",
@@ -10446,7 +10446,7 @@
       "name": "s3_user_deletions",
       "schema": null,
       "x": 2940,
-      "y": 3858,
+      "y": 4218,
       "fields": [
         {
           "id": "field:s3_user_deletions.id",
@@ -10706,7 +10706,7 @@
       "name": "user_s3_users",
       "schema": null,
       "x": 2520,
-      "y": 3242,
+      "y": 3602,
       "fields": [
         {
           "id": "field:user_s3_users.id",
@@ -10914,8 +10914,8 @@
       "id": "table:s3_connections",
       "name": "s3_connections",
       "schema": null,
-      "x": 3360,
-      "y": 132,
+      "x": 2100,
+      "y": 928,
       "fields": [
         {
           "id": "field:s3_connections.id",
@@ -11597,7 +11597,7 @@
       "name": "user_s3_connections",
       "schema": null,
       "x": 2100,
-      "y": 3242,
+      "y": 3602,
       "fields": [
         {
           "id": "field:user_s3_connections.id",
@@ -11817,7 +11817,7 @@
       "name": "managed_private_accesses",
       "schema": null,
       "x": 2520,
-      "y": 1544,
+      "y": 1904,
       "fields": [
         {
           "id": "field:managed_private_accesses.id",
@@ -12928,7 +12928,7 @@
       "name": "ui_group_s3_accounts",
       "schema": null,
       "x": 2100,
-      "y": 2836,
+      "y": 3196,
       "fields": [
         {
           "id": "field:ui_group_s3_accounts.id",
@@ -13210,7 +13210,7 @@
       "name": "ui_group_s3_users",
       "schema": null,
       "x": 2940,
-      "y": 2836,
+      "y": 3196,
       "fields": [
         {
           "id": "field:ui_group_s3_users.id",
@@ -13419,7 +13419,7 @@
       "name": "ui_group_s3_connections",
       "schema": null,
       "x": 2520,
-      "y": 2836,
+      "y": 3196,
       "fields": [
         {
           "id": "field:ui_group_s3_connections.id",
@@ -13813,8 +13813,8 @@
       "id": "table:storage_allocations",
       "name": "storage_allocations",
       "schema": null,
-      "x": 2100,
-      "y": 1108,
+      "x": 3360,
+      "y": 132,
       "fields": [
         {
           "id": "field:storage_allocations.id",
@@ -14028,6 +14028,18 @@
           "createdAt": 0,
           "isPrimaryKey": false,
           "comments": null
+        },
+        {
+          "id": "unique:storage_allocations:uq_storage_allocations_endpoint_id",
+          "name": "uq_storage_allocations_endpoint_id",
+          "unique": true,
+          "fieldIds": [
+            "field:storage_allocations.storage_endpoint_id",
+            "field:storage_allocations.id"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": "SQLAlchemy UniqueConstraint"
         },
         {
           "id": "unique:storage_allocations:uq_storage_allocations_org_endpoint",
@@ -14296,7 +14308,7 @@
       "name": "storage_allocation_operations",
       "schema": null,
       "x": 3360,
-      "y": 2250,
+      "y": 2610,
       "fields": [
         {
           "id": "field:storage_allocation_operations.id",
@@ -28324,6 +28336,19 @@
       "createdAt": 0
     },
     {
+      "id": "relationship:s3_accounts.storage_endpoint_id->storage_allocations.storage_endpoint_id",
+      "name": "fk_s3_accounts_endpoint_allocation [ON DELETE RESTRICT]",
+      "sourceSchema": null,
+      "sourceTableId": "table:s3_accounts",
+      "targetSchema": null,
+      "targetTableId": "table:storage_allocations",
+      "sourceFieldId": "field:s3_accounts.storage_endpoint_id",
+      "targetFieldId": "field:storage_allocations.storage_endpoint_id",
+      "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
       "id": "relationship:s3_accounts.storage_endpoint_id->storage_endpoints.id",
       "name": "fk_s3_accounts_storage_endpoint_id_storage_endpoints_id",
       "sourceSchema": null,
@@ -28338,6 +28363,19 @@
     },
     {
       "id": "relationship:s3_accounts.storage_allocation_id->storage_allocations.id",
+      "name": "fk_s3_accounts_endpoint_allocation [ON DELETE RESTRICT]",
+      "sourceSchema": null,
+      "sourceTableId": "table:s3_accounts",
+      "targetSchema": null,
+      "targetTableId": "table:storage_allocations",
+      "sourceFieldId": "field:s3_accounts.storage_allocation_id",
+      "targetFieldId": "field:storage_allocations.id",
+      "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
+      "id": "relationship:s3_accounts.storage_allocation_id->storage_allocations.id#fk_s3_accounts_storage_allocation_id",
       "name": "fk_s3_accounts_storage_allocation_id [ON DELETE RESTRICT]",
       "sourceSchema": null,
       "sourceTableId": "table:s3_accounts",
@@ -28792,6 +28830,19 @@
       "createdAt": 0
     },
     {
+      "id": "relationship:s3_users.storage_endpoint_id->storage_allocations.storage_endpoint_id",
+      "name": "fk_s3_users_endpoint_allocation [ON DELETE RESTRICT]",
+      "sourceSchema": null,
+      "sourceTableId": "table:s3_users",
+      "targetSchema": null,
+      "targetTableId": "table:storage_allocations",
+      "sourceFieldId": "field:s3_users.storage_endpoint_id",
+      "targetFieldId": "field:storage_allocations.storage_endpoint_id",
+      "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
       "id": "relationship:s3_users.storage_endpoint_id->storage_endpoints.id",
       "name": "fk_s3_users_storage_endpoint_id_storage_endpoints_id",
       "sourceSchema": null,
@@ -28806,6 +28857,19 @@
     },
     {
       "id": "relationship:s3_users.storage_allocation_id->storage_allocations.id",
+      "name": "fk_s3_users_endpoint_allocation [ON DELETE RESTRICT]",
+      "sourceSchema": null,
+      "sourceTableId": "table:s3_users",
+      "targetSchema": null,
+      "targetTableId": "table:storage_allocations",
+      "sourceFieldId": "field:s3_users.storage_allocation_id",
+      "targetFieldId": "field:storage_allocations.id",
+      "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
+      "id": "relationship:s3_users.storage_allocation_id->storage_allocations.id#fk_s3_users_storage_allocation_id",
       "name": "fk_s3_users_storage_allocation_id [ON DELETE RESTRICT]",
       "sourceSchema": null,
       "sourceTableId": "table:s3_users",
@@ -30019,7 +30083,7 @@
       "x": 2040,
       "y": 0,
       "width": 1740,
-      "height": 4414,
+      "height": 4774,
       "color": "#0F766E",
       "order": 1
     },

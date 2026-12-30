@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     JSON,
@@ -44,6 +45,14 @@ class S3Account(Base):
             "(storage_allocation_id IS NULL AND allocated_quota_bytes IS NULL) OR "
             "(storage_allocation_id IS NOT NULL AND allocated_quota_bytes IS NOT NULL AND allocated_quota_bytes > 0)",
             name="ck_s3_accounts_allocation_quota",
+        ),
+        # An allocated account always lives on its allocation's endpoint; the
+        # NULL allocation leg leaves unmanaged accounts unconstrained.
+        ForeignKeyConstraint(
+            ("storage_endpoint_id", "storage_allocation_id"),
+            ("storage_allocations.storage_endpoint_id", "storage_allocations.id"),
+            name="fk_s3_accounts_endpoint_allocation",
+            ondelete="RESTRICT",
         ),
     )
 

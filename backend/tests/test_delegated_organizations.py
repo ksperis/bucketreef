@@ -205,23 +205,16 @@ def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db
      delegate, _provider, member, other, admin_group, protected_group) = orgs
     foreign_group = UiGroup(name="Foreign group", organization_id=b.id)
     system_group = UiGroup(name="System group", organization_id=a.id, system_key="test-managed-group")
-    endpoint = StorageEndpoint(name="Other RGW", endpoint_url="https://other.example.test")
-    db_session.add_all([foreign_group, system_group, endpoint])
-    db_session.flush()
-    stale_account = S3Account(
-        name="Stale allocation endpoint", rgw_account_id="RGW00000000000000003", rgw_user_uid="root-stale",
-        storage_endpoint_id=endpoint.id, storage_allocation_id=alloc_a.id, allocated_quota_bytes=10,
-    )
-    db_session.add(stale_account)
+    db_session.add_all([foreign_group, system_group])
     db_session.flush()
     db_session.add_all([
         UserUiGroup(user_id=member.id, group_id=protected_group.id),
         UserS3Account(user_id=member.id, account_id=account_a.id, manager_role="account_administrator"),
         UserS3User(user_id=member.id, s3_user_id=rgw_user.id, manager_access=False, browser_mode="personal_key"),
         UiGroupS3Account(group_id=protected_group.id, account_id=account_a.id, portal_role="portal_user"),
-        # Links left by older data still have to prove their organization and endpoint.
+        # Links left by older data still have to prove their organization; the
+        # allocation endpoint link itself is a database constraint.
         UserS3Account(user_id=member.id, account_id=account_b.id, manager_role="account_administrator"),
-        UserS3Account(user_id=member.id, account_id=stale_account.id, manager_role="account_administrator"),
         UiGroupS3Account(group_id=protected_group.id, account_id=account_b.id, portal_role="portal_user"),
         UserUiGroup(user_id=member.id, group_id=foreign_group.id),
         UserUiGroup(user_id=member.id, group_id=system_group.id),

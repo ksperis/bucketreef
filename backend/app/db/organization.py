@@ -30,6 +30,10 @@ class StorageAllocation(Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "storage_endpoint_id", name="uq_storage_allocations_org_endpoint"),
         UniqueConstraint("organization_id", "scope_kind", "scope_key", name="uq_storage_allocations_org_scope"),
+        # Composite key reference for the allocated-resource endpoint link: the
+        # identifier stays the primary key, the pair anchors the foreign keys
+        # that keep every allocated resource on its allocation's endpoint.
+        UniqueConstraint("storage_endpoint_id", "id", name="uq_storage_allocations_endpoint_id"),
         CheckConstraint("capacity_bytes > 0", name="ck_storage_allocations_positive_capacity"),
         CheckConstraint("scope_kind IN ('zone', 'realm')", name="ck_storage_allocations_scope_kind"),
     )

@@ -129,9 +129,7 @@ class S3AccountQueryService:
                 user_links=user_links_by_account.get(account.id, []),
                 group_links=group_links_by_account.get(account.id, []),
                 organization_scope=(
-                    organization_scopes.get(
-                        (account.storage_allocation_id, account.storage_endpoint_id)
-                    )
+                    organization_scopes.get(account.storage_allocation_id)
                     if account.storage_allocation_id is not None
                     else None
                 ),
