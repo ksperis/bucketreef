@@ -69,3 +69,8 @@ class WebhookDelivery(Base):
     created_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     updated_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     delivered_at = Column(UTCDateTime(), nullable=True)
+    # Attempt reservation: the token of the attempt allowed to write its
+    # result, and the moment that reservation expires by itself so a crashed
+    # owner cannot strand the delivery.
+    in_flight_token = Column(String, nullable=True)
+    in_flight_until = Column(UTCDateTime(), nullable=True)

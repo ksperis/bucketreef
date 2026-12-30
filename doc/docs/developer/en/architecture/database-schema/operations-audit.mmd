@@ -70,6 +70,8 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
         datetime delivered_at
+        varchar in_flight_token
+        datetime in_flight_until
     }
     bucket_migrations {
         varchar execution_auth_session_id FK

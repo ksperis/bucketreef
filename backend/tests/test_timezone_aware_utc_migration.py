@@ -92,6 +92,7 @@ POST_MIGRATION_UTC_COLUMNS = {
         "created_at",
         "updated_at",
         "delivered_at",
+        "in_flight_until",
     ),
 }
 

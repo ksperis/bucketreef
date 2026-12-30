@@ -6,13 +6,15 @@ import hashlib
 import hmac
 import logging
 import threading
+import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Optional
 
 import requests
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
@@ -32,6 +34,10 @@ logger = logging.getLogger(__name__)
 WEBHOOK_DISPATCH_OPERATION = "webhooks:dispatch"
 _TERMINAL_STATUSES = ("delivered", "failed")
 _RETRYABLE_HTTP = {408, 425, 429}
+# Extra seconds a delivery attempt reservation stays live past the HTTP
+# timeout, mirroring the dispatch lease margin. Correctness does not depend
+# on it: a late result from an expired attempt is rejected by its token.
+_IN_FLIGHT_GRACE_SECONDS = 10.0
 
 
 class WebhookDeliveryWorker:
@@ -110,6 +116,12 @@ class WebhookDeliveryWorker:
                     .where(
                         WebhookDelivery.status.in_(("pending", "retrying")),
                         WebhookDelivery.next_attempt_at <= now,
+                        # A live attempt reservation owns the delivery: skip
+                        # it instead of spending a worker on a rejected claim.
+                        or_(
+                            WebhookDelivery.in_flight_token.is_(None),
+                            WebhookDelivery.in_flight_until <= now,
+                        ),
                     )
                     .order_by(WebhookDelivery.next_attempt_at.asc(), WebhookDelivery.id.asc())
                     .limit(self._runtime.workers)
@@ -207,6 +219,12 @@ class WebhookDeliveryWorker:
             # Exiting this session scope releases the read snapshot before
             # external I/O. The response is persisted in a fresh session.
 
+        token = self._claim_attempt(delivery_id)
+        if token is None:
+            # A live reservation from another (or an earlier) attempt owns the
+            # delivery; sending a second copy would only duplicate work.
+            return
+
         try:
             response = requests.post(
                 endpoint_url,
@@ -216,10 +234,98 @@ class WebhookDeliveryWorker:
                 allow_redirects=False,
             )
         except requests.RequestException as exc:
-            self._persist_delivery_failure(delivery_id, exc)
+            self._persist_delivery_result(
+                delivery_id,
+                token,
+                lambda: self._persist_delivery_failure(delivery_id, exc, token),
+            )
             return
 
-        self._persist_delivery_response(delivery_id, response)
+        self._persist_delivery_result(
+            delivery_id,
+            token,
+            lambda: self._persist_delivery_response(delivery_id, response, token),
+        )
+
+    def _claim_attempt(self, delivery_id: int) -> str | None:
+        """Durably reserve the current attempt of a delivery before sending.
+
+        Only one attempt can hold the live reservation: a claim fails while
+        another attempt's reservation is unexpired, and an expired reservation
+        (a crashed owner or an over-long send) is reclaimed by the next claim.
+        Returns the attempt token when this caller owns the current attempt.
+        """
+        claimed_at = utcnow()
+        reserved_until = claimed_at + timedelta(
+            seconds=self._runtime.timeout_seconds + _IN_FLIGHT_GRACE_SECONDS
+        )
+        token = uuid.uuid4().hex
+
+        def claim_once(write_db: Session) -> bool:
+            updated = write_db.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status.in_(("pending", "retrying")),
+                    or_(
+                        WebhookDelivery.in_flight_token.is_(None),
+                        WebhookDelivery.in_flight_until <= claimed_at,
+                    ),
+                )
+                .values(
+                    in_flight_token=token,
+                    in_flight_until=reserved_until,
+                    updated_at=claimed_at,
+                )
+                .execution_options(synchronize_session=False)
+            ).rowcount
+            return updated == 1
+
+        with self._session_factory() as db:
+            return token if run_replayable_db_unit(db, claim_once) else None
+
+    def _persist_delivery_result(
+        self,
+        delivery_id: int,
+        token: str,
+        persist: Callable[[], None],
+    ) -> None:
+        """Persist one attempt result and release the reservation on failure.
+
+        A failed result write must not strand the delivery behind a live
+        reservation: the release restores the pending/retrying state for the
+        next dispatch. If the release itself fails, the reservation expires by
+        itself and the delivery is retried after the grace window.
+        """
+        try:
+            persist()
+        except BaseException:
+            try:
+                self._release_attempt(delivery_id, token)
+            except Exception:
+                logger.exception("Failed to release the webhook delivery attempt reservation")
+            raise
+
+    def _release_attempt(self, delivery_id: int, token: str) -> None:
+        released_at = utcnow()
+
+        def release_once(write_db: Session) -> None:
+            write_db.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.in_flight_token == token,
+                )
+                .values(
+                    in_flight_token=None,
+                    in_flight_until=None,
+                    updated_at=released_at,
+                )
+                .execution_options(synchronize_session=False)
+            )
+
+        with self._session_factory() as db:
+            run_replayable_db_unit(db, release_once)
 
     def _persist_terminal_failure_in_session(
         self,
@@ -237,27 +343,45 @@ class WebhookDeliveryWorker:
 
         run_replayable_db_unit(db, persist)
 
-    def _persist_delivery_failure(self, delivery_id: int, error: object) -> None:
+    def _persist_delivery_failure(self, delivery_id: int, error: object, token: str) -> None:
         persisted_at = utcnow()
         with self._session_factory() as db:
             def persist(write_db: Session) -> None:
                 delivery = write_db.get(WebhookDelivery, delivery_id)
-                if delivery is None or delivery.status not in {"pending", "retrying"}:
+                if not self._is_current_attempt(delivery, token):
                     return
                 self._retry_or_fail(delivery, error=error, now=persisted_at)
+                self._clear_reservation(delivery)
 
             run_replayable_db_unit(db, persist)
 
-    def _persist_delivery_response(self, delivery_id: int, response: object) -> None:
+    def _persist_delivery_response(self, delivery_id: int, response: object, token: str) -> None:
         persisted_at = utcnow()
         with self._session_factory() as db:
             def persist(write_db: Session) -> None:
                 delivery = write_db.get(WebhookDelivery, delivery_id)
-                if delivery is None or delivery.status not in {"pending", "retrying"}:
+                if not self._is_current_attempt(delivery, token):
                     return
                 self._apply_delivery_response(delivery, response, now=persisted_at)
+                self._clear_reservation(delivery)
 
             run_replayable_db_unit(db, persist)
+
+    @staticmethod
+    def _is_current_attempt(delivery: WebhookDelivery | None, token: str) -> bool:
+        # Only the attempt holding the live reservation may write its result:
+        # a late result from an expired or replaced attempt is dropped instead
+        # of overwriting the newer outcome.
+        return (
+            delivery is not None
+            and delivery.status in {"pending", "retrying"}
+            and delivery.in_flight_token == token
+        )
+
+    @staticmethod
+    def _clear_reservation(delivery: WebhookDelivery) -> None:
+        delivery.in_flight_token = None
+        delivery.in_flight_until = None
 
     def _retry_or_fail(
         self,

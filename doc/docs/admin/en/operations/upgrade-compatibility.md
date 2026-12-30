@@ -1,5 +1,16 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Webhook attempt reservation
+
+Apply `0308_webhook_attempt_reservation` with the matching backend. The migration
+adds two nullable columns to `webhook_deliveries` (`in_flight_token`,
+`in_flight_until`) that let the dispatcher durably reserve the current delivery
+attempt before the outbound request and reject a late result from an expired or
+replaced attempt. Existing rows stay claimable with no reservation, so no data
+rewrite is required and the documented at-least-once delivery contract, the
+stable `X-BucketReef-Delivery` identifier, and the receiver-facing wire format
+are unchanged. Downgrade drops the two columns.
+
 ## Allocation endpoint link
 
 Apply `0307_allocation_endpoint_link` with the matching backend. The migration

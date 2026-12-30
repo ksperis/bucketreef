@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import ast
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 import hashlib
 import hmac
 import ipaddress
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -835,14 +836,17 @@ def test_worker_posts_without_transaction_and_busy_persistence_does_not_repost(
 
     monkeypatch.setattr("app.services.webhook_worker.requests.post", post)
 
+    # The first matching statement is the attempt claim; the busy snapshot
+    # lands on the response persistence and replays without reposting.
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
         "UPDATE webhook_deliveries",
+        occurrence=2,
     ) as matching_statements:
         worker._deliver_one(delivery.id)
 
     assert post_calls == 1
-    assert len(matching_statements) == 2
+    assert len(matching_statements) == 3
     db_session.rollback()
     persisted = db_session.get(WebhookDelivery, delivery.id)
     assert persisted.status == "delivered"
@@ -876,7 +880,9 @@ def test_worker_commit_failure_rolls_back_and_leaves_delivery_retriable(
 
     with patch("app.services.webhook_worker.requests.post") as post:
         post.return_value = SimpleNamespace(status_code=204, headers={})
-        with fail_next_transaction_commit(db_session):
+        # The first commit is the attempt claim; the failed one is the
+        # response persistence, which must leave the delivery retriable.
+        with fail_next_transaction_commit(db_session, occurrence=2):
             with pytest.raises(RuntimeError, match="commit failed"):
                 worker._deliver_one(delivery.id)
 
@@ -1003,6 +1009,9 @@ def test_worker_retries_429_with_retry_after_then_fails_at_attempt_limit(db_sess
     assert retrying.status == "retrying"
     assert retrying.attempt_count == 1
     assert retrying.next_attempt_at >= before + timedelta(seconds=119)
+    # The retry transition releases the attempt reservation.
+    assert retrying.in_flight_token is None
+    assert retrying.in_flight_until is None
 
     with patch("app.services.webhook_worker.requests.post") as post:
         post.return_value = SimpleNamespace(status_code=503, headers={})
@@ -1014,6 +1023,8 @@ def test_worker_retries_429_with_retry_after_then_fails_at_attempt_limit(db_sess
     assert failed.status == "failed"
     assert failed.attempt_count == 2
     assert failed.last_http_status == 503
+    assert failed.in_flight_token is None
+    assert failed.in_flight_until is None
 
 
 def test_worker_dispatches_delivery_persisted_before_worker_creation(db_session, monkeypatch):
@@ -1037,6 +1048,161 @@ def test_worker_dispatches_delivery_persisted_before_worker_creation(db_session,
     ).one()
     assert delivery.status == "delivered"
     assert delivery.attempt_count == 1
+
+
+class _SimulatedClock:
+    """A controllable ``utcnow`` replacement for the reservation window."""
+
+    def __init__(self, start: datetime) -> None:
+        self.current = start
+
+    def __call__(self) -> datetime:
+        return self.current
+
+    def advance(self, seconds: float) -> None:
+        self.current = self.current + timedelta(seconds=seconds)
+
+
+def test_worker_reservation_blocks_a_second_concurrent_attempt(db_session, monkeypatch):
+    _create_endpoint(db_session, monkeypatch, name="in-flight", event_types=["audit.admin.update_ui_user"])
+    delivery_id = WebhookEventPublisher(db_session).publish_event(
+        event_type="audit.admin.update_ui_user",
+        data={},
+        commit=True,
+    )[0]
+    delivery = db_session.scalars(
+        select(WebhookDelivery).where(WebhookDelivery.delivery_id == delivery_id)
+    ).one()
+    session_factory = sessionmaker(bind=db_session.get_bind())
+    worker_a = WebhookDeliveryWorker(session_factory)
+    worker_b = WebhookDeliveryWorker(session_factory)
+    monkeypatch.setattr(
+        "app.services.webhook_worker.validate_webhook_target_url",
+        lambda *_args, **_kwargs: None,
+    )
+    entered = threading.Event()
+    release = threading.Event()
+    post_calls = 0
+
+    def slow_post(*_args, **_kwargs):
+        nonlocal post_calls
+        post_calls += 1
+        entered.set()
+        assert release.wait(timeout=10)
+        return SimpleNamespace(status_code=204, headers={})
+
+    monkeypatch.setattr("app.services.webhook_worker.requests.post", slow_post)
+    owner = threading.Thread(target=worker_a._deliver_one, args=(delivery.id,))
+    owner.start()
+    assert entered.wait(timeout=10)
+    try:
+        # The first attempt holds the live reservation: the second owner does
+        # not send a duplicate copy while it is unexpired.
+        worker_b._deliver_one(delivery.id)
+        assert post_calls == 1
+    finally:
+        release.set()
+        owner.join(timeout=10)
+    assert not owner.is_alive()
+
+    db_session.rollback()
+    persisted = db_session.get(WebhookDelivery, delivery.id)
+    assert persisted.status == "delivered"
+    assert persisted.attempt_count == 1
+    assert persisted.in_flight_token is None
+    assert persisted.in_flight_until is None
+
+
+def test_late_attempt_result_cannot_overwrite_a_newer_outcome(db_session, monkeypatch):
+    _create_endpoint(db_session, monkeypatch, name="stale-attempt", event_types=["audit.admin.update_ui_user"])
+    delivery_id = WebhookEventPublisher(db_session).publish_event(
+        event_type="audit.admin.update_ui_user",
+        data={},
+        commit=True,
+    )[0]
+    delivery = db_session.scalars(
+        select(WebhookDelivery).where(WebhookDelivery.delivery_id == delivery_id)
+    ).one()
+    session_factory = sessionmaker(bind=db_session.get_bind())
+    clock = _SimulatedClock(utcnow())
+    monkeypatch.setattr("app.services.webhook_worker.utcnow", clock)
+    worker_a = WebhookDeliveryWorker(session_factory)
+    worker_b = WebhookDeliveryWorker(session_factory)
+    monkeypatch.setattr(
+        "app.services.webhook_worker.validate_webhook_target_url",
+        lambda *_args, **_kwargs: None,
+    )
+
+    # The first owner reserves the attempt and sends, then stalls before
+    # persisting its 503 outcome.
+    token_a = worker_a._claim_attempt(delivery.id)
+    assert token_a is not None
+    late_response = SimpleNamespace(status_code=503, headers={})
+    clock.advance(worker_a._runtime.timeout_seconds + 11)
+
+    # The reservation expired: a second worker takes over and delivers.
+    with patch("app.services.webhook_worker.requests.post") as post:
+        post.return_value = SimpleNamespace(status_code=204, headers={})
+        worker_b._deliver_one(delivery.id)
+    assert post.call_count == 1
+
+    # The stalled attempt finally wakes up: its late results must be dropped
+    # instead of retrying or failing an already delivered delivery.
+    worker_a._persist_delivery_response(delivery.id, late_response, token_a)
+    worker_a._persist_delivery_failure(
+        delivery.id, requests.RequestException("late failure"), token_a
+    )
+
+    db_session.rollback()
+    persisted = db_session.get(WebhookDelivery, delivery.id)
+    assert persisted.status == "delivered"
+    assert persisted.attempt_count == 1
+    assert persisted.last_http_status == 204
+    assert persisted.in_flight_token is None
+
+
+def test_expired_reservation_lets_a_new_worker_redeliver_after_a_crash(db_session, monkeypatch):
+    _create_endpoint(db_session, monkeypatch, name="crashed-attempt", event_types=["audit.admin.update_ui_user"])
+    delivery_id = WebhookEventPublisher(db_session).publish_event(
+        event_type="audit.admin.update_ui_user",
+        data={},
+        commit=True,
+    )[0]
+    delivery = db_session.scalars(
+        select(WebhookDelivery).where(WebhookDelivery.delivery_id == delivery_id)
+    ).one()
+    session_factory = sessionmaker(bind=db_session.get_bind())
+    clock = _SimulatedClock(utcnow())
+    monkeypatch.setattr("app.services.webhook_worker.utcnow", clock)
+    crashed = WebhookDeliveryWorker(session_factory)
+    monkeypatch.setattr(
+        "app.services.webhook_worker.validate_webhook_target_url",
+        lambda *_args, **_kwargs: None,
+    )
+
+    # The crashed owner reserved the attempt and sent, but died before
+    # persisting the outcome.
+    token_a = crashed._claim_attempt(delivery.id)
+    assert token_a is not None
+    recovery = WebhookDeliveryWorker(session_factory)
+    assert recovery._dispatch_due() is False
+
+    clock.advance(crashed._runtime.timeout_seconds + 11)
+    with patch("app.services.webhook_worker.requests.post") as post:
+        post.return_value = SimpleNamespace(status_code=200, headers={})
+        assert recovery._dispatch_due() is True
+    assert post.call_count == 1
+
+    # The dead owner's stale token no longer matches anything.
+    crashed._persist_delivery_response(
+        delivery.id, SimpleNamespace(status_code=503, headers={}), token_a
+    )
+
+    db_session.rollback()
+    persisted = db_session.get(WebhookDelivery, delivery.id)
+    assert persisted.status == "delivered"
+    assert persisted.attempt_count == 1
+    assert persisted.in_flight_token is None
 
 
 def test_global_webhook_lease_allows_only_one_dispatch_owner(db_session):

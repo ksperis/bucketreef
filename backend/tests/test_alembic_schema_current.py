@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0308_webhook_attempt_reservation",
     "0307_allocation_endpoint_link",
     "0306_canonical_user_emails",
     "0305_app_settings_revision",
