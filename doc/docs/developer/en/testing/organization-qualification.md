@@ -21,7 +21,8 @@ Run the API, migration, ledger and runtime checks from `backend/`:
 
 ```sh
 .venv/bin/python -m pytest \
-  tests/test_database_initialization.py tests/test_organization_access.py \
+  tests/test_alembic_schema_current.py tests/test_database_initialization.py \
+  tests/test_organization_access.py \
   tests/test_admin_organizations.py tests/test_delegated_organizations.py \
   tests/test_storage_allocation.py tests/test_runtime_surface_gating.py
 ```
@@ -34,7 +35,7 @@ with that setting. For an upgrade and restore exercise, use the existing
 restored DB and original key ring preserve grants, allocated quotas and any
 pending reservation, without changing RGW.
 
-From `frontend/`, run `npm run check:ci`, `npm test` and `npm run ui:agent:check`.
+From `frontend/`, run `npm run check` and `npm run ui:agent:check`.
 The authenticated Admin suite creates an organization, then separately
 switches a user between two delegated organizations, creates a group, checks
 the report and audit, and rejects an ungranted deep link.

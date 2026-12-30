@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0303_allocation_operation_origin",
     "0302_derive_allocation_reservations",
     "0301_feature_overrides_json",
     "0300_unify_ui_assets",
@@ -250,8 +251,8 @@ def test_alembic_exposes_single_head_after_rejoined_merge():
     )
 
 
-def test_allocation_reservations_follow_operation_state_after_migration(tmp_path):
-    database_url = f"sqlite:///{tmp_path / 'allocation-reservations.sqlite'}"
+def test_allocation_migrations_preserve_reservations_and_request_scope(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'allocation-operations.sqlite'}"
     previous_revision = "0301_feature_overrides_json"
     config = _alembic_config()
     config.attributes["database_url_override"] = database_url
@@ -265,6 +266,15 @@ def test_allocation_reservations_follow_operation_state_after_migration(tmp_path
         ("delete", "applying", 100, None, 0),
         ("quota", "confirmed", 100, 200, 0),
         ("provision", "failed", None, 150, 0),
+    ]
+    fingerprints = [
+        (None, False, None),
+        ("org:" + "a" * 60, True, "a" * 60),
+        ("org:", True, None),
+        (None, False, None),
+        ("org:", True, None),
+        (None, False, None),
+        ("b" * 64, False, "b" * 64),
     ]
     try:
         with engine.begin() as bind:
@@ -280,10 +290,12 @@ def test_allocation_reservations_follow_operation_state_after_migration(tmp_path
             insert("organizations", id=1, name="Allocation test", is_active=True, created_at=now, updated_at=now)
             insert("storage_allocations", id=1, organization_id=1, storage_endpoint_id=1,
                    scope_kind="zone", scope_key="zone-a", capacity_bytes=1000, created_at=now, updated_at=now)
-            for index, (action, state, expected, target, reserved) in enumerate(operations, 1):
+            for index, (operation, (legacy, _, _)) in enumerate(zip(operations, fingerprints, strict=True), 1):
+                action, state, expected, target, reserved = operation
                 insert("storage_allocation_operations", id=f"00000000-0000-0000-0000-{index:012d}",
                        allocation_id=1, action=action, state=state, expected_bytes=expected,
                        target_bytes=target, reserved_bytes=reserved,
+                       request_fingerprint=legacy,
                        resource_kind="s3_user", rgw_identifier=f"user-{index}", rgw_tenant="",
                        created_at=now, updated_at=now)
             bind.execute(sa.text("UPDATE storage_allocation_operations SET reserved_bytes = 101 WHERE state = 'reserved'"))
@@ -302,15 +314,18 @@ def test_allocation_reservations_follow_operation_state_after_migration(tmp_path
                 column["name"] for column in sa.inspect(bind).get_columns("storage_allocation_operations")
             }
             assert bind.exec_driver_sql("PRAGMA foreign_key_check").all() == []
-            records = db.scalars(sa.select(StorageAllocationOperation).order_by(StorageAllocationOperation.id))
+            records = list(db.scalars(sa.select(StorageAllocationOperation).order_by(StorageAllocationOperation.id)))
             assert [AllocationOperationOut.model_validate(row).reserved_bytes for row in records] == expected_reservations
+            assert [(row.delegated, row.request_fingerprint) for row in records] == [
+                (delegated, fingerprint) for _, delegated, fingerprint in fingerprints
+            ]
 
         command.downgrade(config, previous_revision)
         with engine.connect() as bind:
             assert bind.execute(sa.text(
-                "SELECT action, state, expected_bytes, target_bytes, reserved_bytes "
+                "SELECT action, state, expected_bytes, target_bytes, reserved_bytes, request_fingerprint "
                 "FROM storage_allocation_operations ORDER BY id"
-            )).all() == operations
+            )).all() == [(*operation, legacy) for operation, (legacy, _, _) in zip(operations, fingerprints, strict=True)]
     finally:
         engine.dispose()
 

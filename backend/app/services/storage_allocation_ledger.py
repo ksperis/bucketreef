@@ -21,7 +21,6 @@ from app.utils.rgw_payloads import split_rgw_tenant_uid
 
 ResourceKind = Literal["account", "s3_user"]
 AllocationAction = Literal["attach", "provision", "quota", "delete"]
-DELEGATED_REQUEST_PREFIX = "org:"
 _RESOURCE_MODELS = {"account": S3Account, "s3_user": S3User}
 
 
@@ -48,6 +47,7 @@ class AllocationOperationRequest:
     rgw_identifier: str | None = None
     rgw_tenant: str = ""
     request_fingerprint: str | None = None
+    delegated: bool = False
 
 
 def lock_storage_allocation(db: Session, allocation_id: int) -> StorageAllocation:
@@ -116,6 +116,7 @@ def _same_operation(operation: StorageAllocationOperation, request: AllocationOp
         and operation.resource_kind == request.kind
         and operation.action == request.action
         and operation.target_bytes == request.target_bytes
+        and operation.delegated == request.delegated
         and operation.request_fingerprint == request.request_fingerprint
         and (
             operation.rgw_tenant == request.rgw_tenant
@@ -205,6 +206,7 @@ def reserve_allocation_operation(db: Session, request: AllocationOperationReques
             resource_kind=request.kind, resource_id=request.resource_id, rgw_identifier=identifier,
             rgw_tenant=tenant, action=request.action, state="reserved", expected_bytes=expected,
             target_bytes=request.target_bytes, request_fingerprint=request.request_fingerprint,
+            delegated=request.delegated,
         ))
         return operation_id
 

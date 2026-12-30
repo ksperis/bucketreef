@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import relationship
 
 from app.core.domain_enums import ALLOCATION_PENDING_STATES
@@ -93,6 +93,7 @@ class StorageAllocationOperation(Base):
     rgw_tenant = Column(String, nullable=False)
     action = Column(String(12), nullable=False)
     state = Column(String(12), nullable=False)
+    delegated = Column(Boolean, nullable=False, default=False, server_default=false())
     request_fingerprint = Column(String(64), nullable=True)
     expected_bytes = Column(BigInteger, nullable=True)
     target_bytes = Column(BigInteger, nullable=True)

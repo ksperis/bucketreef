@@ -16,7 +16,7 @@ from app.services.managed_resource_naming import managed_s3_user_uid
 from app.services.s3_account_provisioning_service import S3AccountProvisioningService
 from app.services.s3_user_provisioning_service import S3UserProvisioningService
 from app.services.storage_allocation_ledger import (
-    DELEGATED_REQUEST_PREFIX, AllocationOperationRequest, claim_allocation_operation, get_allocation_operation,
+    AllocationOperationRequest, claim_allocation_operation, get_allocation_operation,
     record_allocation_failure, reserve_allocation_operation,
 )
 from app.services.storage_allocation_quota_service import (
@@ -51,17 +51,18 @@ class StorageAllocationProvisioningService:
             identifier = managed_s3_user_uid()
         fingerprint = sha256(payload.model_dump_json().encode("utf-8")).hexdigest()
         if delegated:
-            fingerprint = DELEGATED_REQUEST_PREFIX + fingerprint[:64 - len(DELEGATED_REQUEST_PREFIX)]
+            # Keep the recorded fingerprint of existing delegated provisioning requests.
+            fingerprint = fingerprint[:60]
         request = AllocationOperationRequest(
             id=request_id, allocation_id=allocation_id, actor_id=actor_id,
             kind="account" if is_account else "s3_user", action="provision",
             target_bytes=payload.quota_max_size_bytes, rgw_identifier=identifier, rgw_tenant=payload.rgw_tenant,
-            request_fingerprint=fingerprint,
+            request_fingerprint=fingerprint, delegated=delegated,
         )
         operation_id = reserve_allocation_operation(self.db, request)
 
         def authorize(db, allocation, operation):
-            authorize_allocation_operation(db, allocation, operation, delegated=delegated)
+            authorize_allocation_operation(db, allocation, operation)
             if not allocation.organization.is_active:
                 raise ValueError("The organization is inactive.")
             settings = load_app_settings_for_db(db).general

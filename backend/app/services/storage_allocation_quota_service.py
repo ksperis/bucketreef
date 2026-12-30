@@ -23,7 +23,7 @@ from app.services.s3_account_rgw_context_service import S3AccountRgwContextServi
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.services.storage_allocation_guards import hold_rgw_identity_mutation
 from app.services.storage_allocation_ledger import (
-    DELEGATED_REQUEST_PREFIX, AllocationAction, AllocationOperationRequest, ResourceKind, claim_allocation_operation,
+    AllocationAction, AllocationOperationRequest, ResourceKind, claim_allocation_operation,
     finish_allocation_operation, get_allocation_operation, record_allocation_failure, reserve_allocation_operation,
 )
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
@@ -149,9 +149,9 @@ def require_allocation_actor(
 
 
 def authorize_allocation_operation(
-    db: Session, allocation: StorageAllocation, operation: StorageAllocationOperation, *, delegated: bool = False,
+    db: Session, allocation: StorageAllocation, operation: StorageAllocationOperation,
 ) -> None:
-    require_allocation_actor(db, allocation, operation.requested_by_user_id, operation.action, delegated=delegated)
+    require_allocation_actor(db, allocation, operation.requested_by_user_id, operation.action, delegated=operation.delegated)
 
 
 def revalidate_before_native_write(
@@ -269,10 +269,9 @@ class StorageAllocationQuotaService:
         self, *, allocation_id: int, kind: ResourceKind, resource_id: int,
         target_bytes: int, actor_id: int, request_id: UUID, delegated: bool = False,
     ) -> StorageAllocationOperation:
-        fingerprint = DELEGATED_REQUEST_PREFIX if delegated else None
         request = AllocationOperationRequest(
             request_id, allocation_id, actor_id, kind, "quota", target_bytes, resource_id,
-            request_fingerprint=fingerprint,
+            delegated=delegated,
         )
         allocation = self.db.get(StorageAllocation, allocation_id)
         if allocation is None:
@@ -280,10 +279,7 @@ class StorageAllocationQuotaService:
         require_allocation_actor(self.db, allocation, actor_id, "quota", delegated=delegated)
         operation_id = reserve_allocation_operation(self.db, request)
 
-        def authorize(db: Session, allocation: StorageAllocation, operation: StorageAllocationOperation) -> None:
-            authorize_allocation_operation(db, allocation, operation, delegated=delegated)
-
-        if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize):
+        if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize_allocation_operation):
             return get_allocation_operation(self.db, allocation_id, operation_id)
 
         operation = get_allocation_operation(self.db, allocation_id, operation_id)
@@ -298,7 +294,7 @@ class StorageAllocationQuotaService:
             if current is None or target_bytes < current:
                 native.verify_usage_for_reduction(target_bytes)
             if delegated:
-                revalidate_before_native_write(self.db, allocation_id, operation_id, authorize)
+                revalidate_before_native_write(self.db, allocation_id, operation_id, authorize_allocation_operation)
             if target_bytes != current:
                 effect_possible = True
                 native.write(target_bytes)

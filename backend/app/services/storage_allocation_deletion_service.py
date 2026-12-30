@@ -12,11 +12,11 @@ from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, req
 from app.services.s3_accounts_service import S3AccountsService
 from app.services.s3_users_service import S3UsersService
 from app.services.storage_allocation_ledger import (
-    DELEGATED_REQUEST_PREFIX, AllocationOperationRequest, ResourceKind, claim_allocation_operation,
+    AllocationOperationRequest, ResourceKind, claim_allocation_operation,
     finish_allocation_operation, get_allocation_operation, record_allocation_failure, reserve_allocation_operation,
 )
 from app.services.storage_allocation_quota_service import (
-    NativeAllocationQuota, prepare_native_allocation_target, require_allocation_actor,
+    NativeAllocationQuota, authorize_allocation_operation, prepare_native_allocation_target, require_allocation_actor,
 )
 
 
@@ -34,13 +34,10 @@ class StorageAllocationDeletionService:
         require_allocation_actor(self.db, allocation, actor_id, "delete", delegated=delegated)
         operation_id = reserve_allocation_operation(self.db, AllocationOperationRequest(
             request_id, allocation_id, actor_id, kind, "delete", None, resource_id,
-            request_fingerprint=DELEGATED_REQUEST_PREFIX if delegated else None,
+            delegated=delegated,
         ))
 
-        def revalidate(write_db, _allocation, operation):
-            require_allocation_actor(write_db, _allocation, operation.requested_by_user_id, "delete", delegated=delegated)
-
-        if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=revalidate):
+        if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize_allocation_operation):
             return get_allocation_operation(self.db, allocation_id, operation_id)
 
         effect_possible = False

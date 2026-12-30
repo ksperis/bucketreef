@@ -429,6 +429,30 @@ def test_delegated_deletion_requires_grant_scope_confirmation_and_step_up(client
     assert client.post(delete_url, headers=member_headers, json=body).status_code == 404
 
 
+def test_operation_receipt_requires_a_delegated_request_by_the_current_actor(client, db_session, orgs):
+    a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, _rgw_user, delegate, provider, *_rest = orgs
+    own_receipt = str(uuid4())
+    provider_receipt = str(uuid4())
+    other_receipt = str(uuid4())
+    for operation_id, actor, delegated in (
+        (own_receipt, delegate, True),
+        (provider_receipt, delegate, False),
+        (other_receipt, provider, True),
+    ):
+        db_session.add(StorageAllocationOperation(
+            id=operation_id, allocation_id=alloc_a.id, requested_by_user_id=actor.id,
+            resource_kind="account", resource_id=account.id, rgw_identifier=account.rgw_account_id,
+            rgw_tenant=account.rgw_tenant, action="quota", state="confirmed", delegated=delegated,
+            target_bytes=account.allocated_quota_bytes,
+        ))
+    db_session.commit()
+    headers = _session(client, db_session, delegate)
+    receipts_url = f"/api/organizations/{a.id}/allocations/{alloc_a.id}/operations"
+    assert client.get(f"{receipts_url}/{own_receipt}", headers=headers).status_code == 200
+    assert client.get(f"{receipts_url}/{provider_receipt}", headers=headers).status_code == 404
+    assert client.get(f"{receipts_url}/{other_receipt}", headers=headers).status_code == 404
+
+
 @pytest.mark.parametrize("lost_reply", [False, True], ids=["confirmed", "uncertain"])
 def test_delegated_deletion_verifies_native_removal_and_releases_capacity(
     client, db_session, orgs, monkeypatch, lost_reply,
@@ -490,7 +514,7 @@ def test_delegated_deletion_verifies_native_removal_and_releases_capacity(
 
     assert result["state"] == "confirmed" and result["action"] == "delete"
     operation = db_session.get(StorageAllocationOperation, request_id)
-    assert operation.request_fingerprint == deletion_service.DELEGATED_REQUEST_PREFIX
+    assert operation.delegated is True and operation.request_fingerprint is None
     assert db_session.get(S3Account, account.id) is None
     assert allocation_budget(db_session, alloc_a).assigned_bytes == rgw_user.allocated_quota_bytes
 

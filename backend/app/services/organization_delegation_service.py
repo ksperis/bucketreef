@@ -37,7 +37,6 @@ from app.services.portal_role_sync import (
     require_portal_for_promotion,
 )
 from app.services.s3_account_repository import S3AccountRepository
-from app.services.storage_allocation_ledger import DELEGATED_REQUEST_PREFIX
 from app.services.ui_groups_service import UiGroupsService
 from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
@@ -126,7 +125,7 @@ class OrganizationDelegationService:
             StorageAllocationOperation.id == str(operation_id),
             StorageAllocationOperation.allocation_id == allocation_id,
             StorageAllocationOperation.requested_by_user_id == self.actor_id,
-            StorageAllocationOperation.request_fingerprint.startswith(DELEGATED_REQUEST_PREFIX),
+            StorageAllocationOperation.delegated.is_(True),
         ))
         if operation is None:
             raise ResourceNotFoundError("Allocation operation not found.")

@@ -1,5 +1,12 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Allocation operation origin
+
+Apply `0303_allocation_operation_origin` with the matching backend. The migration
+stores whether an operation originated from a delegation in a dedicated column.
+It preserves the requester, scope, and payload fingerprint of existing operations.
+The API is unchanged. Downgrade restores the prior `org:` markers.
+
 ## Allocation reservations
 
 Stop older backends and schedulers before applying
