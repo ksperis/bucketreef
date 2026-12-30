@@ -84,6 +84,14 @@ def test_ceph_functional_job_is_a_self_sufficed_dind_matrix_over_postgresql():
     assert job['timeout'] == '90m'
 
 
+def test_ceph_matrix_members_are_serialized_by_a_shared_resource_group():
+    config = render({**select('qualify', None), 'sha': 'a' * 40, 'parent_id': 10})
+    # The heavy multisite labs run one at a time: every matrix member and any
+    # concurrent pipeline queues on a single project-wide resource group
+    # instead of contending for the shared protected runner.
+    assert config['ceph-functional-tests']['resource_group'] == 'ceph-functional-lab'
+
+
 def test_ceph_release_name_lock_matches_the_compatibility_file():
     compat = yaml.safe_load((ROOT / 'ops/ci/ceph-compat.yml').read_text())
     assert list(CEPH_RELEASES) == [release['version'] for release in compat['releases']]

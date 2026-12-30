@@ -370,6 +370,7 @@ ceph-functional-tests:
   environment:
     name: ci-ceph
     action: verify
+  resource_group: ceph-functional-lab
 build-backend:
   extends: .multiarch-build
   variables:

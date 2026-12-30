@@ -131,7 +131,9 @@ Ceph is mandatory whenever selected. The functional suite runs as a self-contain
 DinD matrix: one job member per qualified Ceph release in `ops/ci/ceph-compat.yml`
 (digest-pinned images), each bootstrapping its own two-zone multisite topology
 inside the job with per-run generated credentials. No external lab is contacted
-and no lab configuration can be missing. The central
+and no lab configuration can be missing. The members share the
+`ceph-functional-lab` resource group, so the heavy multisite labs run one at a
+time instead of contending for the shared protected runner. The central
 `test_account_bucket_object_flow` must exist and pass; a skipped core
 is a failure. Optional-capability skips remain governed by the documented Ceph
 suite and appear in JUnit and the skip summary. See the suite's README for the
