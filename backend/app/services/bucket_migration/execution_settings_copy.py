@@ -266,6 +266,12 @@ class _BucketSettingsCopyRunner:
             self.source_bucket,
             self.source_execution_context,
         )
+        if not logging.enabled:
+            # Migration destinations are created fresh, so they cannot have
+            # logging enabled; the no-op "disable" write is skipped because
+            # some RGW releases reject PutBucketLogging outright (upstream
+            # Squid 19.2.x answers 405 MethodNotAllowed).
+            return
         self.service._configuration.set_bucket_logging(
             self.target_bucket,
             self.target_execution_context,
