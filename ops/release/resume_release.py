@@ -12,6 +12,7 @@ import zipfile
 import distribution as dist
 import candidate_registry
 from gitlab_api import GitLabAPI, successful_jobs
+from plan import can_publish
 from release_notes import version_tuple
 
 
@@ -29,8 +30,8 @@ def load_source(api):
         raise ValueError("RELEASE_RECOVERY_PIPELINE_ID must be a positive integer")
     pipeline_id = int(os.environ["RELEASE_RECOVERY_PIPELINE_ID"])
     pipeline = api.get(f"pipelines/{pipeline_id}")
-    if pipeline["ref"] != "main" or pipeline["source"] != "parent_pipeline":
-        raise ValueError("Recovery requires a main release child pipeline")
+    if not can_publish(version, pipeline["ref"]) or pipeline["source"] != "parent_pipeline":
+        raise ValueError("Recovery requires a main or release/X.Y release child pipeline")
     sha = pipeline["sha"]
     ready_job = successful_jobs(api.jobs(pipeline_id), ["release-ready"], sha)["release-ready"]
     proof = json.loads(source_artifact(api, ready_job, "distribution-ready.json"))
@@ -82,7 +83,7 @@ def finalize():
     current = int(os.environ["CI_PIPELINE_ID"])
     pipeline = api.get(f"pipelines/{current}")
     plan = dist.read("ci-plan.json")
-    if (pipeline["sha"] != os.environ["CI_COMMIT_SHA"] or pipeline["ref"] != "main"
+    if (pipeline["sha"] != os.environ["CI_COMMIT_SHA"] or not can_publish(expected["version"], pipeline["ref"])
             or pipeline["source"] != "parent_pipeline" or plan.get("profile") != "resume-release"
             or plan.get("sha") != pipeline["sha"] or plan.get("recovery_version") != expected["version"]
             or plan.get("recovery_pipeline_id") != expected["source_pipeline_id"]

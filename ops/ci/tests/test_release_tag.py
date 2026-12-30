@@ -13,25 +13,27 @@ import tag as release_tag
 SHA = "a" * 40
 OTHER = "b" * 40
 VERSION = "0.2.7"
-TAG = f"v{VERSION}"
-TAG_REF = f"refs/tags/{TAG}"
 
 
 class FakeGit:
-    def __init__(self, *, github_main=SHA, gitlab_main=SHA, github_tag=None, gitlab_tag=None):
+    def __init__(self, *, branch="main", github_main=SHA, gitlab_main=SHA, github_tag=None, gitlab_tag=None, version=VERSION):
+        self.branch = branch
+        self.version = version
+        self.tag_ref = f"refs/tags/v{version}"
         self.local_tag = None
         self.remote = {
-            "github": {"refs/heads/main": github_main, TAG_REF: github_tag},
-            "gitlab": {"refs/heads/main": gitlab_main, TAG_REF: gitlab_tag},
+            "github": {f"refs/heads/{branch}": github_main, self.tag_ref: github_tag},
+            "gitlab": {f"refs/heads/{branch}": gitlab_main, self.tag_ref: gitlab_tag},
         }
         self.pushes = []
 
     def __call__(self, *args, root=ROOT, check=True):
         if args == ("branch", "--show-current"):
-            return "main"
+            return self.branch
         if args == ("rev-parse", "HEAD"):
             return SHA
-        if args == ("rev-parse", "--verify", f"{TAG}^{{commit}}"):
+        if args[:2] == ("rev-parse", "--verify"):
+            assert args[2] == f"v{self.version}^{{commit}}"
             return self.local_tag or ""
         if args[:4] == ("diff", "--name-only", "HEAD", "--"):
             return ""
@@ -40,13 +42,13 @@ class FakeGit:
             value = self.remote[remote].get(ref)
             return f"{value}\t{ref}" if value else ""
         if args[0] == "tag":
-            assert args == ("tag", TAG, SHA)
+            assert args == ("tag", f"v{self.version}", SHA)
             self.local_tag = SHA
             return ""
         if args[0] == "push":
             remote = args[1]
-            assert args[2] == f"{TAG_REF}:{TAG_REF}"
-            self.remote[remote][TAG_REF] = self.local_tag
+            assert args[2] == f"{self.tag_ref}:{self.tag_ref}"
+            self.remote[remote][self.tag_ref] = self.local_tag
             self.pushes.append(remote)
             return ""
         raise AssertionError(args)
@@ -92,4 +94,30 @@ def test_tag_refuses_unsynchronized_main(monkeypatch):
 
     with pytest.raises(RuntimeError, match="HEAD must match main"):
         release_tag.tag(VERSION)
+    assert fake.pushes == []
+
+
+def test_tag_accepts_the_maintenance_branch_of_its_series(monkeypatch):
+    fake = FakeGit(branch="release/0.4", version="0.4.3")
+    prepare(monkeypatch, fake)
+
+    assert release_tag.tag("0.4.3") == SHA
+    assert fake.pushes == ["github", "gitlab"]
+
+
+def test_tag_refuses_a_version_from_another_series(monkeypatch):
+    fake = FakeGit(branch="release/0.4")
+    prepare(monkeypatch, fake)
+
+    with pytest.raises(RuntimeError, match="main or the version's release/X.Y"):
+        release_tag.tag("0.5.0")
+    assert fake.pushes == []
+
+
+def test_tag_refuses_unsynchronized_maintenance_branch(monkeypatch):
+    fake = FakeGit(branch="release/0.4", version="0.4.3", github_main=OTHER)
+    prepare(monkeypatch, fake)
+
+    with pytest.raises(RuntimeError, match="HEAD must match release/0.4"):
+        release_tag.tag("0.4.3")
     assert fake.pushes == []

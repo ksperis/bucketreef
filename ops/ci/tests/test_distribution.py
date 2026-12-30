@@ -198,18 +198,18 @@ def test_finalization_rechecks_artifacts_before_any_public_mutation(monkeypatch,
     with pytest.raises(ValueError, match='stale'): dist.finalize()
 
 
-def test_finalization_rechecks_both_main_refs_before_creating_tag(monkeypatch, tmp_path):
+def test_finalization_rechecks_both_source_refs_before_creating_tag(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    proof = {'fixture':True, 'bundles':{'files':{}}}
+    proof = {'fixture': True, 'ref': 'main', 'bundles': {'files': {}}}
     dist.write('distribution-ready.json', proof)
     for name, value in {'RELEASE_VERSION':'1.2.3', 'CI_COMMIT_SHA':SHA, 'GITHUB_RELEASE_TOKEN':'fixture',
                         'CI_API_V4_URL':'fixture','CI_PROJECT_ID':'1','CI_JOB_TOKEN':'fixture'}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(dist, 'GitLabAPI', lambda: object())
     monkeypatch.setattr(dist, 'ready', lambda _, **kwargs: proof)
-    monkeypatch.setattr(dist, 'verify_remote_main', lambda *args: (_ for _ in ()).throw(RuntimeError('main moved')))
-    monkeypatch.setattr(dist, 'ensure_github_tag', lambda *args: pytest.fail('Stable tag must follow the main check'))
-    with pytest.raises(RuntimeError, match='main moved'):
+    monkeypatch.setattr(dist, 'verify_remote_source', lambda *args: (_ for _ in ()).throw(RuntimeError('source branch moved')))
+    monkeypatch.setattr(dist, 'ensure_github_tag', lambda *args: pytest.fail('Stable tag must follow the source-branch check'))
+    with pytest.raises(RuntimeError, match='source branch moved'):
         dist.finalize()
 
 
@@ -218,7 +218,7 @@ def test_interrupted_finalization_can_resume_and_older_retries_do_not_move_alias
     proof = dist.ready(api)
     dist.write('distribution-ready.json', proof)
     monkeypatch.setattr(dist, 'GitLabAPI', lambda: api)
-    monkeypatch.setattr(dist, 'verify_remote_main', lambda *args: None)
+    monkeypatch.setattr(dist, 'verify_remote_source', lambda *args: None)
     monkeypatch.setattr(dist, 'verify_public_release', lambda *args, **kwargs: None)
     monkeypatch.setattr(dist.candidate_registry, 'download', lambda *args: None)
     monkeypatch.setattr(dist.candidate_registry, 'hashes', lambda *args: proof['candidate']['artifact']['files'])
@@ -353,6 +353,16 @@ def test_child_graphs_cover_every_profile_without_optional_or_dangling_edges():
             assert 'finalize-release' not in config
         if profile == 'recover-release':
             assert 'finalize-release' not in config
+
+
+def test_release_branch_must_match_the_version_series(monkeypatch, tmp_path):
+    api, _ = prepared(monkeypatch, tmp_path)
+    for ref, expected in (('release/1.2', 'release/1.2'), ('main', 'main')):
+        api.get = lambda *args, ref=ref: {'sha': SHA, 'ref': ref, 'source': 'parent_pipeline', 'status': 'running'}
+        assert dist.ready(api)['ref'] == expected
+    api.get = lambda *args: {'sha': SHA, 'ref': 'release/1.3', 'source': 'parent_pipeline', 'status': 'running'}
+    with pytest.raises(ValueError, match='Unexpected release validation pipeline'):
+        dist.ready(api)
 
 
 def test_registry_copy_preserves_all_manifests_and_refuses_conflicts(monkeypatch):
