@@ -127,7 +127,8 @@ PYTHONPATH=backend \
 ```
 
 A summary table is displayed at the end of the run along with any cleanup issues.
-All resources created during a test are tracked and deleted automatically, even when tests fail.
+Scenarios attempt to remove the resources they create. Inspect any cleanup
+failures before reusing a test lab.
 Ceph-admin entity creation tests are executed only when RGW admin cleanup credentials are available.
 
 ## Current scenarios
@@ -141,7 +142,7 @@ Ceph-admin entity creation tests are executed only when RGW admin cleanup creden
 - **Bucket migration**: exercises one-shot and pre-sync migrations for current-only and version-aware buckets, validates replicated object state through the backend API, and requires the migration worker to be enabled on the target backend.
 - **Ceph-admin endpoints & metrics**: validates endpoint discovery, access probes, info, cluster storage and traffic metrics routes.
 - **RGW multisite**: validates live Ceph Admin topology/state/overview diagnostics and, when two endpoints declare the same realm and zonegroup, switches a Manager account context to the peer zone and verifies replicated bucket/object reads.
-- **Realm-scoped allocations**: skipped unless the default Ceph endpoint declares a complete realm/zonegroup/zone topology. Validates one allocation per realm for an organization (including a duplicate rejection through a peer member endpoint) and runs the provision/quota/delete ledger cycle through the canonical member endpoint, reconciling an uncertain operation against RGW the way production does.
+- **Realm-scoped allocations**: requires a default Ceph endpoint with a complete realm/zonegroup/zone topology. Checks that an organization can allocate the realm only once, using a peer endpoint when available. On Umbrella, the lifecycle scenario grants the test administrator explicit organization access and uses the delegated API to provision, resize the quota, delete and replay the recorded deletion. The isolated CI backend enables Organizations; enable it on a manually configured lab before running this scenario.
 - **Ceph-admin accounts**: validates listing/search/detail/update/metrics against dedicated RGW test accounts.
 - **Ceph-admin users**: validates listing/search/detail/config/caps/quota/key lifecycle/metrics on dedicated RGW test users.
 - **Ceph-admin bucket administration**: validates bucket listing, compare and configuration routes (versioning, lifecycle, CORS, policy, tags, ACL, PAB, object-lock, quota, notifications, replication, logging, website, encryption) on dedicated test buckets.
