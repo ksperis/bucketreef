@@ -97,8 +97,8 @@ def classify(*, source: str, ref: str, protected: bool, mode: str = "auto", tag:
         if source != "push" or mode != "auto" or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
             raise ValueError("Only stable protected push tags can enter release verification")
         return "release"
-    if ref not in {"main", "dev"}:
-        raise ValueError("Private pipelines require main or dev")
+    if ref != "main":
+        raise ValueError("Private pipelines require main")
     if source == "push" and mode == "auto":
         return "integration"
     if source in {"web", "api"} and ref == "main" and mode in {"build-images", "qualify", "prepare-release", "resume-release", "docs", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo", "refresh-demo"}:

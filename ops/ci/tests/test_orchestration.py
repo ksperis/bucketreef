@@ -182,11 +182,8 @@ def test_expected_names_expands_both_vitest_and_image_matrices():
 def test_only_integration_validation_is_interruptible_by_default():
     integration = render({**select('integration', ['backend/app/main.py']), 'sha': 'a'*40, 'parent_id': 10})
     qualification = render({**select('qualify', None), 'sha': 'a'*40, 'parent_id': 11})
-    dev = render({**select('integration', ['backend/app/main.py'], ref='dev'), 'sha': 'a'*40, 'parent_id': 12})
     assert integration['default']['interruptible'] is True
     assert qualification['default']['interruptible'] is False
-    assert dev['promote-backend-dev']['interruptible'] is False
-    assert dev['promote-frontend-dev']['interruptible'] is False
 
 
 @pytest.mark.parametrize('status', ['failed', 'canceled', 'skipped', 'manual', 'running'])
@@ -401,7 +398,7 @@ def test_node_browser_and_all_images_are_locked():
 def test_assembled_graphs_are_acyclic_and_dependencies_never_point_to_later_stages():
     from render_gitlab import templates
     for profile in ('integration','build-images','qualify','prepare-release','resume-release','release','docs','security','regression','recover-release','secrets-history','bootstrap-release-bundles'):
-        for ref in ('main','dev') if profile == 'integration' else ('main',):
+        for ref in ('main',):
             plan = {**select(profile,None,ref=ref),'sha':'a'*40,'parent_id':1}
             if profile == 'resume-release':
                 plan['recovery_version'] = '1.2.3'

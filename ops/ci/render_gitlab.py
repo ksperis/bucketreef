@@ -66,8 +66,6 @@ def render(plan):
         names.add("integration-ready")
         if profile == "qualify" and plan["ref"] == "main":
             names.add("release-preflight")
-        if plan["ref"] == "dev":
-            names.update(f"promote-{c}-dev" for c in plan["images"])
     payload = base64.b64encode(json.dumps(plan).encode()).decode()
     plan_bootstrap = "\n".join([
         "python3 - <<'BUCKETREEF_CI_PLAN_PY'",
@@ -115,11 +113,6 @@ def render(plan):
             dependencies = sorted(set(plan["jobs"]) & BUILD_GATES)
         if name == "integration-ready":
             dependencies = plan["jobs"]
-        if name.startswith("promote-") and name.endswith("-dev"):
-            dependencies = ["integration-ready"]
-            job["stage"] = "finalize"
-            job["resource_group"] = "internal-dev-images"
-            job["interruptible"] = False
         if name == "promote-main":
             dependencies = [f"build-{component}" for component in plan["images"]]
             job["resource_group"] = "internal-main-images"
