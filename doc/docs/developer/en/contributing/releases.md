@@ -2,13 +2,32 @@
 
 A version increase pushed to protected `main` automatically runs full
 qualification, but publication is explicit. A protected manual pipeline can
-finalize the stable release. Development testing uses the private GitLab
-Container Registry images produced from `main`.
+finalize the stable release, from `main` or from a maintenance `release/X.Y`
+branch (see [Maintenance releases](#maintenance-releases)). Development testing
+uses the private GitLab Container Registry images produced from `main`.
 Stable registry tags, Git tags, releases and aliases are created only after
 **all** installation tests pass. Images are built once per qualified candidate;
 promotion preserves their exact digests and the exact tested archive bytes.
 GitHub Actions validates PRs without release secrets.
 See [CI/CD](ci-cd.md) for selection, tool locks and required external settings.
+
+## Registry and tag policy
+
+GitLab CI is the single source of truth for official container images.
+It builds once, scans the immutable `$CI_COMMIT_SHA` image, then promotes that
+exact artifact to the appropriate target registry.
+
+- GitLab Container Registry (private): the `main` and `main-<full-sha>` images
+  described in [Test the current main build](#test-the-current-main-build).
+- GHCR (public): `X.Y.Z` from Git tags `vX.Y.Z`, `X.Y` from the highest
+  validated and published release in that minor series, and `latest` from the
+  highest validated and published stable release.
+
+Use `X.Y.Z` when you need an immutable release, `X.Y` when you want the latest
+patch in a minor series, and `latest` when you want the latest stable release.
+The default branch validates and builds immutable internal SHA images, but it
+does not publish public GHCR tags directly. Official artifacts are built only
+by protected GitLab jobs; public GitHub checks never publish them.
 
 ## Prerequisites
 
@@ -21,7 +40,8 @@ See [CI/CD](ci-cd.md) for selection, tool locks and required external settings.
 - One protected, masked/hidden Project Access Token in `GITLAB_CI_READ_API_TOKEN`,
   with Reporter role and `read_api`, scoped commonly (`*`) so protected CI
   orchestration, preflight and release evidence jobs reuse the same credential.
-- The exact source commit must be the current `main` SHA on GitHub and GitLab.
+- The exact source commit must be the current SHA of its release source branch
+  (`main` or a maintenance `release/X.Y` branch) on GitHub and GitLab.
   A new release version must not already have a stable tag on either forge;
   preparation refuses pre-existing tags and directs recovery to the original
   finalizer instead.
@@ -39,20 +59,49 @@ See [CI/CD](ci-cd.md) for selection, tool locks and required external settings.
    For `0.X.1` it also generates the schema reference snapshot.
    Review and commit the complete diff. Chart image tags remain empty to inherit
    `appVersion`; the bundle packager stamps its exact version into `.env.example`.
-2. Push the identical commit to GitHub **first**, then GitLab `main`. The GitLab
-   push compares version fields against `CI_COMMIT_BEFORE_SHA`, checks metadata,
-   changelog and numeric progression, and runs full qualification. It does not
-   publish a stable release. Dependency-only changes, PRs and `dev` never publish.
-   If the push comparison is unavailable, CI still selects full qualification
-   without authorizing publication.
-3. To publish the stable release directly, start a protected `main` manual pipeline
-   from the GitLab UI or API with `CI_MODE=prepare-release`. For example:
+2. Push the identical commit to GitHub **first**, then GitLab (on `main` or the
+   maintenance `release/X.Y` branch). The GitLab push compares version fields
+   against `CI_COMMIT_BEFORE_SHA`, checks metadata, changelog and numeric
+   progression, and runs full qualification. It does not publish a stable
+   release. Dependency-only changes and PRs never publish. If the push
+   comparison is unavailable, CI still selects full qualification without
+   authorizing publication.
+3. To publish the stable release directly, start a protected manual pipeline
+   from the GitLab UI or API on the release source branch with
+   `CI_MODE=prepare-release`. For example:
    `glab ci run -b main --variables CI_MODE:prepare-release`. The workflow runs
    candidate distribution, AMD64/ARM64 QuickStart and Compose/scheduler tests,
    packaged-chart Kind installation/upgrade, stable promotion and demo deployment.
    Do not create the stable tag manually.
 4. `CI_MODE=qualify` performs full qualification and preflight without publishing
    a stable release.
+
+## Maintenance releases
+
+A stable series keeps receiving patches after `main` moves on. A maintenance
+branch `release/X.Y` is cut from the highest published tag of that series (for
+example `release/0.4` from `v0.4.2`), protected with Maintainer push and merge
+rights exactly like `main`, and only ever receives verified fixes: unreleased
+features and migrations never enter it.
+
+Releases from a maintenance branch follow the same rules as main releases:
+
+- Write the `## X.Y.Z` changelog section, run `prepare.py X.Y.Z` and commit on
+  the maintenance branch. The version must match the branch series:
+  `release/0.4` can only prepare and tag `0.4.z`.
+- Push the identical commit to GitHub **first**, then GitLab. The push runs
+  full qualification and preflight on the branch; it never publishes.
+- Start `CI_MODE=prepare-release` on the protected branch. The same
+  finalizer, tag creation, GHCR promotion and alias policy apply: `X.Y.Z` stays
+  immutable, `0.4` advances to the highest published `0.4.z`, and `latest`
+  moves only when the release is the highest stable version overall.
+- The finalizer refuses to tag unless the source branch still points at the
+  orchestration commit on both GitHub and GitLab, exactly as on `main`.
+- Allowed manual modes on a maintenance branch are `qualify`,
+  `prepare-release`, `resume-release` and `recover-release`. Image builds,
+  schedules, docs deployment and demo publication stay main-only; a maintenance
+  pipeline builds and tests the demo artifact but never redeploys the public
+  documentation, website or demo sites.
 
 ## Test the current main build
 
@@ -92,11 +141,12 @@ it for normal publication: a manually created stable tag is verification-only in
 CI and cannot start or repair a distribution.
 
 The unified deployment bundle takes effect with `0.2.12`; older releases keep
-their original assets unchanged. The release pipeline deploys the updated
+their original assets unchanged. A main release pipeline deploys the updated
 user-facing documentation only after the application finalizer succeeds; a
 resume-release pipeline applies the same ordering after its recovery finalizer.
-The separate website deployment follows the same release-first ordering. Both
-site deployments check that `bucketreef-deploy.tar.gz` and its checksum exist
+Maintenance releases never deploy those sites; they stay driven by `main`. The
+separate website deployment follows the same release-first ordering. Both site
+deployments check that `bucketreef-deploy.tar.gz` and its checksum exist
 before advertising the installer.
 
 ## Database schema baselines
@@ -176,7 +226,8 @@ Distribution proceeds in this order:
    schema-2 `distribution-ready.json`, binding the candidate inventory, source SHA,
    pipelines/jobs, image digests, archive hashes and tested demo files.
 6. One `finalize-release` job holds `public-release` through all stable mutations.
-   It rechecks proofs and both current main refs, anonymously fetches the same
+   It rechecks proofs and both current refs of the release source branch,
+   anonymously fetches the same
    candidate bytes, promotes images/bundles/chart, verifies public registry access,
    creates and verifies GitHub, then creates GitLab. Minor/latest aliases (and
    GitHub latest) move last, only when numeric ordering permits. Demo deployment
@@ -254,7 +305,8 @@ The orchestration commit must descend from the original source commit. Recovery
 restores only retained proofs, the exact candidate OCI bytes and fingerprinted
 demo files. It never packages the current product checkout. The publication proof
 separately records the application SHA and orchestration SHA; forge tags refer to
-the former. Both current main refs must match the latter. Missing retained files,
+the former. Both current refs of the release source branch must match the latter.
+Missing retained files,
 changed hashes or conflicting stable content stop recovery. The same finalizer
 and publication lock handle registry, forge and alias retries; demo follows its
 successful final publication proof. Legacy schema-1 distribution evidence does

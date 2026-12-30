@@ -17,13 +17,15 @@ integration and changes to CI select all relevant checks conservatively.
 
 | Event | Profile and work |
 |---|---|
-| GitHub PR into main/dev or merge queue | Impact-selected autonomous checks, hosted ephemeral runners, read-only token |
+| GitHub PR into main or release/** or merge queue | Impact-selected autonomous checks, hosted ephemeral runners, read-only token |
 | Protected GitLab main push | Compare to the last successful integration and revalidate selected work |
-| Protected GitLab dev push | Compare to the last successful integration on dev, or the current SHA parent when no baseline exists, then revalidate selected work |
-| Effective version metadata change on main | Automatic complete qualification and release preflight; no public release mutation |
+| Protected GitLab release/X.Y push | Compare to the last successful integration on that branch, or the current SHA parent when no baseline exists, then revalidate selected work |
+| Effective version metadata change on main or a release/X.Y branch | Automatic complete qualification and release preflight; no public release mutation |
 | Web/API pipeline on main, `CI_MODE=build-images` | Build the three private test images without qualification suites. Publish immutable `main-<SHA>` tags plus the moving private `main` alias when the tested SHA is still current main |
 | Web pipeline on main, `CI_MODE=qualify` | Complete qualification of the pipeline's exact main SHA, including docs-only revisions, plus the release preflight |
 | Web pipeline on main, `CI_MODE=prepare-release` | Explicit launch of the same complete candidate-before-promotion workflow |
+| Web/API pipeline on a protected release/X.Y branch, `CI_MODE=qualify` or `prepare-release` | Complete qualification plus preflight, or the maintenance release candidate and final publication from the branch; only its own `release/X.Y` series |
+| Web pipeline on a protected release/X.Y branch, `CI_MODE=resume-release` or `recover-release` | Resume retained maintenance-release evidence or recover its GitLab metadata |
 | Web pipeline on main, `CI_MODE=resume-release` | Promote or resume retained immutable distribution evidence without rebuilding; requires `RELEASE_RECOVERY_VERSION=X.Y.Z` and the original child `RELEASE_RECOVERY_PIPELINE_ID` with successful schema-2 `release-ready` evidence |
 | Protected stable `vX.Y.Z` push | Verify that the tag belongs to an already-published matching GitHub/GitLab release; no build or distribution |
 | Schedule on main, `CI_MODE=regression` | All autonomous checks and Ceph, without producing official images |
@@ -87,7 +89,7 @@ escape. The parent uses `strategy: depend` for GitLab CE 18.1 compatibility.
 including every named member of test, scan and smoke matrices and each job's commit SHA.
 Every complete `qualify` child also runs `release-preflight`. It verifies the four
 release credentials are available, validates GitLab read access and GitHub write
-authority, requires the same `main` SHA on both forges, checks prepared version,
+authority, requires the same source-branch SHA on both forges, checks prepared version,
 changelog and schema metadata, and proves the expected GHCR packages are reachable.
 The chart and bundle repositories are additionally checked without credentials.
 The read-only result is stored as `release-preflight.json`.
@@ -96,8 +98,8 @@ The read-only result is stored as `release-preflight.json`.
 
 Root and child workflows reject unprotected references and unsupported pipeline
 sources, including external pull requests and merge requests. Only integrated,
-reviewed commits on protected main/dev and protected stable tags reach private
-runners. GitHub uses no infrastructure secrets, privileged self-hosted runner or
+reviewed commits on protected main or maintenance release branches and protected stable
+tags reach private runners. GitHub uses no infrastructure secrets, privileged self-hosted runner or
 `pull_request_target`. A fresh commit requires fresh validation of that SHA.
 
 Configure protected, masked/hidden variables with these environment scopes:
@@ -155,7 +157,7 @@ them. Public GitHub caches and protected GitLab caches are separate; do not shar
 across trust boundaries. BuildKit cache writes are restricted to protected builds
 and component/branch namespaces. Builds still run tests and scans when reusing an
 existing SHA image. Ordinary GitLab integration child jobs are interruptible so
-obsolete revisions can be canceled; deployment and dev-promotion jobs remain
+obsolete revisions can be canceled; deployment and image-promotion jobs remain
 non-interruptible, as do qualification and release profiles. Global retries cover
 infrastructure errors only; test failures are not retried as entire jobs. Playwright retains its explicit single retry and
 failure diagnostics.
@@ -187,13 +189,13 @@ qualify and publish a new version before enabling that schedule after migration.
 The repository cannot enforce these administrator settings by itself. This change
 does not apply them remotely:
 
-1. On GitHub main/dev, require `CI / required` from GitHub Actions, reviews and
+1. On GitHub main and the maintenance release branches, require `CI / required` from GitHub Actions, reviews and
    current checks (or a merge queue). Disable force pushes/deletion and restrict
    bypass. Enable code-owner review for `.github`, `.gitlab-ci.yml`, `ops/ci`,
    `ops/release`, dependency locks and deployment manifests. Protect release tags.
    Do not require the individual conditional jobs: skipped unrelated checks are
    expected. Retain native fork-workflow approval and read-only token defaults.
-2. On GitLab, protect main/dev and `v*`, restrict merges/tag creation and CI config
+2. On GitLab, protect main, every release/X.Y maintenance branch and `v*`, restrict merges/tag creation and CI config
    changes to maintainers, and restrict pipeline-variable overrides. Disable any
    integration that imports public PR code as privileged pipelines. Preserve the
    protected cache separation setting.
@@ -204,7 +206,7 @@ does not apply them remotely:
 4. Configure the environment-scoped secrets above, token expiration/rotation,
    Ceph lab isolation and Cloudflare permissions. The first new pipeline fails
    closed until the read token and required lab configuration are present.
-5. Keep explicit, fast-forward synchronization of main/dev between GitHub and
+5. Keep explicit, fast-forward synchronization of main and the maintenance branches between GitHub and
    GitLab. Preserve commit SHAs; never recreate commits or move published tags.
    Push the same version-bump commit to GitHub first, then GitLab. The push runs
    qualification and release preflight only; it never mutates public release
@@ -223,7 +225,7 @@ does not apply them remotely:
    release is available.
 
 No branch or tag is pushed as part of local implementation. After settings and
-synchronization, exercise one fork PR, one merge-group run if enabled, main/dev
+synchronization, exercise one fork PR, one merge-group run if enabled, main
 integration, a deliberate canceled integration, a full qualification, and a new
 release. The release run must prove Ceph, registry copy/visibility and DinD/Kind
 on the actual runners; local fixtures and graph checks cannot prove these.
