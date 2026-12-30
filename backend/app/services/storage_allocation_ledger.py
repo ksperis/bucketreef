@@ -3,6 +3,7 @@
 """Local allocation reservations. No RGW calls are made in ledger transactions."""
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -10,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import ColumnElement
 
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_enums import ALLOCATION_PENDING_STATES
@@ -33,6 +35,12 @@ class AllocationBudget:
     @property
     def available_bytes(self) -> int:
         return self.capacity_bytes - self.assigned_bytes - self.reserved_bytes
+
+
+@dataclass
+class AllocationReservations:
+    reserved_bytes: int = 0
+    has_uncertain_operation: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,20 +76,30 @@ def lock_storage_allocation(db: Session, allocation_id: int) -> StorageAllocatio
     return allocation
 
 
+def allocation_reservations(
+    db: Session, scope: ColumnElement[bool],
+) -> defaultdict[int, AllocationReservations]:
+    pending = db.execute(select(
+        StorageAllocationOperation.allocation_id, StorageAllocationOperation.state,
+        StorageAllocationOperation.target_bytes, StorageAllocationOperation.expected_bytes,
+    ).where(scope, StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES)))
+    reservations: defaultdict[int, AllocationReservations] = defaultdict(AllocationReservations)
+    for allocation_id, state, target, expected in pending:
+        reservation = reservations[allocation_id]
+        reservation.reserved_bytes += quota_increase_bytes(target, expected)
+        if state == "uncertain":
+            reservation.has_uncertain_operation = True
+    return reservations
+
+
 def allocation_budget(db: Session, allocation: StorageAllocation) -> AllocationBudget:
     assigned = sum(
         amount
         for model in _RESOURCE_MODELS.values()
         for amount in db.scalars(select(model.allocated_quota_bytes).where(model.storage_allocation_id == allocation.id))
     )
-    pending = db.execute(select(
-        StorageAllocationOperation.target_bytes, StorageAllocationOperation.expected_bytes,
-    ).where(
-        StorageAllocationOperation.allocation_id == allocation.id,
-        StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
-    ))
-    reserved = sum(quota_increase_bytes(target, expected) for target, expected in pending)
-    return AllocationBudget(allocation.capacity_bytes, assigned, reserved)
+    reservations = allocation_reservations(db, StorageAllocationOperation.allocation_id == allocation.id)
+    return AllocationBudget(allocation.capacity_bytes, assigned, reservations[allocation.id].reserved_bytes)
 
 
 def _require_capacity_available_for_changes(db: Session, allocation: StorageAllocation) -> None:

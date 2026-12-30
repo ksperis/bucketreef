@@ -7,11 +7,11 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import Session
 
 from app.main import app
-from app.db import Base, Organization, S3Account, StorageAllocation, StorageAllocationOperation, StorageEndpoint, User
+from app.db import Base, Organization, S3Account, S3User, StorageAllocation, StorageAllocationOperation, StorageEndpoint, User
 from app.routers.ceph_admin.dependencies import get_ceph_admin_context
 from app.routers.dependencies import require_ceph_admin_enabled
 from app.services.storage_allocation_backend import allocation_scope, require_canonical_allocation_endpoint
@@ -21,6 +21,7 @@ from app.services.storage_allocation_guards import (
 from app.services.storage_allocation_ledger import (
     AllocationOperationRequest, allocation_budget, claim_allocation_operation, reserve_allocation_operation,
 )
+from app.services.storage_allocation_queries import list_allocation_summaries
 from app.services.storage_allocation_reconciliation_service import StorageAllocationReconciliationService
 from app.services.storage_allocation_quota_service import StorageAllocationQuotaService
 from app.services import storage_allocation_quota_service, storage_allocation_reconciliation_service
@@ -79,6 +80,75 @@ def allocation_records(allocation_db):
     db_session.add_all(resources)
     db_session.commit()
     return allocation, actor, *resources
+
+
+@pytest.mark.parametrize("allocation_db", ["sqlite", "postgresql"], indirect=True)
+def test_allocation_summaries_batch_inventory_and_reservations(allocation_db, allocation_records):
+    db = allocation_db
+    allocation, actor, account, other_account = allocation_records
+    organization_id = allocation.organization_id
+    first_id = allocation.id
+    account_ids = [account.id, other_account.id]
+
+    def load_summaries():
+        selects = []
+
+        def capture(_conn, _cursor, statement, *_args):
+            if statement.startswith("SELECT"):
+                selects.append(statement)
+
+        bind = db.get_bind()
+        event.listen(bind, "before_cursor_execute", capture)
+        try:
+            summaries = list_allocation_summaries(db, organization_id)
+        finally:
+            event.remove(bind, "before_cursor_execute", capture)
+        assert len(selects) == 4
+        assert all("secret_key" not in statement for statement in selects)
+        return summaries
+
+    first, = load_summaries()
+    assert first.assigned_bytes == 170
+    assert [resource.id for resource in first.resources] == account_ids
+
+    endpoint = StorageEndpoint(name="Archive RGW", endpoint_url="https://archive.example.test", zone_id="archive")
+    db.add(endpoint)
+    db.flush()
+    archive = StorageAllocation(
+        organization_id=organization_id, storage_endpoint_id=endpoint.id,
+        scope_kind="zone", scope_key="archive", capacity_bytes=80,
+    )
+    db.add(archive)
+    db.flush()
+    archive_id = archive.id
+    db.add_all([
+        S3User(
+            name="Archive user", rgw_user_uid="archive-user", storage_endpoint_id=endpoint.id,
+            storage_allocation_id=archive_id, allocated_quota_bytes=30,
+            rgw_access_key="test-key", rgw_secret_key="test-secret",
+        ),
+        S3User(
+            name="Stale endpoint link", rgw_user_uid="stale-user", storage_endpoint_id=endpoint.id,
+            storage_allocation_id=first_id, allocated_quota_bytes=5,
+            rgw_access_key="test-key", rgw_secret_key="test-secret",
+        ),
+        StorageAllocationOperation(
+            id=str(uuid4()), allocation_id=first_id, requested_by_user_id=actor.id,
+            resource_kind="account", resource_id=account.id, rgw_identifier=account.rgw_account_id, rgw_tenant="",
+            action="quota", state="uncertain", expected_bytes=100, target_bytes=120,
+        ),
+    ])
+    db.commit()
+
+    first, second = load_summaries()
+    assert (first.id, second.id) == (first_id, archive_id)
+    assert (first.assigned_bytes, first.reserved_bytes, first.available_bytes) == (175, 20, 5)
+    assert first.reconciliation_required is True
+    assert [resource.id for resource in first.resources] == account_ids
+    assert all(resource.kind == "account" for resource in first.resources)
+    assert (second.assigned_bytes, second.reserved_bytes, second.available_bytes) == (30, 0, 50)
+    assert second.reconciliation_required is False
+    assert [(resource.kind, resource.name) for resource in second.resources] == [("s3_user", "Archive user")]
 
 
 @pytest.mark.parametrize("allocation_db", ["sqlite", "postgresql"], indirect=True)

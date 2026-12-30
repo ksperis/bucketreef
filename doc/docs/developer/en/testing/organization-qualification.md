@@ -16,6 +16,8 @@ The fixture exercises insufficient capacity, concurrent admission via the
 shared ledger tests, revocation during remote preflight, scoped reporting, quota
 alert routing and audit provenance. The ledger suite also checks that attachment
 waits for identity mutations in both standalone zones and multisite realms.
+The allocation read test checks that loading several allocations takes the same
+number of queries as loading one, with the same quota totals and endpoint scope.
 
 Run the API, migration, ledger and runtime checks from `backend/`:
 

@@ -29,7 +29,6 @@ from app.models.user import UserUpdate, validate_password_policy
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.association_sync import update_workspace_access_link
 from app.services.effective_access_service import EffectiveAccessService, standalone_browser_enabled
-from app.services.organization_admin_service import allocation_resource_summary, allocation_summary
 from app.services.organization_scope import native_resource_in_scope
 from app.services.personal_key_service import PersonalKeyService, capture_personal_keys, stage_personal_key_revocations
 from app.services.portal_role_sync import (
@@ -37,6 +36,7 @@ from app.services.portal_role_sync import (
     require_portal_for_promotion,
 )
 from app.services.s3_account_repository import S3AccountRepository
+from app.services.storage_allocation_queries import allocation_resource_summary, get_allocation_summary, list_allocation_summaries
 from app.services.ui_groups_service import UiGroupsService
 from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
@@ -93,24 +93,18 @@ class OrganizationDelegationService:
         ).order_by(UiGroup.name, UiGroup.id))
         return DelegatedOrganizationDetail(
             **OrganizationSummary.model_validate(organization).model_dump(),
-            allocations=self._allocations(organization_id),
+            allocations=list_allocation_summaries(self.db, organization_id),
             users=[self._member_out(user, organization_id) for user in users],
             groups=[self._group_out(group, organization_id) for group in groups],
             can_provision_accounts=settings.managed_rgw_accounts_enabled,
             can_provision_s3_users=settings.managed_rgw_users_enabled,
         )
 
-    def _allocations(self, organization_id: int) -> list[StorageAllocationSummary]:
-        rows = self.db.scalars(select(StorageAllocation).where(
-            StorageAllocation.organization_id == organization_id,
-        ).order_by(StorageAllocation.id))
-        return [allocation_summary(self.db, row) for row in rows]
-
     def allocation_summaries(self, organization_id: int, allocation_id: int | None) -> list[StorageAllocationSummary]:
-        if allocation_id is not None:
-            return [allocation_summary(self.db, self.allocation(organization_id, allocation_id))]
         self.organization(organization_id)
-        return self._allocations(organization_id)
+        if allocation_id is not None:
+            return [get_allocation_summary(self.db, organization_id, allocation_id)]
+        return list_allocation_summaries(self.db, organization_id)
 
     def allocation(self, organization_id: int, allocation_id: int) -> StorageAllocation:
         self.organization(organization_id)
@@ -340,7 +334,7 @@ class OrganizationDelegationService:
         self._principal(organization_id, "user", user_id)
         resources = {
             (resource.kind, resource.id): resource
-            for allocation in self._allocations(organization_id)
+            for allocation in list_allocation_summaries(self.db, organization_id)
             for resource in allocation.resources
         }
         if not resources:

@@ -17,7 +17,7 @@ from app.models.ui_group import UiGroupAvatar
 from app.models.user import UserAvatar
 from app.models.organization import (
     AdminOrganizationSummary, AttachmentPreview, OrganizationDetail, OrganizationGroupPrincipal,
-    OrganizationListingRequest, OrganizationOption, OrganizationResource, OrganizationSummary,
+    OrganizationListingRequest, OrganizationOption, OrganizationSummary,
     OrganizationUserPrincipal, OrganizationWrite, PaginatedAdminOrganizationsResponse,
     PaginatedOrganizationOptionsResponse, StorageAllocationSummary,
 )
@@ -31,6 +31,7 @@ from app.services.s3_account_rgw_context_service import S3AccountRgwContextServi
 from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.services.storage_allocation_ledger import allocation_budget, lock_storage_allocation
+from app.services.storage_allocation_queries import get_allocation_summary, list_allocation_summaries
 from app.services.storage_allocation_quota_service import (
     NativeAllocationQuota, StorageAllocationQuotaService, prepare_native_allocation_target,
 )
@@ -73,37 +74,6 @@ def _resource(db: Session, kind, resource_id: int, *, locked: bool = False) -> S
     if resource is None:
         raise ResourceNotFoundError("Storage resource not found.")
     return resource
-
-
-def allocation_resource_summary(resource: S3Account | S3User) -> OrganizationResource:
-    is_account = isinstance(resource, S3Account)
-    return OrganizationResource(
-        kind="account" if is_account else "s3_user", id=resource.id, name=resource.name,
-        description=resource.description, rgw_tenant=resource.rgw_tenant, quota_bytes=resource.allocated_quota_bytes,
-        rgw_identifier=resource.rgw_account_id if is_account else resource.rgw_user_uid,
-    )
-
-
-def allocation_summary(db: Session, allocation: StorageAllocation) -> StorageAllocationSummary:
-    budget = allocation_budget(db, allocation)
-    resources = []
-    for model in _RESOURCES.values():
-        rows = db.scalars(select(model).where(
-            model.storage_allocation_id == allocation.id,
-            model.storage_endpoint_id == allocation.storage_endpoint_id,
-        ).order_by(model.name, model.id))
-        resources.extend(allocation_resource_summary(row) for row in rows)
-    uncertain = db.scalar(select(StorageAllocationOperation.id).where(
-        StorageAllocationOperation.allocation_id == allocation.id, StorageAllocationOperation.state == "uncertain",
-    ).limit(1)) is not None
-    return StorageAllocationSummary(
-        id=allocation.id, storage_endpoint_id=allocation.storage_endpoint_id,
-        storage_endpoint_name=allocation.storage_endpoint.name, capacity_bytes=budget.capacity_bytes,
-        scope_kind=allocation.scope_kind, scope_key=allocation.scope_key,
-        assigned_bytes=budget.assigned_bytes, reserved_bytes=budget.reserved_bytes,
-        available_bytes=budget.available_bytes, reconciliation_required=allocation.reconciliation_required or uncertain,
-        resources=resources,
-    )
 
 
 def _verify_account_attachment_users(native: NativeAllocationQuota, uids: frozenset[str]) -> None:
@@ -193,9 +163,6 @@ class OrganizationAdminService:
 
     def detail(self, organization_id: int) -> OrganizationDetail:
         organization = _organization(self.db, organization_id)
-        allocations = self.db.scalars(select(StorageAllocation).where(
-            StorageAllocation.organization_id == organization_id,
-        ).order_by(StorageAllocation.id)).all()
         org_users = list(self.db.scalars(select(User).where(
             User.organization_id == organization_id,
         ).order_by(User.email, User.id)))
@@ -217,7 +184,7 @@ class OrganizationAdminService:
         group_avatars = avatars.group_avatar_descriptors([*org_groups, *admin_groups])
         return OrganizationDetail(
             **OrganizationSummary.model_validate(organization).model_dump(),
-            allocations=[allocation_summary(self.db, allocation) for allocation in allocations],
+            allocations=list_allocation_summaries(self.db, organization_id),
             users=[_user_principal(row, user_avatars[int(row.id)]) for row in org_users],
             groups=[_group_principal(row, group_avatars[int(row.id)]) for row in org_groups],
             user_admins=[_user_principal(row, user_avatars[int(row.id)]) for row in admin_users],
@@ -291,7 +258,7 @@ class OrganizationAdminService:
             allocation_id = run_replayable_db_unit(self.db, create)
         except IntegrityError as exc:
             raise ValueError("An allocation already exists for this organization and storage backend.") from exc
-        return allocation_summary(self.db, self.allocation(organization_id, allocation_id))
+        return get_allocation_summary(self.db, organization_id, allocation_id)
 
     def resize_allocation(self, organization_id: int, allocation_id: int, capacity: int) -> StorageAllocationSummary:
         self.allocation(organization_id, allocation_id)
@@ -304,7 +271,7 @@ class OrganizationAdminService:
             allocation.capacity_bytes = capacity
 
         run_replayable_db_unit(self.db, resize)
-        return allocation_summary(self.db, self.allocation(organization_id, allocation_id))
+        return get_allocation_summary(self.db, organization_id, allocation_id)
 
     def delete_allocation(self, organization_id: int, allocation_id: int) -> None:
         self.allocation(organization_id, allocation_id)
