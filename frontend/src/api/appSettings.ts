@@ -2,10 +2,15 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import client, { timeoutForRequestProfile } from "./client";
+import client, { isApiError, timeoutForRequestProfile } from "./client";
 import type { ManagerFeaturePolicies, PortalFeaturePolicies, ProjectCollectionPolicies, ProjectFeaturePolicies } from "./featurePolicies";
 import type { StorageEndpointPublic } from "./storageEndpoints";
+import { extractApiErrorCode } from "../utils/apiError";
 export type { FeaturePolicy, FeatureState, ManagerFeaturePolicies, PortalFeaturePolicies } from "./featurePolicies";
+
+/** Optimistic-concurrency revision header of the persisted settings document.
+ * Response headers are lowercased by the client; requests match case-insensitively. */
+export const APP_SETTINGS_REVISION_HEADER = "x-app-settings-revision";
 
 
 export type PortalConfiguration = {
@@ -202,9 +207,18 @@ export type LoginSettings = {
   login_logo_url: string | null;
 };
 
-export async function fetchAppSettings(): Promise<AppSettings> {
-  const { data } = await client.get<AppSettings>("/admin/settings");
-  return data;
+export type AppSettingsSnapshot = {
+  settings: AppSettings;
+  revision: number;
+};
+
+export async function fetchAppSettings(): Promise<AppSettingsSnapshot> {
+  const response = await client.get<AppSettings>("/admin/settings");
+  const revision = Number(response.headers[APP_SETTINGS_REVISION_HEADER]);
+  // The bundled backend always exposes the revision; fall back to the initial
+  // revision so a malformed header degrades to one conservative conflict
+  // instead of silently disabling the precondition.
+  return { settings: response.data, revision: Number.isSafeInteger(revision) && revision > 0 ? revision : 1 };
 }
 
 export async function fetchDefaultAppSettings(): Promise<AppSettings> {
@@ -243,9 +257,26 @@ export async function fetchBrandingSettings(): Promise<BrandingSettings> {
   return data;
 }
 
-export async function updateAppSettings(payload: AppSettings): Promise<AppSettings> {
-  const { data } = await client.put<AppSettings>("/admin/settings", payload);
+export async function updateAppSettings(
+  payload: AppSettings,
+  expectedRevision?: number,
+): Promise<AppSettings> {
+  const { data } = await client.put<AppSettings>("/admin/settings", payload, {
+    headers: expectedRevision === undefined
+      ? undefined
+      : { [APP_SETTINGS_REVISION_HEADER]: String(expectedRevision) },
+  });
   return data;
+}
+
+/** True when the server rejected the save because the settings moved past the
+ * revision the draft was based on (HTTP 409 with the `stale_revision` code). */
+export function isAppSettingsRevisionConflict(error: unknown): boolean {
+  return (
+    isApiError(error) &&
+    error.response?.status === 409 &&
+    extractApiErrorCode(error) === "stale_revision"
+  );
 }
 
 export async function sendQuotaNotificationTestEmail(

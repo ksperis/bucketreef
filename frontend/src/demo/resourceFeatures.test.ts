@@ -25,4 +25,12 @@ describe("demo resource feature flags", () => {
     expect(await governance(request(state, "manager", "/connections"))!.json()).toEqual([]);
     expect(await governance(request(state, "browser-user", "/connections"))!.json()).toEqual([expect.objectContaining({ id: 303, is_shared: false })]);
   });
+  it("exposes the settings revision header for optimistic concurrency", () => {
+    const state = createSeed();
+    const response = readModels(request(state, "admin", "/admin/settings"))!;
+    expect(response.headers.get("x-app-settings-revision")).toBe("1");
+    expect(
+      readModels(request(state, "admin", "/admin/settings/defaults"))!.headers.get("x-app-settings-revision"),
+    ).toBeNull();
+  });
 });

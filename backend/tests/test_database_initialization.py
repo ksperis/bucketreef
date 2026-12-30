@@ -61,8 +61,20 @@ def test_organization_migration_preserves_existing_principals_resources_and_gran
     settings = AppSettings().model_dump(mode="json")
     settings["general"].pop("organizations_enabled")
     settings["general"]["portal_enabled"] = True
+    # Seed through the 0292-era table shape: app_settings gained its
+    # optimistic-concurrency revision column only in 0305_app_settings_revision.
+    legacy_app_settings = sa.table(
+        "app_settings",
+        sa.column("key", sa.String()),
+        sa.column("payload", sa.JSON()),
+        sa.column("created_at", sa.TIMESTAMP(timezone=True)),
+        sa.column("updated_at", sa.TIMESTAMP(timezone=True)),
+    )
+    seeded_at = utcnow()
     with sqlite_database.begin() as conn:
-        conn.execute(sa.insert(AppSetting.__table__).values(key="default", payload=settings))
+        conn.execute(sa.insert(legacy_app_settings).values(
+            key="default", payload=settings, created_at=seeded_at, updated_at=seeded_at,
+        ))
         conn.execute(sa.insert(User.__table__).values(id=1, email="legacy@example.test", role="ui_user"))
         conn.execute(sa.insert(UiGroup.__table__).values(id=2, name="Legacy group"))
         conn.execute(sa.insert(UserUiGroup.__table__).values(user_id=1, group_id=2))

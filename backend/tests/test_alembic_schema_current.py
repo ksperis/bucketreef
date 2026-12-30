@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0305_app_settings_revision",
     "0304_ui_user_invitations",
     "0303_allocation_operation_origin",
     "0302_derive_allocation_reservations",

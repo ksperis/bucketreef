@@ -2,20 +2,20 @@ import { createAppSettings } from "./settings/settingsTestFixtures";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AppSettings } from "../../api/appSettings";
+import type { AppSettings, AppSettingsSnapshot } from "../../api/appSettings";
 import { LanguageProvider } from "../../components/language";
 import { setSessionUserCache } from "../../utils/workspaces";
 import PortalSettingsPage from "./PortalSettingsPage";
 
-const fetchAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
+const fetchAppSettingsMock = vi.fn<() => Promise<AppSettingsSnapshot>>();
 const fetchDefaultAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
-const updateAppSettingsMock = vi.fn<(payload: AppSettings) => Promise<AppSettings>>();
+const updateAppSettingsMock = vi.fn<(payload: AppSettings, expectedRevision?: number) => Promise<AppSettings>>();
 
 vi.mock("../../api/appSettings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/appSettings")>()),
   fetchAppSettings: () => fetchAppSettingsMock(),
   fetchDefaultAppSettings: () => fetchDefaultAppSettingsMock(),
-  updateAppSettings: (payload: AppSettings) => updateAppSettingsMock(payload),
+  updateAppSettings: (payload: AppSettings, expectedRevision?: number) => updateAppSettingsMock(payload, expectedRevision),
 }));
 
 function buildSettings(): AppSettings {
@@ -38,7 +38,7 @@ describe("PortalSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setSessionUserCache(null);
-    fetchAppSettingsMock.mockResolvedValue(buildSettings());
+    fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings(), revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValue(buildSettings());
     updateAppSettingsMock.mockImplementation(async (payload: AppSettings) => payload);
   });

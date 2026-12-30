@@ -16,6 +16,10 @@ const appSettingsMessage = {
     "These settings changed on the server. Cancel to load their current values, or review your changes before trying again.",
     "这些设置在服务器上已更改。请取消更改以加载当前值，或检查你的更改后再重试。",
   ),
+  settingsStale: m(
+    "Settings changed on the server while saving. Your changes are kept; review them and save again to apply them on the latest settings.",
+    "保存时服务器上的设置已更改。你的更改已保留；请检查后再次保存，将其应用到最新的设置。",
+  ),
   experimental: m("Experimental", "实验性"),
   disabled: m("Disabled", "已禁用"),
   targetedActivation: m("Targeted activation", "定向启用"),

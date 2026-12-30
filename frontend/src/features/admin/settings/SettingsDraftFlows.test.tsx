@@ -11,6 +11,7 @@ import {
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "../../../api/appSettings";
+import { ApiError } from "../../../api/client";
 import { createAppSettings } from "./settingsTestFixtures";
 import GeneralSettingsPage from "../GeneralSettingsPage";
 import BrowserSettingsPage from "../BrowserSettingsPage";
@@ -28,7 +29,7 @@ vi.mock("../../../api/appSettings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../api/appSettings")>()),
   fetchAppSettings: () => mocks.fetch(),
   fetchDefaultAppSettings: () => mocks.defaults(),
-  updateAppSettings: (value: AppSettings) => mocks.save(value),
+  updateAppSettings: (value: AppSettings, expectedRevision?: number) => mocks.save(value, expectedRevision),
   fetchGeneralFeatureLocks: async () => ({}),
   sendQuotaNotificationTestEmail: vi.fn(),
 }));
@@ -75,7 +76,7 @@ describe("shared settings draft flows", () => {
     vi.stubGlobal("AbortController", function () {
       return transferableAbortController();
     });
-    mocks.fetch.mockResolvedValue(createAppSettings());
+    mocks.fetch.mockResolvedValue({ settings: createAppSettings(), revision: 1 });
     mocks.defaults.mockResolvedValue(createAppSettings());
     mocks.save.mockImplementation(async (value) => value);
   });
@@ -183,7 +184,7 @@ describe("shared settings draft flows", () => {
     fireEvent.change(input, { target: { value: "8" } });
     const latest = createAppSettings();
     latest.browser.direct_upload_parallelism = 6;
-    mocks.fetch.mockResolvedValue(latest);
+    mocks.fetch.mockResolvedValue({ settings: latest, revision: 2 });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(
       await screen.findByText(
@@ -192,5 +193,28 @@ describe("shared settings draft flows", () => {
     ).toBeInTheDocument();
     expect(input).toHaveValue(8);
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it("keeps the draft and reports a server-side revision conflict", async () => {
+    mount(BrowserSettingsPage);
+    const input = await screen.findByRole("spinbutton", {
+      name: "Direct uploads",
+    });
+    fireEvent.change(input, { target: { value: "8" } });
+    // The refetch still matches the baseline (no client-side field conflict),
+    // but the server rejects the save: another administrator saved in between.
+    mocks.save.mockRejectedValueOnce(
+      new ApiError("Request failed with status 409", {
+        response: { status: 409, data: { detail: { code: "stale_revision" } }, headers: {} },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText(
+        "Settings changed on the server while saving. Your changes are kept; review them and save again to apply them on the latest settings.",
+      ),
+    ).toBeInTheDocument();
+    expect(input).toHaveValue(8);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls[0][1]).toBe(1);
   });
 });

@@ -1414,6 +1414,7 @@
   "Setting...": "Définition…",
   "Settings": "Paramètres",
   "Settings are unavailable.": "Les paramètres ne sont pas disponibles.",
+  "Settings changed on the server while saving. Your changes are kept; review them and save again to apply them on the latest settings.": "Les paramètres ont changé sur le serveur pendant l'enregistrement. Vos modifications sont conservées ; vérifiez-les puis enregistrez à nouveau pour les appliquer aux paramètres les plus récents.",
   "Settings saved.": "Paramètres enregistrés.",
   "Setup": "Configuration",
   "Setup assistant": "Assistant de configuration",

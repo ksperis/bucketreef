@@ -25,6 +25,7 @@ class AppSetting(Base):
 
     key = Column(String, primary_key=True)
     payload = Column(JSON, nullable=False)
+    revision = Column(BigInteger, nullable=False, default=1)
     created_at = Column(UTCDateTime(), nullable=False, default=utcnow)
     updated_at = Column(UTCDateTime(), nullable=False, default=utcnow)
 

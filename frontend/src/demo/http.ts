@@ -19,8 +19,8 @@ export function requireRgwUserManagerAccess(link: unknown): boolean {
   }
   return link.manager_access;
 }
-export function json(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-BucketReef-Demo": "local" } });
+export function json(value: unknown, status = 200, headers?: Record<string, string>): Response {
+  return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-BucketReef-Demo": "local", ...headers } });
 }
 export function done(): Response { return new Response(null, { status: 204 }); }
 export function required<T>(value: T | null | undefined, message = "Demo resource not found"): T {

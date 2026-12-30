@@ -23,8 +23,8 @@ from app.services.user_invitation_service import InvitationUnavailableError, Use
 from app.services.user_provisioning_service import UserProvisioningService
 
 
-_PREVIOUS = "0303_allocation_operation_origin"
-_CURRENT = "0304_ui_user_invitations"
+_PREVIOUS = "0304_ui_user_invitations"
+_CURRENT = "0305_app_settings_revision"
 _PASSWORD = "disposable postgres invitation password"
 
 

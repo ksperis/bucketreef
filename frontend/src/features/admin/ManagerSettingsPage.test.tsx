@@ -3,20 +3,21 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AppSettings } from "../../api/appSettings";
+import type { AppSettings, AppSettingsSnapshot } from "../../api/appSettings";
+import { ApiError } from "../../api/client";
 import { LanguageProvider } from "../../components/language";
 import { setSessionUserCache } from "../../utils/workspaces";
 import ManagerSettingsPage from "./ManagerSettingsPage";
 
-const fetchAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
+const fetchAppSettingsMock = vi.fn<() => Promise<AppSettingsSnapshot>>();
 const fetchDefaultAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
-const updateAppSettingsMock = vi.fn<(payload: AppSettings) => Promise<AppSettings>>();
+const updateAppSettingsMock = vi.fn<(payload: AppSettings, expectedRevision?: number) => Promise<AppSettings>>();
 
 vi.mock("../../api/appSettings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/appSettings")>()),
   fetchAppSettings: () => fetchAppSettingsMock(),
   fetchDefaultAppSettings: () => fetchDefaultAppSettingsMock(),
-  updateAppSettings: (payload: AppSettings) => updateAppSettingsMock(payload),
+  updateAppSettings: (payload: AppSettings, expectedRevision?: number) => updateAppSettingsMock(payload, expectedRevision),
 }));
 
 function buildSettings(): AppSettings {
@@ -24,6 +25,12 @@ function buildSettings(): AppSettings {
   settings.manager.feature_policies.ceph_s3_user_keys = "disabled";
   settings.manager.feature_policies.bucket_integrity_check = "disabled";
   return settings;
+}
+
+function staleRevisionError(): ApiError {
+  return new ApiError("Request failed with status 409", {
+    response: { status: 409, data: { detail: { code: "stale_revision" } }, headers: {} },
+  });
 }
 
 async function policyGroup(label: string) {
@@ -38,7 +45,7 @@ describe("ManagerSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setSessionUserCache(null);
-    fetchAppSettingsMock.mockResolvedValue(buildSettings());
+    fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings(), revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValue(buildSettings());
     updateAppSettingsMock.mockImplementation(async (payload: AppSettings) => payload);
   });
@@ -59,6 +66,39 @@ describe("ManagerSettingsPage", () => {
     });
     const payload = updateAppSettingsMock.mock.calls[0][0] as AppSettings;
     expect(payload.manager.feature_policies.ceph_s3_user_keys).toBe("targeted");
+  });
+
+  it("saves with the loaded revision and keeps the draft after a server-side conflict", async () => {
+    const user = userEvent.setup();
+    fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings(), revision: 7 });
+    render(<ManagerSettingsPage />);
+
+    const toggle = await policyGroup("Bucket purge tool");
+    await user.click(within(toggle).getByRole("radio", { name: "Targeted activation" }));
+    updateAppSettingsMock.mockRejectedValueOnce(staleRevisionError());
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(updateAppSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    expect(updateAppSettingsMock.mock.calls[0][1]).toBe(7);
+    expect(
+      await screen.findByText(
+        "Settings changed on the server while saving. Your changes are kept; review them and save again to apply them on the latest settings.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(toggle).getByRole("radio", { name: "Targeted activation" }),
+    ).toHaveAttribute("aria-checked", "true");
+
+    // Retrying re-fetches the settings, so the save uses the new server revision.
+    fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings(), revision: 8 });
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(updateAppSettingsMock).toHaveBeenCalledTimes(2);
+    });
+    expect(updateAppSettingsMock.mock.calls[1][1]).toBe(8);
   });
 
   it("renders Manager activity history as enabled by default", async () => {
@@ -250,7 +290,7 @@ describe("ManagerSettingsPage", () => {
     const user = userEvent.setup();
     const current = buildSettings();
     current.manager.feature_policies.rgw_usage_metrics = "default_on";
-    fetchAppSettingsMock.mockResolvedValue(current);
+    fetchAppSettingsMock.mockResolvedValue({ settings: current, revision: 1 });
     const defaults = buildSettings();
     defaults.manager.feature_policies.rgw_usage_metrics = "disabled";
     fetchDefaultAppSettingsMock.mockResolvedValue(defaults);

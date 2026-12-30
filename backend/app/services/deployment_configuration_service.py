@@ -139,6 +139,7 @@ class DeploymentConfigurationService:
                             setattr(app_settings.general, name, value)
                     row = write_db.get(AppSetting, APP_SETTINGS_DB_KEY)
                     row.payload = app_settings.model_dump(mode="json")
+                    row.revision = row.revision + 1
                     row.updated_at = utcnow()
                     state.locked_features = sorted(locked)
 

@@ -1395,6 +1395,7 @@
   "Setting...": "Wird festgelegt…",
   "Settings": "Einstellungen",
   "Settings are unavailable.": "Einstellungen sind nicht verfügbar.",
+  "Settings changed on the server while saving. Your changes are kept; review them and save again to apply them on the latest settings.": "Die Einstellungen wurden während des Speicherns auf dem Server geändert. Ihre Änderungen bleiben erhalten; prüfen Sie sie und speichern Sie erneut, um sie auf die neuesten Einstellungen anzuwenden.",
   "Settings saved.": "Einstellungen gespeichert.",
   "Setup": "Einrichtung",
   "Setup assistant": "Einrichtungsassistent",

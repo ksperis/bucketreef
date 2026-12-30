@@ -1,9 +1,9 @@
 # Copyright (c) 2025 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 from collections.abc import Callable
-from typing import TypeVar
+from typing import NoReturn, TypeVar
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -28,10 +28,13 @@ from app.utils.http_errors import (
 from app.services.audit_service import AuditService
 from app.services.cost_settings_service import CostSettingsService
 from app.services.app_settings_service import (
+    AppSettingsStaleError,
     DeploymentFeatureLockedError,
+    get_app_settings_revision_for_db,
     get_general_feature_locks,
     require_editable_features,
     load_app_settings_for_db,
+    load_app_settings_with_revision_for_db,
     load_default_app_settings,
     save_app_settings_for_db,
 )
@@ -58,6 +61,19 @@ from app.services.portal_service import PortalService
 from app.utils.identity_provider_ids import normalize_identity_provider_id
 
 router = APIRouter(prefix="/admin/settings", tags=["admin-settings"])
+
+# Optimistic-concurrency revision of the persisted application settings
+# document. GET exposes it; PUT accepts it as an optional precondition so a
+# draft built from a stale base is rejected instead of silently replacing a
+# newer document.
+APP_SETTINGS_REVISION_HEADER = "X-App-Settings-Revision"
+
+
+def _raise_stale_revision_conflict() -> NoReturn:
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "stale_revision"},
+    ) from None
 
 
 _IdentityProviderAdminItemT = TypeVar(
@@ -151,10 +167,13 @@ def _mutate_identity_provider_settings(
 
 @router.get("", response_model=AppSettings)
 def get_settings(
+    response: Response,
     _: User = Depends(get_current_ui_superadmin),
     db: Session = Depends(get_db),
 ) -> AppSettings:
-    return load_app_settings_for_db(db)
+    settings, revision = load_app_settings_with_revision_for_db(db)
+    response.headers[APP_SETTINGS_REVISION_HEADER] = str(revision)
+    return settings
 
 
 @router.get("/defaults", response_model=AppSettings)
@@ -209,12 +228,21 @@ def update_settings(
     request: Request,
     payload: AppSettings,
     background_tasks: BackgroundTasks,
+    expected_revision: int | None = Header(
+        default=None, alias=APP_SETTINGS_REVISION_HEADER
+    ),
     current_user: User = Depends(get_current_ui_superadmin),
     db: Session = Depends(get_db),
     audit: AuditService = Depends(get_audit_service),
 ) -> AppSettings:
     try:
         with deployment_configuration_operation(db):
+            # Reject a stale draft as soon as the coordination lease is held,
+            # before any interactive step-up or remote reconciliation runs.
+            if expected_revision is not None and (
+                get_app_settings_revision_for_db(db) != expected_revision
+            ):
+                _raise_stale_revision_conflict()
             current_settings = load_app_settings_for_db(db)
             try:
                 locks = get_general_feature_locks(db)
@@ -232,9 +260,14 @@ def update_settings(
                 except PortalServerAccessLoggingReconcileError as exc:
                     raise_bad_gateway_from_runtime(exc)
             try:
-                saved = save_app_settings_for_db(db, payload)
+                # The service re-checks the revision under the deployment
+                # configuration lock, closing the window between this early
+                # check and the persisted write.
+                saved = save_app_settings_for_db(db, payload, expected_revision=expected_revision)
             except DeploymentFeatureLockedError as exc:
                 raise_http_exception_from_exception(status.HTTP_409_CONFLICT, exc)
+            except AppSettingsStaleError:
+                _raise_stale_revision_conflict()
     except DeploymentConfigurationBusyError as exc:
         raise_http_error_from_value_error(exc)
     audit.record_action(

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchAppSettings,
   fetchDefaultAppSettings,
+  isAppSettingsRevisionConflict,
   updateAppSettings,
   type AppSettings,
 } from "../../../api/appSettings";
@@ -26,7 +27,7 @@ import {
 import { appSettingsSource, useAppSettingsI18n } from "./appSettingsMessage";
 
 type SettingsError =
-  | { key: "settingsConflict" }
+  | { key: "settingsConflict" | "settingsStale" }
   | { cause: unknown; fallback: "loadError" | "saveError" | "defaultsError" };
 type SettingsFieldErrors = Partial<Record<SettingsPath, string | { key: "fieldConflict" }>>;
 
@@ -62,10 +63,10 @@ export function useAppSettingsDraft(
   useEffect(() => {
     let cancelled = false;
     fetchAppSettings()
-      .then((data) => {
+      .then((snapshot) => {
         if (!cancelled) {
-          setSettings(data);
-          accept(selectSettings(data, paths));
+          setSettings(snapshot.settings);
+          accept(selectSettings(snapshot.settings, paths));
         }
       })
       .catch((err) => {
@@ -112,7 +113,8 @@ export function useAppSettingsDraft(
     setError(null);
     setMessage(null);
     try {
-      const latest = await fetchAppSettings();
+      const latestSnapshot = await fetchAppSettings();
+      const latest = latestSnapshot.settings;
       let payload: AppSettings;
       try {
         payload = mergeSettingsChanges(settings, latest, form.draft, paths);
@@ -133,7 +135,9 @@ export function useAppSettingsDraft(
         );
         throw err;
       }
-      const saved = await runWithStepUp(() => updateAppSettings(payload));
+      const saved = await runWithStepUp(() =>
+        updateAppSettings(payload, latestSnapshot.revision),
+      );
       setSettings(saved);
       accept(selectSettings(saved, paths));
       conflict.current = null;
@@ -141,12 +145,18 @@ export function useAppSettingsDraft(
       onSaved?.(saved);
       setMessage("saved");
     } catch (err) {
-      if (!isRecentWebAuthnVerificationCancelled(err))
-        setError(
-          err instanceof SettingsConflict
-            ? { key: "settingsConflict" }
-            : { cause: err, fallback: "saveError" },
-        );
+      if (isRecentWebAuthnVerificationCancelled(err)) return;
+      if (isAppSettingsRevisionConflict(err)) {
+        // The server moved past the revision this save was based on. Keep the
+        // draft: the next save re-fetches and re-merges against the new base.
+        setError({ key: "settingsStale" });
+        return;
+      }
+      setError(
+        err instanceof SettingsConflict
+          ? { key: "settingsConflict" }
+          : { cause: err, fallback: "saveError" },
+      );
     } finally {
       pending.current = false;
       setBusy(false);
@@ -174,7 +184,7 @@ export function useAppSettingsDraft(
     }
   };
   const refresh = async () => {
-    const latest = await fetchAppSettings();
+    const latest = (await fetchAppSettings()).settings;
     const oldValues = settings ? selectSettings(settings, paths) : {};
     const pendingChanges = Object.fromEntries(Object.entries(form.draft).filter(([key, value]) => value !== oldValues[key as SettingsPath]));
     const next = selectSettings(latest, paths);

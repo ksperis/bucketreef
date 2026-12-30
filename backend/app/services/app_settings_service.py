@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
 from app.core.db_transactions import add_and_flush_in_savepoint, run_replayable_db_unit
+from app.core.domain_errors import ResourceConflictError
 from app.db import AppSetting, DeploymentConfiguration
 from app.models.app_settings import AppSettings, GeneralFeatureLock, GeneralFeatureLocks
 from app.services.deployment_configuration_state import (
@@ -31,6 +32,10 @@ _PERSISTED_ENV_DEFAULT_PATHS = {
 
 class AppSettingsLoadError(RuntimeError):
     """Expected failure while loading persisted application settings."""
+
+
+class AppSettingsStaleError(ResourceConflictError):
+    """The persisted document moved past the revision the caller based its write on."""
 
 
 def _settings_path() -> Path | None:
@@ -129,16 +134,30 @@ def _save_persisted_settings_to_db(db, settings: AppSettings) -> None:
     run_replayable_db_unit(db, persist_once)
 
 
-def _load_persisted_settings_from_db(db) -> AppSettings:
+def load_app_settings_with_revision_for_db(db) -> tuple[AppSettings, int]:
+    """Return the persisted document together with its optimistic-concurrency revision."""
     try:
         row = _get_persisted_settings_row(db)
         if row is None:
             raise AppSettingsLoadError("Application settings have not been initialized")
-        return _parse_settings_payload(row.payload)
+        return _parse_settings_payload(row.payload), row.revision
     except AppSettingsLoadError:
         raise
     except (SQLAlchemyError, ValueError) as exc:
         raise AppSettingsLoadError("Application settings could not be loaded") from exc
+
+
+def get_app_settings_revision_for_db(db) -> int:
+    revision = db.scalar(
+        select(AppSetting.revision).where(AppSetting.key == APP_SETTINGS_DB_KEY)
+    )
+    if revision is None:
+        raise AppSettingsLoadError("Application settings have not been initialized")
+    return revision
+
+
+def _load_persisted_settings_from_db(db) -> AppSettings:
+    return load_app_settings_with_revision_for_db(db)[0]
 
 
 def get_general_feature_locks(db) -> GeneralFeatureLocks:
@@ -194,13 +213,33 @@ def require_editable_features(settings: AppSettings, current: AppSettings, locke
             raise DeploymentFeatureLockedError(f"{field} is managed by the deployment.")
 
 
-def save_app_settings_for_db(db, settings: AppSettings) -> AppSettings:
+def save_app_settings_for_db(
+    db,
+    settings: AppSettings,
+    *,
+    expected_revision: int | None = None,
+) -> AppSettings:
+    """Persist the document, optionally rejecting a write based on a stale revision.
+
+    The revision precondition is checked inside the deployment-configuration
+    lock, so concurrent settings writers serialize: the first write wins and
+    increments the revision, while a writer holding an older base receives
+    :class:`AppSettingsStaleError` instead of silently replacing the newer
+    document. Omitting ``expected_revision`` keeps unconditional writes for
+    bootstrap and non-UI callers.
+    """
+
     def save(write_db):
         state = lock_deployment_configuration(write_db)
         row = _get_persisted_settings_row(write_db)
         current = _parse_settings_payload(row.payload)
         require_editable_features(settings, current, state.locked_features)
+        if expected_revision is not None and row.revision != expected_revision:
+            raise AppSettingsStaleError(
+                "Application settings changed on the server. Reload before saving."
+            )
         row.payload = _settings_to_payload(settings)
+        row.revision = row.revision + 1
         row.updated_at = utcnow()
 
     run_replayable_db_unit(db, save)
@@ -235,6 +274,7 @@ def enable_onboarding_features(db, fields: tuple[str, ...]) -> list[str]:
             changed.append(field)
         if changed:
             row.payload = _settings_to_payload(settings)
+            row.revision = row.revision + 1
             row.updated_at = utcnow()
         return changed
 

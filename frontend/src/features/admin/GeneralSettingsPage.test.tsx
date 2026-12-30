@@ -4,17 +4,17 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSettings, GeneralFeatureLocks, QuotaNotificationSettings } from "../../api/appSettings";
+import type { AppSettings, AppSettingsSnapshot, GeneralFeatureLocks, QuotaNotificationSettings } from "../../api/appSettings";
 import { ApiError } from "../../api/client";
 import { LanguageProvider } from "../../components/language";
 import GeneralSettingsPage from "./GeneralSettingsPage";
 import { CLIENT_STORAGE_KEYS } from "../../utils/clientStorage";
 
 const setGeneralSettingsMock = vi.fn();
-const fetchAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
+const fetchAppSettingsMock = vi.fn<() => Promise<AppSettingsSnapshot>>();
 const fetchDefaultAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
 const fetchGeneralFeatureLocksMock = vi.fn<() => Promise<GeneralFeatureLocks>>();
-const updateAppSettingsMock = vi.fn<(payload: AppSettings) => Promise<AppSettings>>();
+const updateAppSettingsMock = vi.fn<(payload: AppSettings, expectedRevision?: number) => Promise<AppSettings>>();
 const sendQuotaNotificationTestEmailMock = vi.fn<
   (payload: QuotaNotificationSettings) => Promise<{ recipient: string }>
 >();
@@ -34,11 +34,12 @@ vi.mock("../../api/onboarding", () => ({
   resumeOnboarding: () => resumeOnboardingMock(),
 }));
 
-vi.mock("../../api/appSettings", () => ({
+vi.mock("../../api/appSettings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/appSettings")>()),
   fetchAppSettings: () => fetchAppSettingsMock(),
   fetchDefaultAppSettings: () => fetchDefaultAppSettingsMock(),
   fetchGeneralFeatureLocks: () => fetchGeneralFeatureLocksMock(),
-  updateAppSettings: (payload: AppSettings) => updateAppSettingsMock(payload),
+  updateAppSettings: (payload: AppSettings, expectedRevision?: number) => updateAppSettingsMock(payload, expectedRevision),
   sendQuotaNotificationTestEmail: (payload: QuotaNotificationSettings) => sendQuotaNotificationTestEmailMock(payload),
 }));
 
@@ -88,7 +89,7 @@ describe("GeneralSettingsPage branding", () => {
     vi.clearAllMocks();
     localStorage.removeItem(CLIENT_STORAGE_KEYS.languagePreference);
     const initialSettings = buildSettings();
-    fetchAppSettingsMock.mockResolvedValue(initialSettings);
+    fetchAppSettingsMock.mockResolvedValue({ settings: initialSettings, revision: 1 });
     fetchGeneralFeatureLocksMock.mockResolvedValue(unlockedFeatureLocks());
     fetchDefaultAppSettingsMock.mockResolvedValue(buildSettings());
     updateAppSettingsMock.mockImplementation(async (payload: AppSettings) => payload);
@@ -417,7 +418,7 @@ describe("GeneralSettingsPage branding", () => {
     defaultSettings.general.allow_login_access_keys = false;
     defaultSettings.general.allow_login_endpoint_list = false;
     defaultSettings.general.allow_login_custom_endpoint = false;
-    fetchAppSettingsMock.mockResolvedValue(initialSettings);
+    fetchAppSettingsMock.mockResolvedValue({ settings: initialSettings, revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValueOnce(defaultSettings);
 
     renderPage();
@@ -465,7 +466,7 @@ describe("GeneralSettingsPage branding", () => {
   });
   it("keeps forced workspace values when loading defaults", async () => {
     const current = buildSettings(); current.general.portal_enabled = false;
-    fetchAppSettingsMock.mockResolvedValue(current);
+    fetchAppSettingsMock.mockResolvedValue({ settings: current, revision: 1 });
     const locks = unlockedFeatureLocks(); locks.portal_enabled = { forced: true, value: false, source: "deployment" };
     fetchGeneralFeatureLocksMock.mockResolvedValue(locks);
     renderPage();
@@ -512,7 +513,7 @@ describe("GeneralSettingsPage branding", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateAppSettingsMock).toHaveBeenCalledWith(expect.objectContaining({
       general: expect.objectContaining({ ceph_admin_enabled: true }),
-    })));
+    }), expect.any(Number)));
   });
 
 });

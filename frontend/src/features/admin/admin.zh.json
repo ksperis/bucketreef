@@ -1453,6 +1453,7 @@
   "Setting...": "正在设置…",
   "Settings": "设置",
   "Settings are unavailable.": "设置不可用。",
+  "Settings changed on the server while saving. Your changes are kept; review them and save again to apply them on the latest settings.": "保存时服务器上的设置已更改。你的更改已保留；请检查后再次保存，将其应用到最新的设置。",
   "Settings saved.": "设置已保存。",
   "Setup": "设置",
   "Setup assistant": "设置助手",

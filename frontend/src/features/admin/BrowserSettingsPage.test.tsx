@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSettings } from "../../api/appSettings";
+import type { AppSettings, AppSettingsSnapshot } from "../../api/appSettings";
 import {
   DEFAULT_MANAGER_FEATURE_POLICIES,
   DEFAULT_PORTAL_FEATURE_POLICIES,
@@ -11,15 +11,15 @@ import { LanguageProvider } from "../../components/language";
 import { setSessionUserCache } from "../../utils/workspaces";
 import BrowserSettingsPage from "./BrowserSettingsPage";
 
-const fetchAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
+const fetchAppSettingsMock = vi.fn<() => Promise<AppSettingsSnapshot>>();
 const fetchDefaultAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
-const updateAppSettingsMock = vi.fn<(payload: AppSettings) => Promise<AppSettings>>();
+const updateAppSettingsMock = vi.fn<(payload: AppSettings, expectedRevision?: number) => Promise<AppSettings>>();
 
 vi.mock("../../api/appSettings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/appSettings")>()),
   fetchAppSettings: () => fetchAppSettingsMock(),
   fetchDefaultAppSettings: () => fetchDefaultAppSettingsMock(),
-  updateAppSettings: (payload: AppSettings) => updateAppSettingsMock(payload),
+  updateAppSettings: (payload: AppSettings, expectedRevision?: number) => updateAppSettingsMock(payload, expectedRevision),
 }));
 
 function buildSettings(overrides: Partial<AppSettings["general"]> = {}): AppSettings {
@@ -110,7 +110,7 @@ describe("BrowserSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setSessionUserCache(null);
-    fetchAppSettingsMock.mockResolvedValue(buildSettings({ browser_portal_enabled: false }));
+    fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings({ browser_portal_enabled: false }), revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValue(buildSettings({ browser_portal_enabled: true }));
     updateAppSettingsMock.mockImplementation(async (payload: AppSettings) => payload);
   });

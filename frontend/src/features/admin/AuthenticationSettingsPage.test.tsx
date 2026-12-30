@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSessionUserCache } from "../../utils/workspaces";
-import type { AppSettings } from "../../api/appSettings";
+import type { AppSettings, AppSettingsSnapshot } from "../../api/appSettings";
 import type {
   LdapProviderAdminItem,
   LdapProviderAdminPayload,
@@ -19,9 +19,9 @@ import { LanguageProvider } from "../../components/language";
 import { CLIENT_STORAGE_KEYS } from "../../utils/clientStorage";
 
 const setGeneralSettingsMock = vi.fn();
-const fetchAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
+const fetchAppSettingsMock = vi.fn<() => Promise<AppSettingsSnapshot>>();
 const fetchDefaultAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
-const updateAppSettingsMock = vi.fn<(payload: AppSettings) => Promise<AppSettings>>();
+const updateAppSettingsMock = vi.fn<(payload: AppSettings, expectedRevision?: number) => Promise<AppSettings>>();
 const fetchOidcAdminProvidersMock = vi.fn<() => Promise<OidcProviderAdminItem[]>>();
 const createOidcAdminProviderMock = vi.fn<(payload: OidcProviderAdminPayload) => Promise<OidcProviderAdminItem>>();
 const updateOidcAdminProviderMock = vi.fn<
@@ -53,7 +53,7 @@ vi.mock("../../api/appSettings", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../api/appSettings")>(),
   fetchAppSettings: () => fetchAppSettingsMock(),
   fetchDefaultAppSettings: () => fetchDefaultAppSettingsMock(),
-  updateAppSettings: (payload: AppSettings) => updateAppSettingsMock(payload),
+  updateAppSettings: (payload: AppSettings, expectedRevision?: number) => updateAppSettingsMock(payload, expectedRevision),
 }));
 
 vi.mock("../../api/authSettings", () => ({
@@ -230,7 +230,7 @@ describe("AuthenticationSettingsPage", () => {
     setSessionUserCache(null);
     localStorage.removeItem(CLIENT_STORAGE_KEYS.languagePreference);
     vi.stubGlobal("AbortController", function () { return transferableAbortController(); });
-    fetchAppSettingsMock.mockResolvedValue(buildSettings());
+    fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings(), revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValue(buildSettings());
     updateAppSettingsMock.mockImplementation(async (payload: AppSettings) => payload);
     fetchOidcAdminProvidersMock.mockResolvedValue([]);
@@ -354,7 +354,7 @@ describe("AuthenticationSettingsPage", () => {
     defaultSettings.general.allow_login_custom_endpoint = true;
     defaultSettings.general.manager_enabled = true;
     defaultSettings.branding.primary_color = "#dc2626";
-    fetchAppSettingsMock.mockResolvedValue(initialSettings);
+    fetchAppSettingsMock.mockResolvedValue({ settings: initialSettings, revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValueOnce(defaultSettings);
 
     renderPage();

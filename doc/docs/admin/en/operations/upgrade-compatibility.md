@@ -1,5 +1,19 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Application settings revision
+
+Apply `0305_app_settings_revision` with the matching backend and frontend. The
+migration adds an optimistic-concurrency `revision` column to `app_settings`
+and backfills every persisted document with revision 1. `GET /admin/settings`
+exposes the current revision in the `X-App-Settings-Revision` response header.
+`PUT /admin/settings` accepts the same header as an optional precondition: a
+save based on a stale revision is rejected with HTTP 409 and the
+`stale_revision` code instead of overwriting newer settings, and the bundled
+Admin UI keeps its draft on that conflict. Every settings writer (settings
+saves, onboarding feature activation and deployment configuration publishes)
+increments the revision. Omitting the header preserves the previous
+unconditional-write behavior for API clients. The downgrade drops the column.
+
 ## UI account email invitations
 
 Apply `0304_ui_user_invitations` with the matching backend and frontend. It adds
