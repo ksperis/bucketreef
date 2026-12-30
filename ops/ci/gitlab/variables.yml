@@ -10,7 +10,6 @@ variables:
   TRIVY_NO_PROGRESS: --no-progress
   TRIVY_USERNAME: $CI_REGISTRY_USER
   TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
-  DEV_BRANCH: dev
   GHCR_REGISTRY: ghcr.io
   GHCR_NAMESPACE: ksperis
   GHCR_BACKEND_IMAGE: ghcr.io/ksperis/bucketreef-backend
