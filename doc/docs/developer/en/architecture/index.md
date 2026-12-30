@@ -46,7 +46,7 @@ See [Audit boundary](audit-boundary.md).
 | Browser | `/browser` | Selected Browser execution context and storage-side S3 permission. |
 | Ceph Admin | `/ceph-admin` | Admin role, Ceph Admin entitlement, and endpoint-scoped RGW Admin Ops credential. |
 | Storage Ops | `/storage-ops` | Storage Ops entitlement and explicit operational target scope. |
-| Organization | `/organization` | Explicit organization grant, scoped local members, UI groups, and workspace grants. The organization selector never changes the S3 execution context. |
+| Organization | `/organization` | Explicit organization grant and the allocation ledger for native RGW operations, within the [delegated workspace boundary](workspace-surfaces.md#surfaces). |
 
 ## Documentation contract
 
