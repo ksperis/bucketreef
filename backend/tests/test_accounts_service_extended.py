@@ -650,7 +650,7 @@ def test_update_account_restores_combined_remote_settings_when_local_commit_fail
     monkeypatch.setattr(admin, "set_account_quota", set_outside_transaction)
     monkeypatch.setattr(admin, "update_account", update_outside_transaction)
 
-    with fail_next_transaction_commit(db_session):
+    with fail_next_transaction_commit(db_session, when=lambda: bool(admin.quota_calls)):
         with pytest.raises(RuntimeError, match="commit failed"):
             S3AccountUpdateService(db_session).update_account(
                 account.id,
@@ -797,7 +797,7 @@ def test_update_account_compensates_limits_on_source_and_quota_on_target_endpoin
         source_id: source_admin, target_id: target_admin,
     }[endpoint.id])
 
-    with fail_next_transaction_commit(db_session):
+    with fail_next_transaction_commit(db_session, when=lambda: bool(target_admin.quota_calls)):
         with pytest.raises(RuntimeError, match="commit failed"):
             service.update_account(account.id, S3AccountUpdate(
                 storage_endpoint_id=target_id, quota_max_size_bytes=8192, quota_max_objects=100, max_buckets=12,
@@ -1401,7 +1401,7 @@ def test_delete_account_recovers_when_iam_checkpoint_commit_fails(
         iam_factory=lambda _account: iam,
     )
     _prepare_account_deletion_checks(service, admin, monkeypatch)
-    with fail_next_transaction_commit(db_session, occurrence=2):
+    with fail_next_transaction_commit(db_session, when=lambda: not iam.groups):
         with pytest.raises(RuntimeError, match="commit failed"):
             service.delete_account(account.id, delete_rgw=True)
 

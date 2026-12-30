@@ -2745,7 +2745,7 @@ def test_delete_account_resumes_after_remote_delete_when_account_listing_is_forb
         "list_buckets",
         lambda **_kwargs: [],
     )
-    with fail_next_transaction_commit(db_session, occurrence=4):
+    with fail_next_transaction_commit(db_session, when=lambda: not fake_admin.account_exists):
         with pytest.raises(RuntimeError, match="commit failed"):
             svc.delete_account(account.id, delete_rgw=True)
 
@@ -2887,26 +2887,26 @@ def test_delete_account_raises_compensation_failure_when_root_restore_fails(
 
 
 @pytest.mark.parametrize(
-    ("failure_call", "root_checkpoint", "account_checkpoint", "account_deleted_before_retry"),
+    ("commit_after_root_removal", "root_checkpoint", "account_checkpoint", "account_deleted_before_retry"),
     [
-        (3, False, False, False),
-        (4, True, False, True),
-        (5, True, True, True),
+        (1, False, False, False),
+        (2, True, False, True),
+        (3, True, True, True),
     ],
 )
 def test_delete_account_recovers_after_commit_failure_without_remote_replay(
     db_session,
     monkeypatch,
-    failure_call,
+    commit_after_root_removal,
     root_checkpoint,
     account_checkpoint,
     account_deleted_before_retry,
 ):
     endpoint = _seed_ceph_endpoint(db_session, account_enabled=True, is_default=True)
-    account_id = f"RGW000000000000000{failure_call}"
-    root_uid = f"rgw000000000000000{failure_call}-admin"
+    account_id = f"RGW000000000000000{commit_after_root_removal}"
+    root_uid = f"rgw000000000000000{commit_after_root_removal}-admin"
     account = S3Account(
-        name=f"RetryDelete{failure_call}",
+        name=f"RetryDelete{commit_after_root_removal}",
         rgw_account_id=account_id,
         rgw_user_uid=root_uid,
         rgw_tenant="",
@@ -2920,7 +2920,9 @@ def test_delete_account_recovers_after_commit_failure_without_remote_replay(
     svc.deletion.metrics.get_usage = lambda _account: (0, 0, 0)  # type: ignore[method-assign]
     svc.rgw_users.resolve = lambda *_args, **_kwargs: (0, [])  # type: ignore[method-assign]
     svc.account_topics.resolve = lambda *_args, **_kwargs: (0, [])  # type: ignore[method-assign]
-    with fail_next_transaction_commit(db_session, occurrence=failure_call):
+    with fail_next_transaction_commit(
+        db_session, occurrence=commit_after_root_removal, when=lambda: bool(fake_admin.deleted_users),
+    ):
         with pytest.raises(RuntimeError, match="commit failed"):
             svc.delete_account(account.id, delete_rgw=True)
 
