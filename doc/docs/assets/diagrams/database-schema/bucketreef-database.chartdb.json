@@ -486,17 +486,6 @@
           "comments": null
         },
         {
-          "id": "index:storage_endpoints:ix_storage_endpoints_id",
-          "name": "ix_storage_endpoints_id",
-          "unique": false,
-          "fieldIds": [
-            "field:storage_endpoints.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:storage_endpoints:uq_storage_endpoints_identity_namespace",
           "name": "uq_storage_endpoints_identity_namespace",
           "unique": true,
@@ -1652,17 +1641,6 @@
           "comments": null
         },
         {
-          "id": "index:manager_access_key_metadata:ix_manager_access_key_metadata_id",
-          "name": "ix_manager_access_key_metadata_id",
-          "unique": false,
-          "fieldIds": [
-            "field:manager_access_key_metadata.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:manager_access_key_metadata:uq_manager_access_key_metadata_iam",
           "name": "uq_manager_access_key_metadata_iam",
           "unique": true,
@@ -2130,17 +2108,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_accounts:ix_s3_accounts_id",
-          "name": "ix_s3_accounts_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_accounts.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:s3_accounts:ix_s3_accounts_storage_allocation_id",
           "name": "ix_s3_accounts_storage_allocation_id",
           "unique": false,
@@ -2529,17 +2496,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_account_import_intents:ix_s3_account_import_intents_id",
-          "name": "ix_s3_account_import_intents_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_account_import_intents.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:s3_account_import_intents:uq_s3_account_import_intents_rgw_account",
           "name": "uq_s3_account_import_intents_rgw_account",
           "unique": true,
@@ -2825,17 +2781,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_account_deletions:ix_s3_account_deletions_id",
-          "name": "ix_s3_account_deletions_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_account_deletions.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:s3_account_deletions:uq_s3_account_deletions_account",
           "name": "uq_s3_account_deletions_account",
           "unique": true,
@@ -3074,17 +3019,6 @@
           "fieldIds": [
             "field:user_s3_accounts.account_id",
             "field:user_s3_accounts.user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_s3_accounts:ix_user_s3_accounts_id",
-          "name": "ix_user_s3_accounts_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_s3_accounts.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -3356,17 +3290,6 @@
           "fieldIds": [
             "field:account_iam_users.account_id",
             "field:account_iam_users.user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:account_iam_users:ix_account_iam_users_id",
-          "name": "ix_account_iam_users_id",
-          "unique": false,
-          "fieldIds": [
-            "field:account_iam_users.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -3971,17 +3894,6 @@
           ],
           "createdAt": 0,
           "isPrimaryKey": true,
-          "comments": null
-        },
-        {
-          "id": "index:users:ix_users_id",
-          "name": "ix_users_id",
-          "unique": false,
-          "fieldIds": [
-            "field:users.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
           "comments": null
         },
         {
@@ -4710,17 +4622,6 @@
           "comments": null
         },
         {
-          "id": "index:audit_logs:ix_audit_logs_id",
-          "name": "ix_audit_logs_id",
-          "unique": false,
-          "fieldIds": [
-            "field:audit_logs.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:audit_logs:ix_audit_logs_organization_id_id",
           "name": "ix_audit_logs_organization_id_id",
           "unique": false,
@@ -5159,17 +5060,6 @@
           "unique": false,
           "fieldIds": [
             "field:s3_sessions.access_key_hash"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:s3_sessions:ix_s3_sessions_id",
-          "name": "ix_s3_sessions_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_sessions.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -8416,17 +8306,6 @@
           "comments": null
         },
         {
-          "id": "index:api_tokens:ix_api_tokens_id",
-          "name": "ix_api_tokens_id",
-          "unique": false,
-          "fieldIds": [
-            "field:api_tokens.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:api_tokens:ix_api_tokens_jti",
           "name": "ix_api_tokens_jti",
           "unique": true,
@@ -10080,17 +9959,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_users:ix_s3_users_id",
-          "name": "ix_s3_users_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_users.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:s3_users:ix_s3_users_storage_allocation_id",
           "name": "ix_s3_users_storage_allocation_id",
           "unique": false,
@@ -10400,17 +10268,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_user_import_intents:ix_s3_user_import_intents_id",
-          "name": "ix_s3_user_import_intents_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_user_import_intents.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:s3_user_import_intents:uq_s3_user_import_intents_identity",
           "name": "uq_s3_user_import_intents_identity",
           "unique": true,
@@ -10651,17 +10508,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_user_deletions:ix_s3_user_deletions_id",
-          "name": "ix_s3_user_deletions_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_user_deletions.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:s3_user_deletions:ix_s3_user_deletions_remote_completed",
           "name": "ix_s3_user_deletions_remote_completed",
           "unique": false,
@@ -10845,17 +10691,6 @@
           ],
           "createdAt": 0,
           "isPrimaryKey": true,
-          "comments": null
-        },
-        {
-          "id": "index:user_s3_users:ix_user_s3_users_id",
-          "name": "ix_user_s3_users_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_s3_users.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
           "comments": null
         },
         {
@@ -11530,17 +11365,6 @@
           "comments": null
         },
         {
-          "id": "index:s3_connections:ix_s3_connections_id",
-          "name": "ix_s3_connections_id",
-          "unique": false,
-          "fieldIds": [
-            "field:s3_connections.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:s3_connections:ix_s3_connections_storage_endpoint_id",
           "name": "ix_s3_connections_storage_endpoint_id",
           "unique": false,
@@ -11766,17 +11590,6 @@
           "fieldIds": [
             "field:user_s3_connections.s3_connection_id",
             "field:user_s3_connections.user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_s3_connections:ix_user_s3_connections_id",
-          "name": "ix_user_s3_connections_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_s3_connections.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -12232,33 +12045,11 @@
           "comments": null
         },
         {
-          "id": "index:managed_private_accesses:ix_managed_private_accesses_id",
-          "name": "ix_managed_private_accesses_id",
-          "unique": false,
-          "fieldIds": [
-            "field:managed_private_accesses.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:managed_private_accesses:ix_managed_private_accesses_owner_user_id",
           "name": "ix_managed_private_accesses_owner_user_id",
           "unique": false,
           "fieldIds": [
             "field:managed_private_accesses.owner_user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:managed_private_accesses:ix_managed_private_accesses_s3_connection_id",
-          "name": "ix_managed_private_accesses_s3_connection_id",
-          "unique": false,
-          "fieldIds": [
-            "field:managed_private_accesses.s3_connection_id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -12694,17 +12485,6 @@
           "comments": null
         },
         {
-          "id": "index:ui_groups:ix_ui_groups_id",
-          "name": "ix_ui_groups_id",
-          "unique": false,
-          "fieldIds": [
-            "field:ui_groups.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:ui_groups:ix_ui_groups_name",
           "name": "ix_ui_groups_name",
           "unique": false,
@@ -12883,17 +12663,6 @@
           "fieldIds": [
             "field:user_ui_groups.group_id",
             "field:user_ui_groups.user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_ui_groups:ix_user_ui_groups_id",
-          "name": "ix_user_ui_groups_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_ui_groups.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -13145,17 +12914,6 @@
           "comments": null
         },
         {
-          "id": "index:ui_group_s3_accounts:ix_ui_group_s3_accounts_id",
-          "name": "ix_ui_group_s3_accounts_id",
-          "unique": false,
-          "fieldIds": [
-            "field:ui_group_s3_accounts.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:ui_group_s3_accounts:uq_ui_group_s3_account",
           "name": "uq_ui_group_s3_account",
           "unique": true,
@@ -13349,17 +13107,6 @@
           ],
           "createdAt": 0,
           "isPrimaryKey": true,
-          "comments": null
-        },
-        {
-          "id": "index:ui_group_s3_users:ix_ui_group_s3_users_id",
-          "name": "ix_ui_group_s3_users_id",
-          "unique": false,
-          "fieldIds": [
-            "field:ui_group_s3_users.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
           "comments": null
         },
         {
@@ -13588,17 +13335,6 @@
           "fieldIds": [
             "field:ui_group_s3_connections.s3_connection_id",
             "field:ui_group_s3_connections.group_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:ui_group_s3_connections:ix_ui_group_s3_connections_id",
-          "name": "ix_ui_group_s3_connections_id",
-          "unique": false,
-          "fieldIds": [
-            "field:ui_group_s3_connections.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -16452,17 +16188,6 @@
           "comments": null
         },
         {
-          "id": "index:ldap_providers:ix_ldap_providers_id",
-          "name": "ix_ldap_providers_id",
-          "unique": false,
-          "fieldIds": [
-            "field:ldap_providers.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:ldap_providers:uq_ldap_providers_provider_id",
           "name": "uq_ldap_providers_provider_id",
           "unique": true,
@@ -16785,17 +16510,6 @@
           "unique": false,
           "fieldIds": [
             "field:oidc_login_states.purpose"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:oidc_login_states:ix_oidc_login_states_state",
-          "name": "ix_oidc_login_states_state",
-          "unique": false,
-          "fieldIds": [
-            "field:oidc_login_states.state"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -17361,17 +17075,6 @@
           "comments": null
         },
         {
-          "id": "index:oidc_providers:ix_oidc_providers_id",
-          "name": "ix_oidc_providers_id",
-          "unique": false,
-          "fieldIds": [
-            "field:oidc_providers.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:oidc_providers:uq_oidc_providers_provider_id",
           "name": "uq_oidc_providers_provider_id",
           "unique": true,
@@ -17768,17 +17471,6 @@
           "comments": null
         },
         {
-          "id": "index:cost_usage_daily:ix_cost_usage_daily_id",
-          "name": "ix_cost_usage_daily_id",
-          "unique": false,
-          "fieldIds": [
-            "field:cost_usage_daily.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:cost_usage_daily:ix_cost_usage_daily_s3_account_id",
           "name": "ix_cost_usage_daily_s3_account_id",
           "unique": false,
@@ -18096,17 +17788,6 @@
             "field:cost_storage_daily.storage_endpoint_id",
             "field:cost_storage_daily.day",
             "field:cost_storage_daily.s3_user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:cost_storage_daily:ix_cost_storage_daily_id",
-          "name": "ix_cost_storage_daily_id",
-          "unique": false,
-          "fieldIds": [
-            "field:cost_storage_daily.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -18604,28 +18285,6 @@
           "comments": null
         },
         {
-          "id": "index:cost_endpoint_overrides:ix_cost_endpoint_overrides_id",
-          "name": "ix_cost_endpoint_overrides_id",
-          "unique": false,
-          "fieldIds": [
-            "field:cost_endpoint_overrides.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:cost_endpoint_overrides:ix_cost_endpoint_overrides_storage_endpoint_id",
-          "name": "ix_cost_endpoint_overrides_storage_endpoint_id",
-          "unique": false,
-          "fieldIds": [
-            "field:cost_endpoint_overrides.storage_endpoint_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:cost_endpoint_overrides:uq_cost_endpoint_overrides_endpoint",
           "name": "uq_cost_endpoint_overrides_endpoint",
           "unique": true,
@@ -18973,17 +18632,6 @@
           "unique": false,
           "fieldIds": [
             "field:quota_usage_hourly.hour_ts"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:quota_usage_hourly:ix_quota_usage_hourly_id",
-          "name": "ix_quota_usage_hourly_id",
-          "unique": false,
-          "fieldIds": [
-            "field:quota_usage_hourly.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -19355,17 +19003,6 @@
           "comments": null
         },
         {
-          "id": "index:quota_usage_daily:ix_quota_usage_daily_id",
-          "name": "ix_quota_usage_daily_id",
-          "unique": false,
-          "fieldIds": [
-            "field:quota_usage_daily.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:quota_usage_daily:ix_quota_usage_daily_s3_account_id",
           "name": "ix_quota_usage_daily_s3_account_id",
           "unique": false,
@@ -19628,17 +19265,6 @@
           "fieldIds": [
             "field:quota_alert_states.storage_endpoint_id",
             "field:quota_alert_states.s3_user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:quota_alert_states:ix_quota_alert_states_id",
-          "name": "ix_quota_alert_states_id",
-          "unique": false,
-          "fieldIds": [
-            "field:quota_alert_states.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -20027,17 +19653,6 @@
           "unique": false,
           "fieldIds": [
             "field:user_notifications.created_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:user_notifications:ix_user_notifications_id",
-          "name": "ix_user_notifications_id",
-          "unique": false,
-          "fieldIds": [
-            "field:user_notifications.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -20677,17 +20292,6 @@
           "comments": null
         },
         {
-          "id": "index:endpoint_health_checks:ix_endpoint_health_checks_id",
-          "name": "ix_endpoint_health_checks_id",
-          "unique": false,
-          "fieldIds": [
-            "field:endpoint_health_checks.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:endpoint_health_checks:ix_endpoint_health_checks_storage_endpoint_id",
           "name": "ix_endpoint_health_checks_storage_endpoint_id",
           "unique": false,
@@ -21011,17 +20615,6 @@
           "fieldIds": [
             "field:endpoint_health_latest.storage_endpoint_id",
             "field:endpoint_health_latest.checked_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:endpoint_health_latest:ix_endpoint_health_latest_id",
-          "name": "ix_endpoint_health_latest_id",
-          "unique": false,
-          "fieldIds": [
-            "field:endpoint_health_latest.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -21365,17 +20958,6 @@
           "unique": false,
           "fieldIds": [
             "field:endpoint_health_status_segments.ended_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:endpoint_health_status_segments:ix_endpoint_health_status_segments_id",
-          "name": "ix_endpoint_health_status_segments_id",
-          "unique": false,
-          "fieldIds": [
-            "field:endpoint_health_status_segments.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -21738,17 +21320,6 @@
           "fieldIds": [
             "field:endpoint_health_rollups.storage_endpoint_id",
             "field:endpoint_health_rollups.bucket_start"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:endpoint_health_rollups:ix_endpoint_health_rollups_id",
-          "name": "ix_endpoint_health_rollups_id",
-          "unique": false,
-          "fieldIds": [
-            "field:endpoint_health_rollups.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -22453,17 +22024,6 @@
           "unique": false,
           "fieldIds": [
             "field:bucket_migrations.created_by_user_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:bucket_migrations:ix_bucket_migrations_id",
-          "name": "ix_bucket_migrations_id",
-          "unique": false,
-          "fieldIds": [
-            "field:bucket_migrations.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -23319,17 +22879,6 @@
           "comments": null
         },
         {
-          "id": "index:bucket_migration_items:ix_bucket_migration_items_id",
-          "name": "ix_bucket_migration_items_id",
-          "unique": false,
-          "fieldIds": [
-            "field:bucket_migration_items.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:bucket_migration_items:ix_bucket_migration_items_migration_id",
           "name": "ix_bucket_migration_items_migration_id",
           "unique": false,
@@ -23571,17 +23120,6 @@
           "unique": false,
           "fieldIds": [
             "field:bucket_migration_events.created_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:bucket_migration_events:ix_bucket_migration_events_id",
-          "name": "ix_bucket_migration_events_id",
-          "unique": false,
-          "fieldIds": [
-            "field:bucket_migration_events.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -24151,17 +23689,6 @@
           "comments": null
         },
         {
-          "id": "index:bucket_usage_stats_snapshots:ix_bucket_usage_stats_snapshots_id",
-          "name": "ix_bucket_usage_stats_snapshots_id",
-          "unique": false,
-          "fieldIds": [
-            "field:bucket_usage_stats_snapshots.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:bucket_usage_stats_snapshots:uq_bucket_usage_stats_scope_bucket",
           "name": "uq_bucket_usage_stats_scope_bucket",
           "unique": true,
@@ -24555,17 +24082,6 @@
           "comments": null
         },
         {
-          "id": "index:portal_storage_space_metadata:ix_portal_storage_space_metadata_id",
-          "name": "ix_portal_storage_space_metadata_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_storage_space_metadata.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:portal_storage_space_metadata:ix_portal_storage_space_metadata_owner_user",
           "name": "ix_portal_storage_space_metadata_owner_user",
           "unique": false,
@@ -24781,17 +24297,6 @@
           ],
           "createdAt": 0,
           "isPrimaryKey": true,
-          "comments": null
-        },
-        {
-          "id": "index:portal_storage_space_grants:ix_portal_storage_space_grants_id",
-          "name": "ix_portal_storage_space_grants_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_storage_space_grants.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
           "comments": null
         },
         {
@@ -25115,17 +24620,6 @@
           "unique": false,
           "fieldIds": [
             "field:portal_public_links.expires_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:portal_public_links:ix_portal_public_links_id",
-          "name": "ix_portal_public_links_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_public_links.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -25491,17 +24985,6 @@
           "comments": null
         },
         {
-          "id": "index:portal_external_access_credentials:ix_portal_external_access_credentials_id",
-          "name": "ix_portal_external_access_credentials_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_external_access_credentials.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:portal_external_access_credentials:ix_portal_external_access_credentials_revoked",
           "name": "ix_portal_external_access_credentials_revoked",
           "unique": false,
@@ -25720,17 +25203,6 @@
           "unique": false,
           "fieldIds": [
             "field:portal_iam_revocations.account_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:portal_iam_revocations:ix_portal_iam_revocations_id",
-          "name": "ix_portal_iam_revocations_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_iam_revocations.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -26099,17 +25571,6 @@
           "comments": null
         },
         {
-          "id": "index:portal_admin_requests:ix_portal_admin_requests_id",
-          "name": "ix_portal_admin_requests_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_admin_requests.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "index:portal_admin_requests:ix_portal_admin_requests_requester",
           "name": "ix_portal_admin_requests_requester",
           "unique": false,
@@ -26330,17 +25791,6 @@
           "fieldIds": [
             "field:portal_admin_request_messages.author_user_id",
             "field:portal_admin_request_messages.created_at"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:portal_admin_request_messages:ix_portal_admin_request_messages_id",
-          "name": "ix_portal_admin_request_messages_id",
-          "unique": false,
-          "fieldIds": [
-            "field:portal_admin_request_messages.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -27758,17 +27208,6 @@
           "comments": null
         },
         {
-          "id": "index:webhook_endpoints:ix_webhook_endpoints_id",
-          "name": "ix_webhook_endpoints_id",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_endpoints.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
           "id": "unique:webhook_endpoints:uq_webhook_endpoints_name",
           "name": "uq_webhook_endpoints_name",
           "unique": true,
@@ -27880,17 +27319,6 @@
           "unique": false,
           "fieldIds": [
             "field:webhook_endpoint_subscriptions.endpoint_id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_endpoint_subscriptions:ix_webhook_endpoint_subscriptions_id",
-          "name": "ix_webhook_endpoint_subscriptions_id",
-          "unique": false,
-          "fieldIds": [
-            "field:webhook_endpoint_subscriptions.id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -28329,17 +27757,6 @@
           "fieldIds": [
             "field:webhook_deliveries.endpoint_id",
             "field:webhook_deliveries.created_at",
-            "field:webhook_deliveries.id"
-          ],
-          "createdAt": 0,
-          "isPrimaryKey": false,
-          "comments": null
-        },
-        {
-          "id": "index:webhook_deliveries:ix_webhook_deliveries_id",
-          "name": "ix_webhook_deliveries_id",
-          "unique": false,
-          "fieldIds": [
             "field:webhook_deliveries.id"
           ],
           "createdAt": 0,

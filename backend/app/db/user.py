@@ -37,7 +37,7 @@ class User(UiPrincipalAccessMixin, Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     organization_id = Column(
         Integer, ForeignKey("organizations.id", name="fk_users_organization_id", ondelete="RESTRICT"),
         nullable=True, index=True,

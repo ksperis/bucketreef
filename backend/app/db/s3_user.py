@@ -37,7 +37,7 @@ class S3User(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
     description = Column(String(2000), nullable=True)
     rgw_user_uid = Column(String, nullable=False)
@@ -93,7 +93,7 @@ class S3UserImportIntent(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id"),
@@ -123,7 +123,7 @@ class S3UserDeletion(Base):
         Index("ix_s3_user_deletions_remote_completed", "remote_completed"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     s3_user_id = Column(
         Integer,
         ForeignKey("s3_users.id", ondelete="CASCADE"),
@@ -152,7 +152,7 @@ class UserS3User(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     s3_user_id = Column(
         Integer,

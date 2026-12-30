@@ -56,7 +56,7 @@ class S3Account(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
     description = Column(String(2000), nullable=True)
     rgw_account_id = Column(String, unique=True, nullable=False)
@@ -136,7 +136,7 @@ class S3AccountImportIntent(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id"),
@@ -164,7 +164,7 @@ class S3AccountDeletion(Base):
         UniqueConstraint("account_id", name="uq_s3_account_deletions_account"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     account_id = Column(
         Integer,
         ForeignKey("s3_accounts.id", ondelete="CASCADE"),
@@ -211,7 +211,7 @@ class UserS3Account(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     account_id = Column(
         Integer,
@@ -248,7 +248,7 @@ class AccountIAMUser(Base):
         Index("ix_account_iam_users_account_user", "account_id", "user_id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     account_id = Column(Integer, ForeignKey("s3_accounts.id"), nullable=False)
     iam_user_id = Column(String, nullable=False)

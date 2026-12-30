@@ -30,7 +30,7 @@ class EndpointHealthCheck(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
@@ -70,7 +70,7 @@ class EndpointHealthLatest(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
@@ -114,7 +114,7 @@ class EndpointHealthStatusSegment(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
@@ -154,7 +154,7 @@ class EndpointHealthRollup(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),

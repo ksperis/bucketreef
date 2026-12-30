@@ -11,7 +11,7 @@ from .base import Base
 class ApiToken(Base):
     __tablename__ = "api_tokens"
 
-    id = Column(String, primary_key=True, index=True)
+    id = Column(String, primary_key=True)
     jti = Column(String, nullable=False, unique=True, index=True)
     token_hash = Column(String, nullable=False, unique=True, index=True)
     user_id = Column(

@@ -24,7 +24,7 @@ class BucketUsageStatsSnapshot(Base):
         Index("ix_bucket_usage_stats_calculated_at", "calculated_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     scope_kind = Column(String, nullable=False)
     scope_id = Column(String, nullable=False)
     scope_name = Column(String, nullable=True)

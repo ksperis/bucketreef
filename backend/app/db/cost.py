@@ -43,7 +43,7 @@ class CostUsageDaily(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     day = Column(Date, nullable=False, index=True)
     storage_endpoint_id = Column(
         Integer,
@@ -91,7 +91,7 @@ class CostStorageDaily(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     day = Column(Date, nullable=False, index=True)
     storage_endpoint_id = Column(
         Integer,
@@ -156,12 +156,11 @@ class CostEndpointOverride(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     storage_gb_month_price = Column(Numeric(12, 6), nullable=False)
     egress_gb_price = Column(Numeric(12, 6), nullable=False)

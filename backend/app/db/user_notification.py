@@ -21,7 +21,7 @@ class UserNotification(Base):
         Index("ix_user_notifications_subject_s3_user", "s3_user_id", "created_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     organization_id = Column(Integer, ForeignKey(
         "organizations.id", name="fk_user_notifications_organization_id", ondelete="SET NULL",

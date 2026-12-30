@@ -35,7 +35,7 @@ class PortalStorageSpaceMetadata(Base):
         Index("ix_portal_storage_space_metadata_owner_user", "owner_user_id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     account_id = Column(Integer, ForeignKey("s3_accounts.id", ondelete="CASCADE"), nullable=False)
     bucket_name = Column(String, nullable=False)
     display_name = Column(String, nullable=True)
@@ -78,7 +78,7 @@ class PortalStorageSpaceGrant(Base):
         Index("ix_portal_storage_space_grants_user", "user_id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_space_metadata_id = Column(
         Integer,
         ForeignKey("portal_storage_space_metadata.id", ondelete="CASCADE"),
@@ -106,7 +106,7 @@ class PortalPublicLink(Base):
         Index("ix_portal_public_links_expires", "expires_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     token = Column(String, nullable=False)
     account_id = Column(Integer, ForeignKey("s3_accounts.id", ondelete="CASCADE"), nullable=False)
     bucket_name = Column(String, nullable=False)
@@ -144,7 +144,7 @@ class PortalExternalAccessCredential(Base):
         Index("ix_portal_external_access_credentials_revoked", "revoked_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     account_id = Column(Integer, ForeignKey("s3_accounts.id", ondelete="CASCADE"), nullable=False)
     storage_space_metadata_id = Column(
         Integer,
@@ -181,7 +181,7 @@ class PortalIAMRevocation(Base):
         Index("ix_portal_iam_revocations_user", "user_id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     # Intentionally no FK to users: revocation cleanup must survive UI-user deletion.
     user_id = Column(Integer, nullable=False)
     account_id = Column(

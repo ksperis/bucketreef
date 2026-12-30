@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0311_drop_constraint_duplicate_indexes",
     "0310_ui_assets_owner_referential_integrity",
     "0309_bucket_migration_historical_archive",
     "0308_webhook_attempt_reservation",

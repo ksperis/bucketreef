@@ -27,7 +27,7 @@ class PortalAdminRequest(Base):
         Index("ix_portal_admin_requests_status_created", "status", "created_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     account_id = Column(Integer, ForeignKey("s3_accounts.id", ondelete="CASCADE"), nullable=False)
     requester_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     requester_email = Column(String, nullable=False)
@@ -58,7 +58,7 @@ class PortalAdminRequestMessage(Base):
         Index("ix_portal_admin_request_messages_author", "author_user_id", "created_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     request_id = Column(Integer, ForeignKey("portal_admin_requests.id", ondelete="CASCADE"), nullable=False)
     author_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     author_email = Column(String, nullable=False)

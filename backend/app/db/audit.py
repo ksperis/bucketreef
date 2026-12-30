@@ -22,7 +22,7 @@ class AuditLog(Base):
         Index("ix_audit_logs_organization_id_id", "organization_id", "id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False, index=True)
     user_id = Column(
         Integer,

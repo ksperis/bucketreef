@@ -38,7 +38,7 @@ class StorageEndpoint(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     deployment_key = Column(String(64), nullable=True)
     name = Column(String, nullable=False)
     endpoint_url = Column(String, nullable=False)

@@ -37,7 +37,7 @@ class ManagerAccessKeyMetadata(Base):
         Index("ix_manager_access_key_metadata_expires_at", "expires_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     account_id = Column(Integer, ForeignKey("s3_accounts.id", ondelete="CASCADE"), nullable=True)
     s3_user_id = Column(Integer, ForeignKey("s3_users.id", ondelete="CASCADE"), nullable=True)
     principal_name = Column(String(256), nullable=True)

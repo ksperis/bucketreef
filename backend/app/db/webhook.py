@@ -26,7 +26,7 @@ class WebhookEndpoint(Base):
         Index("ix_webhook_endpoints_enabled_id", "enabled", "id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
     url = Column(Text, nullable=False)
     enabled = Column(Boolean, nullable=False, default=False, server_default="0")
@@ -41,7 +41,7 @@ class WebhookEndpointSubscription(Base):
         Index("ix_webhook_subscriptions_event_endpoint", "event_type", "endpoint_id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     endpoint_id = Column(Integer, ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False, index=True)
     event_type = Column(String, nullable=False)
 
@@ -54,7 +54,7 @@ class WebhookDelivery(Base):
         Index("ix_webhook_deliveries_endpoint_created", "endpoint_id", "created_at", "id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     delivery_id = Column(String, nullable=False)
     event_id = Column(String, nullable=False)
     endpoint_id = Column(Integer, ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False)

@@ -12,7 +12,7 @@ from .base import Base
 class OidcLoginState(Base):
     __tablename__ = "oidc_login_states"
 
-    state = Column(String, primary_key=True, index=True)
+    state = Column(String, primary_key=True)
     provider = Column(String, nullable=False)
     issuer = Column(String, nullable=True)
     code_verifier = Column(String, nullable=False)
@@ -46,7 +46,7 @@ class OidcAuthorizationCode(Base):
 class OidcProvider(Base):
     __tablename__ = "oidc_providers"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     provider_id = Column(String, unique=True, nullable=False)
     display_name = Column(String, nullable=False)
     discovery_url = Column(String, nullable=False)

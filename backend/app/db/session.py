@@ -12,7 +12,7 @@ from app.core.domain_enums import UserRole
 class S3Session(Base):
     __tablename__ = "s3_sessions"
 
-    id = Column(String, primary_key=True, index=True)
+    id = Column(String, primary_key=True)
     access_key_enc = Column(String, nullable=True)
     secret_key_enc = Column(String, nullable=True)
     access_key_hash = Column(String, nullable=False, index=True)

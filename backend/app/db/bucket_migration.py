@@ -30,7 +30,7 @@ class BucketMigration(Base):
         Index("ix_bucket_migrations_worker_lease", "worker_lease_until", "status"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     created_by_user_id = Column(
         Integer,
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -101,7 +101,7 @@ class BucketMigrationItem(Base):
         Index("ix_bucket_migration_items_migration_status", "migration_id", "status"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     migration_id = Column(
         Integer,
         ForeignKey("bucket_migrations.id", ondelete="CASCADE"),
@@ -159,7 +159,7 @@ class BucketMigrationEvent(Base):
         Index("ix_bucket_migration_events_item_created", "item_id", "created_at"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     migration_id = Column(
         Integer,
         ForeignKey("bucket_migrations.id", ondelete="CASCADE"),

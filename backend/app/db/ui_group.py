@@ -28,7 +28,7 @@ class UiGroup(UiPrincipalAccessMixin, Base):
         UniqueConstraint("system_key", name="uq_ui_groups_system_key"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     organization_id = Column(
         Integer, ForeignKey("organizations.id", name="fk_ui_groups_organization_id", ondelete="RESTRICT"),
         nullable=True, index=True,
@@ -72,7 +72,7 @@ class UserUiGroup(Base):
         Index("ix_user_ui_groups_group_user", "group_id", "user_id"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     group_id = Column(Integer, ForeignKey("ui_groups.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
@@ -109,7 +109,7 @@ class UiGroupS3Account(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     group_id = Column(Integer, ForeignKey("ui_groups.id", ondelete="CASCADE"), nullable=False)
     account_id = Column(
         Integer,
@@ -145,7 +145,7 @@ class UiGroupS3User(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     group_id = Column(Integer, ForeignKey("ui_groups.id", ondelete="CASCADE"), nullable=False)
     s3_user_id = Column(
         Integer,
@@ -174,7 +174,7 @@ class UiGroupS3Connection(Base):
         CheckConstraint("manager_access OR browser_access", name="ck_ui_group_s3_connections_has_access"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     group_id = Column(Integer, ForeignKey("ui_groups.id", ondelete="CASCADE"), nullable=False)
     s3_connection_id = Column(
         Integer,

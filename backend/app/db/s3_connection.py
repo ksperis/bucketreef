@@ -63,7 +63,7 @@ class S3Connection(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
 
     # Immutable creator identity used for traceability.
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
@@ -140,7 +140,7 @@ class UserS3Connection(Base):
         CheckConstraint("manager_access OR browser_access", name="ck_user_s3_connections_has_access"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     s3_connection_id = Column(
         Integer,
@@ -192,7 +192,7 @@ class ManagedPrivateAccess(Base):
         UniqueConstraint("s3_connection_id", name="uq_managed_private_access_connection"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     owner_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     source_context_type = Column(String, nullable=False)
     source_context_id = Column(Integer, nullable=False)
@@ -204,7 +204,6 @@ class ManagedPrivateAccess(Base):
         Integer,
         ForeignKey("s3_connections.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
     )
     state = Column(String, nullable=False, default="provisioning", server_default="provisioning")
     cleanup_error = Column(Text, nullable=True)

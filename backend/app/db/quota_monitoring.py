@@ -34,7 +34,7 @@ class QuotaUsageHourly(Base):
         *subject_unique_indexes("quota_usage_hourly", time_column="hour_ts"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     hour_ts = Column(UTCDateTime(), nullable=False, index=True)
     storage_endpoint_id = Column(
         Integer,
@@ -75,7 +75,7 @@ class QuotaUsageDaily(Base):
         *subject_unique_indexes("quota_usage_daily", time_column="day"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     day = Column(Date, nullable=False, index=True)
     storage_endpoint_id = Column(
         Integer,
@@ -115,7 +115,7 @@ class QuotaAlertState(Base):
         *subject_unique_indexes("quota_alert_states"),
     )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     storage_endpoint_id = Column(
         Integer,
         ForeignKey("storage_endpoints.id", ondelete="CASCADE"),
