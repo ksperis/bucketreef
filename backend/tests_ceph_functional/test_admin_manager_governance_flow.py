@@ -46,17 +46,22 @@ def test_manager_iam_key_metadata_and_audit(
     inline_policy_name = "FunctionalUserInlineAccess"
 
     account_before = super_admin_session.get(f"/admin/accounts/{account_id}")
+    overrides_before = account_before.get("feature_overrides") or {}
     original_overrides = {
-        "allow_access_key_metadata": account_before.get("allow_access_key_metadata"),
-        "allow_access_key_expiration": account_before.get("allow_access_key_expiration"),
-        "allow_activity_history": account_before.get("allow_activity_history"),
+        "feature_overrides": {
+            "access_key_metadata": overrides_before.get("access_key_metadata"),
+            "access_key_expiration": overrides_before.get("access_key_expiration"),
+            "activity_history": overrides_before.get("activity_history"),
+        }
     }
     super_admin_session.patch(
         f"/admin/accounts/{account_id}",
         json={
-            "allow_access_key_metadata": True,
-            "allow_access_key_expiration": True,
-            "allow_activity_history": True,
+            "feature_overrides": {
+                "access_key_metadata": True,
+                "access_key_expiration": True,
+                "activity_history": True,
+            }
         },
     )
 
@@ -403,10 +408,12 @@ def test_admin_manager_stats_access_and_bucket_audit(
         activity_actions = _manager_actions(manager_session, account_id, bucket_name)
         assert {"create_bucket", "update_bucket_versioning"} <= activity_actions
 
-        original_activity_override = account_detail.get("allow_activity_history")
+        original_activity_override = (account_detail.get("feature_overrides") or {}).get(
+            "activity_history"
+        )
         super_admin_session.patch(
             f"/admin/accounts/{account_id}",
-            json={"allow_activity_history": False},
+            json={"feature_overrides": {"activity_history": False}},
         )
         try:
             admin_audit = super_admin_session.get(
@@ -422,11 +429,11 @@ def test_admin_manager_stats_access_and_bucket_audit(
             update_entry = next(entry for entry in admin_audit["logs"] if entry["action"] == "update_account")
             assert update_entry["entity_type"] == "account"
             assert update_entry["entity_id"] == str(account_id)
-            assert update_entry["metadata"]["allow_activity_history"] is False
+            assert update_entry["metadata"]["feature_overrides"]["activity_history"] is False
         finally:
             super_admin_session.patch(
                 f"/admin/accounts/{account_id}",
-                json={"allow_activity_history": original_activity_override},
+                json={"feature_overrides": {"activity_history": original_activity_override}},
             )
     finally:
         _delete_bucket(manager_session, resource_tracker, account_id, bucket_name)

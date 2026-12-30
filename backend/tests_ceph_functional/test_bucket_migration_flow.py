@@ -1171,7 +1171,9 @@ def test_bucket_migration_one_shot_current_only_same_endpoint(
         auto_grant_source_read_for_copy=True,
     )
     detail = _run_precheck(super_admin_session, int(migration["id"]))
-    assert detail["preparation_status"] == "ready"
+    assert detail["preparation_status"] == "ready", json.dumps(
+        detail.get("precheck_report"), indent=1, default=str
+    )
     precheck_item = _find_precheck_item(detail, source_bucket, target_bucket)
     assert precheck_item["strategy"] == "current_only"
 
@@ -1240,7 +1242,9 @@ def test_bucket_migration_one_shot_current_only_copy_bucket_settings(
         use_same_endpoint_copy=False,
     )
     detail = _run_precheck(super_admin_session, int(migration["id"]))
-    assert detail["preparation_status"] == "ready"
+    assert detail["preparation_status"] == "ready", json.dumps(
+        detail.get("precheck_report"), indent=1, default=str
+    )
     _start_migration(super_admin_session, int(migration["id"]))
     final_detail = _wait_for_migration_state(
         super_admin_session, int(migration["id"]), {"completed"}
@@ -1327,7 +1331,9 @@ def test_bucket_migration_pre_sync_current_only_replays_delta(
         copy_bucket_settings=False,
     )
     detail = _run_precheck(super_admin_session, int(migration["id"]))
-    assert detail["preparation_status"] == "ready"
+    assert detail["preparation_status"] == "ready", json.dumps(
+        detail.get("precheck_report"), indent=1, default=str
+    )
     _start_migration(super_admin_session, int(migration["id"]))
     _wait_for_migration_state(
         super_admin_session, int(migration["id"]), {"awaiting_cutover"}
@@ -1409,7 +1415,9 @@ def test_bucket_migration_version_aware_retains_source_until_separate_cleanup(
         auto_grant_source_read_for_copy=True,
     )
     detail = _run_precheck(super_admin_session, int(migration["id"]))
-    assert detail["preparation_status"] == "ready"
+    assert detail["preparation_status"] == "ready", json.dumps(
+        detail.get("precheck_report"), indent=1, default=str
+    )
     precheck_item = _find_precheck_item(detail, source_bucket, target_bucket)
     assert precheck_item["strategy"] == "version_aware"
 
@@ -1483,7 +1491,9 @@ def test_bucket_migration_pre_sync_version_aware_replays_delta(
         use_same_endpoint_copy=False,
     )
     detail = _run_precheck(super_admin_session, int(migration["id"]))
-    assert detail["preparation_status"] == "ready"
+    assert detail["preparation_status"] == "ready", json.dumps(
+        detail.get("precheck_report"), indent=1, default=str
+    )
     precheck_item = _find_precheck_item(detail, source_bucket, target_bucket)
     assert precheck_item["strategy"] == "version_aware"
 
