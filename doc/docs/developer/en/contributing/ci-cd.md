@@ -106,15 +106,17 @@ Configure protected, masked/hidden variables with these environment scopes:
 
 | Environment | Credentials and purpose |
 |---|---|
-| `ci-ceph` | Dedicated Ceph lab credentials used only by `ceph-functional-tests` |
-| Common protected scope (`*`) | One Project `GITLAB_CI_READ_API_TOKEN`, Reporter + `read_api`, used by protected orchestration, preflight and release evidence jobs |
-| `release-public` | `GHCR_USERNAME` / `GHCR_TOKEN` with package publication rights and `GITHUB_RELEASE_TOKEN` with repository Contents-write rights |
+| `ci-ceph` | Environment name of `ceph-functional-tests`; the lab credential variables it relied on were retired from the project — the self-contained replacement matrix lives on `main` |
+| `ci-orchestration`, `release-public` | One Project `GITLAB_CI_READ_API_TOKEN` configured in both scopes, Reporter + `read_api`, used by protected orchestration, preflight and release evidence jobs |
+| Common protected scope (`*`) | `GHCR_USERNAME` / `GHCR_TOKEN` with package publication rights and `GITHUB_RELEASE_TOKEN` with repository Contents-write rights, consumed by release and distribution jobs |
 | `demo-production` | Protected Cloudflare account ID and Pages Edit token for the static demo |
 | `docs-production` | Cloudflare Pages token limited to the documentation project and account |
 
-Keep a single protected, masked/hidden read token instead of duplicating it per
-environment; rotate that one variable when necessary. GitLab 18.1's
-`CI_JOB_TOKEN` cannot perform the general pipeline/job reads used for evidence.
+Keep a single protected, masked/hidden read token value and rotate it when
+necessary; it is configured in the `ci-orchestration` and `release-public`
+scopes because GitLab only injects environment-scoped variables into jobs that
+declare those environments. GitLab 18.1's `CI_JOB_TOKEN` cannot perform the
+general pipeline/job reads used for evidence.
 Keep it for Git transport, built-in registry operations and supported Release API
 operations. Do not store a personal administrator token. Pipeline variables are
 not forwarded wholesale to children; the validated recovery version is the only
