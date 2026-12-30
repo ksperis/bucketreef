@@ -244,6 +244,7 @@ class RGWAdminTransport:
         allow_conflict: bool = False,
         allow_not_found: bool = False,
         allow_not_implemented: bool = False,
+        allow_forbidden: bool = False,
         timeout: Optional[float] = None,
     ) -> Dict[str, Any]:
         resp = self._send_request(
@@ -259,6 +260,7 @@ class RGWAdminTransport:
                 allow_conflict=allow_conflict,
                 allow_not_found=allow_not_found,
                 allow_not_implemented=allow_not_implemented,
+                allow_forbidden=allow_forbidden,
             )
         return self._request_success_result(resp)
 
@@ -269,6 +271,7 @@ class RGWAdminTransport:
         allow_conflict: bool,
         allow_not_found: bool,
         allow_not_implemented: bool,
+        allow_forbidden: bool,
     ) -> Dict[str, Any]:
         error_code, safe_detail = self._safe_response_error_details(resp)
         if resp.status_code == 409 and allow_conflict:
@@ -288,6 +291,17 @@ class RGWAdminTransport:
         if resp.status_code in (405, 501) and allow_not_implemented:
             return {
                 "not_implemented": True,
+                "status_code": resp.status_code,
+                "error_code": error_code,
+                "detail": safe_detail,
+            }
+        # RGW Squid (19.2.x) answers AccessDenied instead of NotFound for an
+        # account that does not exist, even for admin identities. Callers
+        # probing API availability with a placeholder account id opt in so the
+        # 403 is reported as absence instead of failing the request.
+        if resp.status_code == 403 and allow_forbidden:
+            return {
+                "forbidden": True,
                 "status_code": resp.status_code,
                 "error_code": error_code,
                 "detail": safe_detail,

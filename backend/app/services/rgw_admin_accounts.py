@@ -176,6 +176,7 @@ class RGWAdminAccountOperations:
         *,
         allow_not_found: bool = False,
         allow_not_implemented: bool = False,
+        allow_forbidden: bool = False,
     ) -> Optional[Dict[str, Any]]:
         params: Dict[str, Any] = {"id": account_id, "format": "json"}
         result = self._request(
@@ -184,12 +185,13 @@ class RGWAdminAccountOperations:
             params=params,
             allow_not_found=allow_not_found,
             allow_not_implemented=allow_not_implemented,
+            allow_forbidden=allow_forbidden,
         )
         if result.get("not_implemented"):
             self._mark_account_api_support(False)
             return None
         self._mark_account_api_support(True)
-        if result.get("not_found"):
+        if result.get("not_found") or result.get("forbidden"):
             return None
         return result
 
@@ -198,9 +200,14 @@ class RGWAdminAccountOperations:
         account_id: str,
         allow_not_found: bool = False,
         allow_not_implemented: bool = False,
+        allow_forbidden: bool = False,
     ) -> Optional[Dict[str, Any]]:
         if not allow_not_implemented:
-            return self._get_account_once(account_id, allow_not_found=allow_not_found)
+            return self._get_account_once(
+                account_id,
+                allow_not_found=allow_not_found,
+                allow_forbidden=allow_forbidden,
+            )
         if self.account_api_supported is False:
             return None
         if self.account_api_supported is None:
@@ -212,11 +219,13 @@ class RGWAdminAccountOperations:
                         account_id,
                         allow_not_found=allow_not_found,
                         allow_not_implemented=True,
+                        allow_forbidden=allow_forbidden,
                     )
         return self._get_account_once(
             account_id,
             allow_not_found=allow_not_found,
             allow_not_implemented=True,
+            allow_forbidden=allow_forbidden,
         )
 
     def get_account_quota(self, account_id: str) -> Tuple[Optional[int], Optional[int]]:

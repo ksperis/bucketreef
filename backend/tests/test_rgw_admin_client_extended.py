@@ -89,6 +89,31 @@ def test_request_conflict_not_found_not_implemented_and_invalid_json(monkeypatch
         client._request("GET", "/admin/user")
 
 
+def test_request_forbidden_tolerated_only_when_opted_in(monkeypatch):
+    client = _client()
+
+    monkeypatch.setattr(client.session, "request", lambda *args, **kwargs: _Resp(status_code=403, text="denied"))
+    payload = client._request("GET", "/admin/account", allow_forbidden=True)
+    assert payload["forbidden"] is True
+    assert payload["status_code"] == 403
+
+    with pytest.raises(RGWAdminError, match="RGW admin error 403"):
+        client._request("GET", "/admin/account")
+
+
+def test_get_account_treats_forbidden_as_absent_when_opted_in(monkeypatch):
+    client = _client()
+
+    # RGW Squid (19.2.x) answers AccessDenied for an unknown account id even
+    # for admin identities; the placeholder probes opt in to that meaning.
+    monkeypatch.setattr(client.session, "request", lambda *args, **kwargs: _Resp(status_code=403, text="denied"))
+    assert client.get_account("RGW00000000000000000", allow_not_found=True, allow_forbidden=True) is None
+    assert client.account_api_supported is True
+
+    with pytest.raises(RGWAdminError, match="RGW admin error 403"):
+        client.get_account("RGW00000000000000000", allow_not_found=True)
+
+
 def test_request_wraps_network_errors(monkeypatch):
     client = _client()
 

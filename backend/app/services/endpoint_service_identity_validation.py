@@ -144,7 +144,14 @@ class EndpointServiceIdentityValidationService:
             or payload.get("temp_url_keys")
         ):
             raise ValueError("Runtime user lookup must succeed without returning keys.")
-        client.get_account("RGW00000000000000000", allow_not_found=True)
+        # RGW Squid answers AccessDenied instead of NotFound for an account
+        # that does not exist — even for admin identities — so a 403 on this
+        # placeholder carries the same "API served, account absent" meaning.
+        client.get_account(
+            "RGW00000000000000000",
+            allow_not_found=True,
+            allow_forbidden=True,
+        )
         if check_buckets:
             client.get_all_buckets(
                 uid=bucket_uid or rgw_qualified_uid(uid, tenant),

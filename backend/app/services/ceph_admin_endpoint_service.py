@@ -80,10 +80,13 @@ class CephAdminEndpointService:
                 verify_tls=endpoint.verify_tls,
                 request_timeout_seconds=get_settings().rgw_admin_probe_timeout_seconds,
             )
+            # Squid answers AccessDenied for unknown accounts; the probe only
+            # proves the API path is served.
             admin_client.get_account(
                 "RGW00000000000000000",
                 allow_not_found=True,
                 allow_not_implemented=True,
+                allow_forbidden=True,
             )
         except RGWAdminError:
             return (

@@ -359,10 +359,13 @@ class StorageEndpointFeatureDetector:
             return
         try:
             # A not_found result still proves that the RGW account API exists.
+            # Squid answers AccessDenied for unknown accounts; the probe only
+            # proves the API path is served.
             admin_client.get_account(
                 "RGW00000000000000000",
                 allow_not_found=True,
                 allow_not_implemented=True,
+                allow_forbidden=True,
             )
             result.account = admin_client.account_api_supported is True
             if not result.account:

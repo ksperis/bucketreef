@@ -288,6 +288,7 @@ class RGWAdminMultisiteOperations:
                 allow_conflict=False,
                 allow_not_found=False,
                 allow_not_implemented=False,
+                allow_forbidden=False,
             )
         if required_release and response.headers.get("Server") != f"Ceph Object Gateway ({required_release})":
             raise ValueError(f"RGW did not identify itself as the qualified {required_release} release.")

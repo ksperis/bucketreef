@@ -191,7 +191,7 @@ def test_get_ceph_admin_endpoint_access_disables_metrics_without_supervision_cre
         "get_rgw_admin_client",
         lambda **kwargs: SimpleNamespace(
             account_api_supported=True,
-            get_account=lambda account_id, allow_not_found=True, allow_not_implemented=False: None,
+            get_account=lambda account_id, allow_not_found=True, allow_not_implemented=False, allow_forbidden=False: None,
         ),
     )
 
@@ -218,7 +218,7 @@ def test_get_ceph_admin_endpoint_access_disables_accounts_when_account_api_unava
     class _FailingClient:
         account_api_supported = None
 
-        def get_account(self, account_id, allow_not_found=True, allow_not_implemented=False):
+        def get_account(self, account_id, allow_not_found=True, allow_not_implemented=False, allow_forbidden=False):
             raise ceph_admin_endpoint_service.RGWAdminError("RGW admin error 403: AccessDenied")
 
     monkeypatch.setattr(ceph_admin_endpoint_service, "get_rgw_admin_client", lambda **kwargs: _FailingClient())
@@ -274,7 +274,7 @@ def test_get_ceph_admin_endpoint_access_keeps_admin_when_accounts_api_is_unsuppo
     class _UnsupportedAccountsClient:
         account_api_supported = False
 
-        def get_account(self, account_id, allow_not_found=True, allow_not_implemented=False):
+        def get_account(self, account_id, allow_not_found=True, allow_not_implemented=False, allow_forbidden=False):
             return None
 
     monkeypatch.setattr(
@@ -305,7 +305,7 @@ def test_get_ceph_admin_endpoint_access_allows_admin_when_admin_feature_disabled
     class _Client:
         account_api_supported = True
 
-        def get_account(self, account_id, allow_not_found=True, allow_not_implemented=False):
+        def get_account(self, account_id, allow_not_found=True, allow_not_implemented=False, allow_forbidden=False):
             return None
 
     def fake_get_rgw_admin_client(**kwargs):

@@ -1262,11 +1262,13 @@ def test_detect_features_warns_when_usage_log_endpoint_is_unavailable(db_session
             account_id: str,
             allow_not_found: bool = False,
             allow_not_implemented: bool = False,
+            allow_forbidden: bool = False,
         ):
             assert self.access_key == "AKIA-ADMIN"
             assert account_id == "RGW00000000000000000"
             assert allow_not_found is True
             assert allow_not_implemented is True
+            assert allow_forbidden is True
             self.account_api_supported = True
             return None
 
@@ -2132,9 +2134,11 @@ def test_detect_features_reuses_stored_credential_pairs_in_edit_mode(db_session,
             account_id: str,
             allow_not_found: bool = False,
             allow_not_implemented: bool = False,
+            allow_forbidden: bool = False,
         ):
             assert account_id == "RGW00000000000000000"
             assert allow_not_found is True
+            assert allow_forbidden is True
             if self.access_key == endpoint.admin_access_key:
                 assert allow_not_implemented is True
                 self.account_api_supported = True
