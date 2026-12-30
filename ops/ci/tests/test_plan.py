@@ -6,7 +6,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from plan import COMPONENTS, PUBLIC, changes, classify, secret_scan_options, select, version_values
+from plan import COMPONENTS, PUBLIC, can_publish, changes, classify, release_ref_for, secret_scan_options, select, version_values
 from required import check
 
 
@@ -80,14 +80,35 @@ def test_profiles_are_disjoint():
         assert "docs-deploy" not in plan["jobs"]
     assert "frontend-audit" in select("security", None)["jobs"]
     assert select("integration", ["README.md"], version=True)["profile"] == "qualify"
+    assert select("integration", ["README.md"], ref="release/0.4", version=True)["profile"] == "qualify"
     assert select("integration", ["README.md"], ref="staging", version=True)["profile"] == "integration"
 
 
 @pytest.mark.parametrize("source", ["web", "api"])
-def test_prepare_release_is_explicit_main_only_manual_mode(source):
+def test_prepare_release_is_explicit_manual_mode(source):
     assert classify(source=source, ref="main", protected=True, mode="prepare-release") == "prepare-release"
+    assert classify(source=source, ref="release/0.4", protected=True, mode="prepare-release") == "prepare-release"
     with pytest.raises(ValueError):
         classify(source="push", ref="main", protected=True, mode="prepare-release")
+
+
+@pytest.mark.parametrize("source", ["web", "api"])
+def test_release_branch_modes_are_explicitly_restricted(source):
+    for mode in ("qualify", "prepare-release", "resume-release", "recover-release"):
+        assert classify(source=source, ref="release/0.4", protected=True, mode=mode) == mode
+    for mode in ("build-images", "docs", "release-history", "bootstrap-release-bundles",
+                 "bootstrap-demo", "refresh-demo", "auto"):
+        with pytest.raises(ValueError):
+            classify(source=source, ref="release/0.4", protected=True, mode=mode)
+    assert classify(source="push", ref="release/0.4", protected=True, mode="auto") == "integration"
+    with pytest.raises(ValueError):
+        classify(source="schedule", ref="release/0.4", protected=True, mode="regression")
+    for ref in ("release/0.4.1", "release/4", "release/x.y", "dev", "staging"):
+        with pytest.raises(ValueError):
+            classify(source="push", ref=ref, protected=True, mode="auto")
+    assert release_ref_for("0.4.3") == "release/0.4"
+    assert can_publish("0.4.3", "release/0.4") and can_publish("0.5.0", "main")
+    assert not can_publish("0.4.3", "release/0.5") and not can_publish("0.4.3", "staging")
 
 
 @pytest.mark.parametrize("source", ["web", "api"])
@@ -98,8 +119,9 @@ def test_build_images_is_explicit_main_only_manual_mode(source):
 
 
 @pytest.mark.parametrize("source", ["web", "api"])
-def test_resume_release_is_explicit_main_only_manual_mode(source):
+def test_resume_release_is_explicit_manual_mode(source):
     assert classify(source=source, ref="main", protected=True, mode="resume-release") == "resume-release"
+    assert classify(source=source, ref="release/0.4", protected=True, mode="resume-release") == "resume-release"
     with pytest.raises(ValueError):
         classify(source="push", ref="main", protected=True, mode="resume-release")
 
