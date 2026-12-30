@@ -68,23 +68,32 @@ release-tag-metadata:
       fi
       release_version="${release_tag#v}"
     else
-      if [ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ]; then
-        echo "Release preparation must run on $CI_DEFAULT_BRANCH"
+      release_version=$(python3 -c 'import json; print(json.load(open("frontend/package.json"))["version"])')
+      if [ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] && [ "$CI_COMMIT_BRANCH" != "release/${release_version%.*}" ]; then
+        echo "Release preparation must run on $CI_DEFAULT_BRANCH or release/${release_version%.*}"
         exit 1
       fi
-      release_version=$(python3 -c 'import json; print(json.load(open("frontend/package.json"))["version"])')
     fi
     release_minor="${release_version%.*}"
     python3 ops/release/check_version.py "$release_version"
     python3 ops/release/schema_baseline.py "$release_version" --check
-    git fetch --quiet --tags origin "$CI_DEFAULT_BRANCH"
+    source_branch="$CI_DEFAULT_BRANCH"
+    if [ -z "$release_tag" ] && [ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ]; then
+      source_branch="$CI_COMMIT_BRANCH"
+    fi
+    git fetch --quiet --tags origin "$source_branch"
     if [ -n "$release_tag" ]; then
       if ! git merge-base --is-ancestor "$CI_COMMIT_SHA" FETCH_HEAD; then
-        echo "Release tag must point to a commit included in $CI_DEFAULT_BRANCH"
-        exit 1
+        # Maintenance releases are tagged on their release/X.Y branch, whose
+        # commits never become ancestors of the default branch.
+        if ! git fetch --quiet --tags origin "refs/heads/release/$release_minor" ||
+           ! git merge-base --is-ancestor "$CI_COMMIT_SHA" FETCH_HEAD; then
+          echo "Release tag must point to a commit included in $CI_DEFAULT_BRANCH or release/$release_minor"
+          exit 1
+        fi
       fi
     elif [ "$(git rev-parse FETCH_HEAD)" != "$CI_COMMIT_SHA" ]; then
-      echo "Release preparation requires the current $CI_DEFAULT_BRANCH commit"
+      echo "Release preparation requires the current $source_branch commit"
       exit 1
     fi
 

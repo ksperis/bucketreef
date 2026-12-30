@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from plan import ROOT, changes, classify, git, select, version_changed, release_transition
+from plan import ROOT, changes, classify, git, is_release_ref, select, version_changed, release_transition
 
 
 def github_plan(env):
@@ -56,11 +56,11 @@ def gitlab_plan(env, api=None):
                 except subprocess.CalledProcessError as error:
                     raise ValueError("CI baseline is unusable and the commit parent cannot be resolved") from error
     transition = None
-    if profile == "integration" and ref == "main":
+    if profile == "integration" and (ref == "main" or is_release_ref(ref)):
         transition = release_transition(env.get("CI_COMMIT_BEFORE_SHA"), sha)
         if transition:
-            # Preparing release metadata on main must not publish automatically.
-            # Stable publication is always an explicit protected-main action.
+            # Preparing release metadata must not publish automatically.
+            # Stable publication is always an explicit protected action.
             profile = "qualify"
         elif changes(env.get("CI_COMMIT_BEFORE_SHA"), sha) is None:
             # Unknown push comparison may widen tests, never authorize release.

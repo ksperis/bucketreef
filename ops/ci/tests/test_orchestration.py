@@ -172,6 +172,21 @@ def test_private_vitest_and_artifact_graph_is_explicit_and_parallel():
     assert resume_deploy['resume-finalize-release'] is False
 
 
+def test_release_branch_qualifies_and_prepares_without_public_site_deploys():
+    qualify = render({**select('qualify', [], ref='release/0.4'), 'sha': 'a'*40, 'parent_id': 15})
+    assert 'release-preflight' in qualify
+    prepare = render({**select('prepare-release', [], ref='release/0.4'), 'sha': 'a'*40, 'parent_id': 16})
+    assert 'release-ready' in prepare and 'finalize-release' in prepare
+    assert 'docs-deploy' not in prepare and 'demo-deploy' not in prepare
+    assert 'promote-main' not in prepare
+    resume = render({**select('resume-release', [], ref='release/0.4'), 'sha': 'a'*40, 'parent_id': 17,
+                     'recovery_version': '0.4.3', 'recovery_pipeline_id': 123})
+    assert 'resume-finalize-release' in resume
+    assert 'docs-deploy' not in resume and 'resume-demo-deploy' not in resume
+    main_prepare = render({**select('prepare-release', [], ref='main'), 'sha': 'a'*40, 'parent_id': 18})
+    assert 'docs-deploy' in main_prepare and 'demo-deploy' in main_prepare
+
+
 def test_expected_names_expands_both_vitest_and_image_matrices():
     assert expected_names(['frontend-tests', 'backend-image-vuln-scan']) == [
         'frontend-tests: [1/2]', 'frontend-tests: [2/2]',
@@ -398,7 +413,7 @@ def test_node_browser_and_all_images_are_locked():
 def test_assembled_graphs_are_acyclic_and_dependencies_never_point_to_later_stages():
     from render_gitlab import templates
     for profile in ('integration','build-images','qualify','prepare-release','resume-release','release','docs','security','regression','recover-release','secrets-history','bootstrap-release-bundles'):
-        for ref in ('main',):
+        for ref in ('main', 'release/0.4') if profile in ('integration', 'qualify', 'prepare-release') else ('main',):
             plan = {**select(profile,None,ref=ref),'sha':'a'*40,'parent_id':1}
             if profile == 'resume-release':
                 plan['recovery_version'] = '1.2.3'

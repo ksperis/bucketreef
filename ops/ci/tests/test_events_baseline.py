@@ -107,6 +107,20 @@ def test_scheduled_secret_scan_profiles_use_latest_baseline(monkeypatch, mode):
     assert plan["base_sha"] == baseline
 
 
+def test_release_branch_push_with_version_bump_downgrades_to_qualify(monkeypatch):
+    monkeypatch.setattr(gitlab_api, "latest_baseline", lambda api, ref: "c" * 40)
+    monkeypatch.setattr(events, "git", lambda *args: SHA)
+    monkeypatch.setattr(events, "changes", lambda base, head: [])
+    monkeypatch.setattr(events, "release_transition", lambda before, head: {"version": "0.4.3"})
+    env = {**qualify_env(), "CI_PIPELINE_SOURCE": "push", "CI_MODE": "auto",
+           "CI_COMMIT_BRANCH": "release/0.4", "CI_COMMIT_BEFORE_SHA": "c" * 40}
+
+    plan = events.gitlab_plan(env, api=object())
+
+    assert plan["profile"] == "qualify"
+    assert plan["ref"] == "release/0.4"
+
+
 def test_resume_release_carries_strict_recovery_inputs(monkeypatch):
     monkeypatch.setattr(events, "git", lambda *args: SHA if args == ("rev-parse", "HEAD") else (_ for _ in ()).throw(AssertionError(args)))
 

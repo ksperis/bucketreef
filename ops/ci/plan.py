@@ -90,6 +90,23 @@ def release_transition(base: str | None, head: str, *, root: Path = ROOT) -> dic
     return {"before_sha": base, "previous_version": previous, "version": current}
 
 
+RELEASE_REF_PATTERN = r"release/[0-9]+\.[0-9]+"
+
+
+def is_release_ref(ref: str) -> bool:
+    return bool(re.fullmatch(RELEASE_REF_PATTERN, ref or ""))
+
+
+def release_ref_for(version: str) -> str:
+    """Maintenance branch that owns a stable X.Y.Z version."""
+    return f"release/{version.rsplit('.', 1)[0]}"
+
+
+def can_publish(version: str, ref: str) -> bool:
+    """A stable version may only be prepared from main or its own minor branch."""
+    return ref in {"main", release_ref_for(version)}
+
+
 def classify(*, source: str, ref: str, protected: bool, mode: str = "auto", tag: str = "") -> str:
     if not protected:
         raise ValueError("Private pipelines require a protected reference")
@@ -97,10 +114,12 @@ def classify(*, source: str, ref: str, protected: bool, mode: str = "auto", tag:
         if source != "push" or mode != "auto" or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
             raise ValueError("Only stable protected push tags can enter release verification")
         return "release"
-    if ref != "main":
-        raise ValueError("Private pipelines require main")
+    if ref != "main" and not is_release_ref(ref):
+        raise ValueError("Private pipelines require main or a release/X.Y branch")
     if source == "push" and mode == "auto":
         return "integration"
+    if source in {"web", "api"} and is_release_ref(ref) and mode in {"qualify", "prepare-release", "resume-release", "recover-release"}:
+        return mode
     if source in {"web", "api"} and ref == "main" and mode in {"build-images", "qualify", "prepare-release", "resume-release", "docs", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo", "refresh-demo"}:
         return mode
     if source == "schedule" and ref == "main" and mode in {"regression", "security", "secrets-history"}:
@@ -122,7 +141,7 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
             "reasons": {job: ["explicit private main image build"] for job in jobs},
             "full": False,
         }
-    if profile == "integration" and ref == "main" and version:
+    if profile == "integration" and (ref == "main" or is_release_ref(ref)) and version:
         profile = "qualify"
     selected = {"project-naming", "ci-contract", "secret-scan"}
     images: set[str] = set()
@@ -201,7 +220,7 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
     elif profile == "secrets-history":
         selected, images, ceph = {"secret-scan"}, set(), False
     elif profile == "resume-release":
-        selected, images, ceph = set(DOCS) | {"docs-deploy"}, set(), False
+        selected, images, ceph = set(DOCS) | ({"docs-deploy"} if ref == "main" else set()), set(), False
     elif profile in {"release", "recover-release", "release-history", "bootstrap-release-bundles", "bootstrap-demo"}:
         selected, images, ceph = set(), set(), False
     if profile == "pr":

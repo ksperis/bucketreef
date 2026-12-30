@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from plan import ROOT
+from plan import ROOT, is_release_ref
 from toolchain import pin, TOOLS
 
 
@@ -43,13 +43,18 @@ def render(plan):
         import sys
         sys.path.insert(0, str(ROOT / "ops/release"))
         from distribution import REQUIRED
-        names.update({*REQUIRED, "release-ready", "finalize-release", "demo-deploy", "docs-deploy"})
+        names.update({*REQUIRED, "release-ready", "finalize-release"})
+        if plan["ref"] == "main":
+            # Public sites follow main only; maintenance releases never redeploy them.
+            names.update({"demo-deploy", "docs-deploy"})
     elif profile == "bootstrap-demo":
         names = {"frontend-demo", "demo-bootstrap"}
     elif profile == "refresh-demo":
         names.add("demo-refresh")
     elif profile == "resume-release":
-        names.update({"resume-release-assets", "resume-finalize-release", "resume-demo-deploy"})
+        names.update({"resume-release-assets", "resume-finalize-release"})
+        if plan["ref"] == "main":
+            names.add("resume-demo-deploy")
     elif profile == "release":
         # Stable tags are created by finalize-release. A tag pipeline only verifies
         # the already-published release and never distributes artifacts.
@@ -64,7 +69,7 @@ def render(plan):
         names.add("promote-main")
     elif profile in {"integration", "qualify"}:
         names.add("integration-ready")
-        if profile == "qualify" and plan["ref"] == "main":
+        if profile == "qualify" and (plan["ref"] == "main" or is_release_ref(plan["ref"])):
             names.add("release-preflight")
     payload = base64.b64encode(json.dumps(plan).encode()).decode()
     plan_bootstrap = "\n".join([
