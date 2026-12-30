@@ -5,14 +5,14 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.core.config import get_settings
 from app.core.domain_errors import ResourceConflictError
 from app.db import (
     AuditLog, AuthSession, CostModel, CostStorageDaily, CostUsageDaily, Organization, QuotaUsageHourly,
     S3Account, S3Session, S3User, StorageAllocation, StorageAllocationOperation,
-    StorageEndpoint, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3User, User, UserOrganizationAdminGrant,
+    StorageEndpoint, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3Account, UiGroupS3User, User, UserOrganizationAdminGrant,
     UserS3Account, UserS3User, UserUiGroup,
 )
 from app.main import app
@@ -201,32 +201,76 @@ def test_delegate_manages_scoped_groups_grants_and_member_revocation(client, db_
 
 
 def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db_session, orgs):
-    a, _b, c, _alloc_a, _alloc_b, account_a, account_b, rgw_user, delegate, _provider, member, other, _admin_group, protected_group = orgs
-    db_session.add(UserUiGroup(user_id=member.id, group_id=protected_group.id))
-    db_session.add(UserS3Account(user_id=member.id, account_id=account_a.id, manager_role="account_administrator"))
-    # A stale link to a resource of another organization must never surface.
-    db_session.add(UserS3Account(user_id=member.id, account_id=account_b.id, manager_role="account_administrator"))
+    (a, b, c, alloc_a, _alloc_b, account_a, account_b, rgw_user,
+     delegate, _provider, member, other, admin_group, protected_group) = orgs
+    foreign_group = UiGroup(name="Foreign group", organization_id=b.id)
+    system_group = UiGroup(name="System group", organization_id=a.id, system_key="test-managed-group")
+    endpoint = StorageEndpoint(name="Other RGW", endpoint_url="https://other.example.test")
+    db_session.add_all([foreign_group, system_group, endpoint])
+    db_session.flush()
+    stale_account = S3Account(
+        name="Stale allocation endpoint", rgw_account_id="RGW00000000000000003", rgw_user_uid="root-stale",
+        storage_endpoint_id=endpoint.id, storage_allocation_id=alloc_a.id, allocated_quota_bytes=10,
+    )
+    db_session.add(stale_account)
+    db_session.flush()
+    db_session.add_all([
+        UserUiGroup(user_id=member.id, group_id=protected_group.id),
+        UserS3Account(user_id=member.id, account_id=account_a.id, manager_role="account_administrator"),
+        UserS3User(user_id=member.id, s3_user_id=rgw_user.id, manager_access=False, browser_mode="personal_key"),
+        UiGroupS3Account(group_id=protected_group.id, account_id=account_a.id, portal_role="portal_user"),
+        # Links left by older data still have to prove their organization and endpoint.
+        UserS3Account(user_id=member.id, account_id=account_b.id, manager_role="account_administrator"),
+        UserS3Account(user_id=member.id, account_id=stale_account.id, manager_role="account_administrator"),
+        UiGroupS3Account(group_id=protected_group.id, account_id=account_b.id, portal_role="portal_user"),
+        UserUiGroup(user_id=member.id, group_id=foreign_group.id),
+        UserUiGroup(user_id=member.id, group_id=system_group.id),
+        UiGroupS3User(group_id=foreign_group.id, s3_user_id=rgw_user.id, manager_access=True),
+        UiGroupS3User(group_id=system_group.id, s3_user_id=rgw_user.id, manager_access=True),
+        UiGroupS3User(group_id=admin_group.id, s3_user_id=rgw_user.id, manager_access=True),
+    ])
     db_session.commit()
     grants_url = f"/api/organizations/{a.id}/users/{member.id}/grants"
     assert client.get(grants_url).status_code == 401
     headers = _session(client, db_session, delegate)
-    response = client.get(grants_url, headers=headers)
+    select_statements = []
+
+    def capture_selects(_conn, _cursor, statement, *_args):
+        if statement.startswith("SELECT"):
+            select_statements.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", capture_selects)
+    try:
+        response = client.get(grants_url, headers=headers)
+    finally:
+        event.remove(bind, "before_cursor_execute", capture_selects)
+
     assert response.status_code == 200, response.text
     rows = response.json()
-    assert {(row["resource_kind"], row["granted_via"]) for row in rows} == {("account", "direct"), ("s3_user", "group")}
-    direct = next(row for row in rows if row["granted_via"] == "direct")
-    assert direct["resource_id"] == account_a.id and direct["resource_name"] == account_a.name
-    assert direct["manager_role"] == "account_administrator" and direct["provider_managed"] is False
-    inherited = next(row for row in rows if row["granted_via"] == "group")
-    assert inherited["resource_id"] == rgw_user.id and inherited["resource_name"] == rgw_user.name
-    assert inherited["group_id"] == protected_group.id and inherited["group_name"] == protected_group.name
-    assert inherited["manager_access"] is True and inherited["browser_mode"] == "shared_key"
-    assert inherited["provider_managed"] is True
-    assert all(row["resource_id"] != account_b.id for row in rows)
+    assert [(row["resource_kind"], row["granted_via"], row["resource_id"]) for row in rows] == [
+        ("account", "direct", account_a.id), ("account", "group", account_a.id),
+        ("s3_user", "direct", rgw_user.id), ("s3_user", "group", rgw_user.id),
+    ]
+    account_direct, account_inherited, user_direct, user_inherited = rows
+    assert account_direct["resource_name"] == account_a.name
+    assert account_direct["manager_role"] == "account_administrator" and account_direct["provider_managed"] is False
+    assert account_inherited["portal_role"] == "portal_user"
+    assert user_direct["browser_mode"] == "personal_key" and user_direct["group_id"] is None
+    assert user_inherited["resource_name"] == rgw_user.name
+    for inherited in (account_inherited, user_inherited):
+        assert inherited["group_id"] == protected_group.id and inherited["group_name"] == protected_group.name
+    assert user_inherited["manager_access"] is True and user_inherited["browser_mode"] == "shared_key"
+    assert user_inherited["provider_managed"] is True
     # Forged or out-of-scope principals and non-delegated organizations are refused.
     assert client.get(f"/api/organizations/{a.id}/users/{other.id}/grants", headers=headers).status_code == 404
     assert client.get(f"/api/organizations/{a.id}/users/{delegate.id}/grants", headers=headers).status_code == 404
     assert client.get(f"/api/organizations/{c.id}/users/{member.id}/grants", headers=headers).status_code == 404
+    assert all(
+        "storage_allocation_operations" not in statement and "allocated_quota_bytes" not in statement
+        and "rgw_secret_key" not in statement
+        for statement in select_statements
+    )
 
 
 def test_delegate_creates_local_member_with_fixed_role(client, db_session, orgs):

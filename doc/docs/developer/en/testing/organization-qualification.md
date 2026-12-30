@@ -18,6 +18,9 @@ alert routing and audit provenance. The ledger suite also checks that attachment
 waits for identity mutations in both standalone zones and multisite realms.
 The allocation read test checks that loading several allocations takes the same
 number of queries as loading one, with the same quota totals and endpoint scope.
+The member grant test verifies direct and inherited RGW grants, excludes links
+outside the organization or allocation endpoint, and checks that this view
+does not query the quota or operation data.
 
 Run the API, migration, ledger and runtime checks from `backend/`:
 
