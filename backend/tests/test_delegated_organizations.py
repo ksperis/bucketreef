@@ -429,7 +429,10 @@ def test_delegated_deletion_requires_grant_scope_confirmation_and_step_up(client
     assert client.post(delete_url, headers=member_headers, json=body).status_code == 404
 
 
-def test_delegated_deletion_verifies_native_removal_and_releases_capacity(client, db_session, orgs, monkeypatch):
+@pytest.mark.parametrize("lost_reply", [False, True], ids=["confirmed", "uncertain"])
+def test_delegated_deletion_verifies_native_removal_and_releases_capacity(
+    client, db_session, orgs, monkeypatch, lost_reply,
+):
     a, _b, _c, alloc_a, _alloc_b, account, _foreign_account, rgw_user, delegate, *_rest = orgs
     calls = []
 
@@ -444,12 +447,16 @@ def test_delegated_deletion_verifies_native_removal_and_releases_capacity(client
         def delete_account(self, resource, *, delete_rgw, admin, endpoint, verify_removal, before_remote_write):
             calls.append(("delete_account", delete_rgw))
             before_remote_write()
+            if lost_reply:
+                raise TimeoutError("The RGW deletion response was lost")
             verify_removal()
             db_session.delete(resource)
             db_session.commit()
 
         def complete_verified_deletion(self, resource):
-            pytest.fail("A finalized deletion must not finalize twice")
+            assert lost_reply
+            db_session.delete(resource)
+            db_session.commit()
 
     class FakeAccountsService:
         def __init__(self, db):
@@ -468,22 +475,30 @@ def test_delegated_deletion_verifies_native_removal_and_releases_capacity(client
     delete_url = f"{base}/resources/account/{account.id}/delete"
     payload = {"confirmed": True, "request_id": request_id}
     response = client.post(delete_url, headers=headers, json=payload)
-    assert response.status_code == 200, response.json()
+    assert response.status_code == (202 if lost_reply else 200), response.json()
     result = response.json()
+    assert client.get(f"{base}/operations/{request_id}").json() == result
+    log = db_session.scalars(select(AuditLog).where(AuditLog.action == "allocation_delete")).one()
+    assert (log.user_id, log.status) == (delegate.id, "partial" if lost_reply else "success")
+    if lost_reply:
+        assert result["state"] == "uncertain"
+        assert allocation_budget(db_session, alloc_a).assigned_bytes == 170
+        replay = client.post(delete_url, headers=headers, json=payload)
+        assert replay.status_code == 202 and replay.json() == result
+        deletion_service.StorageAllocationDeletionService(db_session).confirm_completed_deletion(alloc_a.id, request_id)
+        result = client.get(f"{base}/operations/{request_id}").json()
+
     assert result["state"] == "confirmed" and result["action"] == "delete"
     operation = db_session.get(StorageAllocationOperation, request_id)
     assert operation.request_fingerprint == deletion_service.DELEGATED_REQUEST_PREFIX
-    assert client.get(f"{base}/operations/{request_id}").json() == result
     assert db_session.get(S3Account, account.id) is None
     assert allocation_budget(db_session, alloc_a).assigned_bytes == rgw_user.allocated_quota_bytes
-    logs = db_session.scalars(select(AuditLog).where(AuditLog.action == "allocation_delete")).all()
-    assert [row.user_id for row in logs] == [delegate.id]
 
     replay = client.post(delete_url, headers=headers, json=payload)
     assert replay.status_code == 200 and replay.json() == result
     missing = client.post(delete_url, headers=headers, json={"confirmed": True, "request_id": str(uuid4())})
     assert missing.status_code == 404
-    assert calls == [("delete_account", True), ("require_deleted", "root-a"), ("require_deleted", None)]
+    assert calls == [("delete_account", True), ("require_deleted", "root-a")]
 
 
 def test_delegated_deletion_preflight_refusal_fails_safely(client, db_session, orgs, monkeypatch):

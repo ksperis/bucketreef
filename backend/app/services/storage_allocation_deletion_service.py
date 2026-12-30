@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_errors import ResourceNotFoundError
 from app.db import S3Account, S3User, StorageAllocation, StorageAllocationOperation
-from app.services.rgw_endpoint_clients import require_unchanged_admin_rgw_endpoints
+from app.services.rgw_endpoint_clients import AdminRgwEndpointConfiguration, require_unchanged_admin_rgw_endpoints
 from app.services.s3_accounts_service import S3AccountsService
 from app.services.s3_users_service import S3UsersService
 from app.services.storage_allocation_ledger import (
@@ -46,7 +46,7 @@ class StorageAllocationDeletionService:
         effect_possible = False
         try:
             operation = get_allocation_operation(self.db, allocation_id, operation_id)
-            target, _configuration = prepare_native_allocation_target(self.db, allocation_id, operation)
+            target, configuration = prepare_native_allocation_target(self.db, allocation_id, operation)
             native = NativeAllocationQuota(target)
 
             def mark_effect_possible() -> None:
@@ -73,10 +73,11 @@ class StorageAllocationDeletionService:
                 service.deletion.delete_user(
                     resource, delete_rgw=True, verify_removal=verify_removal, before_remote_write=mark_effect_possible,
                 )
-            self.confirm_completed_deletion(allocation_id, operation_id)
+            self._confirm(allocation_id, operation_id, configuration)
         except Exception:
             record_allocation_failure(self.db, allocation_id, operation_id, effect_possible=effect_possible)
-            raise
+            if not delegated or not effect_possible:
+                raise
         return get_allocation_operation(self.db, allocation_id, operation_id)
 
     def confirm_completed_deletion(self, allocation_id: int, operation_id: str) -> None:
@@ -107,6 +108,11 @@ class StorageAllocationDeletionService:
             else:
                 S3UsersService(self.db).deletion.complete_verified_deletion(resource)
 
+        self._confirm(allocation_id, operation_id, configuration)
+
+    def _confirm(
+        self, allocation_id: int, operation_id: str, configuration: AdminRgwEndpointConfiguration,
+    ) -> None:
         def confirm(write_db: Session) -> None:
             require_unchanged_admin_rgw_endpoints(write_db, [configuration])
             finish_allocation_operation(

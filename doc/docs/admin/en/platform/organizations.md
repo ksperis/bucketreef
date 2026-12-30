@@ -129,11 +129,12 @@ means the outcome is still being verified. The requester can read it using
 Reuse that UUID with the same input after a lost response, including when a
 completed deletion has already removed the resource. **Refresh status** checks
 the allocation that owns the pending operation, even when it has no free
-capacity. A failed operation allows a new request. Capacity remains reserved
-when the native result is uncertain. BucketReef rechecks the
-grant before dispatching the first native write. Once dispatched, it
-finishes applying the safety quota and records the verified result even
-if delegation is revoked in the meantime.
+capacity. A failed operation allows a new request. For an uncertain deletion,
+the assigned bytes stay in use until BucketReef verifies native absence.
+Provisioning and quota increases retain their reservations while uncertain.
+BucketReef rechecks the grant before starting native provisioning or dispatching
+a quota change. Once native creation starts, it finishes applying the safety
+quota and records the verified result even if delegation is revoked in the meantime.
 
 Use **Admin → Organizations** to govern which UI principals and storage
 resources belong to an organization. The **UI Users**, **UI Groups**, **RGW
