@@ -10,6 +10,8 @@ from tests_ceph_functional.conftest import (
     _grant_account_access_to_user,
     _provision_account,
     _select_storage_endpoint,
+    _writable_account_links,
+    _writable_s3_user_links,
 )
 from tests_ceph_functional.test_browser_clipboard_flow import _grant_account_root_access
 
@@ -168,3 +170,48 @@ def test_grant_account_access_to_user_preserves_existing_account_links() -> None
         },
         200,
     )
+
+
+def test_writable_link_projection_drops_server_managed_display_fields() -> None:
+    account_links = _writable_account_links(
+        [
+            {
+                "account_id": 11,
+                "manager_role": "account_administrator",
+                "portal_role": "portal_user",
+                "allow_manager_browser_data_access": True,
+                "browser_mode": "portal",
+                "name": "Example account",
+                "rgw_account_id": "RGW-test",
+            }
+        ]
+    )
+    assert account_links == [
+        {
+            "account_id": 11,
+            "manager_role": "account_administrator",
+            "portal_role": "portal_user",
+            "allow_manager_browser_data_access": True,
+            "browser_mode": "portal",
+        }
+    ]
+
+    s3_user_links = _writable_s3_user_links(
+        [
+            {
+                "s3_user_id": 5,
+                "manager_access": True,
+                "allow_manager_browser_data_access": False,
+                "browser_mode": "personal_key",
+                "name": "svc-account",
+            }
+        ]
+    )
+    assert s3_user_links == [
+        {
+            "s3_user_id": 5,
+            "manager_access": True,
+            "allow_manager_browser_data_access": False,
+            "browser_mode": "personal_key",
+        }
+    ]

@@ -243,6 +243,38 @@ def _select_storage_endpoint(
     )
 
 
+def _writable_account_links(links: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Project GET account memberships onto the PATCH input contract.
+
+    The admin API adds server-managed display fields (``name``,
+    ``rgw_account_id``) to each membership. The update payload forbids
+    extra fields, so echoed memberships must keep writable fields only.
+    """
+    return [
+        {
+            "account_id": int(link["account_id"]),
+            "manager_role": link.get("manager_role"),
+            "portal_role": link.get("portal_role"),
+            "allow_manager_browser_data_access": bool(link.get("allow_manager_browser_data_access")),
+            "browser_mode": link.get("browser_mode"),
+        }
+        for link in links
+    ]
+
+
+def _writable_s3_user_links(links: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Project GET S3 user memberships onto the PATCH input contract."""
+    return [
+        {
+            "s3_user_id": int(link["s3_user_id"]),
+            "manager_access": bool(link.get("manager_access")),
+            "allow_manager_browser_data_access": bool(link.get("allow_manager_browser_data_access")),
+            "browser_mode": link.get("browser_mode"),
+        }
+        for link in links
+    ]
+
+
 def _grant_account_access_to_user(
     super_admin_session: BackendSession,
     *,

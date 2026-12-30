@@ -15,6 +15,7 @@ from app.services.managed_resource_naming import portal_access_log_bucket_name
 
 from .clients import BackendSession, CephVerifier
 from .config import CephTestSettings
+from .conftest import _writable_account_links, _writable_s3_user_links
 from .resources import ResourceTracker
 
 
@@ -215,7 +216,7 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
             f"/admin/users/{super_admin['id']}",
             json={
                 "account_links": [
-                    *super_admin["account_links"],
+                    *_writable_account_links(super_admin["account_links"]),
                     {
                         "account_id": managed_account_id,
                         "manager_role": "account_administrator",
@@ -224,7 +225,7 @@ def test_managed_explicit_tenant_creation_respects_global_opt_in(
                     }
                 ],
                 "s3_user_links": [
-                    *super_admin["s3_user_links"],
+                    *_writable_s3_user_links(super_admin["s3_user_links"]),
                     {
                         "s3_user_id": managed_s3_user_id,
                         "manager_access": True,
@@ -631,7 +632,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
         f"/admin/users/{super_admin['id']}",
         json={
             "account_links": [
-                *super_admin["account_links"],
+                *_writable_account_links(super_admin["account_links"]),
                 {
                     "account_id": account_id,
                     "manager_role": "account_administrator",
@@ -640,7 +641,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
                 }
             ],
             "s3_user_links": [
-                *super_admin["s3_user_links"],
+                *_writable_s3_user_links(super_admin["s3_user_links"]),
                 {
                     "s3_user_id": s3_user_id,
                     "manager_access": True,
@@ -868,7 +869,7 @@ def test_explicit_tenant_account_user_manager_portal_and_metrics(
 
     super_admin_session.patch(
         f"/admin/users/{super_admin['id']}",
-        json={"account_links": super_admin["account_links"]},
+        json={"account_links": _writable_account_links(super_admin["account_links"])},
     )
 
     super_admin_session.delete(
