@@ -229,7 +229,7 @@ export function AssociationRoleTooltip({
   );
 }
 
-export function browserAccessModeLabel(mode: AccountBrowserMode | S3UserBrowserMode, locale: UiLanguage): string {
+function browserAccessModeLabel(mode: AccountBrowserMode | S3UserBrowserMode, locale: UiLanguage): string {
   return `Browser · ${BROWSER_ACCESS_LABELS[mode][locale]}`;
 }
 
