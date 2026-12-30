@@ -31,7 +31,7 @@ _READ_OPERATIONS: dict[str, _ReadOperation] = {
     "realm": _ReadOperation("/admin/realm", frozenset({"id", "format"})),
     "period": _ReadOperation(
         "/admin/realm/period",
-        frozenset({"realm_id", "format"}),
+        frozenset({"realm_id", "period_id", "format"}),
     ),
     "metadata_sync_status": _ReadOperation(
         "/admin/log",
@@ -315,7 +315,27 @@ class RGWAdminMultisiteOperations:
         params: dict[str, Any] = {"format": "json"}
         if realm_id is not None:
             params["realm_id"] = _required_text(realm_id, "realm_id")
-        return self._multisite_get("period", params)
+        try:
+            return self._multisite_get("period", params)
+        except RGWAdminError as exc:
+            if exc.status_code != 404 or realm_id is None:
+                raise
+            # RGW Umbrella (21.2.x) parses realm_id on GET /admin/realm/period
+            # but no longer resolves the realm's current period from it: the
+            # request answers 404 NoSuchKey unless period_id is explicit.
+            # Resolve the realm's current period and read it by id; Squid and
+            # Tentacle accept the explicit id exactly like their internal
+            # realm resolution did.
+            realm = self.get_realm(_required_text(realm_id, "realm_id"))
+            current_period = _optional_text(realm.get("current_period"))
+            if current_period is None:
+                raise ValueError(
+                    "RGW realm response carries no current period"
+                ) from exc
+            return self._multisite_get(
+                "period",
+                {"period_id": current_period, "format": "json"},
+            )
 
     def get_metadata_sync_status(self) -> dict[str, Any]:
         return self._multisite_get(

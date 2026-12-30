@@ -158,6 +158,83 @@ def test_optional_params_are_omitted_without_changing_contract(monkeypatch) -> N
     assert calls[2]["params"]["bucket-instance"] == "bucket-a:instance-a"
 
 
+def test_get_period_resolves_current_period_after_realm_id_404(monkeypatch) -> None:
+    # RGW Umbrella (21.2.x) ignores realm_id on GET /admin/realm/period and
+    # answers 404 NoSuchKey; the client must resolve the realm's current
+    # period and retry with an explicit period id.
+    client = _client()
+    calls: list[dict[str, object]] = []
+
+    def send(method: str, path: str, **kwargs):
+        calls.append({"method": method, "path": path, "params": kwargs.get("params")})
+        params = kwargs.get("params") or {}
+        if path == "/admin/realm/period" and "period_id" not in params:
+            return _Response(
+                status_code=404,
+                content=b'{"Code":"NoSuchKey","Message":""}',
+            )
+        if path == "/admin/realm":
+            return _Response(
+                content=json.dumps({"id": "realm-a", "current_period": "period-a"}).encode()
+            )
+        return _Response(content=json.dumps({"id": "period-a", "epoch": 2}).encode())
+
+    monkeypatch.setattr(client, "_send_request", send)
+
+    period = client.get_period("realm-a")
+
+    assert period == {"id": "period-a", "epoch": 2}
+    assert [call["path"] for call in calls] == [
+        "/admin/realm/period",
+        "/admin/realm",
+        "/admin/realm/period",
+    ]
+    assert calls[0]["params"] == {"realm_id": "realm-a", "format": "json"}
+    assert calls[1]["params"] == {"id": "realm-a", "format": "json"}
+    assert calls[2]["params"] == {"period_id": "period-a", "format": "json"}
+
+
+def test_get_period_fallback_raises_when_realm_carries_no_current_period(monkeypatch) -> None:
+    client = _client()
+    calls: list[dict[str, object]] = []
+
+    def send(method: str, path: str, **kwargs):
+        calls.append({"method": method, "path": path, "params": kwargs.get("params")})
+        if path == "/admin/realm":
+            return _Response(content=json.dumps({"id": "realm-a"}).encode())
+        return _Response(
+            status_code=404,
+            content=b'{"Code":"NoSuchKey","Message":""}',
+        )
+
+    monkeypatch.setattr(client, "_send_request", send)
+
+    with pytest.raises(ValueError, match="no current period"):
+        client.get_period("realm-a")
+
+    assert [call["path"] for call in calls] == ["/admin/realm/period", "/admin/realm"]
+
+
+def test_get_period_does_not_retry_when_realm_id_was_not_requested(monkeypatch) -> None:
+    # Without a realm_id there is nothing to resolve; a 404 must surface.
+    client = _client()
+    calls: list[dict[str, object]] = []
+
+    def send(method: str, path: str, **kwargs):
+        calls.append({"method": method, "path": path, "params": kwargs.get("params")})
+        return _Response(
+            status_code=404,
+            content=b'{"Code":"NoSuchKey","Message":""}',
+        )
+
+    monkeypatch.setattr(client, "_send_request", send)
+
+    with pytest.raises(RGWAdminError):
+        client.get_period()
+
+    assert len(calls) == 1
+
+
 def test_zone_configuration_is_allowlisted_and_projects_only_safe_fields(monkeypatch) -> None:
     client = _client()
     payload = {
