@@ -19,9 +19,11 @@ class _SettingsStub:
         *,
         fail_write: str | None = None,
         versioning_status: str | None = "Enabled",
+        source_logging: object = SimpleNamespace(enabled=True),
     ) -> None:
         self.fail_write = fail_write
         self.versioning_status = versioning_status
+        self.source_logging = source_logging
         self.calls: list[tuple[str, object]] = []
 
     def _read(self, name: str, value):
@@ -117,7 +119,7 @@ class _SettingsStub:
         self._write("delete_bucket_tags")
 
     def get_bucket_logging(self, *_args):
-        return self._read("get_bucket_logging", {"enabled": True})
+        return self._read("get_bucket_logging", self.source_logging)
 
     def set_bucket_logging(self, *_args):
         self._write("set_bucket_logging")
@@ -196,6 +198,21 @@ def test_copy_bucket_settings_runs_declarative_operations_in_order(db_session):
             "message": "Bucket settings copied.",
         }
     ]
+
+
+def test_copy_bucket_settings_skips_access_logging_when_source_has_none(
+    db_session,
+):
+    # Migration destinations are created fresh, so the no-op "disable logging"
+    # write must not run when the source has no logging configuration: some
+    # RGW releases reject PutBucketLogging outright.
+    settings = _SettingsStub(source_logging=SimpleNamespace(enabled=False))
+
+    events = _run_copy(db_session, strategy="current_only", settings=settings)
+
+    assert ("get_bucket_logging", None) in settings.calls
+    assert all(name != "set_bucket_logging" for name, _value in settings.calls)
+    assert events[-1]["message"] == "Bucket settings copied."
 
 
 def test_copy_bucket_settings_forces_versioning_for_version_aware_strategy(
