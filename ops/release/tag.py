@@ -48,17 +48,18 @@ def tag(version: str, *, root: Path = ROOT, github_remote: str = "github",
     version_tuple(version)
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Version must be X.Y.Z")
-    if git("branch", "--show-current", root=root) != "main":
-        raise RuntimeError("Release tags must be created from main")
+    branch = git("branch", "--show-current", root=root)
+    if branch != "main" and branch != f"release/{version.rsplit('.', 1)[0]}":
+        raise RuntimeError("Release tags must be created from main or the version's release/X.Y branch")
     head = git("rev-parse", "HEAD", root=root)
     if not re.fullmatch(r"[0-9a-f]{40}", head):
         raise RuntimeError("Unable to resolve HEAD")
     _check_metadata(root, version)
 
-    github_main = remote_ref(github_remote, "refs/heads/main", root=root)
-    gitlab_main = remote_ref(gitlab_remote, "refs/heads/main", root=root)
-    if github_main != head or gitlab_main != head:
-        raise RuntimeError("HEAD must match main on both GitHub and GitLab before tagging")
+    github_head = remote_ref(github_remote, f"refs/heads/{branch}", root=root)
+    gitlab_head = remote_ref(gitlab_remote, f"refs/heads/{branch}", root=root)
+    if github_head != head or gitlab_head != head:
+        raise RuntimeError(f"HEAD must match {branch} on both GitHub and GitLab before tagging")
 
     name = f"v{version}"
     ref = f"refs/tags/{name}"

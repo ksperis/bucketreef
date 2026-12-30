@@ -21,9 +21,11 @@ SHA = "a" * 40
 class GitLab:
     def __init__(self, sha=SHA):
         self.sha = sha
+        self.requested = None
 
     def get(self, path):
-        assert path == "repository/branches/main"
+        self.requested = path
+        assert path.startswith("repository/branches/")
         return {"commit": {"id": self.sha}}
 
 
@@ -31,11 +33,13 @@ class GitHub:
     def __init__(self, sha=SHA, push=True):
         self.sha = sha
         self.push = push
+        self.requested = None
 
     def request(self, path):
         if path == "":
             return {"permissions": {"push": self.push}}
-        assert path == "git/ref/heads/main"
+        assert path.startswith("git/ref/heads/")
+        self.requested = path
         return {"object": {"sha": self.sha}}
 
 
@@ -57,7 +61,7 @@ def release_root(tmp_path):
     return tmp_path
 
 
-def test_preflight_checks_remote_main_metadata_and_registry_access(monkeypatch, tmp_path):
+def test_preflight_checks_remote_source_metadata_and_registry_access(monkeypatch, tmp_path):
     root = release_root(tmp_path)
     checked = []
     monkeypatch.setattr(preflight, "check_version", lambda current, version: checked.append(("version", current, version)))
@@ -73,6 +77,22 @@ def test_preflight_checks_remote_main_metadata_and_registry_access(monkeypatch, 
     assert checked[-1] == ("baseline", root, "0.2.7", True)
 
 
+def test_preflight_accepts_a_maintenance_branch(monkeypatch, tmp_path):
+    root = release_root(tmp_path)
+    monkeypatch.setattr(preflight, "check_version", lambda *args: None)
+    monkeypatch.setattr(preflight, "baseline", lambda *args, **kwargs: None)
+    monkeypatch.setattr(preflight, "_oras_tags", lambda *args, **kwargs: ["0.4.2"])
+    env = environment()
+    env["CI_COMMIT_BRANCH"] = "release/0.4"
+    gitlab, github = GitLab(), GitHub()
+
+    record = preflight.run(root=root, env=env, gitlab=gitlab, github=github)
+
+    assert record["status"] == "success"
+    assert gitlab.requested == "repository/branches/release%2F0.4"
+    assert github.requested == "git/ref/heads/release/0.4"
+
+
 def test_preflight_fails_before_tag_when_variable_or_remote_is_invalid(monkeypatch, tmp_path):
     root = release_root(tmp_path)
     monkeypatch.setattr(preflight, "check_version", lambda *args: None)
@@ -85,7 +105,7 @@ def test_preflight_fails_before_tag_when_variable_or_remote_is_invalid(monkeypat
 
     assert record["status"] == "failed"
     assert record["checks"]["release-variables"]["status"] == "failed"
-    assert record["checks"]["remote-main"]["status"] == "failed"
+    assert record["checks"]["remote-source"]["status"] == "failed"
     assert "github-token" not in json.dumps(record)
     assert "gitlab-token" not in json.dumps(record)
 

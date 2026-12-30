@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a distribution on main, then create stable tags only during finalization."""
+"""Prepare a distribution on main or a maintenance branch, then create stable tags only during finalization."""
 from __future__ import annotations
 
 import argparse
@@ -15,10 +15,11 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.parse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gitlab_api import GitLabAPI, expected_names, successful_jobs
-from plan import COMPONENTS
+from plan import COMPONENTS, can_publish, release_ref_for
 from qualification import validate, verify_jobs
 from registry import copy_image, credentials, inspect
 from publish_github_release import GitHub, ASSETS, ensure_tag as ensure_github_tag, publish as publish_github, resolve_tag
@@ -102,8 +103,9 @@ def resolve():
     record = verify_jobs(GitLabAPI(), source_record())
     if record["pipeline_id"] != int(os.environ["CI_PIPELINE_ID"]):
         raise ValueError("Release preparation requires qualification in its own pipeline")
-    if os.environ.get("CI_COMMIT_BRANCH") != "main":
-        raise ValueError("Release preparation must run from main")
+    branch = os.environ.get("CI_COMMIT_BRANCH", "")
+    if not can_publish(version(), branch):
+        raise ValueError(f"Release preparation must run from main or {release_ref_for(version())}")
     if resolve_git_tag(version(), missing_ok=True) is not None:
         raise ValueError("GitLab release tag already exists; retry the original finalizer instead")
     if resolve_tag(GitHub(os.environ.get("GITHUB_RELEASE_TOKEN", "")), "v" + version(), missing_ok=True) is not None:
@@ -196,7 +198,7 @@ def ready(api, *, pipeline_id=None, plan=None):
     pipeline_id = pipeline_id or int(os.environ["CI_PIPELINE_ID"])
     pipeline = api.get(f"pipelines/{pipeline_id}")
     plan = plan or read("ci-plan.json")
-    if (pipeline["sha"] != record["sha"] or pipeline["ref"] != "main" or pipeline["source"] != "parent_pipeline"
+    if (pipeline["sha"] != record["sha"] or not can_publish(version(), pipeline["ref"]) or pipeline["source"] != "parent_pipeline"
         or plan.get("profile") != "prepare-release" or plan.get("sha") != record["sha"]
         or record["pipeline_id"] != pipeline_id or record["plan"] != plan):
         raise ValueError("Unexpected release validation pipeline")
@@ -223,7 +225,7 @@ def ready(api, *, pipeline_id=None, plan=None):
             raise ValueError("Installation evidence does not match this candidate and successful job")
         validate_installation(receipt, key, inventory)
         installations[key] = receipt
-    return {"schema": 2, "sha": record["sha"], "version": version(), "pipeline_id": pipeline_id,
+    return {"schema": 2, "ref": pipeline["ref"], "sha": record["sha"], "version": version(), "pipeline_id": pipeline_id,
             "qualification_pipeline_id": record["pipeline_id"], "jobs": jobs, "images": record["images"],
             "candidate": inventory, "installations": installations, "files": fingerprints(), "demo_files": demo_fingerprints()}
 
@@ -304,11 +306,11 @@ def verify_published_github_release(expected_files):
         time.sleep(PUBLIC_RELEASE_VERIFY_DELAY_SECONDS)
 
 
-def verify_remote_main(gitlab_api, github_api, sha):
-    gitlab_sha = gitlab_api.get("repository/branches/main")["commit"]["id"]
-    github_sha = github_api.request("git/ref/heads/main")["object"]["sha"]
+def verify_remote_source(gitlab_api, github_api, sha, ref):
+    gitlab_sha = gitlab_api.get(f"repository/branches/{urllib.parse.quote(ref, safe='')}")["commit"]["id"]
+    github_sha = github_api.request(f"git/ref/heads/{ref}")["object"]["sha"]
     if gitlab_sha != sha or github_sha != sha:
-        raise RuntimeError("main moved after release preparation; refusing to create a stable tag")
+        raise RuntimeError(f"{ref} moved after release preparation; refusing to create a stable tag")
 
 
 def verify_release_tag():
@@ -352,7 +354,7 @@ def finalize(*, source_pipeline_id=None, source_plan=None):
         raise ValueError("Distribution proof is stale or its artifacts changed")
     gh = GitHub(os.environ["GITHUB_RELEASE_TOKEN"])
     gl = GitLab(os.environ["CI_API_V4_URL"], os.environ["CI_PROJECT_ID"], os.environ["CI_JOB_TOKEN"])
-    verify_remote_main(api, gh, os.environ["CI_COMMIT_SHA"])
+    verify_remote_source(api, gh, os.environ["CI_COMMIT_SHA"], expected["ref"])
     verify_release_index(gh, gl, include_current=False)
     # Fetch by candidate digest again inside the lock. Never package current sources.
     with tempfile.TemporaryDirectory() as temporary:

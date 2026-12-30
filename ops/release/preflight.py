@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only checks proving that a qualified main SHA is ready to be tagged."""
+"""Read-only checks proving that a qualified source SHA is ready to be tagged."""
 from __future__ import annotations
 
 import json
@@ -9,12 +9,14 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "ops/ci"))
 
 from gitlab_api import GitLabAPI  # noqa: E402
 from check_version import check_version  # noqa: E402
+from plan import is_release_ref  # noqa: E402
 from publish_github_release import GitHub  # noqa: E402
 from schema_baseline import baseline  # noqa: E402
 
@@ -94,24 +96,25 @@ def run(*, root: Path = ROOT, env=None, gitlab=None, github=None) -> dict:
     check("release-variables", required_variables)
 
     sha = env.get("CI_COMMIT_SHA", "")
-    if env.get("CI_COMMIT_BRANCH") != "main" or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        failures.append("main-sha: preflight requires a full SHA on main")
-        record["checks"]["main-sha"] = {"status": "failed", "error": "Preflight requires a full SHA on main"}
+    branch = env.get("CI_COMMIT_BRANCH", "")
+    if (branch != "main" and not is_release_ref(branch)) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        failures.append("source-sha: preflight requires a full SHA on main or a release/X.Y branch")
+        record["checks"]["source-sha"] = {"status": "failed", "error": "Preflight requires a full SHA on main or a release/X.Y branch"}
     else:
-        def remote_main():
+        def remote_source():
             gitlab_api = gitlab or GitLabAPI()
             github_api = github or GitHub(env.get("GITHUB_RELEASE_TOKEN", ""))
-            gitlab_sha = gitlab_api.get("repository/branches/main")["commit"]["id"]
+            gitlab_sha = gitlab_api.get(f"repository/branches/{urllib.parse.quote(branch, safe='')}")["commit"]["id"]
             repo = github_api.request("")
             permissions = repo.get("permissions", {})
             if not permissions.get("push"):
                 raise RuntimeError("GitHub token cannot write repository contents")
-            github_sha = github_api.request("git/ref/heads/main")["object"]["sha"]
+            github_sha = github_api.request(f"git/ref/heads/{branch}")["object"]["sha"]
             if gitlab_sha != sha or github_sha != sha:
-                raise RuntimeError("main differs between the qualified SHA, GitLab and GitHub")
+                raise RuntimeError(f"{branch} differs between the qualified SHA, GitLab and GitHub")
             return {"gitlab_sha": gitlab_sha, "github_sha": github_sha}
 
-        check("remote-main", remote_main)
+        check("remote-source", remote_source)
 
     check("release-metadata", lambda: {"version": _version(root)})
 
