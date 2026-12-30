@@ -654,8 +654,7 @@ def test_admin_updates_account_preferences_without_changing_access_or_session_ve
     assert user.quota_alerts_enabled is False
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "user",
-            UiAsset.owner_id == user.id,
+            UiAsset.owner_user_id == user.id,
             UiAsset.asset_kind == "avatar",
         )
     ).first()
@@ -712,8 +711,7 @@ def test_admin_avatar_upload_and_removal_reuse_validation_and_audit_the_target(c
     db_session.refresh(user)
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "user",
-            UiAsset.owner_id == user.id,
+            UiAsset.owner_user_id == user.id,
             UiAsset.asset_kind == "avatar",
         )
     ).first()
@@ -738,8 +736,7 @@ def test_admin_avatar_upload_and_removal_reuse_validation_and_audit_the_target(c
     db_session.expire_all()
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "user",
-            UiAsset.owner_id == user.id,
+            UiAsset.owner_user_id == user.id,
             UiAsset.asset_kind == "avatar",
         )
     ).first()

@@ -46,7 +46,7 @@ from app.services.portal_role_sync import (
     commit_portal_role_changes,
 )
 from app.services.organization_scope import native_resource_in_scope
-from app.services.asset_service import OWNER_UI_GROUP, AssetService, delete_owner_assets
+from app.services.asset_service import AssetService
 from app.services.ui_group_query_service import UiGroupQueryService
 from app.services.ui_principal_access import principal_access_column_values
 from app.utils.normalize import normalize_optional_string
@@ -211,7 +211,6 @@ class UiGroupsService:
             account_ids=affected_account_ids,
         )
         before = capture_personal_keys(self.db, owner_ids=affected_user_ids)
-        delete_owner_assets(self.db, OWNER_UI_GROUP, group.id)
         self.db.delete(group)
         self.db.flush()
         retire = stage_personal_key_revocations(self.db, before)

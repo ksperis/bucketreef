@@ -18,7 +18,6 @@ from app.db import (
     TagDefinition,
     User,
 )
-from app.services.asset_service import OWNER_USER, delete_owner_assets
 from app.services.portal.iam_revocation import PortalIAMRevocationPreparation
 from app.services.portal_ownership import require_no_private_storage_space_ownership
 from app.utils.tagging import (
@@ -237,7 +236,6 @@ class UserDeletionService:
         try:
             self._delete_failed_managed_private_accesses(user.id)
             self._cleanup_owned_tag_definitions(user.id)
-            delete_owner_assets(self.db, OWNER_USER, user.id)
             self.db.delete(user)
             self.db.commit()
         except Exception as exc:

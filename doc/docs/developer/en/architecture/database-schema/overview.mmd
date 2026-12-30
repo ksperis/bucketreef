@@ -6,6 +6,7 @@ flowchart LR
     portal["Portal<br/>7 tables"]
     operations_audit["Operations and audit<br/>12 tables"]
     observability_quota_cost["Observability quota and cost<br/>11 tables"]
+    identity_ui_access -->|"1 FK"| portal
     observability_quota_cost -->|"20 FK"| storage_s3_execution
     operations_audit -->|"7 FK"| identity_ui_access
     operations_audit -->|"3 FK"| storage_s3_execution

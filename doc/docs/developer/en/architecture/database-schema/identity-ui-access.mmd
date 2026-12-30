@@ -51,8 +51,9 @@ erDiagram
     }
     ui_assets {
         integer id PK "NN"
-        varchar owner_kind "NN"
-        integer owner_id "NN"
+        integer owner_user_id FK, UK
+        integer owner_ui_group_id FK, UK
+        integer owner_storage_space_id FK, UK
         varchar asset_kind "NN"
         varchar source "NN; default=auto"
         varchar preset
@@ -357,8 +358,14 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
     }
+    portal_storage_space_metadata {
+        integer id PK "external reference"
+    }
     users }o--o| organizations : "organization_id to id; ON DELETE RESTRICT"
     ui_groups }o--o| organizations : "organization_id to id; ON DELETE RESTRICT"
+    ui_assets o|--o| users : "owner_user_id to id; ON DELETE CASCADE"
+    ui_assets o|--o| ui_groups : "owner_ui_group_id to id; ON DELETE CASCADE"
+    ui_assets o|--o| portal_storage_space_metadata : "owner_storage_space_id to id; ON DELETE CASCADE"
     user_ui_groups }o--|| users : "user_id to id; ON DELETE CASCADE"
     user_ui_groups }o--|| ui_groups : "group_id to id; ON DELETE CASCADE"
     user_organization_admin_grants }o--|| organizations : "organization_id to id; ON DELETE RESTRICT"

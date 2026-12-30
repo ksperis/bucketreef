@@ -1,5 +1,19 @@
 # Operations: Upgrade and Compatibility Notes
 
+## UI asset owner referential integrity
+
+Apply `0310_ui_assets_owner_referential_integrity` with the matching backend.
+The migration replaces the loose `(owner_kind, owner_id)` pair on `ui_assets`
+with three exclusive concrete foreign keys — `owner_user_id`,
+`owner_ui_group_id`, and `owner_storage_space_id` — each cascading the asset
+with its owner row, and binds each owner to its only asset kind: avatars for
+UI users and UI groups, icons for Portal storage spaces. Orphaned assets, or
+assets paired with the wrong kind, block the upgrade with an explicit list,
+because repairing them is an operator decision, never an automatic rewrite.
+The application API, stored images, sources, presets, and timestamps are
+unchanged, and owner deletion paths now rely on the cascades instead of manual
+asset deletes. Downgrade restores the loose owner pair.
+
 ## Historical bucket migration archive
 
 Apply `0309_bucket_migration_historical_archive` with the matching backend. The

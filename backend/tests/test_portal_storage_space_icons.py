@@ -21,8 +21,7 @@ from tests.s3_account_factory import make_s3_account
 def _icon_asset(db_session, metadata_id: int) -> UiAsset | None:
     return db_session.scalars(
         sa.select(UiAsset).where(
-            UiAsset.owner_kind == "storage_space",
-            UiAsset.owner_id == metadata_id,
+            UiAsset.owner_storage_space_id == metadata_id,
             UiAsset.asset_kind == "icon",
         )
     ).first()
@@ -236,8 +235,7 @@ def test_icon_removal_retries_busy_snapshot(db_session):
     image = _png()
     db_session.add(
         UiAsset(
-            owner_kind="storage_space",
-            owner_id=metadata.id,
+            owner_storage_space_id=metadata.id,
             asset_kind="icon",
             source="uploaded",
             content=image,
@@ -278,8 +276,7 @@ def test_portal_user_cannot_configure_icons_but_can_fetch_visible_space_icon(
     image = _png()
     db_session.add(
         UiAsset(
-            owner_kind="storage_space",
-            owner_id=metadata.id,
+            owner_storage_space_id=metadata.id,
             asset_kind="icon",
             source="uploaded",
             content=image,

@@ -144,8 +144,7 @@ def test_user_avatar_upload_rolls_back_when_commit_fails(db_session):
     assert (
         db_session.scalars(
             select(UiAsset).where(
-                UiAsset.owner_kind == "user",
-                UiAsset.owner_id == user.id,
+                UiAsset.owner_user_id == user.id,
             )
         ).first()
         is None
@@ -164,8 +163,7 @@ def test_user_avatar_upload_retries_sqlite_busy_snapshot(db_session):
     assert len(statements) == 2
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "user",
-            UiAsset.owner_id == user.id,
+            UiAsset.owner_user_id == user.id,
         )
     ).first()
     assert asset is not None
@@ -206,8 +204,7 @@ def test_user_avatar_requires_a_shared_portal_account(client, db_session):
     outsider = _seed_user(db_session, hashed_password=get_password_hash("old-password"))
     db_session.add(
         UiAsset(
-            owner_kind="user",
-            owner_id=target.id,
+            owner_user_id=target.id,
             asset_kind="avatar",
             source="uploaded",
             content=PNG_1X1,

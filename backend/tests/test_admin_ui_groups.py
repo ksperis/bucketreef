@@ -707,8 +707,7 @@ def test_ui_group_avatar_upload_rolls_back_when_commit_fails(
     db_session.expire_all()
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "ui_group",
-            UiAsset.owner_id == group.id,
+            UiAsset.owner_ui_group_id == group.id,
         )
     ).first()
     assert asset is not None
@@ -742,8 +741,7 @@ def test_ui_group_avatar_upload_retries_sqlite_busy_snapshot(
     assert len(statements) == 2
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "ui_group",
-            UiAsset.owner_id == group.id,
+            UiAsset.owner_ui_group_id == group.id,
         )
     ).first()
     assert asset is not None
@@ -779,8 +777,7 @@ def test_ui_group_patch_clears_nullable_description_and_stale_avatar_icon(client
     assert group.description is None
     asset = db_session.scalars(
         select(UiAsset).where(
-            UiAsset.owner_kind == "ui_group",
-            UiAsset.owner_id == group_id,
+            UiAsset.owner_ui_group_id == group_id,
         )
     ).first()
     assert asset is not None

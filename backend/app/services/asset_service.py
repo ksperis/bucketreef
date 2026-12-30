@@ -7,7 +7,7 @@ import re
 from collections.abc import Sequence
 from urllib.parse import quote, urlparse
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -51,6 +51,13 @@ OWNER_STORAGE_SPACE = "storage_space"
 ASSET_AVATAR = "avatar"
 ASSET_ICON = "icon"
 
+# Each historical owner_kind maps 1:1 to its exclusive concrete owner column.
+_OWNER_ID_COLUMNS = {
+    OWNER_USER: UiAsset.owner_user_id,
+    OWNER_UI_GROUP: UiAsset.owner_ui_group_id,
+    OWNER_STORAGE_SPACE: UiAsset.owner_storage_space_id,
+}
+
 
 def _remote_picture_url(value: object) -> str | None:
     candidate = str(value or "").strip()
@@ -92,21 +99,9 @@ def _gravatar_url(email: str) -> str:
     return f"https://gravatar.com/avatar/{digest}?s=160&d=404&r=g"
 
 
-def delete_owner_assets(db: Session, owner_kind: str, owner_id: int) -> None:
-    """Remove every unified asset owned by a principal or storage space."""
-
-    db.execute(
-        delete(UiAsset).where(
-            UiAsset.owner_kind == owner_kind,
-            UiAsset.owner_id == owner_id,
-        )
-    )
-
-
 def _asset_query(owner_kind: str, owner_id: int, asset_kind: str):
     return select(UiAsset).where(
-        UiAsset.owner_kind == owner_kind,
-        UiAsset.owner_id == owner_id,
+        _OWNER_ID_COLUMNS[owner_kind] == owner_id,
         UiAsset.asset_kind == asset_kind,
     )
 
@@ -116,7 +111,8 @@ class AssetService:
 
     User avatars, UI group avatars and Portal storage space icons used to live
     in three parallel column sets with three services. They now share the
-    ``ui_assets`` table, keyed by ``(owner_kind, owner_id, asset_kind)``.
+    ``ui_assets`` table, keyed by one exclusive concrete owner column and the
+    ``asset_kind`` bound to that owner.
     """
 
     def __init__(self, db: Session) -> None:
@@ -138,14 +134,14 @@ class AssetService:
     ) -> dict[int, UiAsset]:
         if not owner_ids:
             return {}
+        column = _OWNER_ID_COLUMNS[owner_kind]
         rows = self.db.scalars(
             select(UiAsset).where(
-                UiAsset.owner_kind == owner_kind,
-                UiAsset.owner_id.in_(owner_ids),
+                column.in_(owner_ids),
                 UiAsset.asset_kind == asset_kind,
             )
         ).all()
-        return {int(row.owner_id): row for row in rows}
+        return {int(getattr(row, column.key)): row for row in rows}
 
     # ------------------------------------------------------------------
     # User avatars
@@ -245,7 +241,7 @@ class AssetService:
         if preference == "uploaded" and not (asset is not None and asset.content):
             raise ValueError("Upload a profile image before selecting it.")
         if asset is None:
-            asset = UiAsset(owner_kind=OWNER_USER, owner_id=user_id, asset_kind=ASSET_AVATAR)
+            asset = UiAsset(owner_user_id=user_id, asset_kind=ASSET_AVATAR)
             self.db.add(asset)
         asset.source = preference
 
@@ -262,7 +258,7 @@ class AssetService:
                 _asset_query(OWNER_USER, user_id, ASSET_AVATAR)
             ).first()
             if asset is None:
-                asset = UiAsset(owner_kind=OWNER_USER, owner_id=user_id, asset_kind=ASSET_AVATAR)
+                asset = UiAsset(owner_user_id=user_id, asset_kind=ASSET_AVATAR)
                 write_db.add(asset)
             asset.content = payload
             asset.content_type = normalized_content_type
@@ -285,7 +281,7 @@ class AssetService:
                 _asset_query(OWNER_USER, user_id, ASSET_AVATAR)
             ).first()
             if asset is None:
-                asset = UiAsset(owner_kind=OWNER_USER, owner_id=user_id, asset_kind=ASSET_AVATAR)
+                asset = UiAsset(owner_user_id=user_id, asset_kind=ASSET_AVATAR)
                 write_db.add(asset)
             asset.content = None
             asset.content_type = None
@@ -414,7 +410,7 @@ class AssetService:
         if source == "preset" and icon not in GROUP_AVATAR_ICONS:
             raise ValueError("Select a valid group pictogram.")
         if asset is None:
-            asset = UiAsset(owner_kind=OWNER_UI_GROUP, owner_id=group_id, asset_kind=ASSET_AVATAR)
+            asset = UiAsset(owner_ui_group_id=group_id, asset_kind=ASSET_AVATAR)
             self.db.add(asset)
         asset.preset = icon if source == "preset" else None
         asset.source = source
@@ -433,7 +429,7 @@ class AssetService:
                 _asset_query(OWNER_UI_GROUP, group_id, ASSET_AVATAR)
             ).first()
             if asset is None:
-                asset = UiAsset(owner_kind=OWNER_UI_GROUP, owner_id=group_id, asset_kind=ASSET_AVATAR)
+                asset = UiAsset(owner_ui_group_id=group_id, asset_kind=ASSET_AVATAR)
                 write_db.add(asset)
             asset.content = payload
             asset.content_type = normalized_content_type
@@ -456,7 +452,7 @@ class AssetService:
                 _asset_query(OWNER_UI_GROUP, group_id, ASSET_AVATAR)
             ).first()
             if asset is None:
-                asset = UiAsset(owner_kind=OWNER_UI_GROUP, owner_id=group_id, asset_kind=ASSET_AVATAR)
+                asset = UiAsset(owner_ui_group_id=group_id, asset_kind=ASSET_AVATAR)
                 write_db.add(asset)
             asset.content = None
             asset.content_type = None
@@ -567,8 +563,7 @@ class AssetService:
             else:
                 if asset is None:
                     asset = UiAsset(
-                        owner_kind=OWNER_STORAGE_SPACE,
-                        owner_id=metadata_id,
+                        owner_storage_space_id=metadata_id,
                         asset_kind=ASSET_ICON,
                     )
                     write_db.add(asset)
@@ -600,8 +595,7 @@ class AssetService:
             ).first()
             if asset is None:
                 asset = UiAsset(
-                    owner_kind=OWNER_STORAGE_SPACE,
-                    owner_id=metadata_id,
+                    owner_storage_space_id=metadata_id,
                     asset_kind=ASSET_ICON,
                 )
                 write_db.add(asset)
@@ -628,8 +622,7 @@ class AssetService:
             ).first()
             if asset is None:
                 asset = UiAsset(
-                    owner_kind=OWNER_STORAGE_SPACE,
-                    owner_id=metadata_id,
+                    owner_storage_space_id=metadata_id,
                     asset_kind=ASSET_ICON,
                 )
                 write_db.add(asset)
