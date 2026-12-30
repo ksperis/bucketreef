@@ -85,6 +85,43 @@ Individual bucket quota changes remain unavailable until `buckets=write` is adde
 Runtime reads and monitoring use separate restricted identities. Admin Ops does
 not need Usage capabilities. Ceph Admin remains separately authorized and always uses externally supplied keys.
 
+### Squid 19.2.x account management API
+
+On Ceph Squid 19.2.x the account read and delete Admin Ops operations check a
+capability type that no user can be granted: the capability parser only accepts
+`accounts`, while those two operations test the singular `account`. A caps-based
+Admin Ops identity therefore receives `403 AccessDenied` on
+`GET`/`DELETE /admin/account`, and the account import and deletion flows fail.
+Tentacle 20.2.x checks the `accounts` type like the other account operations.
+
+On Squid 19.2.x, create the Admin Ops identity with the `--admin` flag so the
+account lifecycle keeps working:
+
+```bash
+radosgw-admin user create --uid="bkr-admin" --display-name="BucketReef Admin Ops" \
+  --admin --caps="users=read,write;accounts=read,write;buckets=read"
+```
+
+Accept the trade-off: this identity then carries full RGW administrative
+privilege, which is why the restricted service identities below never use it.
+The BucketReef CI qualification matrix creates its Admin Ops identity with the
+flag on every release; the flag is a no-op on Tentacle 20.2.x and later.
+
+### Squid 19.2.x bucket logging APIs
+
+Upstream Squid 19.2.x does not implement `PUT` on the `?logging` and
+`?encryption` bucket sub-resources: the S3 front end answers
+`405 MethodNotAllowed` regardless of the caller or payload, and the
+capabilities arrive in Tentacle 20.2.x. Consequences on 19.2.x:
+
+- Bucket access logging and Portal Server Access Logging cannot apply; the
+  Service-principal bucket policy those features attach is rejected as well.
+- Bucket migration creates fresh destinations and skips the access-logging
+  copy when the source bucket has no logging configuration. A migration whose
+  source bucket *has* logging enabled still fails on a 19.2.x destination:
+  the settings copy refuses to drop configuration silently, so migrate
+  logging-capable sources to a Tentacle 20.2.x or later destination.
+
 ### Ceph compatibility for storage allocations
 
 An allocation is scoped either to a standalone Ceph zone or to an RGW
@@ -126,6 +163,21 @@ identity, an enabled limit, and the exact requested byte count. A timeout after
 a possible write retains the reservation. The existing quota monitor cron
 rechecks native state; ambiguous provisioning remains pending for provider
 review and does not trigger a retry or an automatic purge.
+
+### CI-qualified Ceph releases
+
+BucketReef qualifies every supported Ceph release in its own continuous
+integration: the functional suite runs against standalone, self-bootstrapped
+RGW topologies — a two-zone multisite pair with metadata and data replication,
+plus a single-zone deployment — on protected integration pipelines. The suite
+probes RGW capabilities at runtime; a scenario a release cannot provide is
+skipped and documented rather than failed.
+
+The qualified matrix and the observed functional baseline per release live in
+`ops/ci/ceph-compat.yml` (Squid 19.2.x, Tentacle 20.2.x and Umbrella 21.2.x,
+digest-pinned). Treat a Ceph upgrade as a requalification event: run the suite
+against the target release before promising bucket features to tenants, in
+addition to the manual checks below.
 
 ### Advanced: restrict Admin Ops permissions
 

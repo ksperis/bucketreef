@@ -28,6 +28,17 @@ For AWS commercial regions, IAM remains the official global commercial endpoint 
 
 AWS endpoints keep Ceph-only capabilities disabled: Admin Ops, account API, usage logs, RGW metrics, and RGW SNS topics.
 
+## Qualified Ceph releases
+
+BucketReef qualifies each Ceph release of its compatibility matrix against
+standalone, self-bootstrapped RGW topologies — a two-zone multisite pair with
+metadata and data replication, plus a single-zone deployment — on protected
+integration pipelines. The suite probes RGW capabilities at runtime; a
+scenario a release cannot provide is skipped and documented rather than
+failed. The matrix and the observed baseline per release live in
+`ops/ci/ceph-compat.yml`; see [Backends: Ceph RGW](ceph-rgw.md) for the
+requalification guidance.
+
 ## Related pages
 
 - [Backends: Ceph RGW](ceph-rgw.md)
