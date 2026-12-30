@@ -1226,6 +1226,51 @@ def test_maintenance_bucket_delete_invalidates_bucket_list_caches(prepared, monk
     browser_cache_invalidate.assert_called_once_with(account)
 
 
+def test_maintenance_bucket_delete_retries_while_bucket_index_lags(prepared, monkeypatch):
+    service, _, _ = prepared
+    account = S3ExecutionContext(context_id="17", context_kind="account", id=17, name="test", access_key=None, secret_key=None)
+    context = SimpleNamespace(execution_context=account)
+    client = Mock()
+    service._context_client = Mock(return_value=client)
+    # Multisite RGW may keep listing the bucket until its index catches up
+    # with the purge; the removal must converge within the bounded window.
+    service._precheck_bucket_exists = Mock(side_effect=[True, False])
+    purge_result = SimpleNamespace(failed_count=0, missing_bucket=False)
+    monkeypatch.setattr(
+        bucket_migration_maintenance,
+        "purge_bucket_contents",
+        Mock(return_value=purge_result),
+    )
+    # The first DeleteBucket hits the lagging index; the retry succeeds.
+    lagging_index_error = ClientError(
+        {"Error": {"Code": "BucketNotEmpty", "Message": "Bucket is not empty"}},
+        "DeleteBucket",
+    )
+    client.delete_bucket = Mock(side_effect=[lagging_index_error, None])
+    monkeypatch.setattr(bucket_migration_maintenance.time, "sleep", Mock())
+    monkeypatch.setattr(
+        bucket_migration_maintenance,
+        "invalidate_bucket_listing_cache_for_context",
+        Mock(),
+    )
+    monkeypatch.setattr(
+        bucket_migration_maintenance,
+        "BrowserService",
+        Mock(
+            return_value=SimpleNamespace(
+                invalidate_bucket_list_cache_for_context=Mock()
+            )
+        ),
+    )
+
+    service._delete_maintenance_bucket(context, "source-bucket", lambda: "run")
+
+    assert client.delete_bucket.call_count == 2
+    bucket_migration_maintenance.time.sleep.assert_called_once_with(
+        bucket_migration_maintenance.BUCKET_REMOVAL_RETRY_DELAY_SECONDS
+    )
+
+
 def test_cleanup_failure_preserves_verified_transfer(prepared):
     service, migration, _ = prepared
     migration.status = "completed"

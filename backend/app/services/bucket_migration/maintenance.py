@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from typing import Callable
+
+from botocore.exceptions import ClientError
 
 from app.core.sensitive_data import sanitized_error_log_detail
 from app.models.bucket_migration import BucketMigrationMaintenanceOperation
+from app.utils.aws_errors import aws_error_code
 from app.utils.time import utcnow
 from app.services.browser_service import BrowserService
 from app.services.manager_managed_buckets import ensure_manager_migration_bucket_allowed
@@ -24,6 +28,14 @@ from .execution_runtime import MIGRATION_USER_AGENT_MARKER
 from .execution_signals import WorkerLeaseLostError
 from .persistence_safety import json_dumps
 from .workflow import require_action
+
+
+# Multisite RGW applies version deletions to the bucket index with a delay:
+# DeleteBucket can transiently answer BucketNotEmpty right after a purge that
+# removed every listed version. Bucket removal is therefore retried within a
+# bounded window instead of failing the whole cleanup.
+BUCKET_REMOVAL_CONVERGENCE_SECONDS = 90.0
+BUCKET_REMOVAL_RETRY_DELAY_SECONDS = 3.0
 
 
 class BucketMigrationMaintenanceMixin:
@@ -349,26 +361,44 @@ class BucketMigrationMaintenanceMixin:
         # The migration client carries the policy's worker marker; generic bucket
         # deletion clients are deliberately denied while cleanup is in progress.
         client = self._context_client(context)
-        check()
-        result = purge_bucket_contents(
-            client,
-            bucket,
-            include_versions=True,
-            parallelism=1,
-            cancel_check=check,
-            tolerate_missing_bucket=True,
-        )
-        if result.failed_count:
-            raise RuntimeError(
-                "Bucket cleanup did not remove every object/version. Retry cleanup after correcting permissions."
+        deadline = time.monotonic() + BUCKET_REMOVAL_CONVERGENCE_SECONDS
+        while True:
+            check()
+            result = purge_bucket_contents(
+                client,
+                bucket,
+                include_versions=True,
+                parallelism=1,
+                cancel_check=check,
+                tolerate_missing_bucket=True,
             )
-        check()
-        if not result.missing_bucket:
-            client.delete_bucket(Bucket=bucket)
-        if self._precheck_bucket_exists(context, bucket) is not False:
-            raise RuntimeError("Bucket removal could not be verified")
+            if result.failed_count:
+                raise RuntimeError(
+                    "Bucket cleanup did not remove every object/version. Retry cleanup after correcting permissions."
+                )
+            check()
+            if not result.missing_bucket:
+                self._delete_bucket_tolerating_index_lag(client, bucket)
+            if self._precheck_bucket_exists(context, bucket) is False:
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Bucket removal could not be verified")
+            check()
+            time.sleep(BUCKET_REMOVAL_RETRY_DELAY_SECONDS)
         invalidate_bucket_listing_cache_for_context(context.execution_context)
         BrowserService().invalidate_bucket_list_cache_for_context(context.execution_context)
+
+    @staticmethod
+    def _delete_bucket_tolerating_index_lag(client, bucket: str) -> None:
+        try:
+            client.delete_bucket(Bucket=bucket)
+        except ClientError as exc:
+            code = aws_error_code(exc, lowercase=True)
+            if code in {"bucketnotempty", "nosuchbucket", "notfound"}:
+                # BucketNotEmpty: the bucket index has not caught up with the
+                # purge yet; the caller retries. NoSuchBucket: already removed.
+                return
+            raise
 
     def _remove_deleted_bucket_ui_tags(self, context, bucket: str) -> None:
         endpoint_id = int(context.execution_context.storage_endpoint_id or 0)
