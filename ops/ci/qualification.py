@@ -14,7 +14,8 @@ def validate(record, sha):
     if (record.get("schema") != 1 or record.get("sha") != sha or not (ref == "main" or is_release_ref(ref))
         or record.get("plan", {}).get("profile") not in {"qualify", "prepare-release"} or record["plan"].get("sha") != sha):
         raise ValueError("A complete qualification for this SHA on main or a release branch is required")
-    required = {*PUBLIC, "ceph-functional-tests", "helm-kind-onboarding-smoke"}
+    # ceph-functional-tests is retired from this branch's plans (see plan.py).
+    required = {*PUBLIC, "helm-kind-onboarding-smoke"}
     if record["plan"]["profile"] == "prepare-release":
         required.add("release-preflight")
     required.update(f"{c}-image-vuln-scan" for c in COMPONENTS)

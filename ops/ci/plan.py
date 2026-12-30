@@ -22,6 +22,10 @@ DOCS = {"docs-build", "docs-screenshots"}
 DEPLOY = {"backend-tests", "helm-contract", "compose-contract"}
 VERSION_FILES = ("frontend/package.json", "frontend/package-lock.json",
                  "deploy/helm/bucketreef/Chart.yaml", "deploy/bundle/.env.example")
+# This maintenance branch's Ceph job relied on lab credential variables that
+# were retired from the project; the self-contained DinD matrix lives on main.
+# Flip this back only together with a matrix backport.
+CEPH_FUNCTIONAL_ENABLED = False
 
 
 def git(*args: str, root: Path = ROOT) -> str:
@@ -232,7 +236,7 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
         selected.add("helm-kind-onboarding-smoke")
     for component in images:
         selected.update((f"build-{component}", f"{component}-image-vuln-scan"))
-    if ceph:
+    if ceph and CEPH_FUNCTIONAL_ENABLED:
         selected.add("ceph-functional-tests")
     if profile == "prepare-release":
         selected.add("release-preflight")

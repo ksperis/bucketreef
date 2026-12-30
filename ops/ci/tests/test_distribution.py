@@ -92,13 +92,13 @@ def prepared(monkeypatch, tmp_path, *, profile='prepare-release'):
     return api, jobs
 
 
-@pytest.mark.parametrize('damage', ['sha', 'profile', 'ceph', 'image', 'arch', 'scan', 'scan-job', 'scan-digest'])
+@pytest.mark.parametrize('damage', ['sha', 'profile', 'kind-smoke', 'image', 'arch', 'scan', 'scan-job', 'scan-digest'])
 def test_qualification_refuses_incomplete_or_mismatched_proofs(damage):
     record = qualified()
     qualification.validate(record, SHA)
     if damage == 'sha': record['sha'] = 'e'*40
     if damage == 'profile': record['plan']['profile'] = 'integration'
-    if damage == 'ceph': record['plan']['jobs'].remove('ceph-functional-tests')
+    if damage == 'kind-smoke': record['plan']['jobs'].remove('helm-kind-onboarding-smoke')
     if damage == 'image': record['images'].pop('scheduler')
     if damage == 'arch': record['images']['backend']['platforms'].pop('arm64')
     if damage == 'scan': record['scans'].pop('backend-arm64')
@@ -336,7 +336,7 @@ def test_child_graphs_cover_every_profile_without_optional_or_dangling_edges():
                 assert not need.get('optional')
         if profile == 'qualify':
             assert set(PUBLIC) <= set(config)
-            assert 'ceph-functional-tests' in config
+            assert 'ceph-functional-tests' not in config
             assert config['integration-ready']['artifacts']['expire_in'] == 'never'
         if profile == 'prepare-release':
             assert all(f'build-{component}' in config for component in COMPONENTS)
@@ -516,7 +516,7 @@ def test_global_gate_records_files_and_rechecks_original_qualification(monkeypat
     assert proof['files'] == dist.fingerprints()
     assert len(proof['jobs']) == len(expected_names(dist.REQUIRED))
     # The parent and child can still run; only completed mandatory jobs authorize promotion.
-    next(job for job in jobs if job['name'] == 'ceph-functional-tests')['status'] = 'canceled'
+    next(job for job in jobs if job['name'] == 'integration-ready')['status'] = 'canceled'
     with pytest.raises(ValueError, match='Unsuccessful'): dist.ready(api)
 
 

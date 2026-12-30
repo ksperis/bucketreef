@@ -14,7 +14,7 @@ from required import check
     ("README.md", {"docs-build", "docs-screenshots"}, {"backend-tests", "build-backend"}),
     ("ops/release/prepare.py", {"backend-tests", "helm-contract"}, {"frontend-tests"}),
     ("ops/cron/run-cost.sh", {"build-scheduler", "compose-contract"}, {"build-frontend"}),
-    ("backend/app/main.py", {"backend-tests", "backend-security-contract", "backend-postgresql-tests", "ceph-functional-tests", "build-frontend"}, {"build-scheduler"}),
+    ("backend/app/main.py", {"backend-tests", "backend-security-contract", "backend-postgresql-tests", "build-frontend"}, {"build-scheduler"}),
     ("frontend/src/main.tsx", {"frontend-quality", "frontend-tests", "frontend-browser-e2e", "frontend-demo", "build-frontend"}, {"frontend-audit", "ceph-functional-tests"}),
     ("frontend/src/features/admin/UsersPage.test.tsx", {"frontend-quality", "frontend-tests"}, {"frontend-browser-e2e", "frontend-demo", "build-frontend"}),
     ("frontend/src/test/setup.ts", {"frontend-quality", "frontend-tests"}, {"frontend-browser-e2e", "frontend-demo", "build-frontend"}),
@@ -26,12 +26,19 @@ from required import check
     ("frontend/scripts/docs-screenshots/check.mjs", {"docs-build", "frontend-quality"}, {"build-backend"}),
     ("backend/tests/test_example.py", {"backend-tests"}, {"backend-security-contract", "backend-postgresql-tests", "backend-deadcode", "ceph-functional-tests"}),
     ("backend/tests_postgresql/test_example.py", {"backend-postgresql-tests"}, {"backend-tests", "backend-security-contract", "backend-deadcode", "ceph-functional-tests"}),
-    ("backend/tests_ceph_functional/test_example.py", {"backend-tests", "ceph-functional-tests"}, {"backend-security-contract", "backend-postgresql-tests", "backend-deadcode"}),
+    ("backend/tests_ceph_functional/test_example.py", {"backend-tests"}, {"backend-security-contract", "backend-postgresql-tests", "backend-deadcode"}),
 ])
 def test_dependencies(path, expected, absent):
     jobs = set(select("integration", [path])["jobs"])
     assert expected <= jobs
     assert not jobs & absent
+
+
+def test_ceph_functional_job_is_retired_from_every_plan():
+    for profile, paths in (("qualify", None), ("prepare-release", None), ("regression", None),
+                            ("integration", ["backend/app/main.py"]),
+                            ("integration", ["backend/tests_ceph_functional/test_example.py"])):
+        assert "ceph-functional-tests" not in select(profile, paths)["jobs"]
 
 
 @pytest.mark.parametrize("paths", [None, ["unknown/tool"], [".gitlab-ci.yml"], ["ops/ci/plan.py"]])

@@ -122,11 +122,11 @@ operations. Do not store a personal administrator token. Pipeline variables are
 not forwarded wholesale to children; the validated recovery version is the only
 user value explicitly transferred beyond the selected plan.
 
-Ceph is mandatory whenever selected. Missing lab configuration fails the job.
-The central `test_account_bucket_object_flow` must exist and pass; a skipped core
-is a failure. Optional-capability skips remain governed by the documented Ceph
-suite and appear in JUnit and the skip summary. Its lab is serialized to avoid
-competing tests. See the suite's README for the current capability exclusions.
+Ceph functional qualification does not run on this maintenance branch: the
+planned job required lab credential variables that were retired from the
+project, and the self-contained DinD matrix that replaces it lives on `main`.
+`ceph-functional-tests` is excluded from every plan here, and qualification no
+longer treats it as mandatory. See `main` for the Ceph qualification contract.
 
 ## Tools, caches and maintenance
 
