@@ -1,5 +1,19 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Historical bucket migration archive
+
+Apply `0309_bucket_migration_historical_archive` with the matching backend. The
+migration archives bucket migrations produced before the current workflow
+engine: archived rows stay fully readable with their items, events, protection
+flags, and compensation journals, and access restoration remains available for
+their protections, but the engine never replays or cleans them up. Before
+archiving, the migration blocks on any historical row it cannot classify
+safely (a non-final status, an unresolved target lock, a read-only source
+outside a completed migration, unrecovered preparation effects, or unfinished
+maintenance); resolve those rows first. The redundant `workflow_version` column
+is dropped and the `archived` flag carries the distinction. Downgrade restores
+the column from the flag.
+
 ## Webhook attempt reservation
 
 Apply `0308_webhook_attempt_reservation` with the matching backend. The migration

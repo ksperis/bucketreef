@@ -22105,11 +22105,11 @@
           "check": null
         },
         {
-          "id": "field:bucket_migrations.workflow_version",
-          "name": "workflow_version",
+          "id": "field:bucket_migrations.archived",
+          "name": "archived",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "boolean",
+            "name": "boolean"
           },
           "primaryKey": false,
           "unique": false,
@@ -22120,7 +22120,7 @@
           "characterMaximumLength": null,
           "precision": null,
           "scale": null,
-          "default": "2",
+          "default": "0",
           "collation": null,
           "comments": null,
           "check": null

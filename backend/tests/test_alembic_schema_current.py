@@ -23,6 +23,7 @@ from app.models.organization import AllocationOperationOut
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0309_bucket_migration_historical_archive",
     "0308_webhook_attempt_reservation",
     "0307_allocation_endpoint_link",
     "0306_canonical_user_emails",
@@ -1011,10 +1012,12 @@ def test_alembic_merge_head_upgrades_from_each_branch(
             table_names = set(sa.inspect(connection).get_table_names())
             assert "browser_favorites" in table_names
             assert "browser_presets" not in table_names
-            assert "workflow_version" in {
+            head_columns = {
                 column["name"]
                 for column in sa.inspect(connection).get_columns("bucket_migrations")
             }
+            assert "workflow_version" not in head_columns
+            assert "archived" in head_columns
             context = MigrationContext.configure(
                 connection,
                 opts={"compare_type": True},

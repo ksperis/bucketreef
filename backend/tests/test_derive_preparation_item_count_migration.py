@@ -60,13 +60,6 @@ def _check_preparation_item_count_roundtrip(database_url: str) -> None:
         assert "preparation_completed_items" not in {
             column["name"] for column in sa.inspect(engine).get_columns("bucket_migrations")
         }
-        with Session(engine) as db:
-            listed = BucketMigrationService(db).list_migrations()
-            assert {migration.id: migration.precheck_report for migration, _ in listed} == expected_reports
-            assert {
-                migration.id: bucket_migration_to_list_item(migration, item_counts).preparation_completed_items
-                for migration, item_counts in listed
-            } == counts
 
         command.downgrade(config, _PREVIOUS)
         restored = sa.Table("bucket_migrations", sa.MetaData(), autoload_with=engine)
@@ -74,6 +67,16 @@ def _check_preparation_item_count_roundtrip(database_url: str) -> None:
             rows = connection.execute(sa.select(restored)).mappings().all()
         assert {row["id"]: row["preparation_completed_items"] for row in rows} == counts
         assert {row["id"]: row["precheck_report"] for row in rows} == expected_reports
-        command.upgrade(config, _REVISION)
+        # The current ORM model carries columns this historical revision lacks,
+        # so the service-level read runs once the chain reaches head; later
+        # migrations reshape the saved reports, so only the item-count
+        # derivation contract is rechecked there.
+        command.upgrade(config, "head")
+        with Session(engine) as db:
+            listed = BucketMigrationService(db).list_migrations()
+            assert {
+                migration.id: bucket_migration_to_list_item(migration, item_counts).preparation_completed_items
+                for migration, item_counts in listed
+            } == counts
     finally:
         engine.dispose()

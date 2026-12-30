@@ -217,7 +217,7 @@ class BucketMigrationExecutionControlMixin:
         if migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES:
             self.run_maintenance(migration_id, worker_id=worker_id, lease_seconds=effective_lease_seconds)
             return
-        if migration.workflow_version != 2:
+        if migration.archived:
             raise ValueError("Historical migrations cannot be replayed")
         if migration.status not in ACTIVE_STATUSES:
             return

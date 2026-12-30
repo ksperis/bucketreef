@@ -30,7 +30,7 @@ _ActionRule = tuple[bool, str]
 class _WorkflowFacts:
     busy: bool
     recovery: bool
-    modern: bool
+    current: bool
     draft: bool
     results: bool
     has_failed_items: bool
@@ -49,7 +49,8 @@ class _WorkflowFacts:
                 or migration.maintenance_status in ACTIVE_MAINTENANCE_STATUSES
             ),
             recovery=any(item.preparation_effects for item in items),
-            modern=migration.workflow_version == 2,
+            # Archived rows are readable history: actions never replay them.
+            current=not migration.archived,
             draft=migration.status == "draft",
             results=migration.status in FINAL_STATUSES,
             has_failed_items=any(item.status == "failed" for item in items),
@@ -90,7 +91,7 @@ def _draft_action_rules(
     *,
     idle: bool,
 ) -> dict[str, _ActionRule]:
-    editable_draft = facts.modern and facts.draft and idle
+    editable_draft = facts.current and facts.draft and idle
     return {
         "edit": (
             editable_draft,
@@ -115,22 +116,22 @@ def _transfer_action_rules(
 ) -> dict[str, _ActionRule]:
     return {
         "pause": (
-            facts.modern and migration.status in {"running", "queued"},
+            facts.current and migration.status in {"running", "queued"},
             "Copy is not running.",
         ),
         "resume": (
-            facts.modern and migration.status == "paused" and idle,
+            facts.current and migration.status == "paused" and idle,
             "Pause the copy before resuming.",
         ),
         "cutover": (
-            facts.modern
+            facts.current
             and migration.status == "awaiting_cutover"
             and idle
             and not facts.has_failed_items,
             "Finish or retry all failed buckets before cutover.",
         ),
         "stop": (
-            facts.modern
+            facts.current
             and migration.status in {*ACTIVE_STATUSES, "paused", "awaiting_cutover"}
             and migration.maintenance_status not in ACTIVE_MAINTENANCE_STATUSES,
             "There is no active transfer to stop.",
@@ -143,7 +144,7 @@ def _result_action_rules(
     *,
     idle: bool,
 ) -> dict[str, _ActionRule]:
-    completed_workflow = facts.modern and facts.results and idle
+    completed_workflow = facts.current and facts.results and idle
     return {
         "retry": (
             completed_workflow and facts.has_failed_items,

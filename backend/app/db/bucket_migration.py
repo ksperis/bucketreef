@@ -53,7 +53,9 @@ class BucketMigration(Base):
     worker_lease_until = Column(UTCDateTime(), nullable=True, index=True)
     precheck_report = Column(JSON(none_as_null=True), nullable=True)
     precheck_checked_at = Column(UTCDateTime(), nullable=True)
-    workflow_version = Column(Integer, nullable=False, default=2, server_default="2")
+    # Historical rows archived by migration 0309: readable, protections
+    # restorable, never replayed by the current engine.
+    archived = Column(Boolean, nullable=False, default=False, server_default="0")
     configuration_revision = Column(Integer, nullable=False, default=1, server_default="1")
     preparation_status = Column(String, nullable=False, default="unverified", server_default="unverified", index=True)
     preparation_active_checks = Column(Boolean, nullable=False, default=False, server_default="0")

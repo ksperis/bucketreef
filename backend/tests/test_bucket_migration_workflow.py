@@ -891,7 +891,7 @@ def test_available_actions_combine_item_cleanup_and_access_state():
         status="completed_with_errors",
         preparation_status="ready",
         maintenance_status="idle",
-        workflow_version=2,
+        archived=False,
         configuration_revision=1,
         precheck_checked_at=utcnow(),
     )
@@ -908,6 +908,49 @@ def test_available_actions_combine_item_cleanup_and_access_state():
     assert not available_actions(migration)["cutover"]["enabled"]
     item.status = "awaiting_cutover"
     assert available_actions(migration)["cutover"]["enabled"]
+
+
+def test_available_actions_keep_archived_migrations_readable_but_not_replayable():
+    protected_item = SimpleNamespace(
+        preparation_effects=None,
+        source_deleted=False,
+        status="failed",
+        read_only_applied=True,
+        target_lock_applied=False,
+        target_created_by_migration=True,
+    )
+    archived = SimpleNamespace(
+        items=[protected_item],
+        status="completed_with_errors",
+        preparation_status="unverified",
+        maintenance_status="idle",
+        archived=True,
+        configuration_revision=1,
+        precheck_checked_at=None,
+    )
+
+    actions = available_actions(archived)
+
+    # History stays readable and restorable, but the current engine never
+    # replays or cleans up an archived row.
+    assert actions["retry"]["enabled"] is False
+    assert actions["cleanup_source"]["enabled"] is False
+    assert actions["cleanup_target"]["enabled"] is False
+    assert actions["restore_access"]["enabled"] is True
+    assert actions["delete"]["enabled"] is False
+
+    protected_item.read_only_applied = False
+    assert available_actions(archived)["delete"]["enabled"] is True
+
+
+def test_archived_migration_refuses_replay_commands(prepared, db_session):
+    service, migration, _ = prepared
+    migration.archived = True
+    migration.status = "failed"
+    db_session.commit()
+
+    with pytest.raises(ValueError, match="Historical or busy migrations cannot be replayed"):
+        service.retry_failed_items(migration.id)
 
 
 def test_stale_worker_cannot_publish_ready(prepared):

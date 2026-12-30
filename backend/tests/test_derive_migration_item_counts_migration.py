@@ -62,10 +62,6 @@ def _check_migration_item_counts_roundtrip(database_url: str) -> None:
         command.upgrade(config, _REVISION)
         assert _COUNTS.keys().isdisjoint(column["name"] for column in sa.inspect(engine).get_columns(_TABLE))
         empty_counts = dict.fromkeys(_COUNTS, 0)
-        with Session(engine) as db:
-            assert {
-                migration.id: counts for migration, counts in BucketMigrationService(db).list_migrations()
-            } == {1: _COUNTS, 2: empty_counts}
 
         command.downgrade(config, _PREVIOUS)
         restored = sa.Table(_TABLE, sa.MetaData(), autoload_with=engine)
@@ -75,6 +71,12 @@ def _check_migration_item_counts_roundtrip(database_url: str) -> None:
                 for row in connection.execute(sa.select(restored)).mappings()
             }
         assert restored_counts == {1: _COUNTS, 2: empty_counts}
-        command.upgrade(config, _REVISION)
+        # The current ORM model carries columns this historical revision lacks,
+        # so the service-level read runs once the chain reaches head.
+        command.upgrade(config, "head")
+        with Session(engine) as db:
+            assert {
+                migration.id: counts for migration, counts in BucketMigrationService(db).list_migrations()
+            } == {1: _COUNTS, 2: empty_counts}
     finally:
         engine.dispose()

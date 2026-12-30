@@ -124,7 +124,7 @@ class BucketMigrationPreparationMixin:
         worker_id: str | None = None,
     ):
         migration = self.get_migration(migration_id)
-        if migration.status != "draft" or migration.workflow_version != 2:
+        if migration.status != "draft" or migration.archived:
             raise ValueError("Only a current draft can be checked")
         self._bind_workflow_lease(migration_id, worker_id)
         revision = migration.configuration_revision
@@ -664,7 +664,7 @@ class BucketMigrationPreparationMixin:
         self._assert_cross_account_admin_contexts(
             migration.source_context_id, migration.target_context_id
         )
-        if migration.workflow_version != 2:
+        if migration.archived:
             raise ValueError(
                 "Historical migrations cannot be replayed. Prepare a new migration."
             )
