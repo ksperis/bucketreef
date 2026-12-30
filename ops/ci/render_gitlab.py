@@ -104,6 +104,12 @@ def render(plan):
             job.setdefault("variables", {})["RELEASE_HISTORY_APPLY"] = "true" if plan.get("history_apply") else "false"
         if name == "bootstrap-release-bundles":
             job.setdefault("variables", {})["BUNDLE_BOOTSTRAP_VERSION"] = plan["bootstrap_version"]
+        if name == "ceph-functional-tests":
+            # One matrix member per qualified Ceph release. The compatibility
+            # file is the single source of truth for the matrix; the evidence
+            # name lock (gitlab_api.CEPH_RELEASES) is enforced by the tests.
+            compat = yaml.safe_load((ROOT / "ops/ci/ceph-compat.yml").read_text())
+            job["parallel"] = {"matrix": [{"CEPH_RELEASE": [release["version"] for release in compat["releases"]]}]}
         dependencies = job.get("needs", [])
         if name.startswith("build-"):
             dependencies = sorted(set(plan["jobs"]) & BUILD_GATES)

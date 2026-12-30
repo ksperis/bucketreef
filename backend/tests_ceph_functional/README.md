@@ -3,8 +3,8 @@
 This suite exercises the FastAPI backend against a *real* Ceph RGW cluster to validate
 critical account, bucket, IAM and object workflows after Ceph upgrades. The tests are
 marked `ceph_functional` and excluded from the default `pytest` run (`-m "not ceph_functional"`).
-In GitLab CI the suite starts an ephemeral backend inside the job and points it at the
-lab RGW endpoint via the deployment provisioner.
+In GitLab CI the suite boots its own standalone Ceph clusters inside the job and points
+an ephemeral backend at them (see below).
 
 ## Prerequisites
 
@@ -36,62 +36,55 @@ credentials may still use their documented storage-specific fallback values.
 | `CEPH_TEST_CEPH_ADMIN_ENDPOINT_NAME` | | Optional endpoint name override for ceph-admin tests. |
 | `CEPH_TEST_CEPH_ADMIN_REQUIRE_DEFAULT_ENDPOINT` | | Require an endpoint flagged as default (default `true`). |
 
-## GitLab CI variables
+## GitLab CI: standalone Ceph qualification
 
-The `ceph-functional-tests` job now starts a local backend inside the GitLab job, using
-SQLite plus the deployment provisioner to register the lab Ceph endpoint as the default
-endpoint. This keeps the lab endpoint contract explicit, including its TLS
-verification mode.
+The `ceph-functional-tests` job is self-contained: no external Ceph lab and no
+GitLab credential variables. It runs as a `parallel:matrix` with one member per
+qualified Ceph release (`ops/ci/ceph-compat.yml` is the single source of truth
+for the matrix and the digest-pinned images). Each member executes
+`ops/ci/ceph/ms-harness.sh` against a Docker-in-Docker service:
 
-The CI job creates its ephemeral first administrator through the shared
-bootstrap service, using only `CEPH_TEST_SUPERADMIN_EMAIL`,
+1. Boot one or two standalone single-node Ceph clusters (mon + mgr + one OSD +
+   RGW) from the pinned image with `ops/ci/ceph/entrypoint.sh`. The default
+   topology is multisite: zone z1 (primary) and zone z2 (secondary) share a
+   realm/zonegroup with metadata and data replication enabled.
+   `CEPH_MS_TOPOLOGY=mono` runs a single zone instead.
+2. Create the BucketReef identities and the cross-zone sync system identity
+   with credentials generated fresh per run, then wait for identity replication
+   to the secondary and period convergence on the primary.
+3. Start the isolated SQLite backend inside the job and run this suite against
+   the published RGW endpoints through `tests_ceph_functional/run_ci.py`; the
+   runner receives the complete `CEPH_TEST_*` contract from the harness.
+4. Gate the JUnit report with `ops/ci/ceph_result.py`.
+
+The suite probes RGW capabilities at runtime and skips scenarios a release
+cannot provide; `ops/ci/ceph-compat.yml` records the observed baseline per
+release and the exclusions are documented below.
+
+The ephemeral first administrator is created through the shared bootstrap
+service, using only `CEPH_TEST_SUPERADMIN_EMAIL`,
 `CEPH_TEST_SUPERADMIN_PASSWORD`, and optional
 `CEPH_TEST_SUPERADMIN_FULL_NAME`. The CI bootstrap fixture then grants that
 ephemeral account the Ceph Admin, Storage Ops, and Manager tool access needed
 to exercise the complete functional suite.
 
 The bootstrap session is explicitly WebAuthn-verified. The isolated CI backend
-keeps that verification recent for up to 60 minutes, matching the job timeout,
-so long Ceph scenarios retain their step-up state through cleanup without
+keeps that verification recent for up to 60 minutes, enough for the suite's
+long Ceph scenarios to retain their step-up state through cleanup without
 changing the production default.
 
-The GitLab runner must be able to reach:
+### Local standalone run
 
-- the lab S3 endpoint
-- the RGW admin endpoint
+The same harness runs on a workstation with a local Docker daemon:
 
-Required GitLab variables:
+```bash
+CEPH_IMAGE="$(python3 ops/ci/ceph/compat.py image v20.2.6)" \
+CEPH_RELEASE=v20.2.6 RGW_HOST=localhost CEPH_HARNESS_KEEP=1 \
+  bash ops/ci/ceph/ms-harness.sh
+```
 
-- `CEPH_TEST_LAB_S3_ENDPOINT`
-- `CEPH_TEST_RGW_ADMIN_ENDPOINT`
-- `CEPH_TEST_RGW_ADMIN_ACCESS_KEY`
-- `CEPH_TEST_RGW_ADMIN_SECRET_KEY`
-- `CEPH_TEST_SUPERVISION_ACCESS_KEY`
-- `CEPH_TEST_SUPERVISION_SECRET_KEY`
-- `CEPH_TEST_CEPH_ADMIN_ACCESS_KEY`
-- `CEPH_TEST_CEPH_ADMIN_SECRET_KEY`
-
-Recommended GitLab variables:
-
-- `CEPH_TEST_LAB_S3_ENDPOINT_Z2` to register a second lab zone
-- `CEPH_TEST_RGW_REALM_ID`, `CEPH_TEST_RGW_ZONEGROUP_ID`,
-  `CEPH_TEST_RGW_ZONE_ID_Z1`, and `CEPH_TEST_RGW_ZONE_ID_Z2` to exercise live
-  Manager RGW multisite endpoint switching when two zones are configured
-- `CEPH_TEST_RGW_REGION` (defaults to `us-east-1`)
-- `CEPH_TEST_LAB_VERIFY_TLS=true`
-- `CEPH_TEST_LAB_FORCE_PATH_STYLE=true` when the lab endpoint requires path-style S3 addressing
-- `CEPH_TEST_RGW_VERIFY_TLS=true`
-- `CEPH_TEST_RGW_CA_BUNDLE`
-- `CEPH_TEST_RESOURCE_PREFIX`
-- `CEPH_TEST_HTTP_TIMEOUT`
-- `CEPH_TEST_LOGIN_RETRIES`
-- `CEPH_TEST_LOGIN_RETRY_DELAY`
-
-GitLab variable handling:
-
-- mark the RGW, supervision, and ceph-admin credentials as `masked` and `protected`
-- if direct RGW verification needs a custom PKI, define `CEPH_TEST_RGW_CA_BUNDLE` as a
-  GitLab file variable
+`CEPH_HARNESS_KEEP=1` leaves the zone containers running for debugging; the
+suite then runs exactly as it does in CI (JUnit report under `gl-test-reports/`).
 
 For manual or exceptional runs against an already deployed backend, `tests_ceph_functional/run.py`
 still supports the original external-backend mode with:

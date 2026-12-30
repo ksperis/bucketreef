@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gitlab_api import evidence_job_names, expected_names, successful_jobs, latest_baseline
+from gitlab_api import CEPH_RELEASES, evidence_job_names, expected_names, successful_jobs, latest_baseline
 from plan import ROOT, PUBLIC, select
 from render_gitlab import render
 from secret_report import AWS_FIXTURES, FIXTURE_LOCATIONS, finding_metadata, summarize
@@ -61,16 +61,47 @@ def test_selected_graph_has_no_dangling_or_optional_needs(paths):
     assert config['ceph-functional-tests']['allow_failure'] is False if 'ceph-functional-tests' in config else True
 
 
-def test_ceph_functional_job_runs_against_postgresql():
+def test_ceph_functional_job_is_a_self_sufficed_dind_matrix_over_postgresql():
     config = render({**select('qualify', None), 'sha': 'a' * 40, 'parent_id': 10})
     job = config['ceph-functional-tests']
 
-    assert len(job['services']) == 1
-    assert job['services'][0]['name'].startswith('postgres:16-alpine@sha256:')
-    assert job['services'][0]['alias'] == 'postgres'
+    # Self-contained DinD orchestration: the job boots its own Ceph zones from
+    # the pinned image and only PostgreSQL is an external service.
+    assert job['image'].startswith('python:3.12-slim@sha256:')
+    services = job['services']
+    assert any(isinstance(item, str) and item.startswith('docker:27-dind@sha256:') for item in services)
+    postgres = next(item for item in services if isinstance(item, dict))
+    assert postgres['name'].startswith('postgres:16-alpine@sha256:')
+    assert postgres['alias'] == 'postgres'
     assert job['variables']['POSTGRES_DB'] == 'bucketreef_ceph_functional'
     assert job['variables']['DATABASE_URL'].startswith('postgresql://')
     assert '@postgres:5432/' in job['variables']['DATABASE_URL']
+    # One matrix member per qualified Ceph release, injected from the
+    # compatibility file (single source of truth for the matrix).
+    compat = yaml.safe_load((ROOT / 'ops/ci/ceph-compat.yml').read_text())
+    versions = [release['version'] for release in compat['releases']]
+    assert job['parallel']['matrix'] == [{'CEPH_RELEASE': versions}]
+    assert job['timeout'] == '90m'
+
+
+def test_ceph_release_name_lock_matches_the_compatibility_file():
+    compat = yaml.safe_load((ROOT / 'ops/ci/ceph-compat.yml').read_text())
+    assert list(CEPH_RELEASES) == [release['version'] for release in compat['releases']]
+    assert expected_names(['ceph-functional-tests']) == [
+        f'ceph-functional-tests: [{release}]' for release in CEPH_RELEASES
+    ]
+
+
+def test_ceph_matrix_requires_every_release():
+    names = expected_names(['ceph-functional-tests'])
+    jobs = [{'id': i, 'name': name, 'status': 'success', 'allow_failure': False,
+             'commit': {'id': 'a' * 40}} for i, name in enumerate(names)]
+    assert len(successful_jobs(jobs, names, 'a' * 40)) == len(CEPH_RELEASES)
+    with pytest.raises(ValueError):
+        successful_jobs(jobs[:-1], names, 'a' * 40)
+    jobs[-1]['status'] = 'failed'
+    with pytest.raises(ValueError):
+        successful_jobs(jobs, names, 'a' * 40)
 
 
 def test_pipeline_plan_bootstrap_round_trips_large_plan_without_argv_payload(tmp_path):

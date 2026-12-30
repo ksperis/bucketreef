@@ -1,0 +1,48 @@
+# BucketReef standalone Ceph functional qualification matrix.
+#
+# The functional suite probes RGW capabilities at runtime and skips the
+# scenarios a release cannot provide, so this file never gates test outcomes.
+# It is the single source of truth for WHICH releases the CI matrix qualifies
+# and the exact container images the harness starts; the CI contract tests
+# enforce that the rendered matrix, the evidence name expansion and this file
+# never drift apart.
+#
+# Schema:
+#   version  - Ceph release the entrypoint boots (quay.io/ceph/ceph tag)
+#   codename - upstream release codename (Squid / Tentacle / Umbrella)
+#   image    - tag@digest reference the harness runs (digest = manifest list,
+#              resolved per runner architecture at pull time)
+#   notes    - observed functional baseline for BucketReef on this release;
+#              documentation for operators, never a CI gate
+schema: 1
+releases:
+  - version: v19.2.9
+    codename: squid
+    image: quay.io/ceph/ceph:v19.2.9@sha256:6638fbf477869b1d4e84dc5ae3e777bd4d97d3104c9fc0f910fb3613cfccb013
+    notes: >-
+      Oldest qualified release. Multisite metadata and data replication use the
+      same entrypoint flow as later releases; runtime capability probing decides
+      which Admin Ops scenarios execute. Observed gaps: Admin Ops account
+      read/delete operations check a capability type no user can be granted, so
+      the Admin Ops identity needs the --admin flag; PUT bucket ?logging and
+      ?encryption answer 405 (the APIs arrive in Tentacle 20.2.x), and bucket
+      policies with Service principals are rejected, so bucket access logging
+      and Portal Server Access Logging cannot apply. The suite skips or works
+      around these scenarios on this release.
+  - version: v20.2.6
+    codename: tentacle
+    image: quay.io/ceph/ceph:v20.2.6@sha256:63c595a2a5f2734e809a4581fe797e0415e1c868888bc78fcd4c80ac2cc1909b
+    notes: >-
+      Multisite metadata and data replication validated end to end. Observed
+      gaps: S3 IAM CreatePolicy answers 405 and IAM role tag updates do not
+      persist; the suite skips those scenarios on this release.
+  - version: v21.2.2
+    codename: umbrella
+    image: quay.io/ceph/ceph:v21.2.2@sha256:f2b9ba5d37f385a605906d879ff33f680efcd7293f32739305e589a5a3cfdefb
+    notes: >-
+      Adds the realm allocation account lifecycle: the backend only grants
+      organization allocations on a qualified Umbrella release, and the suite
+      skips that lifecycle scenario elsewhere. The period Admin Ops read no
+      longer resolves the realm's current period from realm_id (404
+      NoSuchKey); the backend resolves it explicitly, so multisite
+      observability is unaffected.

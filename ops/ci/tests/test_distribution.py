@@ -506,7 +506,7 @@ def test_global_gate_records_files_and_rechecks_original_qualification(monkeypat
     assert proof['files'] == dist.fingerprints()
     assert len(proof['jobs']) == len(expected_names(dist.REQUIRED))
     # The parent and child can still run; only completed mandatory jobs authorize promotion.
-    next(job for job in jobs if job['name'] == 'ceph-functional-tests')['status'] = 'canceled'
+    next(job for job in jobs if job['name'].startswith('ceph-functional-tests: ['))['status'] = 'canceled'
     with pytest.raises(ValueError, match='Unsuccessful'): dist.ready(api)
 
 

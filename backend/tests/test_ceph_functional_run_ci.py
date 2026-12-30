@@ -135,6 +135,25 @@ def test_ci_endpoint_payload_can_seed_two_lab_zones(monkeypatch):
     assert payload[0]["admin_access_key"] == payload[1]["admin_access_key"] == "admin-ak"
 
 
+def test_ci_endpoint_payload_gives_each_zone_a_canonical_admin_endpoint(monkeypatch):
+    _seed_required_endpoint_env(monkeypatch)
+    monkeypatch.setenv("CEPH_TEST_LAB_S3_ENDPOINT_Z2", "https://s3-z2.example.test")
+
+    payload = json.loads(run_ci._build_endpoint_payload())
+
+    # A zone endpoint is allocation-eligible only when its Admin Ops
+    # configuration resolves to its own canonical S3 URL, so each zone must not
+    # inherit the primary's Admin endpoint.
+    assert [item["features"]["admin"]["endpoint"] for item in payload] == [
+        "https://admin.example.test",
+        "https://s3-z2.example.test",
+    ]
+
+    monkeypatch.setenv("CEPH_TEST_RGW_ADMIN_ENDPOINT_Z2", "https://admin-z2.example.test")
+    payload = json.loads(run_ci._build_endpoint_payload())
+    assert payload[1]["features"]["admin"]["endpoint"] == "https://admin-z2.example.test"
+
+
 def test_ci_endpoint_payload_can_seed_multisite_topology(monkeypatch):
     _seed_required_endpoint_env(monkeypatch)
     monkeypatch.setenv("CEPH_TEST_LAB_S3_ENDPOINT_Z2", "https://s3-z2.example.test")

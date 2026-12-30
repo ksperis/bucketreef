@@ -109,7 +109,7 @@ Configure protected, masked/hidden variables with these environment scopes:
 
 | Environment | Credentials and purpose |
 |---|---|
-| `ci-ceph` | Dedicated Ceph lab credentials used only by `ceph-functional-tests` |
+| `ci-ceph` | Environment name of `ceph-functional-tests`; the job needs no project variables — it generates its own RGW credentials per run |
 | Common protected scope (`*`) | One Project `GITLAB_CI_READ_API_TOKEN`, Reporter + `read_api`, used by protected orchestration, preflight and release evidence jobs |
 | `release-public` | `GHCR_USERNAME` / `GHCR_TOKEN` with package publication rights and `GITHUB_RELEASE_TOKEN` with repository Contents-write rights |
 | `demo-production` | Protected Cloudflare account ID and Pages Edit token for the static demo |
@@ -123,11 +123,15 @@ operations. Do not store a personal administrator token. Pipeline variables are
 not forwarded wholesale to children; the validated recovery version is the only
 user value explicitly transferred beyond the selected plan.
 
-Ceph is mandatory whenever selected. Missing lab configuration fails the job.
-The central `test_account_bucket_object_flow` must exist and pass; a skipped core
+Ceph is mandatory whenever selected. The functional suite runs as a self-contained
+DinD matrix: one job member per qualified Ceph release in `ops/ci/ceph-compat.yml`
+(digest-pinned images), each bootstrapping its own two-zone multisite topology
+inside the job with per-run generated credentials. No external lab is contacted
+and no lab configuration can be missing. The central
+`test_account_bucket_object_flow` must exist and pass; a skipped core
 is a failure. Optional-capability skips remain governed by the documented Ceph
-suite and appear in JUnit and the skip summary. Its lab is serialized to avoid
-competing tests. See the suite's README for the current capability exclusions.
+suite and appear in JUnit and the skip summary. See the suite's README for the
+current capability exclusions.
 
 ## Tools, caches and maintenance
 
@@ -208,9 +212,11 @@ does not apply them remotely:
    protected and locked to this project. Permit DinD/binfmt only in that trusted
    pool; do not expose the host Docker socket or production network credentials.
    Exclude this project from any broad shared runner with weaker restrictions.
-4. Configure the environment-scoped secrets above, token expiration/rotation,
-   Ceph lab isolation and Cloudflare permissions. The first new pipeline fails
-   closed until the read token and required lab configuration are present.
+4. Configure the environment-scoped secrets above, token expiration/rotation
+   and Cloudflare permissions. The first new pipeline fails
+   closed until the read token is present. The Ceph functional suite is
+   self-contained (DinD matrix from digest-pinned images) and needs no lab
+   configuration or lab credentials.
 5. Keep explicit, fast-forward synchronization of main/dev between GitHub and
    GitLab. Preserve commit SHAs; never recreate commits or move published tags.
    Push the same version-bump commit to GitHub first, then GitLab. The push runs

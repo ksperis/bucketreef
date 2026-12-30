@@ -45,11 +45,19 @@ class GitLabAPI:
         return self.get(f"jobs/{int(job_id)}/artifacts/{urllib.parse.quote(path, safe='/')}", binary=True, missing_ok=True)
 
 
+# Evidence name lock for the Ceph functional matrix: members are rendered from
+# ops/ci/ceph-compat.yml (single source of truth). The orchestration tests
+# verify this constant stays equal to the compatibility file versions.
+CEPH_RELEASES = ("v19.2.9", "v20.2.6", "v21.2.2")
+
+
 def expected_names(names):
     result = []
     for name in names:
         if name == "frontend-tests":
             result.extend(f"{name}: [{shard}]" for shard in ("1/2", "2/2"))
+        elif name == "ceph-functional-tests":
+            result.extend(f"{name}: [{release}]" for release in CEPH_RELEASES)
         elif name.endswith("image-vuln-scan") or name in {"release-quickstart-smoke", "release-compose-smoke"}:
             result.extend(f"{name}: [{arch}]" for arch in ("amd64", "arm64"))
         else:

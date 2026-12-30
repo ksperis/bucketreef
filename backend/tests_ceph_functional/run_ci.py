@@ -200,6 +200,10 @@ def _build_endpoint_payload(source: dict[str, str] | None = None) -> str:
     zonegroup_id = _env_str("CEPH_TEST_RGW_ZONEGROUP_ID", source=env)
     zone_id_z1 = _env_str("CEPH_TEST_RGW_ZONE_ID_Z1", source=env)
     zone_id_z2 = _env_str("CEPH_TEST_RGW_ZONE_ID_Z2", source=env)
+    # Each zone endpoint must resolve its Admin Ops configuration to its own
+    # canonical S3 URL (RGW serves the Admin API on the same daemon/port as S3).
+    # A dedicated z2 Admin endpoint is optional and falls back to the z2 URL.
+    admin_endpoint_z2 = _env_str("CEPH_TEST_RGW_ADMIN_ENDPOINT_Z2", source=env)
 
     topology_values = (realm_id, zonegroup_id, zone_id_z1)
     if any(topology_values) and not all(topology_values):
@@ -231,6 +235,7 @@ def _build_endpoint_payload(source: dict[str, str] | None = None) -> str:
         *,
         is_default: bool,
         zone_id: str | None = None,
+        entry_admin_endpoint: str | None = None,
     ) -> dict[str, object]:
         entry = {
             "name": name,
@@ -242,7 +247,7 @@ def _build_endpoint_payload(source: dict[str, str] | None = None) -> str:
             "service_identity_mode": "managed",
             **common_credentials,
             "features": {
-                "admin": {"enabled": True, "endpoint": admin_endpoint},
+                "admin": {"enabled": True, "endpoint": entry_admin_endpoint or admin_endpoint},
                 "account": {"enabled": True},
                 "sts": {"enabled": True, "endpoint": endpoint_url},
                 "usage": {"enabled": True},
@@ -277,7 +282,13 @@ def _build_endpoint_payload(source: dict[str, str] | None = None) -> str:
     if s3_endpoint_z2:
         payload = [
             _entry("s3-z1", s3_endpoint, is_default=True, zone_id=zone_id_z1),
-            _entry("s3-z2", s3_endpoint_z2, is_default=False, zone_id=zone_id_z2),
+            _entry(
+                "s3-z2",
+                s3_endpoint_z2,
+                is_default=False,
+                zone_id=zone_id_z2,
+                entry_admin_endpoint=admin_endpoint_z2 or s3_endpoint_z2,
+            ),
         ]
     else:
         payload = [_entry("Lab Ceph", s3_endpoint, is_default=True, zone_id=zone_id_z1)]
