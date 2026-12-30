@@ -32,6 +32,7 @@ from app.routers.portal_common import (
 from app.services.audit_service import AuditService
 from app.services.avatar_image_service import MAX_AVATAR_BYTES
 from app.services.portal_service import PortalService
+from app.services.s3_client import S3OperationError
 from app.utils.http_errors import (
     raise_bad_gateway_from_runtime,
     raise_bad_request_from_value_error,
@@ -102,6 +103,12 @@ def create_portal_storage_space(
         return storage_space
     except PORTAL_EXPECTED_ERRORS as exc:
         raise_portal_error(exc)
+    except S3OperationError as exc:
+        # The server-access-log bucket policy is applied to the storage
+        # backend during creation. Older RGW releases reject it (for example
+        # Service principals); surface the upstream failure explicitly
+        # instead of leaking an unhandled 500.
+        raise_bad_gateway_from_runtime(exc)
 
 
 @router.post("/storage-spaces/import", response_model=PortalStorageSpaceSummary, status_code=status.HTTP_201_CREATED)
