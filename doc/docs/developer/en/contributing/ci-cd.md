@@ -63,7 +63,9 @@ Backend application, migration and dependency changes select pytest, the Admin
 sensitive-route security contract, PostgreSQL/migrations and Vulture. Ordinary
 backend test changes select only the matching test suite; Ceph functional-test
 changes keep the general backend tests plus the private Ceph suite. Runtime
-changes also select browser checks, Ceph and image tests. The security contract scans every mutating `/admin` route,
+changes also select browser checks and image tests. The Ceph matrix runs on
+Ceph functional-surface changes, full validation, qualification and the nightly
+regression schedule; ordinary runtime pushes defer it to those runs. The security contract scans every mutating `/admin` route,
 requires an explicit guard classification, detects guard downgrades/drift, and
 publishes `gl-security-reports/backend-sensitive-routes.md`. Frontend runtime changes select the
 quality suite, Vitest, browser tests, the static demo suite and image validation. Unit-test-only, Browser E2E and
@@ -239,7 +241,10 @@ does not apply them remotely:
    packages public. Configure the three explicit schedule profiles on main with
    a trusted owner; keep `secrets-history` as a weekly full-history audit. Avoid
    duplicate schedules; start security maintenance only after the first qualified
-   release is available.
+   release is available. The configured schedules are `regression` daily at
+   02:00 and `security`/`secrets-history` weekly on Sundays (Europe/Paris);
+   each carries its `CI_MODE` as a schedule variable — the GitLab 18 `inputs`
+   field targets `spec:inputs`, which this configuration does not declare.
 
 No branch or tag is pushed as part of local implementation. After settings and
 synchronization, exercise one fork PR, one merge-group run if enabled, main

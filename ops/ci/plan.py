@@ -186,7 +186,6 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
             if path.startswith(("backend/app/", "backend/alembic/")) or "requirements" in path or path.endswith("Dockerfile"):
                 add({"frontend-browser-e2e"}, path)
                 images.add("backend")
-                ceph = True
             if "requirements" in path:
                 add({"backend-vuln-scan"}, path)
         elif path.startswith("frontend/"):
