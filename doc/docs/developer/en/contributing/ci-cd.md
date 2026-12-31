@@ -63,9 +63,13 @@ Backend application, migration and dependency changes select pytest, the Admin
 sensitive-route security contract, PostgreSQL/migrations and Vulture. Ordinary
 backend test changes select only the matching test suite; Ceph functional-test
 changes keep the general backend tests plus the private Ceph suite. Runtime
-changes also select browser checks and image tests. The Ceph matrix runs on
-Ceph functional-surface changes, full validation, qualification and the nightly
-regression schedule; ordinary runtime pushes defer it to those runs. The security contract scans every mutating `/admin` route,
+changes also select browser checks and image tests. The Ceph matrix runs only
+on changes to the Ceph functional test suite (`backend/tests_ceph_functional/`),
+on full validation (CI pipeline changes, unknown paths or unavailable
+baselines), on the `qualify` and `prepare-release` profiles, and on the
+nightly `CI_MODE=regression` schedule. Ordinary runtime pushes — including
+Ceph-facing implementation code such as the RGW IAM service or the Ceph Admin
+routers — defer the matrix to those runs. The security contract scans every mutating `/admin` route,
 requires an explicit guard classification, detects guard downgrades/drift, and
 publishes `gl-security-reports/backend-sensitive-routes.md`. Frontend runtime changes select the
 quality suite, Vitest, browser tests, the static demo suite and image validation. Unit-test-only, Browser E2E and

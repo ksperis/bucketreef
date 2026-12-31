@@ -28,12 +28,30 @@ from required import check
     ("frontend/scripts/docs-screenshots/check.mjs", {"docs-build", "frontend-quality"}, {"build-backend"}),
     ("backend/tests/test_example.py", {"backend-tests"}, {"backend-security-contract", "backend-postgresql-tests", "backend-deadcode", "ceph-functional-tests"}),
     ("backend/tests_postgresql/test_example.py", {"backend-postgresql-tests"}, {"backend-tests", "backend-security-contract", "backend-deadcode", "ceph-functional-tests"}),
+    ("backend/app/services/rgw_iam.py", {"backend-tests", "frontend-browser-e2e", "build-backend"}, {"ceph-functional-tests"}),
+    ("backend/app/routers/ceph_admin/buckets.py", {"backend-tests", "frontend-browser-e2e", "build-backend"}, {"ceph-functional-tests"}),
     ("backend/tests_ceph_functional/test_example.py", {"backend-tests", "ceph-functional-tests"}, {"backend-security-contract", "backend-postgresql-tests", "backend-deadcode"}),
 ])
 def test_dependencies(path, expected, absent):
     jobs = set(select("integration", [path])["jobs"])
     assert expected <= jobs
     assert not jobs & absent
+
+
+@pytest.mark.parametrize("profile", ["regression", "qualify", "prepare-release"])
+def test_scheduled_and_qualification_profiles_qualify_runtime_code_with_the_ceph_matrix(profile):
+    plan = select(profile, ["backend/app/services/rgw_iam.py", "backend/app/routers/ceph_admin/buckets.py"])
+    jobs = set(plan["jobs"])
+    assert "ceph-functional-tests" in jobs
+    assert "backend-tests" in jobs
+    assert plan["reasons"].get("ceph-functional-tests")
+
+
+def test_runtime_ceph_code_push_defers_the_matrix_to_scheduled_qualification():
+    plan = select("integration", ["backend/app/services/rgw_iam.py", "backend/app/routers/ceph_admin/buckets.py"])
+    jobs = set(plan["jobs"])
+    assert "ceph-functional-tests" not in jobs
+    assert {"backend-tests", "frontend-browser-e2e", "build-backend"} <= jobs
 
 
 @pytest.mark.parametrize("paths", [None, ["unknown/tool"], [".gitlab-ci.yml"], ["ops/ci/plan.py"]])
