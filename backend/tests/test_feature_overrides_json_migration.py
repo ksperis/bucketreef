@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+
+from tests.recent_data_migrations import (
+    FEATURE_OVERRIDES_SEED,
+    assert_feature_overrides_backfilled,
+    assert_feature_overrides_restored,
+)
 
 
 def _load_migration():
@@ -21,6 +26,9 @@ def _load_migration():
 
 
 def test_feature_overrides_json_migration_backfills_entries_and_round_trips():
+    # Isolated exercise of the migration logic on synthetic tables; the
+    # seeded rows and the payload expectations are shared with the full-chain
+    # PostgreSQL qualification so both dialects assert the same business data.
     migration = _load_migration()
     engine = sa.create_engine("sqlite://")
     metadata = sa.MetaData()
@@ -36,19 +44,9 @@ def test_feature_overrides_json_migration_backfills_entries_and_round_trips():
     metadata.create_all(engine)
 
     with engine.begin() as connection:
-        connection.execute(tables["s3_accounts"].insert().values(
-            id=1,
-            allow_bucket_quota_management=True,
-            allow_activity_history=None,
-            allow_manager_browser_data_access_for_all_admins=False,
-        ))
-        connection.execute(tables["s3_users"].insert().values(
-            id=2,
-            allow_access_key_management=True,
-            allow_bucket_usage_stats_collection=False,
-            allow_multisite_endpoint_switching=None,
-        ))
-        connection.execute(tables["s3_connections"].insert().values(id=3))
+        for table_name, rows in FEATURE_OVERRIDES_SEED.items():
+            for row_id, flags in rows.items():
+                connection.execute(tables[table_name].insert().values(id=row_id, **flags))
 
         migration.op = Operations(MigrationContext.configure(connection))
         migration.upgrade()
@@ -60,30 +58,9 @@ def test_feature_overrides_json_migration_backfills_entries_and_round_trips():
             }
             assert "feature_overrides" in columns
             assert columns.isdisjoint(migration.FEATURE_COLUMNS[table_name])
-
-        account_overrides = json.loads(connection.execute(sa.text(
-            "SELECT feature_overrides FROM s3_accounts WHERE id = 1"
-        )).scalar_one())
-        assert account_overrides == {
-            "bucket_quota_management": True,
-            "manager_browser_data_access": False,
-        }
-        # sqlite3 reads Boolean columns as ints; the stored JSON must still
-        # carry real booleans for the `is True`/`is False` policy checks.
-        assert account_overrides["bucket_quota_management"] is True
-        assert account_overrides["manager_browser_data_access"] is False
-        user_overrides = json.loads(connection.execute(sa.text(
-            "SELECT feature_overrides FROM s3_users WHERE id = 2"
-        )).scalar_one())
-        assert user_overrides == {
-            "ceph_s3_user_keys": True,
-            "bucket_usage_stats_collection": False,
-        }
-        assert user_overrides["ceph_s3_user_keys"] is True
-        assert user_overrides["bucket_usage_stats_collection"] is False
-        assert json.loads(connection.execute(sa.text(
-            "SELECT feature_overrides FROM s3_connections WHERE id = 3"
-        )).scalar_one()) == {}
+        # sqlite3 reads Boolean columns as ints; the shared assertions still
+        # require real JSON booleans for the `is True`/`is False` policy checks.
+        assert_feature_overrides_backfilled(connection)
 
         migration.downgrade()
 
@@ -94,15 +71,4 @@ def test_feature_overrides_json_migration_backfills_entries_and_round_trips():
             }
             assert "feature_overrides" not in columns
             assert set(migration.FEATURE_COLUMNS[table_name]).issubset(columns)
-
-        assert connection.execute(sa.text(
-            "SELECT allow_bucket_quota_management, allow_activity_history, "
-            "allow_manager_browser_data_access_for_all_admins FROM s3_accounts WHERE id = 1"
-        )).one() == (1, None, 0)
-        assert connection.execute(sa.text(
-            "SELECT allow_access_key_management, allow_multisite_endpoint_switching, "
-            "allow_bucket_usage_stats_collection FROM s3_users WHERE id = 2"
-        )).one() == (1, None, 0)
-        assert connection.execute(sa.text(
-            "SELECT allow_activity_history FROM s3_connections WHERE id = 3"
-        )).scalar_one() is None
+        assert_feature_overrides_restored(connection)

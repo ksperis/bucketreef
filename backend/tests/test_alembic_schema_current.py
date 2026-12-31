@@ -14,12 +14,19 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db import Base, StorageAllocationOperation
+from app.db import Base
 from app.models.app_settings import AppSettings
-from app.models.organization import AllocationOperationOut
+
+from tests.recent_data_migrations import (
+    OVERRIDES_REVISION,
+    assert_allocations_migrated,
+    assert_allocations_restored,
+    break_allocation_reservation,
+    repair_allocation_reservation,
+    seed_allocation_operations,
+)
 
 
 _RECENT_LINEAR_REVISIONS = (
@@ -284,80 +291,34 @@ def test_alembic_exposes_single_head_after_rejoined_merge():
 
 
 def test_allocation_migrations_preserve_reservations_and_request_scope(tmp_path):
+    # The seeded ledger, the ambiguous-reservation refusal and the outcome
+    # assertions are shared with the PostgreSQL qualification module.
     database_url = f"sqlite:///{tmp_path / 'allocation-operations.sqlite'}"
-    previous_revision = "0301_feature_overrides_json"
+    previous_revision = OVERRIDES_REVISION
     config = _alembic_config()
     config.attributes["database_url_override"] = database_url
     command.upgrade(config, previous_revision)
     engine = sa.create_engine(database_url)
-    operations = [
-        ("attach", "reserved", None, 100, 100),
-        ("provision", "applying", None, 200, 200),
-        ("quota", "uncertain", 100, 140, 40),
-        ("quota", "uncertain", 100, 50, 0),
-        ("delete", "applying", 100, None, 0),
-        ("quota", "confirmed", 100, 200, 0),
-        ("provision", "failed", None, 150, 0),
-    ]
-    fingerprints = [
-        (None, False, None),
-        ("org:" + "a" * 60, True, "a" * 60),
-        ("org:", True, None),
-        (None, False, None),
-        ("org:", True, None),
-        (None, False, None),
-        ("b" * 64, False, "b" * 64),
-    ]
     try:
         with engine.begin() as bind:
-            metadata = sa.MetaData()
-            now = sa.func.current_timestamp()
-
-            def insert(table_name, **values):
-                table = sa.Table(table_name, metadata, autoload_with=bind)
-                bind.execute(table.insert().values(**values))
-
-            insert("storage_endpoints", id=1, name="Ceph", endpoint_url="https://ceph.example.test",
-                   provider="ceph", identity_namespace="a" * 32, features={}, created_at=now, updated_at=now)
-            insert("organizations", id=1, name="Allocation test", is_active=True, created_at=now, updated_at=now)
-            insert("storage_allocations", id=1, organization_id=1, storage_endpoint_id=1,
-                   scope_kind="zone", scope_key="zone-a", capacity_bytes=1000, created_at=now, updated_at=now)
-            for index, (operation, (legacy, _, _)) in enumerate(zip(operations, fingerprints, strict=True), 1):
-                action, state, expected, target, reserved = operation
-                insert("storage_allocation_operations", id=f"00000000-0000-0000-0000-{index:012d}",
-                       allocation_id=1, action=action, state=state, expected_bytes=expected,
-                       target_bytes=target, reserved_bytes=reserved,
-                       request_fingerprint=legacy,
-                       resource_kind="s3_user", rgw_identifier=f"user-{index}", rgw_tenant="",
-                       created_at=now, updated_at=now)
-            bind.execute(sa.text("UPDATE storage_allocation_operations SET reserved_bytes = 101 WHERE state = 'reserved'"))
+            seed_allocation_operations(bind)
+            break_allocation_reservation(bind)
 
         with pytest.raises(RuntimeError, match="inconsistent reservation"):
             command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
 
         with engine.begin() as bind:
             assert bind.scalar(sa.text("SELECT version_num FROM alembic_version")) == previous_revision
-            bind.execute(sa.text("UPDATE storage_allocation_operations SET reserved_bytes = 100 WHERE state = 'reserved'"))
+            repair_allocation_reservation(bind)
 
         command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
-        expected_reservations = [reserved for _, _, _, _, reserved in operations]
-        with engine.connect() as bind, Session(bind) as db:
-            assert "reserved_bytes" not in {
-                column["name"] for column in sa.inspect(bind).get_columns("storage_allocation_operations")
-            }
+        with engine.connect() as bind:
             assert bind.exec_driver_sql("PRAGMA foreign_key_check").all() == []
-            records = list(db.scalars(sa.select(StorageAllocationOperation).order_by(StorageAllocationOperation.id)))
-            assert [AllocationOperationOut.model_validate(row).reserved_bytes for row in records] == expected_reservations
-            assert [(row.delegated, row.request_fingerprint) for row in records] == [
-                (delegated, fingerprint) for _, delegated, fingerprint in fingerprints
-            ]
+            assert_allocations_migrated(bind)
 
         command.downgrade(config, previous_revision)
         with engine.connect() as bind:
-            assert bind.execute(sa.text(
-                "SELECT action, state, expected_bytes, target_bytes, reserved_bytes, request_fingerprint "
-                "FROM storage_allocation_operations ORDER BY id"
-            )).all() == [(*operation, legacy) for operation, (legacy, _, _) in zip(operations, fingerprints, strict=True)]
+            assert_allocations_restored(bind)
     finally:
         engine.dispose()
 
