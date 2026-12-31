@@ -47,7 +47,11 @@ from app.routers.dependencies import (
     require_portal_browser_basic_route,
     require_browser_workspace_surface,
 )
-from app.routers.dependencies_internal.workspace_context import browser_workspace_header
+from app.routers.dependencies_internal.execution_surface import (
+    ExecutionSurface,
+    declare_execution_surface,
+    resolve_execution_surface,
+)
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.audit_service import AuditService
 from app.services.browser_service import BrowserService
@@ -61,6 +65,7 @@ router = APIRouter(
     prefix="/browser",
     tags=["browser"],
     dependencies=[
+        Depends(declare_execution_surface(ExecutionSurface.BROWSER)),
         Depends(require_portal_browser_basic_route),
         Depends(require_browser_workspace_surface),
     ],
@@ -79,11 +84,13 @@ def get_browser_settings(
     db: Session = Depends(get_db),
 ) -> BrowserSettings:
     settings = load_app_settings_for_db(db)
-    surface = browser_workspace_header(request)
-    if surface == "portal" and not (settings.general.portal_enabled and settings.general.browser_portal_enabled):
+    resolution = resolve_execution_surface(request)
+    if resolution.portal_browser and not (settings.general.portal_enabled and settings.general.browser_portal_enabled):
         raise HTTPException(status_code=403, detail="Portal Browser is disabled")
     if (
-        not surface and not (context_id or "").startswith("ceph-admin-")
+        resolution.surface is ExecutionSurface.BROWSER
+        and not resolution.portal_browser
+        and not (context_id or "").startswith("ceph-admin-")
         and not standalone_browser_enabled(settings.general)
     ):
         raise HTTPException(status_code=403, detail="Standalone Browser is disabled")

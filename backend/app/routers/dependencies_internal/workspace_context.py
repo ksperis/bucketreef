@@ -8,7 +8,6 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import API_PREFIX
 from app.core.domain_errors import S3AccountNotFoundError
 from app.db import S3Account, User, UserS3Account
 from app.services.access_context_contracts import EffectiveAccountLink
@@ -16,25 +15,12 @@ from app.services import effective_access_service
 from app.services.s3_account_repository import S3AccountRepository
 from app.services.organization_scope import native_resource_in_scope
 from app.utils.http_errors import raise_http_error_from_value_error
-from app.utils.request_paths import path_matches_prefix
 
 
 def browser_workspace_header(request: Optional[Request]) -> str:
     if not request:
         return ""
     return (request.headers.get("X-S3-Workspace") or "").strip().lower()
-
-
-def resolve_workspace_surface(request: Optional[Request]) -> str:
-    if not request:
-        return "manager"
-    path = str(request.url.path)
-    browser_prefix = f"{API_PREFIX}/browser"
-    if path_matches_prefix(path, browser_prefix):
-        if browser_workspace_header(request) == "manager-browser":
-            return "manager-browser"
-        return "browser"
-    return "manager"
 
 
 def _resolve_default_account_id(db: Session, user: User) -> int:

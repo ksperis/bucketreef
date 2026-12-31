@@ -37,7 +37,7 @@ from tests.storage_endpoint_features import persisted_endpoint_features
 
 
 def _request(path: str):
-    return SimpleNamespace(url=SimpleNamespace(path=path), headers={})
+    return SimpleNamespace(url=SimpleNamespace(path=path), headers={}, state=SimpleNamespace())
 
 
 def _ceph_endpoint(name: str) -> StorageEndpoint:

@@ -38,6 +38,7 @@ def _request(path: str, headers: dict | None = None, method: str = "GET"):
         url=SimpleNamespace(path=path),
         headers=headers or {},
         method=method,
+        state=SimpleNamespace(),
     )
 
 

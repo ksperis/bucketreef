@@ -208,6 +208,7 @@ def _request(path: str = "/api/manager/buckets", *, workspace: str | None = None
         headers=headers,
         method="GET",
         query_params={},
+        state=SimpleNamespace(),
     )
 
 

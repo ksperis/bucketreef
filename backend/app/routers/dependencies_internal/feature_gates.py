@@ -43,7 +43,7 @@ from app.utils.storage_endpoint_features import resolve_feature_flags
 
 from .execution_context import get_s3_execution_context
 from .auth_session import get_current_actor, get_current_user
-from .workspace_context import browser_workspace_header
+from .execution_surface import BROWSER_WORKSPACE_MANAGER, validated_browser_workspace
 
 ManagerToolKey = Literal[
     "bucket_compare",
@@ -431,13 +431,8 @@ def require_browser_workspace_surface(
     request: Request,
     db: Session = Depends(get_db),
 ) -> None:
-    surface = browser_workspace_header(request)
-    if surface not in {"", "portal", "manager-browser"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Browser workspace surface is not authorized",
-        )
-    if surface != "manager-browser":
+    workspace = validated_browser_workspace(request)
+    if workspace != BROWSER_WORKSPACE_MANAGER:
         return
     settings = app_settings_service.load_app_settings_for_db(db)
     if not settings.general.manager_enabled:

@@ -25,7 +25,8 @@ from app.utils.request_paths import relative_path_from_prefix
 from app.utils.storage_endpoint_features import resolve_feature_flags
 
 from .auth_session import get_current_account_user
-from .workspace_context import browser_workspace_header, resolve_user_account_link, resolve_workspace_surface
+from .execution_surface import resolve_execution_surface
+from .workspace_context import resolve_user_account_link
 
 
 settings = get_settings()
@@ -77,12 +78,6 @@ def _parse_portal_account_id(account_ref: Optional[str]) -> Optional[int]:
     return account_id
 
 
-def is_portal_browser_request(request: Optional[Request], surface: str) -> bool:
-    if surface != "browser" or request is None:
-        return False
-    return browser_workspace_header(request) == "portal"
-
-
 def _portal_browser_relative_segments(request: Request) -> list[str]:
     browser_prefix = f"{API_PREFIX}/browser"
     relative = relative_path_from_prefix(str(request.url.path), browser_prefix)
@@ -127,7 +122,7 @@ def _portal_browser_target_bucket(request: Request) -> Optional[str]:
 
 
 def require_portal_browser_basic_route(request: Request) -> None:
-    if not is_portal_browser_request(request, resolve_workspace_surface(request)):
+    if not resolve_execution_surface(request).portal_browser:
         return
     _require_portal_browser_operation(request)
 

@@ -40,12 +40,13 @@ from app.utils.s3_endpoint import (
 
 from .auth_session import get_current_actor
 from .ceph_admin_context import resolve_ceph_admin_browser_context
-from .portal_access import is_portal_browser_request, resolve_portal_browser_context
+from .execution_surface import ResolvedExecutionSurface, resolve_execution_surface
+from .portal_access import resolve_portal_browser_context
 from .session_execution_context import (
     resolve_manager_session_execution_context,
     resolve_requested_session_endpoint,
 )
-from .workspace_context import resolve_account_by_id, resolve_user_account_link, resolve_workspace_surface
+from .workspace_context import resolve_account_by_id, resolve_user_account_link
 
 
 def _parse_execution_context_selector(
@@ -480,6 +481,18 @@ def get_s3_execution_context(
     )
 
 
+_LEGACY_OPENSTACK_RESTRICTED_NAMESPACES = ("storage-ops", "ceph-admin", "portal", "admin")
+
+
+def _legacy_openstack_namespace_blocked(request: Request) -> bool:
+    if getattr(request.state, "declared_execution_surface", None) is not None:
+        return False
+    return any(
+        path_matches_prefix(str(request.url.path), f"{API_PREFIX}/{prefix}")
+        for prefix in _LEGACY_OPENSTACK_RESTRICTED_NAMESPACES
+    )
+
+
 def _resolve_openstack_execution_context(
     request: Request,
     context_ref: str,
@@ -487,7 +500,7 @@ def _resolve_openstack_execution_context(
     db: Session,
     *,
     metadata_only: bool,
-    workspace: Optional[str],
+    resolution: ResolvedExecutionSurface,
     requested_execution_endpoint_id: Optional[int],
 ) -> S3ExecutionContext:
     if requested_execution_endpoint_id is not None:
@@ -498,17 +511,13 @@ def _resolve_openstack_execution_context(
 
     if not isinstance(actor, User) or request.headers.get("authorization"):
         raise HTTPException(403, "OpenStack contexts require an interactive UI session")
-    surface = resolve_workspace_surface(request)
-    restricted_namespace = any(
-        path_matches_prefix(str(request.url.path), f"{API_PREFIX}/{prefix}")
-        for prefix in ("storage-ops", "ceph-admin", "portal", "admin")
-    )
-    if (
-        restricted_namespace
-        or workspace == "portal"
-        or surface not in {"browser", "manager", "manager-browser"}
-        or is_portal_browser_request(request, surface)
-    ):
+    # The resolved surface carries the workspace restrictions: Portal Browser
+    # requests and the Storage Ops surface never serve OpenStack contexts.
+    if resolution.portal_browser or resolution.storage_ops:
+        raise HTTPException(403, "OpenStack context is not available in this workspace")
+    # Requests without a declared route group keep the historical namespace
+    # guard: only the declared surfaces may resolve OpenStack contexts.
+    if _legacy_openstack_namespace_blocked(request):
         raise HTTPException(403, "OpenStack context is not available in this workspace")
     auth = current_auth_session(request, db)
     return OpenStackService(db).resolve(
@@ -522,20 +531,9 @@ def _resolve_openstack_execution_context(
 def _execution_surface_context(
     request: Request,
     workspace: Optional[str],
-) -> tuple[str, bool, bool]:
-    surface = (
-        "manager-browser" if workspace == "manager" else "browser"
-    ) if workspace is not None else resolve_workspace_surface(request)
-    portal_browser = (
-        workspace == "portal"
-        if workspace is not None
-        else is_portal_browser_request(request, surface)
-    )
-    is_storage_ops_surface = path_matches_prefix(
-        str(request.url.path),
-        f"{API_PREFIX}/storage-ops",
-    )
-    return surface, portal_browser, is_storage_ops_surface
+) -> ResolvedExecutionSurface:
+    """Reuse the single memoized surface resolution for every consumer."""
+    return resolve_execution_surface(request, workspace=workspace)
 
 
 def _resolve_actor_requested_endpoint(
@@ -567,7 +565,10 @@ def resolve_s3_execution_context(
 ) -> S3ExecutionContext:
     """Share exact-context authorization with read-only transfer-policy resolution."""
     requested_execution_endpoint_id = execution_endpoint_id
-    surface, portal_browser, is_storage_ops_surface = _execution_surface_context(request, workspace)
+    resolution = _execution_surface_context(request, workspace)
+    surface = resolution.surface.value
+    portal_browser = resolution.portal_browser
+    is_storage_ops_surface = resolution.storage_ops
     if portal_browser and not isinstance(actor, User):
         raise HTTPException(status_code=403, detail="Portal Browser requires a Portal user session")
     if (
@@ -583,7 +584,7 @@ def resolve_s3_execution_context(
             actor,
             db,
             metadata_only=metadata_only,
-            workspace=workspace,
+            resolution=resolution,
             requested_execution_endpoint_id=requested_execution_endpoint_id,
         )
     account_id, s3_user_id, connection_id, ceph_admin_endpoint_id = _parse_execution_context_selector(context_ref)

@@ -121,6 +121,10 @@ from app.routers.dependencies import (
     require_shared_s3_connections_enabled,
     require_storage_ops_enabled,
 )
+from app.routers.dependencies_internal.execution_surface import (
+    ExecutionSurface,
+    declare_execution_surface,
+)
 from app.utils.aws_errors import aws_error_code
 
 settings = get_settings()
@@ -358,12 +362,16 @@ if runtime_surface_enabled(settings, "ceph_admin"):
     app.include_router(ceph_admin_admin_ops.router, prefix=API_PREFIX, dependencies=[Depends(require_ceph_admin_enabled)])
 
 if runtime_surface_enabled(settings, "storage_ops"):
-    app.include_router(storage_ops_summary.router, prefix=API_PREFIX, dependencies=[Depends(require_storage_ops_enabled)])
-    app.include_router(storage_ops_buckets.router, prefix=API_PREFIX, dependencies=[Depends(require_storage_ops_enabled)])
-    app.include_router(storage_ops_bucket_ui_tags.router, prefix=API_PREFIX, dependencies=[Depends(require_storage_ops_enabled)])
-    app.include_router(storage_ops_integrity.router, prefix=API_PREFIX, dependencies=[Depends(require_storage_ops_enabled)])
-    app.include_router(storage_ops_purge.router, prefix=API_PREFIX, dependencies=[Depends(require_storage_ops_enabled)])
-    app.include_router(storage_ops_usage_stats.router, prefix=API_PREFIX, dependencies=[Depends(require_storage_ops_enabled)])
+    storage_ops_dependencies = [
+        Depends(declare_execution_surface(ExecutionSurface.MANAGER, storage_ops=True)),
+        Depends(require_storage_ops_enabled),
+    ]
+    app.include_router(storage_ops_summary.router, prefix=API_PREFIX, dependencies=storage_ops_dependencies)
+    app.include_router(storage_ops_buckets.router, prefix=API_PREFIX, dependencies=storage_ops_dependencies)
+    app.include_router(storage_ops_bucket_ui_tags.router, prefix=API_PREFIX, dependencies=storage_ops_dependencies)
+    app.include_router(storage_ops_integrity.router, prefix=API_PREFIX, dependencies=storage_ops_dependencies)
+    app.include_router(storage_ops_purge.router, prefix=API_PREFIX, dependencies=storage_ops_dependencies)
+    app.include_router(storage_ops_usage_stats.router, prefix=API_PREFIX, dependencies=storage_ops_dependencies)
 if settings.scheduled_jobs_enabled:
     app.include_router(internal_access_key_expirations.router, prefix=API_PREFIX)
     app.include_router(internal_auth_sessions.router, prefix=API_PREFIX)
@@ -374,15 +382,20 @@ if settings.scheduled_jobs_enabled:
     app.include_router(internal_usage_history.router, prefix=API_PREFIX)
     app.include_router(internal_user_notifications.router, prefix=API_PREFIX)
 if runtime_surface_enabled(settings, "manager"):
+    manager_surface_dependency = Depends(declare_execution_surface(ExecutionSurface.MANAGER))
     app.include_router(
         manager_context.router,
         prefix=API_PREFIX,
-        dependencies=[Depends(require_manager_context_enabled)],
+        dependencies=[
+            manager_surface_dependency,
+            Depends(require_manager_context_enabled),
+        ],
     )
     app.include_router(
         manager_private_access.router,
         prefix=API_PREFIX,
         dependencies=[
+            manager_surface_dependency,
             Depends(require_manager_enabled),
             Depends(require_private_s3_connections_enabled),
         ],
@@ -409,7 +422,10 @@ if runtime_surface_enabled(settings, "manager"):
         app.include_router(
             manager_router,
             prefix=API_PREFIX,
-            dependencies=[Depends(require_manager_enabled)],
+            dependencies=[
+                manager_surface_dependency,
+                Depends(require_manager_enabled),
+            ],
         )
 
 if runtime_surface_enabled(settings, "browser"):

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -896,7 +897,9 @@ def test_ui_group_effective_access_is_inherited_without_overwriting_direct_user_
     assert [details.id for details in out.effective_access.s3_connection_details] == [connection.id]
 
     account_ctx = dependencies.get_s3_execution_context(
-        request=type("Request", (), {"url": type("Url", (), {"path": "/api/manager/buckets"})(), "headers": {}})(),
+        request=SimpleNamespace(
+            url=SimpleNamespace(path="/api/manager/buckets"), headers={}, state=SimpleNamespace()
+        ),
         context_ref=str(account.id),
         actor=user,
         db=db_session,

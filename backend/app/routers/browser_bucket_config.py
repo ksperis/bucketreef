@@ -14,8 +14,10 @@ from app.routers import bucket_config_inspector
 from app.routers.bucket_config_errors import run_bucket_config_action
 from app.routers.dependencies import get_s3_execution_context, get_current_account_admin
 from app.routers.dependencies_internal.auth_session import get_current_actor
-from app.routers.dependencies_internal.portal_access import is_portal_browser_request
-from app.routers.dependencies_internal.execution_context import resolve_workspace_surface
+from app.routers.dependencies_internal.execution_surface import (
+    ExecutionSurface,
+    resolve_execution_surface,
+)
 from app.routers.manager import (
     bucket_config_access,
     bucket_config_core,
@@ -37,8 +39,8 @@ def require_advanced_browser_bucket_config(
     context: S3ExecutionContext = Depends(get_s3_execution_context),
 ) -> None:
     """Protect every Advanced-only S3 configuration operation at the API boundary."""
-    surface = resolve_workspace_surface(request)
-    if surface != "browser" or is_portal_browser_request(request, surface):
+    resolution = resolve_execution_surface(request)
+    if resolution.surface is not ExecutionSurface.BROWSER or resolution.portal_browser:
         raise HTTPException(status_code=403, detail="Advanced Browser bucket settings are unavailable")
     if isinstance(actor, ManagerSessionPrincipal):
         if not actor.capabilities.access_browser:
