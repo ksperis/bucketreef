@@ -25,16 +25,15 @@ import {
   serializeBucketFilterRules,
   type BucketFeatureKey,
   type BucketFilterRule,
-  type BucketNumericFilterField,
   type BucketTextFilterField,
 } from "./bucketFilterContract";
 import {
-  defaultQuotaAdvancedFilter,
-  quotaAdvancedFilterRules,
-  quotaAdvancedNumericFields,
-  type QuotaAdvancedFilterState,
-  type QuotaAdvancedNumericField,
-} from "./quotaAdvancedFilterModel";
+  BUCKET_FEATURE_LABELS,
+  BUCKET_METRIC_NUMERIC_RULES,
+  BUCKET_METRIC_STATE_FIELDS,
+  bucketMetricStateFieldsForScope,
+  type BucketMetricStateField,
+} from "./bucketOpsFilterRegistry";
 
 export type { TextMatchMode } from "../../utils/textMatch";
 
@@ -42,24 +41,7 @@ export type FeatureKey = BucketFeatureKey;
 export type FeatureFilterState = "any" | "enabled" | "disabled" | "suspended" | "disabled_or_suspended";
 export type BooleanFilterState = "any" | "true" | "false";
 type StorageOpsContextFilterKind = "any" | "account" | "connection" | "s3_user" | "openstack_project";
-export type AdvancedNumericField =
-  | "minUsedBytes"
-  | "maxUsedBytes"
-  | "minObjects"
-  | "maxObjects"
-  | QuotaAdvancedNumericField
-  | "minOwnerUsedBytes"
-  | "maxOwnerUsedBytes"
-  | "minOwnerObjects"
-  | "maxOwnerObjects"
-  | "minOwnerQuotaBytes"
-  | "maxOwnerQuotaBytes"
-  | "minOwnerQuotaObjects"
-  | "maxOwnerQuotaObjects"
-  | "minOwnerQuotaUsageSizePercent"
-  | "maxOwnerQuotaUsageSizePercent"
-  | "minOwnerQuotaUsageObjectPercent"
-  | "maxOwnerQuotaUsageObjectPercent";
+export type AdvancedNumericField = BucketMetricStateField;
 export type OwnerNameScope = "any" | "account" | "user";
 export type AdvancedTextOrNumericField = "tenant" | "owner" | "ownerName" | "s3Tags" | AdvancedNumericField;
 export type ActiveFilterRemoveAction =
@@ -82,7 +64,7 @@ export type ActiveFilterSummaryItem = {
 export type AdvancedFilterSecondarySectionId = "metrics" | "featureStates" | "featureDetails";
 export type AdvancedFilterSecondarySectionState = Record<AdvancedFilterSecondarySectionId, boolean>;
 
-export type AdvancedFilterState = QuotaAdvancedFilterState & {
+export type AdvancedFilterState = Record<BucketMetricStateField, string> & {
   contextIds: string[];
   endpointNames: string[];
   tenant: string;
@@ -95,22 +77,6 @@ export type AdvancedFilterState = QuotaAdvancedFilterState & {
   ownerSuspended: BooleanFilterState;
   s3Tags: string;
   s3TagsMatchMode: TextMatchMode;
-  minUsedBytes: string;
-  maxUsedBytes: string;
-  minObjects: string;
-  maxObjects: string;
-  minOwnerUsedBytes: string;
-  maxOwnerUsedBytes: string;
-  minOwnerObjects: string;
-  maxOwnerObjects: string;
-  minOwnerQuotaBytes: string;
-  maxOwnerQuotaBytes: string;
-  minOwnerQuotaObjects: string;
-  maxOwnerQuotaObjects: string;
-  minOwnerQuotaUsageSizePercent: string;
-  maxOwnerQuotaUsageSizePercent: string;
-  minOwnerQuotaUsageObjectPercent: string;
-  maxOwnerQuotaUsageObjectPercent: string;
   features: Record<FeatureKey, FeatureFilterState>;
   featureDetails: FeatureDetailFilters;
 };
@@ -129,7 +95,16 @@ export const toStorageOpsContextKind = (kind: ExecutionContext["kind"]): Storage
   return kind;
 };
 
+const emptyBucketMetricValues = Object.fromEntries(
+  BUCKET_METRIC_STATE_FIELDS.map((field) => [field, ""]),
+) as Record<BucketMetricStateField, string>;
+
+const defaultFeatureFilterStates = Object.fromEntries(
+  (Object.keys(BUCKET_FEATURE_LABELS) as FeatureKey[]).map((key) => [key, "any"]),
+) as Record<FeatureKey, FeatureFilterState>;
+
 export const defaultAdvancedFilter: AdvancedFilterState = {
+  ...emptyBucketMetricValues,
   contextIds: [],
   endpointNames: [],
   tenant: "",
@@ -142,50 +117,11 @@ export const defaultAdvancedFilter: AdvancedFilterState = {
   ownerSuspended: "any",
   s3Tags: "",
   s3TagsMatchMode: "contains",
-  minUsedBytes: "",
-  maxUsedBytes: "",
-  minObjects: "",
-  maxObjects: "",
-  ...defaultQuotaAdvancedFilter,
-  minOwnerUsedBytes: "",
-  maxOwnerUsedBytes: "",
-  minOwnerObjects: "",
-  maxOwnerObjects: "",
-  minOwnerQuotaBytes: "",
-  maxOwnerQuotaBytes: "",
-  minOwnerQuotaObjects: "",
-  maxOwnerQuotaObjects: "",
-  minOwnerQuotaUsageSizePercent: "",
-  maxOwnerQuotaUsageSizePercent: "",
-  minOwnerQuotaUsageObjectPercent: "",
-  maxOwnerQuotaUsageObjectPercent: "",
-  features: {
-    versioning: "any",
-    object_lock: "any",
-    block_public_access: "any",
-    lifecycle_rules: "any",
-    static_website: "any",
-    bucket_policy: "any",
-    cors: "any",
-    access_logging: "any",
-    notifications: "any",
-    server_side_encryption: "any",
-  },
+  features: { ...defaultFeatureFilterStates },
   featureDetails: { ...defaultFeatureDetailFilters },
 };
 
-export const FEATURE_LABELS: Record<FeatureKey, string> = {
-  versioning: "Versioning",
-  object_lock: "Object Lock",
-  block_public_access: "Block public access",
-  lifecycle_rules: "Lifecycle rules",
-  static_website: "Static website",
-  bucket_policy: "Bucket policy",
-  cors: "CORS",
-  access_logging: "Access logging",
-  notifications: "Notifications",
-  server_side_encryption: "Server-side encryption",
-};
+export const FEATURE_LABELS: Record<FeatureKey, string> = { ...BUCKET_FEATURE_LABELS };
 
 export const FEATURE_STATE_OPTIONS: Array<{ id: FeatureKey; label: string }> = Object.entries(FEATURE_LABELS).map(
   ([id, label]) => ({ id: id as FeatureKey, label })
@@ -227,27 +163,13 @@ export const parseS3TagExpressions = (value: string): string[] => {
 };
 
 export const BUCKET_STATS_NUMERIC_FILTER_FIELDS: AdvancedNumericField[] = [
-  "minUsedBytes",
-  "maxUsedBytes",
-  "minObjects",
-  "maxObjects",
-  ...quotaAdvancedNumericFields,
+  ...bucketMetricStateFieldsForScope("bucket"),
 ];
 export const OWNER_QUOTA_NUMERIC_FILTER_FIELDS: AdvancedNumericField[] = [
-  "minOwnerQuotaBytes",
-  "maxOwnerQuotaBytes",
-  "minOwnerQuotaObjects",
-  "maxOwnerQuotaObjects",
+  ...bucketMetricStateFieldsForScope("owner_quota"),
 ];
 export const OWNER_USAGE_NUMERIC_FILTER_FIELDS: AdvancedNumericField[] = [
-  "minOwnerUsedBytes",
-  "maxOwnerUsedBytes",
-  "minOwnerObjects",
-  "maxOwnerObjects",
-  "minOwnerQuotaUsageSizePercent",
-  "maxOwnerQuotaUsageSizePercent",
-  "minOwnerQuotaUsageObjectPercent",
-  "maxOwnerQuotaUsageObjectPercent",
+  ...bucketMetricStateFieldsForScope("owner_usage"),
 ];
 
 export const serializeS3TagExpressions = (values: string[]) =>
@@ -287,37 +209,7 @@ const addExactStringListRule = (
   }
 };
 
-type NumericRule = {
-  stateField: AdvancedNumericField;
-  apiField: BucketNumericFilterField;
-  op: "gte" | "lte";
-  requiresStats: boolean;
-};
-
-const numericRules: NumericRule[] = [
-  { stateField: "minUsedBytes", apiField: "used_bytes", op: "gte", requiresStats: true },
-  { stateField: "maxUsedBytes", apiField: "used_bytes", op: "lte", requiresStats: true },
-  { stateField: "minObjects", apiField: "object_count", op: "gte", requiresStats: true },
-  { stateField: "maxObjects", apiField: "object_count", op: "lte", requiresStats: true },
-  ...quotaAdvancedFilterRules.map(({ stateField, apiField, op }) => ({
-    stateField,
-    apiField,
-    op,
-    requiresStats: true,
-  })),
-  { stateField: "minOwnerUsedBytes", apiField: "owner_used_bytes", op: "gte", requiresStats: true },
-  { stateField: "maxOwnerUsedBytes", apiField: "owner_used_bytes", op: "lte", requiresStats: true },
-  { stateField: "minOwnerObjects", apiField: "owner_object_count", op: "gte", requiresStats: true },
-  { stateField: "maxOwnerObjects", apiField: "owner_object_count", op: "lte", requiresStats: true },
-  { stateField: "minOwnerQuotaUsageSizePercent", apiField: "owner_quota_usage_size_percent", op: "gte", requiresStats: true },
-  { stateField: "maxOwnerQuotaUsageSizePercent", apiField: "owner_quota_usage_size_percent", op: "lte", requiresStats: true },
-  { stateField: "minOwnerQuotaUsageObjectPercent", apiField: "owner_quota_usage_object_percent", op: "gte", requiresStats: true },
-  { stateField: "maxOwnerQuotaUsageObjectPercent", apiField: "owner_quota_usage_object_percent", op: "lte", requiresStats: true },
-  { stateField: "minOwnerQuotaBytes", apiField: "owner_quota_max_size_bytes", op: "gte", requiresStats: false },
-  { stateField: "maxOwnerQuotaBytes", apiField: "owner_quota_max_size_bytes", op: "lte", requiresStats: false },
-  { stateField: "minOwnerQuotaObjects", apiField: "owner_quota_max_objects", op: "gte", requiresStats: false },
-  { stateField: "maxOwnerQuotaObjects", apiField: "owner_quota_max_objects", op: "lte", requiresStats: false },
-];
+const numericRules = BUCKET_METRIC_NUMERIC_RULES;
 
 export const buildAdvancedFilterPayload = (
   basicFilter: string,

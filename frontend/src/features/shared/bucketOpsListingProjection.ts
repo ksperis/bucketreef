@@ -9,36 +9,25 @@ import {
   type FeatureKey,
 } from "./bucketOpsAdvancedFilterModel";
 import {
+  bucketMetricColumnsForOwnerInclude,
+  bucketMetricStatsColumns,
+} from "./bucketOpsFilterRegistry";
+import {
   FEATURE_DETAIL_COLUMN_OPTIONS,
   type ColumnId,
   type SortField,
 } from "./bucketOpsListState";
 
 const OWNER_QUOTA_COLUMN_IDS: ColumnId[] = [
-  "owner_quota_max_size_bytes",
-  "owner_quota_max_objects",
-  "owner_quota_usage_size_percent",
-  "owner_quota_usage_object_percent",
+  ...bucketMetricColumnsForOwnerInclude("owner_quota"),
 ];
 
 const OWNER_USAGE_COLUMN_IDS: ColumnId[] = [
-  "owner_used_bytes",
-  "owner_object_count",
-  "owner_quota_usage_size_percent",
-  "owner_quota_usage_object_percent",
+  ...bucketMetricColumnsForOwnerInclude("owner_quota_usage"),
 ];
 
 const STATS_COLUMN_IDS: ColumnId[] = [
-  "used_bytes",
-  "object_count",
-  "quota_max_size_bytes",
-  "quota_max_objects",
-  "quota_usage_size_percent",
-  "quota_usage_object_percent",
-  "owner_used_bytes",
-  "owner_object_count",
-  "owner_quota_usage_size_percent",
-  "owner_quota_usage_object_percent",
+  ...bucketMetricStatsColumns(),
   "quota_status",
 ];
 

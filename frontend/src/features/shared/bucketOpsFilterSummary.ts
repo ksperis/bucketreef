@@ -20,10 +20,10 @@ import {
   type ActiveFilterRemoveAction,
   type ActiveFilterSummaryItem,
   type AdvancedFilterState,
-  type AdvancedNumericField,
   type FeatureKey,
   type TextMatchMode,
 } from "./bucketOpsAdvancedFilterModel";
+import { BUCKET_METRIC_SUMMARY_DEFINITIONS } from "./bucketOpsFilterRegistry";
 import { formatBucketNamesPreview } from "./bucketOpsPresentation";
 
 type AdvancedFilterSummaryContext = {
@@ -46,80 +46,6 @@ type DraftFilterSummaryItem = {
   id: string;
   label: string;
 };
-
-type NumericSummaryDefinition = {
-  id: AdvancedNumericField;
-  label: string;
-  format?: "number" | "percent";
-  requiresUsage: boolean;
-};
-
-const NUMERIC_SUMMARY_DEFINITIONS: NumericSummaryDefinition[] = [
-  { id: "minUsedBytes", label: "Used bytes >=", requiresUsage: true },
-  { id: "maxUsedBytes", label: "Used bytes <=", requiresUsage: true },
-  { id: "minObjects", label: "Objects >=", requiresUsage: true },
-  { id: "maxObjects", label: "Objects <=", requiresUsage: true },
-  { id: "minQuotaBytes", label: "Quota bytes >=", requiresUsage: true },
-  { id: "maxQuotaBytes", label: "Quota bytes <=", requiresUsage: true },
-  { id: "minQuotaObjects", label: "Quota objects >=", requiresUsage: true },
-  { id: "maxQuotaObjects", label: "Quota objects <=", requiresUsage: true },
-  {
-    id: "minQuotaUsageSizePercent",
-    label: "Quota usage size % >=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  {
-    id: "maxQuotaUsageSizePercent",
-    label: "Quota usage size % <=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  {
-    id: "minQuotaUsageObjectPercent",
-    label: "Quota usage objects % >=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  {
-    id: "maxQuotaUsageObjectPercent",
-    label: "Quota usage objects % <=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  { id: "minOwnerUsedBytes", label: "Owner used bytes >=", requiresUsage: true },
-  { id: "maxOwnerUsedBytes", label: "Owner used bytes <=", requiresUsage: true },
-  { id: "minOwnerObjects", label: "Owner objects >=", requiresUsage: true },
-  { id: "maxOwnerObjects", label: "Owner objects <=", requiresUsage: true },
-  {
-    id: "minOwnerQuotaUsageSizePercent",
-    label: "Owner quota usage size % >=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  {
-    id: "maxOwnerQuotaUsageSizePercent",
-    label: "Owner quota usage size % <=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  {
-    id: "minOwnerQuotaUsageObjectPercent",
-    label: "Owner quota usage objects % >=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  {
-    id: "maxOwnerQuotaUsageObjectPercent",
-    label: "Owner quota usage objects % <=",
-    format: "percent",
-    requiresUsage: true,
-  },
-  { id: "minOwnerQuotaBytes", label: "Owner quota bytes >=", requiresUsage: false },
-  { id: "maxOwnerQuotaBytes", label: "Owner quota bytes <=", requiresUsage: false },
-  { id: "minOwnerQuotaObjects", label: "Owner quota objects >=", requiresUsage: false },
-  { id: "maxOwnerQuotaObjects", label: "Owner quota objects <=", requiresUsage: false },
-];
 
 const effectiveTextMatchMode = (
   value: string,
@@ -257,7 +183,7 @@ export const buildBucketOpsAdvancedFilterComparison = (
 
 const formatNumericSummaryValue = (
   value: string,
-  format?: NumericSummaryDefinition["format"],
+  format?: "percent",
 ) => {
   const numberValue = Number(value);
   if (!Number.isFinite(numberValue)) return value;
@@ -370,9 +296,9 @@ const buildAdvancedFilterSummaryItems = (
     );
   }
 
-  NUMERIC_SUMMARY_DEFINITIONS.forEach(
-    ({ id, label, format, requiresUsage }) => {
-      if (requiresUsage && !usageFeatureEnabled) return;
+  BUCKET_METRIC_SUMMARY_DEFINITIONS.forEach(
+    ({ id, label, format, requiresStats }) => {
+      if (requiresStats && !usageFeatureEnabled) return;
       const value = advanced[id].trim();
       if (!value) return;
       add(

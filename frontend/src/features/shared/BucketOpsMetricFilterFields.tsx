@@ -8,6 +8,7 @@ import {
   type AdvancedFilterState,
   type AdvancedNumericField,
 } from "./bucketOpsAdvancedFilterModel";
+import { bucketMetricControlSections } from "./bucketOpsFilterRegistry";
 import { buildAdvancedFilterFieldState } from "./bucketOpsAdvancedFilterUiProjection";
 import { useSharedI18n } from "./sharedI18n";
 
@@ -23,88 +24,17 @@ type MetricFilterSection = {
   rows: MetricRangeRow[];
 };
 
-const METRIC_FILTER_SECTIONS: MetricFilterSection[] = [
-  {
-    title: "Usage",
-    requiresStats: true,
-    rows: [
-      { label: "Bytes", minId: "minUsedBytes", maxId: "maxUsedBytes" },
-      { label: "Objects", minId: "minObjects", maxId: "maxObjects" },
-    ],
-  },
-  {
-    title: "Quota",
-    requiresStats: true,
-    rows: [
-      { label: "Bytes", minId: "minQuotaBytes", maxId: "maxQuotaBytes" },
-      { label: "Objects", minId: "minQuotaObjects", maxId: "maxQuotaObjects" },
-    ],
-  },
-  {
-    title: "Quota usage %",
-    requiresStats: true,
-    rows: [
-      {
-        label: "Size %",
-        minId: "minQuotaUsageSizePercent",
-        maxId: "maxQuotaUsageSizePercent",
-      },
-      {
-        label: "Objects %",
-        minId: "minQuotaUsageObjectPercent",
-        maxId: "maxQuotaUsageObjectPercent",
-      },
-    ],
-  },
-  {
-    title: "Owner quota",
-    requiresStats: false,
-    rows: [
-      {
-        label: "Bytes",
-        minId: "minOwnerQuotaBytes",
-        maxId: "maxOwnerQuotaBytes",
-      },
-      {
-        label: "Objects",
-        minId: "minOwnerQuotaObjects",
-        maxId: "maxOwnerQuotaObjects",
-      },
-    ],
-  },
-  {
-    title: "Owner usage",
-    requiresStats: true,
-    rows: [
-      {
-        label: "Bytes",
-        minId: "minOwnerUsedBytes",
-        maxId: "maxOwnerUsedBytes",
-      },
-      {
-        label: "Objects",
-        minId: "minOwnerObjects",
-        maxId: "maxOwnerObjects",
-      },
-    ],
-  },
-  {
-    title: "Owner usage %",
-    requiresStats: true,
-    rows: [
-      {
-        label: "Size %",
-        minId: "minOwnerQuotaUsageSizePercent",
-        maxId: "maxOwnerQuotaUsageSizePercent",
-      },
-      {
-        label: "Objects %",
-        minId: "minOwnerQuotaUsageObjectPercent",
-        maxId: "maxOwnerQuotaUsageObjectPercent",
-      },
-    ],
-  },
-];
+const METRIC_FILTER_SECTIONS: MetricFilterSection[] = bucketMetricControlSections().map(
+  (section) => ({
+    title: section.title,
+    requiresStats: section.requiresStats,
+    rows: section.rows.map((row) => ({
+      label: row.label,
+      minId: row.minField,
+      maxId: row.maxField,
+    })),
+  }),
+);
 
 type BucketOpsMetricFilterFieldsProps = {
   advancedApplied: AdvancedFilterState | null;

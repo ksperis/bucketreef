@@ -39,7 +39,7 @@ type QuotaAdvancedFilterRule = {
   usagePercentage: boolean;
 };
 
-export const quotaAdvancedFilterRules: readonly QuotaAdvancedFilterRule[] = [
+const quotaAdvancedFilterRules: readonly QuotaAdvancedFilterRule[] = [
   { stateField: "minQuotaBytes", apiField: "quota_max_size_bytes", op: "gte", usagePercentage: false },
   { stateField: "maxQuotaBytes", apiField: "quota_max_size_bytes", op: "lte", usagePercentage: false },
   { stateField: "minQuotaObjects", apiField: "quota_max_objects", op: "gte", usagePercentage: false },

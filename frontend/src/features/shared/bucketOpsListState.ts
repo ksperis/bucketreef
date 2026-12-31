@@ -13,6 +13,10 @@ import {
   type FeatureKey,
   type TextMatchMode,
 } from "./bucketOpsAdvancedFilterModel";
+import {
+  BUCKET_FEATURE_DETAIL_COLUMNS,
+  BUCKET_FEATURE_LABELS,
+} from "./bucketOpsFilterRegistry";
 
 export type ColumnId =
   | "context_name"
@@ -141,208 +145,17 @@ export type FeatureDetailColumnOption = {
   feature: FeatureKey;
   include: string;
 };
-export const FEATURE_DETAIL_COLUMN_OPTIONS: FeatureDetailColumnOption[] = [
-  {
-    id: "object_lock_mode",
-    label: "Object Lock mode",
-    feature: "object_lock",
-    include: "object_lock_mode",
-  },
-  {
-    id: "object_lock_retention_days",
-    label: "Object Lock retention days",
-    feature: "object_lock",
-    include: "object_lock_retention_days",
-  },
-  {
-    id: "object_lock_retention_years",
-    label: "Object Lock retention years",
-    feature: "object_lock",
-    include: "object_lock_retention_years",
-  },
-  {
-    id: "bpa_block_public_acls",
-    label: "BPA block public ACLs",
-    feature: "block_public_access",
-    include: "bpa_block_public_acls",
-  },
-  {
-    id: "bpa_ignore_public_acls",
-    label: "BPA ignore public ACLs",
-    feature: "block_public_access",
-    include: "bpa_ignore_public_acls",
-  },
-  {
-    id: "bpa_block_public_policy",
-    label: "BPA block public policy",
-    feature: "block_public_access",
-    include: "bpa_block_public_policy",
-  },
-  {
-    id: "bpa_restrict_public_buckets",
-    label: "BPA restrict public buckets",
-    feature: "block_public_access",
-    include: "bpa_restrict_public_buckets",
-  },
-  {
-    id: "lifecycle_expiration_days",
-    label: "Lifecycle expiration days",
-    feature: "lifecycle_rules",
-    include: "lifecycle_expiration_days",
-  },
-  {
-    id: "lifecycle_noncurrent_expiration_days",
-    label: "Lifecycle noncurrent expiration days",
-    feature: "lifecycle_rules",
-    include: "lifecycle_noncurrent_expiration_days",
-  },
-  {
-    id: "lifecycle_transition_days",
-    label: "Lifecycle transition days",
-    feature: "lifecycle_rules",
-    include: "lifecycle_transition_days",
-  },
-  {
-    id: "lifecycle_abort_multipart_days",
-    label: "Lifecycle abort multipart days",
-    feature: "lifecycle_rules",
-    include: "lifecycle_abort_multipart_days",
-  },
-  {
-    id: "cors_allowed_methods",
-    label: "CORS allowed methods",
-    feature: "cors",
-    include: "cors_allowed_methods",
-  },
-  {
-    id: "cors_allowed_origins",
-    label: "CORS allowed origins",
-    feature: "cors",
-    include: "cors_allowed_origins",
-  },
-  {
-    id: "website_index_document",
-    label: "Website index document",
-    feature: "static_website",
-    include: "website_index_document",
-  },
-  {
-    id: "website_error_document",
-    label: "Website error document",
-    feature: "static_website",
-    include: "website_error_document",
-  },
-  {
-    id: "website_redirect_host",
-    label: "Website redirect host",
-    feature: "static_website",
-    include: "website_redirect_host",
-  },
-  {
-    id: "website_routing_rule_count",
-    label: "Website routing rules",
-    feature: "static_website",
-    include: "website_routing_rule_count",
-  },
-  {
-    id: "policy_statement_count",
-    label: "Policy statements",
-    feature: "bucket_policy",
-    include: "policy_statement_count",
-  },
-  {
-    id: "policy_has_conditions",
-    label: "Policy has conditions",
-    feature: "bucket_policy",
-    include: "policy_has_conditions",
-  },
-  {
-    id: "logging_target_bucket",
-    label: "Logging target bucket",
-    feature: "access_logging",
-    include: "logging_target_bucket",
-  },
-  {
-    id: "logging_target_prefix",
-    label: "Logging target prefix",
-    feature: "access_logging",
-    include: "logging_target_prefix",
-  },
-  {
-    id: "notification_topic_names",
-    label: "Notification topic names",
-    feature: "notifications",
-    include: "notification_topic_names",
-  },
-  {
-    id: "sse_algorithms",
-    label: "SSE algorithms",
-    feature: "server_side_encryption",
-    include: "sse_algorithms",
-  },
-  {
-    id: "sse_kms_key_ids",
-    label: "SSE KMS key IDs",
-    feature: "server_side_encryption",
-    include: "sse_kms_key_ids",
-  },
-];
+export const FEATURE_DETAIL_COLUMN_OPTIONS: FeatureDetailColumnOption[] =
+  BUCKET_FEATURE_DETAIL_COLUMNS.map((column) => ({ ...column }));
 
 const CONTEXT_COLUMN_IDS: ColumnId[] = ["context_name", "context_kind", "endpoint_name"];
 const STANDARD_COLUMN_IDS: ColumnId[] = [
-  "tenant",
-  "owner",
-  "owner_name",
-  "owner_suspended",
-  "owner_used_bytes",
-  "owner_object_count",
-  "owner_quota_max_size_bytes",
-  "owner_quota_max_objects",
-  "owner_quota_usage_size_percent",
-  "owner_quota_usage_object_percent",
-  "used_bytes",
-  "object_count",
-  "quota_max_size_bytes",
-  "quota_max_objects",
-  "quota_usage_size_percent",
-  "quota_usage_object_percent",
-  "tags",
-  "ui_tags",
-  "versioning",
-  "object_lock",
-  "block_public_access",
-  "lifecycle_rules",
-  "static_website",
-  "bucket_policy",
-  "cors",
-  "access_logging",
-  "notifications",
-  "server_side_encryption",
-  "object_lock_mode",
-  "object_lock_retention_days",
-  "object_lock_retention_years",
-  "bpa_block_public_acls",
-  "bpa_ignore_public_acls",
-  "bpa_block_public_policy",
-  "bpa_restrict_public_buckets",
-  "cors_allowed_methods",
-  "cors_allowed_origins",
-  "logging_target_bucket",
-  "logging_target_prefix",
-  "website_index_document",
-  "website_error_document",
-  "website_redirect_host",
-  "website_routing_rule_count",
-  "policy_statement_count",
-  "policy_has_conditions",
-  "lifecycle_expiration_days",
-  "lifecycle_noncurrent_expiration_days",
-  "lifecycle_transition_days",
-  "lifecycle_abort_multipart_days",
-  "notification_topic_names",
-  "sse_algorithms",
-  "sse_kms_key_ids",
-  "quota_status",
+  ...BUCKET_CORE_COLUMN_OPTIONS.map(({ id }) => id).filter(
+    (id) => !CONTEXT_COLUMN_IDS.includes(id),
+  ),
+  ...BUCKET_QUOTA_COLUMN_GROUPS.flatMap((group) => group.options.map(({ id }) => id)),
+  ...(Object.keys(BUCKET_FEATURE_LABELS) as ColumnId[]),
+  ...FEATURE_DETAIL_COLUMN_OPTIONS.map(({ id }) => id),
 ];
 
 export const loadVisibleColumns = (
