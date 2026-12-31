@@ -64,11 +64,29 @@ class StorageAllocationReconciliationService:
                 StorageAllocationOperation.state.in_(ALLOCATION_PENDING_STATES),
             )))
             previous = {operation.id: operation.state for operation in operations}
-            stale_before = utcnow() - _STALE_OPERATION
+            now = utcnow()
+            stale_before = now - _STALE_OPERATION
             for operation in operations:
-                if operation.updated_at >= stale_before:
+                if operation.state == "reserved":
+                    # Nobody took possession: the staleness window alone
+                    # detects an abandoned reservation.
+                    if operation.updated_at < stale_before:
+                        operation.state = "failed"
                     continue
-                if operation.state == "reserved" or operation.action == "attach":
+                if operation.lease_until is not None:
+                    # The processing lease is the liveness signal: a worker
+                    # renewing at its checkpoints keeps possession, and only
+                    # an expired lease means the operation was interrupted.
+                    interrupted = operation.lease_until <= now
+                else:
+                    # Legacy rows claimed before the lease recorded
+                    # possession fall back to the staleness window.
+                    interrupted = operation.updated_at < stale_before
+                if not interrupted:
+                    continue
+                if operation.action == "attach":
+                    # Attach issues no native write: an interrupted claim is
+                    # simply failed.
                     operation.state = "failed"
                 elif operation.state == "applying":
                     operation.state = "uncertain"

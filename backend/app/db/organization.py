@@ -97,6 +97,14 @@ class StorageAllocationOperation(Base):
     rgw_tenant = Column(String, nullable=False)
     action = Column(String(12), nullable=False)
     state = Column(String(12), nullable=False)
+    # Processing possession of a claimed operation, separate from the outcome
+    # state: the reconciler interrupts only an applying operation whose lease
+    # expired, so a slow worker renewing at its checkpoints is never confused
+    # with a crashed one. No SQL lease cancels an in-flight RGW call; the
+    # lease gates ledger possession, and an interrupted outcome stays
+    # uncertain (reservation retained) until native verification.
+    lease_owner = Column(String(64), nullable=True)
+    lease_until = Column(UTCDateTime(), nullable=True)
     delegated = Column(Boolean, nullable=False, default=False, server_default=false())
     request_fingerprint = Column(String(64), nullable=True)
     expected_bytes = Column(BigInteger, nullable=True)

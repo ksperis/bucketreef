@@ -62,6 +62,8 @@ erDiagram
         varchar rgw_tenant "NN"
         varchar_12 action "NN"
         varchar_12 state "NN"
+        varchar_64 lease_owner
+        datetime lease_until
         boolean delegated "NN; default=false"
         varchar_64 request_fingerprint
         bigint expected_bytes

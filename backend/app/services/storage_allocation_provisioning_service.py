@@ -17,7 +17,7 @@ from app.services.s3_account_provisioning_service import S3AccountProvisioningSe
 from app.services.s3_user_provisioning_service import S3UserProvisioningService
 from app.services.storage_allocation_ledger import (
     AllocationOperationRequest, claim_allocation_operation, get_allocation_operation,
-    record_allocation_failure, reserve_allocation_operation,
+    record_allocation_failure, renew_allocation_operation_lease, reserve_allocation_operation,
 )
 from app.services.storage_allocation_quota_service import (
     AllocatedProvisioningCheckpoint, authorize_allocation_operation, require_allocation_actor, revalidate_before_native_write,
@@ -70,7 +70,8 @@ class StorageAllocationProvisioningService:
             if not settings.organizations_enabled or not enabled:
                 raise ValueError("Provisioning this type of allocated resource is disabled.")
 
-        if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize):
+        owner = claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize)
+        if owner is None:
             return get_allocation_operation(self.db, allocation_id, operation_id)
 
         operation = get_allocation_operation(self.db, allocation_id, operation_id)
@@ -78,6 +79,7 @@ class StorageAllocationProvisioningService:
         checkpoint = AllocatedProvisioningCheckpoint(
             allocation_id, operation_id, operation.target_bytes,
             before_create=lambda: revalidate_before_native_write(self.db, allocation_id, operation_id, authorize),
+            renew_lease=lambda: renew_allocation_operation_lease(self.db, allocation_id, operation_id, owner),
         )
         try:
             if isinstance(payload, S3AccountCreate):

@@ -19,7 +19,8 @@ from app.services.storage_allocation_guards import (
     AllocatedResourceMutationError, hold_rgw_identity_mutation, require_unallocated_rgw_identity,
 )
 from app.services.storage_allocation_ledger import (
-    AllocationOperationRequest, allocation_budget, claim_allocation_operation, reserve_allocation_operation,
+    AllocationOperationRequest, allocation_budget, claim_allocation_operation, finish_allocation_operation,
+    record_allocation_failure, renew_allocation_operation_lease, reserve_allocation_operation,
 )
 from app.services.storage_allocation_queries import list_allocation_summaries
 from app.services.storage_allocation_reconciliation_service import StorageAllocationReconciliationService
@@ -283,10 +284,15 @@ def test_scheduled_reconciliation_verifies_stale_effect_and_releases_unclaimed_r
     unclaimed = reserve_allocation_operation(db_session, AllocationOperationRequest(
         uuid4(), target_bytes=80, resource_id=second.id, **kwargs,
     ))
-    assert claim_allocation_operation(db_session, allocation.id, applying, authorize=lambda *_: None)
+    owner = claim_allocation_operation(db_session, allocation.id, applying, authorize=lambda *_: None)
+    assert owner is not None
     quotas.update({first.rgw_account_id: 120, second.rgw_account_id: 70})
+    # The claimed worker died: its processing lease expired and the row keeps
+    # its claim-time stamp. The unclaimed reservation only went stale.
     for operation in db_session.scalars(select(StorageAllocationOperation)):
         operation.updated_at = utcnow() - timedelta(hours=1)
+        if operation.lease_until is not None:
+            operation.lease_until = utcnow() - timedelta(hours=1)
     db_session.commit()
     job = StorageAllocationReconciliationService(db_session)
     job.run()
@@ -295,6 +301,102 @@ def test_scheduled_reconciliation_verifies_stale_effect_and_releases_unclaimed_r
     assert db_session.get(StorageAllocationOperation, unclaimed).state == "failed"
     assert allocation_budget(db_session, allocation).available_bytes == 10
     assert writes == []
+
+
+def test_reconciliation_does_not_interrupt_a_renewed_operation(db_session, allocation_records, rgw_quota):
+    allocation, actor, first, second = allocation_records
+    quotas, writes, _failures = rgw_quota
+    quotas.update({first.rgw_account_id: 100, second.rgw_account_id: 70})
+    operation_id = reserve_allocation_operation(db_session, AllocationOperationRequest(
+        uuid4(), allocation.id, actor.id, "account", "quota", 120, first.id,
+    ))
+    owner = claim_allocation_operation(db_session, allocation.id, operation_id, authorize=lambda *_: None)
+    assert owner is not None
+    operation = db_session.get(StorageAllocationOperation, operation_id)
+    assert operation.lease_owner == owner
+    assert operation.lease_until > utcnow()
+    # The worker is slow but alive: its row went stale past the window, yet
+    # its valid processing lease keeps it out of the interruption path.
+    operation.updated_at = utcnow() - timedelta(hours=1)
+    db_session.commit()
+    StorageAllocationReconciliationService(db_session).run()
+    operation = db_session.get(StorageAllocationOperation, operation_id, populate_existing=True)
+    assert operation.state == "applying"
+    assert operation.lease_owner == owner
+    # Renewal extends the deadline for the possessing worker only.
+    assert renew_allocation_operation_lease(db_session, allocation.id, operation_id, owner) is True
+    renewed = db_session.get(StorageAllocationOperation, operation_id, populate_existing=True)
+    assert renewed.lease_until > utcnow()
+    assert renew_allocation_operation_lease(db_session, allocation.id, operation_id, "another-worker") is False
+    # The worker completes once it verified the native outcome.
+    quotas[first.rgw_account_id] = 120
+    finish_allocation_operation(db_session, allocation.id, operation_id, resource_id=first.id, observed_bytes=120)
+    assert db_session.get(StorageAllocationOperation, operation_id).state == "confirmed"
+    assert writes == []
+
+
+def test_expired_lease_interrupts_an_operation_and_retains_the_reservation(db_session, allocation_records, rgw_quota):
+    allocation, actor, first, second = allocation_records
+    quotas, writes, _failures = rgw_quota
+    quotas.update({first.rgw_account_id: 100, second.rgw_account_id: 70})
+    operation_id = reserve_allocation_operation(db_session, AllocationOperationRequest(
+        uuid4(), allocation.id, actor.id, "account", "quota", 120, first.id,
+    ))
+    assert claim_allocation_operation(db_session, allocation.id, operation_id, authorize=lambda *_: None)
+    # The worker died before its native write: the lease expires with the row
+    # untouched since the claim.
+    operation = db_session.get(StorageAllocationOperation, operation_id)
+    operation.lease_until = utcnow() - timedelta(seconds=1)
+    operation.updated_at = utcnow() - timedelta(hours=1)
+    db_session.commit()
+    StorageAllocationReconciliationService(db_session).run()
+    operation = db_session.get(StorageAllocationOperation, operation_id, populate_existing=True)
+    # The interrupted outcome is uncertain: the reservation is retained and
+    # no native write is replayed.
+    assert operation.state == "uncertain"
+    assert allocation_budget(db_session, allocation).reserved_bytes == 20
+    assert writes == []
+    # A late failure from the interrupted worker must not release the
+    # reservation either: only native verification resolves an uncertain
+    # operation.
+    record_allocation_failure(db_session, allocation.id, operation_id, effect_possible=False)
+    assert db_session.get(StorageAllocationOperation, operation_id, populate_existing=True).state == "uncertain"
+    assert allocation_budget(db_session, allocation).reserved_bytes == 20
+    # The native quota still proves the pre-operation state, so Verify
+    # external recovery resolves the operation and releases the reservation.
+    StorageAllocationReconciliationService(db_session).resolve_reverted_operation(allocation.id, operation_id)
+    operation = db_session.get(StorageAllocationOperation, operation_id, populate_existing=True)
+    assert operation.state == "failed"
+    assert allocation_budget(db_session, allocation).reserved_bytes == 0
+
+
+def test_manual_reconciliation_and_late_worker_result_stay_consistent(db_session, allocation_records, rgw_quota):
+    allocation, actor, first, second = allocation_records
+    quotas, writes, _failures = rgw_quota
+    quotas.update({first.rgw_account_id: 100, second.rgw_account_id: 70})
+    operation_id = reserve_allocation_operation(db_session, AllocationOperationRequest(
+        uuid4(), allocation.id, actor.id, "account", "quota", 120, first.id,
+    ))
+    assert claim_allocation_operation(db_session, allocation.id, operation_id, authorize=lambda *_: None)
+    # The worker applied the native write, then its lease expired while it was
+    # still finishing: the scheduler demotes and verifies it on its own pass.
+    quotas[first.rgw_account_id] = 120
+    operation = db_session.get(StorageAllocationOperation, operation_id)
+    operation.lease_until = utcnow() - timedelta(seconds=1)
+    operation.updated_at = utcnow() - timedelta(hours=1)
+    db_session.commit()
+    job = StorageAllocationReconciliationService(db_session)
+    job.run()
+    # A manual reconciliation of the same allocation changes nothing.
+    StorageAllocationReconciliationService(db_session).reconcile(allocation.id)
+    # The late result of the worker finalizes the operation its native
+    # read-back already proved: confirmation is idempotent, never doubled.
+    finish_allocation_operation(db_session, allocation.id, operation_id, resource_id=first.id, observed_bytes=120)
+    operation = db_session.get(StorageAllocationOperation, operation_id, populate_existing=True)
+    assert operation.state == "confirmed"
+    assert db_session.get(S3Account, first.id).allocated_quota_bytes == 120
+    assert writes == []
+    assert allocation_budget(db_session, allocation).reserved_bytes == 0
 
 
 def test_alias_cannot_reserve_a_second_attachment(db_session, allocation_records):

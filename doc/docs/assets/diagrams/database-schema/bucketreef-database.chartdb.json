@@ -557,7 +557,7 @@
       "name": "endpoint_service_identities",
       "schema": null,
       "x": 2940,
-      "y": 3602,
+      "y": 3662,
       "fields": [
         {
           "id": "field:endpoint_service_identities.id",
@@ -906,7 +906,7 @@
       "name": "key_rotation_intents",
       "schema": null,
       "x": 3360,
-      "y": 3602,
+      "y": 3662,
       "fields": [
         {
           "id": "field:key_rotation_intents.id",
@@ -2186,7 +2186,7 @@
       "name": "s3_account_import_intents",
       "schema": null,
       "x": 2520,
-      "y": 4218,
+      "y": 4278,
       "fields": [
         {
           "id": "field:s3_account_import_intents.id",
@@ -2534,7 +2534,7 @@
       "name": "s3_account_deletions",
       "schema": null,
       "x": 2100,
-      "y": 4218,
+      "y": 4278,
       "fields": [
         {
           "id": "field:s3_account_deletions.id",
@@ -2808,7 +2808,7 @@
       "name": "user_s3_accounts",
       "schema": null,
       "x": 3360,
-      "y": 3196,
+      "y": 3256,
       "fields": [
         {
           "id": "field:user_s3_accounts.id",
@@ -4183,7 +4183,7 @@
       "name": "audit_logs",
       "schema": null,
       "x": 900,
-      "y": 7186,
+      "y": 7246,
       "fields": [
         {
           "id": "field:audit_logs.id",
@@ -10021,7 +10021,7 @@
       "name": "s3_user_import_intents",
       "schema": null,
       "x": 3360,
-      "y": 4218,
+      "y": 4278,
       "fields": [
         {
           "id": "field:s3_user_import_intents.id",
@@ -10303,7 +10303,7 @@
       "name": "s3_user_deletions",
       "schema": null,
       "x": 2940,
-      "y": 4218,
+      "y": 4278,
       "fields": [
         {
           "id": "field:s3_user_deletions.id",
@@ -10552,7 +10552,7 @@
       "name": "user_s3_users",
       "schema": null,
       "x": 2520,
-      "y": 3602,
+      "y": 3662,
       "fields": [
         {
           "id": "field:user_s3_users.id",
@@ -11421,7 +11421,7 @@
       "name": "user_s3_connections",
       "schema": null,
       "x": 2100,
-      "y": 3602,
+      "y": 3662,
       "fields": [
         {
           "id": "field:user_s3_connections.id",
@@ -12697,7 +12697,7 @@
       "name": "ui_group_s3_accounts",
       "schema": null,
       "x": 2100,
-      "y": 3196,
+      "y": 3256,
       "fields": [
         {
           "id": "field:ui_group_s3_accounts.id",
@@ -12968,7 +12968,7 @@
       "name": "ui_group_s3_users",
       "schema": null,
       "x": 2940,
-      "y": 3196,
+      "y": 3256,
       "fields": [
         {
           "id": "field:ui_group_s3_users.id",
@@ -13166,7 +13166,7 @@
       "name": "ui_group_s3_connections",
       "schema": null,
       "x": 2520,
-      "y": 3196,
+      "y": 3256,
       "fields": [
         {
           "id": "field:ui_group_s3_connections.id",
@@ -14236,6 +14236,48 @@
           "check": null
         },
         {
+          "id": "field:storage_allocation_operations.lease_owner",
+          "name": "lease_owner",
+          "type": {
+            "id": "varchar(64)",
+            "name": "varchar(64)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "64",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:storage_allocation_operations.lease_until",
+          "name": "lease_until",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
           "id": "field:storage_allocation_operations.delegated",
           "name": "delegated",
           "type": {
@@ -14430,7 +14472,7 @@
       "name": "tag_definitions",
       "schema": null,
       "x": 60,
-      "y": 5206,
+      "y": 5266,
       "fields": [
         {
           "id": "field:tag_definitions.id",
@@ -14705,7 +14747,7 @@
       "name": "bucket_ui_tag_assignments",
       "schema": null,
       "x": 480,
-      "y": 5206,
+      "y": 5266,
       "fields": [
         {
           "id": "field:bucket_ui_tag_assignments.id",
@@ -14944,7 +14986,7 @@
       "name": "storage_endpoint_tags",
       "schema": null,
       "x": 480,
-      "y": 5928,
+      "y": 5988,
       "fields": [
         {
           "id": "field:storage_endpoint_tags.id",
@@ -15137,7 +15179,7 @@
       "name": "s3_account_tags",
       "schema": null,
       "x": 60,
-      "y": 5612,
+      "y": 5672,
       "fields": [
         {
           "id": "field:s3_account_tags.id",
@@ -15330,7 +15372,7 @@
       "name": "s3_user_tags",
       "schema": null,
       "x": 60,
-      "y": 5928,
+      "y": 5988,
       "fields": [
         {
           "id": "field:s3_user_tags.id",
@@ -15523,7 +15565,7 @@
       "name": "s3_connection_tags",
       "schema": null,
       "x": 480,
-      "y": 5612,
+      "y": 5672,
       "fields": [
         {
           "id": "field:s3_connection_tags.id",
@@ -17193,7 +17235,7 @@
       "name": "cost_usage_daily",
       "schema": null,
       "x": 2520,
-      "y": 7186,
+      "y": 7246,
       "fields": [
         {
           "id": "field:cost_usage_daily.id",
@@ -17558,7 +17600,7 @@
       "name": "cost_storage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7186,
+      "y": 7246,
       "fields": [
         {
           "id": "field:cost_storage_daily.id",
@@ -17881,7 +17923,7 @@
       "name": "cost_models",
       "schema": null,
       "x": 2520,
-      "y": 8644,
+      "y": 8704,
       "fields": [
         {
           "id": "field:cost_models.id",
@@ -18107,7 +18149,7 @@
       "name": "cost_endpoint_overrides",
       "schema": null,
       "x": 2940,
-      "y": 7652,
+      "y": 7712,
       "fields": [
         {
           "id": "field:cost_endpoint_overrides.id",
@@ -18339,7 +18381,7 @@
       "name": "quota_usage_hourly",
       "schema": null,
       "x": 2520,
-      "y": 7652,
+      "y": 7712,
       "fields": [
         {
           "id": "field:quota_usage_hourly.id",
@@ -18725,7 +18767,7 @@
       "name": "quota_usage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7652,
+      "y": 7712,
       "fields": [
         {
           "id": "field:quota_usage_daily.id",
@@ -19090,7 +19132,7 @@
       "name": "quota_alert_states",
       "schema": null,
       "x": 2940,
-      "y": 7186,
+      "y": 7246,
       "fields": [
         {
           "id": "field:quota_alert_states.id",
@@ -19323,7 +19365,7 @@
       "name": "user_notifications",
       "schema": null,
       "x": 480,
-      "y": 7186,
+      "y": 7246,
       "fields": [
         {
           "id": "field:user_notifications.id",
@@ -20090,7 +20132,7 @@
       "name": "endpoint_health_checks",
       "schema": null,
       "x": 2100,
-      "y": 8148,
+      "y": 8208,
       "fields": [
         {
           "id": "field:endpoint_health_checks.id",
@@ -20336,7 +20378,7 @@
       "name": "endpoint_health_latest",
       "schema": null,
       "x": 2520,
-      "y": 8148,
+      "y": 8208,
       "fields": [
         {
           "id": "field:endpoint_health_latest.id",
@@ -20688,7 +20730,7 @@
       "name": "endpoint_health_status_segments",
       "schema": null,
       "x": 2100,
-      "y": 8644,
+      "y": 8704,
       "fields": [
         {
           "id": "field:endpoint_health_status_segments.id",
@@ -21041,7 +21083,7 @@
       "name": "endpoint_health_rollups",
       "schema": null,
       "x": 2940,
-      "y": 8148,
+      "y": 8208,
       "fields": [
         {
           "id": "field:endpoint_health_rollups.id",
@@ -21389,7 +21431,7 @@
       "name": "bucket_migrations",
       "schema": null,
       "x": 60,
-      "y": 7186,
+      "y": 7246,
       "fields": [
         {
           "id": "field:bucket_migrations.execution_auth_session_id",
@@ -22165,7 +22207,7 @@
       "name": "bucket_migration_items",
       "schema": null,
       "x": 480,
-      "y": 8192,
+      "y": 8252,
       "fields": [
         {
           "id": "field:bucket_migration_items.id",
@@ -22958,7 +23000,7 @@
       "name": "bucket_migration_events",
       "schema": null,
       "x": 60,
-      "y": 8192,
+      "y": 8252,
       "fields": [
         {
           "id": "field:bucket_migration_events.id",
@@ -23194,7 +23236,7 @@
       "name": "bucket_usage_stats_snapshots",
       "schema": null,
       "x": 480,
-      "y": 9964,
+      "y": 10024,
       "fields": [
         {
           "id": "field:bucket_usage_stats_snapshots.id",
@@ -23725,7 +23767,7 @@
       "name": "portal_storage_space_metadata",
       "schema": null,
       "x": 2100,
-      "y": 5206,
+      "y": 5266,
       "fields": [
         {
           "id": "field:portal_storage_space_metadata.id",
@@ -24143,7 +24185,7 @@
       "name": "portal_storage_space_grants",
       "schema": null,
       "x": 2100,
-      "y": 5822,
+      "y": 5882,
       "fields": [
         {
           "id": "field:portal_storage_space_grants.id",
@@ -24362,7 +24404,7 @@
       "name": "portal_storage_space_creation_intents",
       "schema": null,
       "x": 2940,
-      "y": 6288,
+      "y": 6348,
       "fields": [
         {
           "id": "field:portal_storage_space_creation_intents.id",
@@ -24595,7 +24637,7 @@
       "name": "portal_public_links",
       "schema": null,
       "x": 2940,
-      "y": 5822,
+      "y": 5882,
       "fields": [
         {
           "id": "field:portal_public_links.id",
@@ -24892,7 +24934,7 @@
       "name": "portal_external_access_credentials",
       "schema": null,
       "x": 2940,
-      "y": 5206,
+      "y": 5266,
       "fields": [
         {
           "id": "field:portal_external_access_credentials.id",
@@ -25295,7 +25337,7 @@
       "name": "portal_external_access_credential_intents",
       "schema": null,
       "x": 2100,
-      "y": 6288,
+      "y": 6348,
       "fields": [
         {
           "id": "field:portal_external_access_credential_intents.id",
@@ -25569,7 +25611,7 @@
       "name": "portal_iam_revocations",
       "schema": null,
       "x": 2520,
-      "y": 6288,
+      "y": 6348,
       "fields": [
         {
           "id": "field:portal_iam_revocations.id",
@@ -25761,7 +25803,7 @@
       "name": "portal_admin_requests",
       "schema": null,
       "x": 2520,
-      "y": 5206,
+      "y": 5266,
       "fields": [
         {
           "id": "field:portal_admin_requests.id",
@@ -26135,7 +26177,7 @@
       "name": "portal_admin_request_messages",
       "schema": null,
       "x": 2520,
-      "y": 5822,
+      "y": 5882,
       "fields": [
         {
           "id": "field:portal_admin_request_messages.id",
@@ -26338,7 +26380,7 @@
       "name": "backend_operation_leases",
       "schema": null,
       "x": 60,
-      "y": 9964,
+      "y": 10024,
       "fields": [
         {
           "id": "field:backend_operation_leases.operation_name",
@@ -26486,7 +26528,7 @@
       "name": "app_settings",
       "schema": null,
       "x": 900,
-      "y": 9318,
+      "y": 9378,
       "fields": [
         {
           "id": "field:app_settings.key",
@@ -26623,7 +26665,7 @@
       "name": "deployment_configuration",
       "schema": null,
       "x": 900,
-      "y": 9964,
+      "y": 10024,
       "fields": [
         {
           "id": "field:deployment_configuration.key",
@@ -27546,7 +27588,7 @@
       "name": "webhook_endpoints",
       "schema": null,
       "x": 900,
-      "y": 8192,
+      "y": 8252,
       "fields": [
         {
           "id": "field:webhook_endpoints.id",
@@ -27748,7 +27790,7 @@
       "name": "webhook_endpoint_subscriptions",
       "schema": null,
       "x": 480,
-      "y": 9318,
+      "y": 9378,
       "fields": [
         {
           "id": "field:webhook_endpoint_subscriptions.id",
@@ -27878,7 +27920,7 @@
       "name": "webhook_deliveries",
       "schema": null,
       "x": 60,
-      "y": 9318,
+      "y": 9378,
       "fields": [
         {
           "id": "field:webhook_deliveries.id",
@@ -30166,7 +30208,7 @@
       "x": 2040,
       "y": 0,
       "width": 1740,
-      "height": 4774,
+      "height": 4834,
       "color": "#0F766E",
       "order": 1
     },
@@ -30174,7 +30216,7 @@
       "id": "area:tags-classification",
       "name": "Tags and classification",
       "x": 0,
-      "y": 5074,
+      "y": 5134,
       "width": 900,
       "height": 1170,
       "color": "#7C3AED",
@@ -30184,7 +30226,7 @@
       "id": "area:portal",
       "name": "Portal",
       "x": 2040,
-      "y": 5074,
+      "y": 5134,
       "width": 1320,
       "height": 1680,
       "color": "#2563EB",
@@ -30194,7 +30236,7 @@
       "id": "area:operations-audit",
       "name": "Operations and audit",
       "x": 0,
-      "y": 7054,
+      "y": 7114,
       "width": 1320,
       "height": 3706,
       "color": "#D97706",
@@ -30204,7 +30246,7 @@
       "id": "area:observability-quota-cost",
       "name": "Observability quota and cost",
       "x": 2040,
-      "y": 7054,
+      "y": 7114,
       "width": 1320,
       "height": 2056,
       "color": "#059669",

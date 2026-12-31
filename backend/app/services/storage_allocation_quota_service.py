@@ -24,7 +24,8 @@ from app.services.storage_allocation_backend import require_canonical_allocation
 from app.services.storage_allocation_guards import hold_rgw_identity_mutation
 from app.services.storage_allocation_ledger import (
     AllocationAction, AllocationOperationRequest, ResourceKind, claim_allocation_operation,
-    finish_allocation_operation, get_allocation_operation, record_allocation_failure, reserve_allocation_operation,
+    finish_allocation_operation, get_allocation_operation, record_allocation_failure,
+    renew_allocation_operation_lease, reserve_allocation_operation,
 )
 from app.services.storage_endpoint_admin_permissions import require_endpoint_permissions
 from app.utils.quota_stats import extract_rgw_account_quota_state, extract_rgw_user_quota_state
@@ -175,12 +176,17 @@ class AllocatedProvisioningCheckpoint:
     operation_id: str
     target_bytes: int
     before_create: Callable[[], None] | None = None
+    renew_lease: Callable[[], None] | None = None
     effect_possible: bool = False
 
     def verify_backend(self, target: AllocationQuotaTarget) -> None:
         NativeAllocationQuota(target, write=True)
 
     def begin_creation(self) -> None:
+        # Renew the processing possession before the first remote creation
+        # effect: the gap since the claim holds bounded preflight reads only.
+        if self.renew_lease is not None:
+            self.renew_lease()
         if self.before_create is not None:
             self.before_create()
         self.effect_possible = True
@@ -188,6 +194,10 @@ class AllocatedProvisioningCheckpoint:
     def apply_initial_quota(
         self, target: AllocationQuotaTarget, max_objects: int | None,
     ) -> Callable[[Session, int], None]:
+        # Renew again before the ambiguous quota write: identity creation and
+        # credentials ran between the two checkpoints.
+        if self.renew_lease is not None:
+            self.renew_lease()
         configuration = AdminRgwEndpointConfiguration.capture(target.endpoint)
         native = NativeAllocationQuota(target, write=True)
         native.write(self.target_bytes, max_objects)
@@ -279,24 +289,35 @@ class StorageAllocationQuotaService:
         require_allocation_actor(self.db, allocation, actor_id, "quota", delegated=delegated)
         operation_id = reserve_allocation_operation(self.db, request)
 
-        if not claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize_allocation_operation):
+        owner = claim_allocation_operation(self.db, allocation_id, operation_id, authorize=authorize_allocation_operation)
+        if owner is None:
             return get_allocation_operation(self.db, allocation_id, operation_id)
 
         operation = get_allocation_operation(self.db, allocation_id, operation_id)
         expected = operation.expected_bytes
         effect_possible = False
+
+        def renew_lease() -> None:
+            # Checkpoint between bounded remote steps: the renewal never
+            # cancels an in-flight call, it records that this worker is still
+            # progressing so the reconciler does not interrupt it.
+            renew_allocation_operation_lease(self.db, allocation_id, operation_id, owner)
+
         try:
             target, configuration = prepare_native_allocation_target(self.db, allocation_id, operation)
             native = NativeAllocationQuota(target, write=True)
             current = native.read()
             if expected is None or current != expected:
                 raise AllocationQuotaDrift("The native quota changed outside the allocation.")
+            renew_lease()
             if current is None or target_bytes < current:
                 native.verify_usage_for_reduction(target_bytes)
+                renew_lease()
             if delegated:
                 revalidate_before_native_write(self.db, allocation_id, operation_id, authorize_allocation_operation)
             if target_bytes != current:
                 effect_possible = True
+                renew_lease()
                 native.write(target_bytes)
             if native.read() != target_bytes:
                 raise AllocationQuotaDrift("RGW did not confirm the requested quota.")

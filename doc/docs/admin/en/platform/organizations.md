@@ -217,14 +217,22 @@ resource has no automatic resync: correct the native quota in RGW back to the
 recorded limit, then **Reconcile** clears the drift flag. Quota increases
 stay blocked until the allocation reconciles.
 
-For an uncertain operation the provider has reverted outside BucketReef, wait
-until there are no native writes in flight and use **Verify external recovery**.
-BucketReef verifies the original quota or the absence of the newly provisioned
-RGW identity and its account root. It retains the reservation if it cannot
-prove that state. It does not automatically purge a partially created resource.
-For an interrupted deletion that RGW did not complete, the provider must
-finish the native cleanup and reconcile. The assigned quota stays in place
-until the native identity and, for an Account, its root are verified absent.
+An operation being applied records a processing lease renewed at its
+checkpoints, and the scheduler interrupts only operations whose lease
+expired: a slow operation stays in progress. Its interrupted outcome stays
+uncertain with the reservation retained until native verification resolves
+it.
+
+For an uncertain operation the provider has reverted outside BucketReef: an
+expired lease cannot cancel an RGW call that was already in flight, so wait
+until there are no native writes in flight and use **Verify external
+recovery**. BucketReef verifies the original quota or the absence of the
+newly provisioned RGW identity and its account root. It retains the
+reservation if it cannot prove that state. It does not automatically purge a
+partially created resource. For an interrupted deletion that RGW did not
+complete, the provider must finish the native cleanup and reconcile. The
+assigned quota stays in place until the native identity and, for an Account,
+its root are verified absent.
 
 ## Leaving the pilot
 

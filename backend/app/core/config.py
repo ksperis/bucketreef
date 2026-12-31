@@ -394,6 +394,13 @@ class Settings(BaseSettings):
         ge=60,
         description="Cost collection operation lease TTL in seconds (COST_OPERATION_LEASE_TTL_SECONDS)",
     )
+    storage_allocation_operation_lease_seconds: int = Field(
+        300,
+        ge=30,
+        description=(
+            "Processing lease renewed at the checkpoints of a claimed storage allocation operation (STORAGE_ALLOCATION_OPERATION_LEASE_SECONDS)"
+        ),
+    )
     cost_daily_retention_days: int = Field(
         365,
         ge=0,

@@ -86,7 +86,7 @@ Key areas:
   (minimum `0.2`), `BUCKET_MIGRATION_PARALLELISM_MAX` (`1` to `128`),
   `BUCKET_MIGRATION_MAX_ACTIVE_PER_ENDPOINT` (`1` to `64`), and
   `BUCKET_MIGRATION_WORKER_LEASE_SECONDS` (minimum `15`).
-- Backend replica and lease coordination: `BACKEND_REPLICAS`, `OPERATION_LEASE_TTL_SECONDS`, and `COST_OPERATION_LEASE_TTL_SECONDS`.
+- Backend replica and lease coordination: `BACKEND_REPLICAS`, `OPERATION_LEASE_TTL_SECONDS`, `COST_OPERATION_LEASE_TTL_SECONDS`, and `STORAGE_ALLOCATION_OPERATION_LEASE_SECONDS` (default `300`, minimum `30`).
 - Shared history retention: `COST_DAILY_RETENTION_DAYS`, `QUOTA_HISTORY_HOURLY_RETENTION_DAYS`, `QUOTA_HISTORY_DAILY_RETENTION_DAYS`.
 - User notification retention: `USER_NOTIFICATIONS_RETENTION_DAYS` (default `90`; `0` disables purge) and the daily `NOTIFICATION_RETENTION_CRON_SCHEDULE` Compose job or `notificationRetentionCronJob` Helm job.
 - Authentication session retention: `AUTH_SESSION_RETENTION_DAYS` (default `30`; `0` disables permanent deletion) and the daily `AUTH_SESSION_RETENTION_CRON_SCHEDULE` Compose job (default `30 3 * * *`, or `03:30 UTC`) or `authSessionRetentionCronJob` Helm job. Startup cleanup also purges retained revoked/expired sessions so deployments without a scheduler remain bounded after restarts.

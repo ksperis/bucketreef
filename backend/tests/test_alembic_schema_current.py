@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0316_storage_allocation_operation_lease",
     "0315_portal_external_credential_intents",
     "0314_portal_storage_space_creation_intents",
     "0313_private_connection_tag_owner",

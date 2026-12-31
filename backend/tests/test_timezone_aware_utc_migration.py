@@ -83,7 +83,7 @@ POST_MIGRATION_UTC_COLUMNS = {
     "organizations": ("created_at", "updated_at"),
     "recovery_codes": ("created_at", "consumed_at"),
     "refresh_tokens": ("created_at", "expires_at", "used_at", "revoked_at"),
-    "storage_allocation_operations": ("created_at", "updated_at"),
+    "storage_allocation_operations": ("lease_until", "created_at", "updated_at"),
     "storage_allocations": ("created_at", "updated_at"),
     "ui_group_organization_admin_grants": ("created_at",),
     "user_organization_admin_grants": ("created_at",),

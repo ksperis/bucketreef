@@ -6,13 +6,15 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
+from app.core.config import get_settings
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
@@ -20,6 +22,7 @@ from app.db import S3Account, S3AccountDeletion, S3User, S3UserDeletion, Storage
 from app.db.organization import quota_increase_bytes
 from app.services.storage_allocation_backend import require_canonical_allocation_endpoint
 from app.utils.rgw_payloads import split_rgw_tenant_uid
+from app.utils.time import utcnow
 
 ResourceKind = Literal["account", "s3_user"]
 AllocationAction = Literal["attach", "provision", "quota", "delete"]
@@ -231,15 +234,26 @@ def reserve_allocation_operation(db: Session, request: AllocationOperationReques
     return run_replayable_db_unit(db, reserve)
 
 
+def _operation_lease_seconds() -> int:
+    return max(30, int(get_settings().storage_allocation_operation_lease_seconds))
+
+
 def claim_allocation_operation(
     db: Session, allocation_id: int, operation_id: str, *,
     authorize: Callable[[Session, StorageAllocation, StorageAllocationOperation], None],
-) -> bool:
-    def claim(write_db: Session) -> tuple[bool, ValueError | None]:
+) -> str | None:
+    """Claim a reserved operation for processing and return its lease owner.
+
+    The returned owner is the processing possession of the operation: the
+    worker renews it at its checkpoints and only an expired lease marks the
+    operation as interrupted for the reconciler. ``None`` means the operation
+    was not claimed (already claimed, resolved, or refused).
+    """
+    def claim(write_db: Session) -> tuple[str | None, ValueError | None]:
         allocation = lock_storage_allocation(write_db, allocation_id)
         operation = get_allocation_operation(write_db, allocation_id, operation_id)
         if operation.state != "reserved":
-            return False, None
+            return None, None
         try:
             authorize(write_db, allocation, operation)
             if operation.reserved_bytes > 0:
@@ -253,14 +267,38 @@ def claim_allocation_operation(
                     raise ValueError("A native deletion is already pending for the resource.")
         except ValueError as exc:
             operation.state = "failed"
-            return False, exc
+            return None, exc
         operation.state = "applying"
-        return True, None
+        owner = uuid4().hex
+        operation.lease_owner = owner
+        operation.lease_until = utcnow() + timedelta(seconds=_operation_lease_seconds())
+        return owner, None
 
-    claimed, error = run_replayable_db_unit(db, claim)
+    owner, error = run_replayable_db_unit(db, claim)
     if error is not None:
         raise error
-    return claimed
+    return owner
+
+
+def renew_allocation_operation_lease(
+    db: Session, allocation_id: int, operation_id: str, owner: str,
+) -> bool:
+    """Renew processing possession at a checkpoint between bounded remote steps.
+
+    Renewal is refused once the operation left the applying state or another
+    worker holds the possession: a demoted operation is resolved through
+    native verification, never by reviving possession. The lease records
+    progress only — no SQL lease cancels an in-flight RGW call.
+    """
+    def renew(write_db: Session) -> bool:
+        lock_storage_allocation(write_db, allocation_id)
+        operation = get_allocation_operation(write_db, allocation_id, operation_id)
+        if operation.state != "applying" or operation.lease_owner != owner:
+            return False
+        operation.lease_until = utcnow() + timedelta(seconds=_operation_lease_seconds())
+        return True
+
+    return run_replayable_db_unit(db, renew)
 
 
 def get_allocation_operation(db: Session, allocation_id: int, operation_id: str) -> StorageAllocationOperation:
@@ -273,7 +311,13 @@ def get_allocation_operation(db: Session, allocation_id: int, operation_id: str)
 def finish_allocation_operation(
     db: Session, allocation_id: int, operation_id: str, *, resource_id: int | None, observed_bytes: int | None,
 ) -> None:
-    """Finalize only after the caller has verified the native result."""
+    """Finalize only after the caller has verified the native result.
+
+    An operation already demoted to ``uncertain`` still accepts the final
+    confirmation: the caller proved the native outcome by reading it back,
+    which is the revalidation of the attempt state, whatever the possession
+    lease recorded in the meantime.
+    """
     allocation = lock_storage_allocation(db, allocation_id)
     operation = get_allocation_operation(db, allocation_id, operation_id)
     if operation.state == "confirmed":
@@ -304,6 +348,14 @@ def finish_allocation_operation(
 def record_allocation_failure(
     db: Session, allocation_id: int, operation_id: str, *, effect_possible: bool, drift: bool = False,
 ) -> None:
+    """Record an interrupted attempt while the operation still applies.
+
+    Only an applying operation records a failure. Once the reconciler demoted
+    the operation to ``uncertain``, a late failure from the interrupted worker
+    is dropped: without a native verification it must not release the
+    reservation, which stays retained until reconciliation or an operator
+    verification resolves the outcome.
+    """
     def fail(write_db: Session) -> None:
         allocation = lock_storage_allocation(write_db, allocation_id)
         operation = get_allocation_operation(write_db, allocation_id, operation_id)
