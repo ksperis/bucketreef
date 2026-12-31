@@ -261,6 +261,7 @@ class _StorageOpsBucketListingPipeline:
             service=self.service,
             query=query,
             cancel_check=self.cancel_check,
+            force_refresh=self.request.force_refresh,
         )
 
     def _list_contexts_serially(

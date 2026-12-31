@@ -136,4 +136,28 @@ describe("bucket listing transport", () => {
     expect(clientMock.post).toHaveBeenCalledWith("/storage-ops/buckets/cache/refresh");
     expect(clientMock.get).not.toHaveBeenCalled();
   });
+
+  it("carries force_refresh on the GET listing query only when requested", () => {
+    expect(buildBucketListingQuery({ force_refresh: true }).toString()).toContain("force_refresh=true");
+    expect(buildBucketListingQuery({}).toString()).not.toContain("force_refresh");
+  });
+
+  it("carries force_refresh in the POST listing body", async () => {
+    await listStorageOpsBuckets(1, {
+      page: 1,
+      page_size: 25,
+      advanced_filter: buildLongAdvancedFilter(600),
+      with_stats: false,
+      force_refresh: true,
+    });
+
+    expect(clientMock.post).toHaveBeenCalledWith(
+      "/storage-ops/buckets/query",
+      expect.objectContaining({
+        with_stats: false,
+        force_refresh: true,
+      }),
+      expect.any(Object)
+    );
+  });
 });

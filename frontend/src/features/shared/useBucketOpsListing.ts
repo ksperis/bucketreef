@@ -72,6 +72,7 @@ type UseBucketOpsListingResult = {
   listingCoverage: StorageOpsListingCoverage | null;
   setError: Dispatch<SetStateAction<string | null>>;
   refresh: () => void;
+  refreshFresh: () => void;
 };
 
 type ListingCoverageResponse = PaginatedCephAdminBucketsResponse & {
@@ -110,6 +111,7 @@ export function useBucketOpsListing({
   const [listingCoverage, setListingCoverage] = useState<StorageOpsListingCoverage | null>(null);
   const requestSeqRef = useRef(0);
   const requestAbortRef = useRef<AbortController | null>(null);
+  const freshReloadRef = useRef(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const uiTagIdsKey = uiTagIds.join(",");
   const stableUiTagIds = useMemo(
@@ -129,8 +131,18 @@ export function useBucketOpsListing({
     setReloadNonce((prev) => prev + 1);
   }, []);
 
+  // An explicit refresh action asks the next read itself to be fresh; the
+  // flag is consumed by the following fetch and carried by every pass.
+  const refreshFresh = useCallback(() => {
+    freshReloadRef.current = true;
+    setReloadNonce((prev) => prev + 1);
+  }, []);
+
   const fetchBuckets = useCallback(async () => {
     if (!selectedScopeId) return;
+
+    const freshReload = freshReloadRef.current;
+    freshReloadRef.current = false;
 
     const requestId = requestSeqRef.current + 1;
     requestSeqRef.current = requestId;
@@ -162,6 +174,7 @@ export function useBucketOpsListing({
         with_stats: baseRequiresStats,
         ui_tag_ids: stableUiTagIds.length > 0 ? stableUiTagIds : undefined,
         ui_tag_match: uiTagMatch,
+        force_refresh: freshReload ? true : undefined,
       };
       const canUseAdvancedStream =
         advancedSearchEnabled &&
@@ -236,6 +249,7 @@ export function useBucketOpsListing({
             with_stats: detailWithStats,
             ui_tag_ids: stableUiTagIds.length > 0 ? stableUiTagIds : undefined,
             ui_tag_match: uiTagMatch,
+            force_refresh: freshReload ? true : undefined,
           },
           { signal: requestAbort.signal }
         );
@@ -326,5 +340,6 @@ export function useBucketOpsListing({
     listingCoverage,
     setError,
     refresh,
+    refreshFresh,
   };
 }

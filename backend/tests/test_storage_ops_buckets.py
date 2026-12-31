@@ -657,7 +657,7 @@ def test_storage_ops_listing_fanout_propagates_context_failures(monkeypatch):
         for context_id in ("1", "2")
     ]
 
-    def list_context_buckets(*, context, service, query, cancel_check=None):  # noqa: ARG001
+    def list_context_buckets(*, context, service, query, cancel_check=None, force_refresh=False):  # noqa: ARG001
         if context.ref.context_id == "2":
             raise RuntimeError("context listing failed")
         return storage_ops_context_listing.StorageOpsContextListingResult(
@@ -696,7 +696,7 @@ def test_storage_ops_listing_fanout_stops_queued_contexts_when_cancelled(monkeyp
     finished: list[str] = []
     cancel_requested = threading.Event()
 
-    def list_context_buckets(*, context, service, query, cancel_check=None):  # noqa: ARG001
+    def list_context_buckets(*, context, service, query, cancel_check=None, force_refresh=False):  # noqa: ARG001
         context_id = context.ref.context_id
         with lock:
             started.append(context_id)
@@ -738,6 +738,49 @@ def test_storage_ops_listing_fanout_stops_queued_contexts_when_cancelled(monkeyp
     time.sleep(0.5)
     assert set(started) == {"1", "2", "3", "4", "5", "6"}
     assert set(finished) == {"1", "2", "3", "4", "5", "6"}
+
+
+def test_storage_ops_listing_force_refresh_bypasses_cache_and_owner_metadata(monkeypatch):
+    refs = _coverage_context_refs(1)
+    captured: dict[str, object] = {}
+    owner_invalidations: list[int] = []
+
+    def fake_get_cached_bucket_listing_for_context(**kwargs):
+        captured["force_refresh"] = kwargs.get("force_refresh")
+        return []
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        fake_get_cached_bucket_listing_for_context,
+    )
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "invalidate_bucket_owner_metadata_cache",
+        lambda endpoint_id: owner_invalidations.append(endpoint_id),
+    )
+
+    context = _source_context(refs[0].context_id, storage_endpoint_id=7)
+
+    storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=lambda ref: context,
+        service=SimpleNamespace(),
+        request=BucketListingRequest(with_stats=False, force_refresh=True),
+    )
+
+    assert captured["force_refresh"] is True
+    assert owner_invalidations == [7]
+
+    storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=lambda ref: context,
+        service=SimpleNamespace(),
+        request=BucketListingRequest(with_stats=False),
+    )
+
+    assert captured["force_refresh"] is False
+    assert owner_invalidations == [7]
 
 
 def _coverage_context_refs(count: int):

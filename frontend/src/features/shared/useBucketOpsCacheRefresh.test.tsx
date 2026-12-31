@@ -23,7 +23,7 @@ function createOptions() {
       error instanceof Error ? error.message : String(error),
     invalidateSelectionCache: vi.fn<CacheRefreshOptions["invalidateSelectionCache"]>(),
     refreshBucketListingCache: vi.fn<CacheRefreshOptions["refreshBucketListingCache"]>(async () => undefined),
-    refreshBuckets: vi.fn<CacheRefreshOptions["refreshBuckets"]>(),
+    refreshBucketsFresh: vi.fn<CacheRefreshOptions["refreshBucketsFresh"]>(),
     reloadUiTags: vi.fn<CacheRefreshOptions["reloadUiTags"]>(async () => undefined),
     resetBucketTooltipState: vi.fn<CacheRefreshOptions["resetBucketTooltipState"]>(),
     scopeId: 7 as number | null,
@@ -50,7 +50,7 @@ describe("useBucketOpsCacheRefresh", () => {
     options.invalidateSelectionCache.mockImplementationOnce(() => {
       events.push("selection");
     });
-    options.refreshBuckets.mockImplementationOnce(() => {
+    options.refreshBucketsFresh.mockImplementationOnce(() => {
       events.push("listing");
     });
     const { result } = renderHook(() => useBucketOpsCacheRefresh(options));
@@ -83,7 +83,7 @@ describe("useBucketOpsCacheRefresh", () => {
     expect(options.setError).toHaveBeenNthCalledWith(2, "cache refresh failed");
     expect(options.reloadUiTags).not.toHaveBeenCalled();
     expect(options.invalidateSelectionCache).not.toHaveBeenCalled();
-    expect(options.refreshBuckets).not.toHaveBeenCalled();
+    expect(options.refreshBucketsFresh).not.toHaveBeenCalled();
     expect(result.current.cacheRefreshLoading).toBe(false);
   });
 
@@ -97,7 +97,7 @@ describe("useBucketOpsCacheRefresh", () => {
     expect(options.setError).toHaveBeenNthCalledWith(1, null);
     expect(options.setError).toHaveBeenNthCalledWith(2, "tag reload failed");
     expect(options.invalidateSelectionCache).not.toHaveBeenCalled();
-    expect(options.refreshBuckets).not.toHaveBeenCalled();
+    expect(options.refreshBucketsFresh).not.toHaveBeenCalled();
     expect(result.current.cacheRefreshLoading).toBe(false);
   });
 
@@ -122,7 +122,7 @@ describe("useBucketOpsCacheRefresh", () => {
     });
 
     expect(options.reloadUiTags).toHaveBeenCalledOnce();
-    expect(options.refreshBuckets).toHaveBeenCalledOnce();
+    expect(options.refreshBucketsFresh).toHaveBeenCalledOnce();
     expect(result.current.cacheRefreshLoading).toBe(false);
   });
 
@@ -150,7 +150,7 @@ describe("useBucketOpsCacheRefresh", () => {
 
     expect(options.reloadUiTags).not.toHaveBeenCalled();
     expect(options.invalidateSelectionCache).not.toHaveBeenCalled();
-    expect(options.refreshBuckets).not.toHaveBeenCalled();
+    expect(options.refreshBucketsFresh).not.toHaveBeenCalled();
     expect(options.setError).toHaveBeenCalledOnce();
     expect(options.setError).toHaveBeenCalledWith(null);
     expect(result.current.cacheRefreshLoading).toBe(false);

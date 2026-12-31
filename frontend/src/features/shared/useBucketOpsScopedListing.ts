@@ -50,7 +50,8 @@ type UseBucketOpsScopedListingOptions = {
  *   not exist in the new scope;
  * - a filter, tag, sort or stats-requirement change invalidates the cached
  *   resolved selection through the selection query key;
- * - a cache refresh flushes the UI caches and invalidates the selection.
+ * - a cache refresh flushes the UI caches, invalidates the selection, and
+ *   reloads the listing with a fresh read carried by the request itself.
  */
 export function useBucketOpsScopedListing({
   advancedApplied,
@@ -115,6 +116,7 @@ export function useBucketOpsScopedListing({
     listingCoverage,
     setError,
     refresh: refreshBuckets,
+    refreshFresh: refreshBucketsFresh,
   } = useBucketOpsListing({
     selectedScopeId: scopeId,
     page,
@@ -168,7 +170,7 @@ export function useBucketOpsScopedListing({
     extractError,
     invalidateSelectionCache,
     refreshBucketListingCache,
-    refreshBuckets,
+    refreshBucketsFresh,
     reloadUiTags,
     resetBucketTooltipState,
     scopeId,

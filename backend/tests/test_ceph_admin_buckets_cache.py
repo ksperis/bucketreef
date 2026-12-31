@@ -787,6 +787,34 @@ def test_ceph_admin_bucket_listing_cache_refresh_endpoint_invalidates_endpoint_c
         app.dependency_overrides.pop(ceph_admin_dependencies.get_ceph_admin_context, None)
 
 
+def test_ceph_admin_bucket_listing_force_refresh_reloads_the_endpoint_listing(client):
+    payload = [{"name": "bucket-a", "owner": "owner-a"}, {"name": "bucket-b", "owner": "owner-b"}]
+    ctx, rgw_admin = _build_ctx(endpoint_id=44, payload=payload)
+
+    app.dependency_overrides[dependencies.require_ceph_admin_enabled] = lambda: None
+    app.dependency_overrides[ceph_admin_dependencies.get_ceph_admin_context] = lambda: ctx
+    try:
+        first = client.get("/api/ceph-admin/endpoints/44/buckets", params={"with_stats": "false"})
+        second = client.get("/api/ceph-admin/endpoints/44/buckets", params={"with_stats": "false"})
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert rgw_admin.get_all_buckets_calls == 1
+
+        fresh = client.get(
+            "/api/ceph-admin/endpoints/44/buckets",
+            params={"with_stats": "false", "force_refresh": "true"},
+        )
+        assert fresh.status_code == 200, fresh.text
+        assert rgw_admin.get_all_buckets_calls == 2
+
+        after_fresh = client.get("/api/ceph-admin/endpoints/44/buckets", params={"with_stats": "false"})
+        assert after_fresh.status_code == 200, after_fresh.text
+        assert rgw_admin.get_all_buckets_calls == 2
+    finally:
+        app.dependency_overrides.pop(dependencies.require_ceph_admin_enabled, None)
+        app.dependency_overrides.pop(ceph_admin_dependencies.get_ceph_admin_context, None)
+
+
 def test_ceph_admin_bucket_listing_cache_does_not_leak_owner_name_mutations():
     payload = [
         {"name": "bucket-a", "owner": "RGW00000000000000001"},

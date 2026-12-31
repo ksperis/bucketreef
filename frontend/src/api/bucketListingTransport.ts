@@ -16,6 +16,7 @@ export type BucketListingParams = {
   with_stats?: boolean;
   ui_tag_ids?: number[];
   ui_tag_match?: "any" | "all";
+  force_refresh?: boolean;
 };
 
 // Stay well below common proxy/browser URL limits when advanced_filter expands
@@ -37,6 +38,7 @@ export function buildBucketListingQuery(params?: BucketListingParams): URLSearch
   if (params.with_stats !== undefined) query.set("with_stats", params.with_stats ? "true" : "false");
   params.ui_tag_ids?.forEach((id) => query.append("ui_tag_ids", String(id)));
   if (params.ui_tag_match) query.set("ui_tag_match", params.ui_tag_match);
+  if (params.force_refresh) query.set("force_refresh", "true");
   return query;
 }
 
@@ -62,5 +64,6 @@ export function buildBucketListingRequestBody(
     with_stats: params.with_stats,
     ui_tag_ids: Array.isArray(params.ui_tag_ids) && params.ui_tag_ids.length > 0 ? params.ui_tag_ids : undefined,
     ui_tag_match: params.ui_tag_match,
+    force_refresh: params.force_refresh ? true : undefined,
   };
 }

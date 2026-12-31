@@ -48,12 +48,25 @@ def _context_scope_key(context: S3ExecutionContext) -> str:
     return context.context_id
 
 
+def _detach_bucket_listing_cache_key(key: BucketListingCacheKey) -> None:
+    """Drop the cached and in-flight generations of one key.
+
+    A fresh read must not serve, or be satisfied by, a generation built
+    before the change its caller follows; a detached builder still completes
+    for its existing waiters but cannot repopulate the cache.
+    """
+    with _BUCKET_LISTING_CACHE_LOCK:
+        _BUCKET_LISTING_CACHE.pop(key, None)
+        _BUCKET_LISTING_INFLIGHT.pop(key, None)
+
+
 def get_cached_bucket_listing_for_context(
     *,
     context: S3ExecutionContext,
     include: set[str],
     with_stats: bool,
     builder: Callable[[], list[Bucket]],
+    force_refresh: bool = False,
 ) -> list[Bucket]:
     key = BucketListingCacheKey(
         scope_key=_context_scope_key(context),
@@ -61,6 +74,8 @@ def get_cached_bucket_listing_for_context(
         include_key=_normalize_include_key(include),
         with_stats=bool(with_stats),
     )
+    if force_refresh:
+        _detach_bucket_listing_cache_key(key)
     return get_or_build_single_flight_cache(
         _BUCKET_LISTING_CACHE,
         _BUCKET_LISTING_INFLIGHT,

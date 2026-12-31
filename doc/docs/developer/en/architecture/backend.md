@@ -145,8 +145,10 @@ fails after creation. Cache entries for unrelated contexts and buckets remain
 untouched.
 
 This scope covers backend-observed mutations. Direct presigned transfers still
-need the caller's explicit listing refresh; TTLs and `force_refresh` remain
-available for changes performed outside the backend.
+need the caller's explicit listing refresh; TTLs and the read-level
+`force_refresh` flag remain available for changes performed outside the
+backend, and the shared Manager, Storage Ops, and Ceph Admin bucket listings
+now accept it on the read request.
 
 ## Long-running S3 client lifetime
 

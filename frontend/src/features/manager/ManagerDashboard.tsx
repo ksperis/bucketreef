@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   type WorkspaceEndpointHealthEntry,
@@ -559,6 +559,10 @@ export default function ManagerDashboard() {
     managerFeatureStates,
   } = useExecutionContext();
   const [refreshNonce, setRefreshNonce] = useState(0);
+  // Consumed by the next bucket listing read so only the explicit refresh
+  // action reads fresh; ordinary reads (initial load, context switch) keep
+  // using the cached listing.
+  const bucketsFreshRef = useRef(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(() => new Date());
   const selected = useMemo(
     () => contexts.find((context) => context.id === selectedContextId),
@@ -609,6 +613,7 @@ export default function ManagerDashboard() {
     usageStatsLoading,
     managerLimits,
   } = useManagerDashboardResources({
+    bucketsFreshRef,
     contextIdForApi,
     hasContext,
     endpointStatusEnabled: generalSettings.endpoint_status_enabled,
@@ -740,6 +745,7 @@ export default function ManagerDashboard() {
 
   const handleRefresh = () => {
     setLastUpdated(new Date());
+    bucketsFreshRef.current = true;
     setRefreshNonce((current) => current + 1);
   };
 

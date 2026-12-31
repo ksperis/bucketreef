@@ -11,7 +11,10 @@ from app.models.bucket_filter import BucketFilterQuery
 from app.models.storage_ops import StorageOpsBucketSummary
 from app.services.bucket_listing_cache import get_cached_bucket_listing_for_context
 from app.services.bucket_listing_enrichment import enrich_buckets
-from app.services.bucket_owner_enrichment import BucketOwnerMetadataService
+from app.services.bucket_owner_enrichment import (
+    BucketOwnerMetadataService,
+    invalidate_bucket_owner_metadata_cache,
+)
 from app.services.buckets_service import BucketsService
 from app.services.listing_progress import ListingProgressEmitter, interpolate_progress_percent
 from app.services.s3_client import S3OperationError
@@ -124,9 +127,16 @@ def _load_storage_ops_context_buckets(
     context: StorageOpsResolvedContext,
     service: BucketsService,
     needs_stats: bool,
+    force_refresh: bool = False,
 ) -> StorageOpsContextListingResult:
     ref = context.ref
     execution_context = context.context
+    if force_refresh:
+        # A fresh read covers the owner-metadata variants too, as the
+        # dedicated refresh command does for the endpoint.
+        endpoint_id = int(execution_context.storage_endpoint_id or 0)
+        if endpoint_id > 0:
+            invalidate_bucket_owner_metadata_cache(endpoint_id)
     try:
         listed = get_cached_bucket_listing_for_context(
             context=execution_context,
@@ -137,6 +147,7 @@ def _load_storage_ops_context_buckets(
                 include=None,
                 with_stats=needs_stats,
             ),
+            force_refresh=force_refresh,
         )
     except S3OperationError as exc:
         logger.warning("Storage Ops listing failed for context %s: %s", ref.context_id, exc)
@@ -270,12 +281,14 @@ def list_storage_ops_context_buckets(
     service: BucketsService,
     query: StorageOpsBucketListingRequest,
     cancel_check: Callable[[], None] | None = None,
+    force_refresh: bool = False,
 ) -> StorageOpsContextListingResult:
     execution_context = context.context
     listing = _load_storage_ops_context_buckets(
         context=context,
         service=service,
         needs_stats=query.needs_stats,
+        force_refresh=force_refresh,
     )
     if listing.status != "ok":
         return listing

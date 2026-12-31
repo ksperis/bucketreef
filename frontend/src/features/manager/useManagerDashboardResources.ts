@@ -33,6 +33,7 @@ import { extractApiError } from "../../utils/apiError";
 type ManagerDashboardTextFunction = (message: string, values?: Record<string, string | number>) => string;
 
 type UseManagerDashboardResourcesOptions = {
+  bucketsFreshRef: { current: boolean };
   contextIdForApi: S3ExecutionContextSelector;
   hasContext: boolean;
   endpointStatusEnabled: boolean;
@@ -45,6 +46,7 @@ type UseManagerDashboardResourcesOptions = {
 };
 
 export function useManagerDashboardResources({
+  bucketsFreshRef,
   contextIdForApi,
   hasContext,
   endpointStatusEnabled,
@@ -122,6 +124,8 @@ export function useManagerDashboardResources({
   }, [contextIdForApi, endpointStatusEnabled, hasContext, refreshNonce, text]);
 
   useEffect(() => {
+    const forceRefresh = bucketsFreshRef.current;
+    bucketsFreshRef.current = false;
     if (!hasContext) {
       setBuckets([]);
       setBucketCountError(null);
@@ -131,7 +135,7 @@ export function useManagerDashboardResources({
     let cancelled = false;
     setBucketCountLoading(true);
     setBucketCountError(null);
-    listBuckets(contextIdForApi, { with_stats: false })
+    listBuckets(contextIdForApi, { with_stats: false, force_refresh: forceRefresh || undefined })
       .then((items) => {
         if (cancelled) return;
         setBuckets(items);
@@ -147,7 +151,7 @@ export function useManagerDashboardResources({
     return () => {
       cancelled = true;
     };
-  }, [contextIdForApi, hasContext, refreshNonce, text]);
+  }, [bucketsFreshRef, contextIdForApi, hasContext, refreshNonce, text]);
 
   useEffect(() => {
     if (!hasContext || !activityHistoryEnabled) {

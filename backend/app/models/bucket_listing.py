@@ -49,3 +49,4 @@ class BucketListingRequest(PaginationRequest):
     with_stats: bool = True
     ui_tag_ids: list[int] = Field(default_factory=list)
     ui_tag_match: BucketUiTagMatch = "any"
+    force_refresh: bool = False

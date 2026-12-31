@@ -52,7 +52,7 @@ export async function listBucketOptions(
 
 export async function listBuckets(
   contextId: S3ExecutionContextSelector,
-  options?: { include?: string[]; with_stats?: boolean; signal?: AbortSignal }
+  options?: { include?: string[]; with_stats?: boolean; force_refresh?: boolean; signal?: AbortSignal }
 ): Promise<ManagerBucketListItem[]> {
   const { data } = await client.get<ManagerBucketListItem[]>(MANAGER_BUCKETS_PATH, {
     ...buildS3ContextRequestConfig(
@@ -60,6 +60,7 @@ export async function listBuckets(
       {
         include: options?.include?.join(","),
         with_stats: options?.with_stats,
+        force_refresh: options?.force_refresh ? true : undefined,
       },
     ),
     signal: options?.signal,

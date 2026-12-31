@@ -173,6 +173,7 @@ def _manager_bucket_delete_audit(
 def list_buckets(
     include: list[str] = Query(default=[], description="Optional extra fields to include (e.g. tags, versioning, cors)"),
     with_stats: bool = Query(True, description="Include usage/quota stats from admin listing"),
+    force_refresh: bool = Query(False, description="Bypass the cached listing and read fresh from storage"),
     context: S3ExecutionContext = Depends(get_s3_execution_context),
     service: BucketsService = Depends(BucketsService),
     actor: ManagerActor = Depends(get_current_account_admin),
@@ -185,6 +186,7 @@ def list_buckets(
             include=include_set,
             with_stats=with_stats,
             builder=lambda: service.list_buckets(context, include=include_set, with_stats=with_stats),
+            force_refresh=force_refresh,
         )
     except S3OperationError as exc:
         raise_bad_gateway_from_runtime(exc)

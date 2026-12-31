@@ -9,7 +9,7 @@ type UseBucketOpsCacheRefreshOptions = {
   extractError: (error: unknown) => string;
   invalidateSelectionCache: () => void;
   refreshBucketListingCache: (scopeId: number) => Promise<unknown>;
-  refreshBuckets: () => void;
+  refreshBucketsFresh: () => void;
   reloadUiTags: () => Promise<unknown>;
   resetBucketTooltipState: () => void;
   scopeId: number | null;
@@ -21,7 +21,7 @@ export function useBucketOpsCacheRefresh({
   extractError,
   invalidateSelectionCache,
   refreshBucketListingCache,
-  refreshBuckets,
+  refreshBucketsFresh,
   reloadUiTags,
   resetBucketTooltipState,
   scopeId,
@@ -63,6 +63,9 @@ export function useBucketOpsCacheRefresh({
     setError(null);
 
     try {
+      // The dedicated invalidation command stays until its deferred removal;
+      // the reload itself carries the freshness, so any replica serving it
+      // reads fresh from storage instead of a peer's stale cache.
       await refreshBucketListingCache(scopeId);
       if (generationRef.current !== runToken || !mountedRef.current) return;
 
@@ -70,7 +73,7 @@ export function useBucketOpsCacheRefresh({
       if (generationRef.current !== runToken || !mountedRef.current) return;
 
       clearBucketListingUiCaches();
-      refreshBuckets();
+      refreshBucketsFresh();
     } catch (error) {
       if (generationRef.current === runToken && mountedRef.current) {
         setError(extractError(error));
@@ -87,7 +90,7 @@ export function useBucketOpsCacheRefresh({
     clearBucketListingUiCaches,
     extractError,
     refreshBucketListingCache,
-    refreshBuckets,
+    refreshBucketsFresh,
     reloadUiTags,
     scopeId,
     setError,

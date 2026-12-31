@@ -384,7 +384,11 @@ export default function BucketsPage() {
     );
   };
 
-  const fetchBuckets = useCallback(async (contextId: S3ExecutionContextSelector) => {
+  const fetchBuckets = useCallback(async (
+    contextId: S3ExecutionContextSelector,
+    options?: { force_refresh?: boolean }
+  ) => {
+    const forceRefresh = options?.force_refresh === true;
     fetchAbortRef.current?.abort();
     const controller = new AbortController();
     fetchAbortRef.current = controller;
@@ -397,6 +401,7 @@ export default function BucketsPage() {
       const baseData = await listBuckets(contextId, {
         with_stats: requiresStats,
         signal: controller.signal,
+        force_refresh: forceRefresh || undefined,
       });
       if (fetchRequestRef.current !== requestId || controller.signal.aborted) return;
       setBuckets(baseData);
@@ -413,6 +418,7 @@ export default function BucketsPage() {
           include: includeParams,
           with_stats: requiresStats,
           signal: controller.signal,
+          force_refresh: forceRefresh || undefined,
         });
         if (fetchRequestRef.current !== requestId || controller.signal.aborted) return;
         setBuckets(enrichedData);
@@ -787,7 +793,7 @@ export default function BucketsPage() {
             </span>
             <ListActionButton
               variant="ghost"
-              onClick={() => fetchBuckets(contextIdForApi)}
+              onClick={() => fetchBuckets(contextIdForApi, { force_refresh: true })}
             >
               {text("Retry")}
             </ListActionButton>

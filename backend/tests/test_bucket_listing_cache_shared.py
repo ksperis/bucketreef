@@ -104,6 +104,94 @@ def test_manager_bucket_listing_uses_shared_cache(client):
         invalidate_bucket_listing_cache()
 
 
+def test_manager_bucket_listing_force_refresh_bypasses_the_shared_cache(client):
+    invalidate_bucket_listing_cache()
+    account = _build_context()
+    service = _FakeBucketsService()
+
+    app.dependency_overrides[manager_buckets_router.get_s3_execution_context] = lambda: account
+    app.dependency_overrides[manager_buckets_router.BucketsService] = lambda: service
+    app.dependency_overrides[manager_buckets_router.get_current_account_admin] = _manager_user
+    try:
+        first = client.get("/api/manager/buckets", params={"force_refresh": "true"})
+        second = client.get("/api/manager/buckets", params={"force_refresh": "true"})
+        ordinary = client.get("/api/manager/buckets")
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert ordinary.status_code == 200, ordinary.text
+        # Each fresh read rebuilds; the ordinary read reuses the last build.
+        assert service.list_calls == 2
+    finally:
+        app.dependency_overrides.pop(manager_buckets_router.get_s3_execution_context, None)
+        app.dependency_overrides.pop(manager_buckets_router.BucketsService, None)
+        app.dependency_overrides.pop(manager_buckets_router.get_current_account_admin, None)
+        invalidate_bucket_listing_cache()
+
+
+def test_force_refresh_read_rebuilds_and_repopulates_the_shared_cache():
+    invalidate_bucket_listing_cache()
+    account = _build_context()
+    builds = {"count": 0}
+
+    def builder():
+        builds["count"] += 1
+        return [Bucket(name="after" if builds["count"] > 1 else "before")]
+
+    first = get_cached_bucket_listing_for_context(
+        context=account, include=set(), with_stats=False, builder=builder,
+    )
+    cached = get_cached_bucket_listing_for_context(
+        context=account, include=set(), with_stats=False, builder=builder,
+    )
+    fresh = get_cached_bucket_listing_for_context(
+        context=account, include=set(), with_stats=False, builder=builder, force_refresh=True,
+    )
+    after_fresh = get_cached_bucket_listing_for_context(
+        context=account, include=set(), with_stats=False, builder=builder,
+    )
+
+    assert [item.name for item in first] == ["before"]
+    assert [item.name for item in cached] == ["before"]
+    assert [item.name for item in fresh] == ["after"]
+    assert [item.name for item in after_fresh] == ["after"]
+    assert builds["count"] == 2
+    invalidate_bucket_listing_cache()
+
+
+def test_force_refresh_read_only_detaches_its_own_variant():
+    invalidate_bucket_listing_cache()
+    account = _build_context()
+    calls = {"plain": 0, "tags": 0}
+
+    def plain_builder():
+        calls["plain"] += 1
+        return [Bucket(name="plain")]
+
+    def tags_builder():
+        calls["tags"] += 1
+        return [Bucket(name="tags")]
+
+    get_cached_bucket_listing_for_context(
+        context=account, include=set(), with_stats=False, builder=plain_builder,
+    )
+    get_cached_bucket_listing_for_context(
+        context=account, include={"tags"}, with_stats=False, builder=tags_builder,
+    )
+    get_cached_bucket_listing_for_context(
+        context=account,
+        include={"tags"},
+        with_stats=False,
+        builder=tags_builder,
+        force_refresh=True,
+    )
+    get_cached_bucket_listing_for_context(
+        context=account, include=set(), with_stats=False, builder=plain_builder,
+    )
+
+    assert calls == {"plain": 1, "tags": 2}
+    invalidate_bucket_listing_cache()
+
+
 def test_manager_mutation_invalidates_shared_cache_for_storage_ops(client, monkeypatch):
     invalidate_bucket_listing_cache()
     account = _build_context()

@@ -31,6 +31,17 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## Bucket listing refresh is carried by the read request
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The shared bucket listing cache used by Storage Ops, Ceph Admin, and
+Manager now accepts a `force_refresh` flag on the read request itself. The
+explicit refresh actions — the Storage Ops and Ceph Admin workbench **Refresh**,
+and the Manager dashboard **Refresh** and bucket-list **Retry** — now read fresh
+from storage, so a warm cache on a second replica no longer serves a stale
+inventory. The dedicated cache-refresh `POST` commands stay available and
+unchanged, and ordinary reads keep using the cache.
+
 ## Storage Ops listings report real inventory coverage
 
 Deploy the backend and the bundled frontend together; no migration is

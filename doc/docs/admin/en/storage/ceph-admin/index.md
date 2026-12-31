@@ -36,7 +36,7 @@ See the [dashboard preview](/developer/en/documentation/screenshots-gallery/#cep
    configurations, with preview before apply. Selected buckets can also run
    usage-stat calculations, and each bucket configuration drawer exposes the latest
    snapshot from the **Usage stats** tab.
-5. Bucket listings are cached for up to 30 minutes to reduce RGW load. Use **Refresh** in the bucket workbench to flush the cache and reload the current listing.
+5. Bucket listings are cached for up to 30 minutes to reduce RGW load. Use **Refresh** in the bucket workbench to reload the current listing with a fresh read from storage.
 
 ## RGW Admin Ops actions
 
