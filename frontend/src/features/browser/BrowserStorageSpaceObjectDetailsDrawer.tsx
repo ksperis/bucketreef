@@ -11,7 +11,7 @@ import { listPortalStorageSpaces } from "../../api/portal";
 import { fetchPortalStorageSpaceAccessSummary } from "../../api/portalSharing";
 import { useI18n } from "../../i18n";
 import StorageSpaceObjectDetailsDrawer from "../shared/StorageSpaceObjectDetailsDrawer";
-import type { StorageSpaceObjectDetailsView } from "../shared/objectDetailsContract";
+import type { StorageSpaceObjectActionOutcome, StorageSpaceObjectDetailsView } from "../shared/objectDetailsContract";
 import { buildPortalWorkspaceModel } from "../portal/portalWorkspaceModel";
 import type { PortalWorkspaceSpace } from "../portal/portalWorkspaceModel";
 import type { BrowserItem } from "./browserTypes";
@@ -26,6 +26,7 @@ type BrowserStorageSpaceObjectDetailsDrawerProps = {
   initialView: StorageSpaceObjectDetailsView;
   item: BrowserItem;
   onClose: () => void;
+  onActionOutcome?: (outcome: StorageSpaceObjectActionOutcome) => void;
   onMessage: (message: string | null) => void;
   onRefreshObjects: (targetKey: string) => Promise<void>;
 };
@@ -81,6 +82,7 @@ export default function BrowserStorageSpaceObjectDetailsDrawer({
   initialView,
   item,
   onClose,
+  onActionOutcome,
   onMessage,
   onRefreshObjects,
 }: BrowserStorageSpaceObjectDetailsDrawerProps) {
@@ -178,6 +180,7 @@ export default function BrowserStorageSpaceObjectDetailsDrawer({
       space={space}
       onClose={onClose}
       onCreatePublicLinkRequestHandled={() => setCreateLinkRequestToken(0)}
+      onActionOutcome={onActionOutcome}
       onMessage={onMessage}
       onRefreshObjects={() => void onRefreshObjects(item.key)}
       onViewChange={setActiveView}

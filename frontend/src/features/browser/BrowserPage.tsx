@@ -1580,6 +1580,7 @@ export default function BrowserPage({
           canModifyObjects:
             resolvedCapabilityFacts.canDeleteObjects &&
             resolvedCapabilityFacts.canRestoreObjects,
+          onActionOutcome: (outcome) => setStatusMessage(outcome.message),
           onMessage: setStatusMessage,
           onRefreshObjects: refreshCurrentListing,
         },

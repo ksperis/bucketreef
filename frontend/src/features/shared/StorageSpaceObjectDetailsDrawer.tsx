@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import type { ObjectPreviewNavigation } from "./ObjectDetailsDrawer";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { S3AccountSelector } from "../../api/accountParams";
 import {
@@ -40,7 +40,7 @@ import type { PortalWorkspaceSpace } from "../portal/portalWorkspaceModel";
 import DetailsList from "./DetailsList";
 import { useStorageSpaceObjectData } from "./useStorageSpaceObjectData";
 import { useStorageSpaceObjectSharing } from "./useStorageSpaceObjectSharing";
-import type { StorageSpaceObjectDetailsView } from "./objectDetailsContract";
+import type { StorageSpaceObjectActionOutcome, StorageSpaceObjectDetailsView } from "./objectDetailsContract";
 
 type PendingAction =
   | { type: "delete" }
@@ -58,6 +58,7 @@ type StorageSpaceObjectDetailsDrawerProps = {
   objectKey: string;
   space: PortalWorkspaceSpace;
   onClose: () => void;
+  onActionOutcome?: (outcome: StorageSpaceObjectActionOutcome) => void;
   onCreatePublicLinkRequestHandled?: () => void;
   onMessage: (message: string | null) => void;
   onPublicLinkCreated?: (link: PortalPublicLink) => void;
@@ -76,6 +77,7 @@ export default function StorageSpaceObjectDetailsDrawer({
   objectKey,
   space,
   onClose,
+  onActionOutcome,
   onCreatePublicLinkRequestHandled,
   onMessage,
   onPublicLinkCreated,
@@ -103,6 +105,16 @@ export default function StorageSpaceObjectDetailsDrawer({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  // File-action feedback stays with the drawer: download outcomes appear next
+  // to the download action, recoverable failures inside the confirmation, and
+  // only the successes that close the drawer reach the hosts.
+  const [downloadFeedback, setDownloadFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
+  const activeObjectRef = useRef(`${space.id}:${objectKey}`);
 
   const canManageSharing =
     space.role === "Manager" && space.visibility === "shared" && space.status !== "Archived";
@@ -141,8 +153,13 @@ export default function StorageSpaceObjectDetailsDrawer({
   });
 
   useEffect(() => {
+    activeObjectRef.current = `${space.id}:${objectKey}`;
+    setDownloading(false);
     setDeleteBusy(false);
     setPendingAction(null);
+    setDownloadFeedback(null);
+    setConfirmError(null);
+    setRestoreNotice(null);
   }, [objectKey, space.id]);
 
   const loadPreview = useCallback(
@@ -164,23 +181,30 @@ export default function StorageSpaceObjectDetailsDrawer({
 
   const handleDownload = async () => {
     if (downloading || isDeleted) return;
+    const activeObject = activeObjectRef.current;
     setDownloading(true);
-    onMessage(null);
+    setDownloadFeedback(null);
     try {
       const response = await downloadPortalStorageSpaceObject(accountId, space.id, objectKey);
       triggerBlobDownload(response.filename, response.blob);
-      onMessage(
-        t({
+      // A download finished after the drawer moved to another file must not
+      // announce itself on that other file.
+      if (activeObjectRef.current !== activeObject) return;
+      setDownloadFeedback({
+        tone: "success",
+        text: t({
           en: `${response.filename} downloaded.`,
           fr: `${response.filename} téléchargé.`,
           de: `${response.filename} heruntergeladen.`,
           zh: `已下载 ${response.filename}。`,
         }),
-      );
+      });
     } catch (error) {
       console.error(error);
-      onMessage(
-        extractApiError(
+      if (activeObjectRef.current !== activeObject) return;
+      setDownloadFeedback({
+        tone: "error",
+        text: extractApiError(
           error,
           t({
             en: "Unable to download this file.",
@@ -189,32 +213,39 @@ export default function StorageSpaceObjectDetailsDrawer({
             zh: "无法下载此文件。",
           }),
         ),
-      );
+      });
     } finally {
-      setDownloading(false);
+      if (activeObjectRef.current === activeObject) setDownloading(false);
     }
   };
 
   const confirmDelete = async () => {
     if (!canModify || isDeleted || deleteBusy) return;
+    const activeObject = activeObjectRef.current;
     setDeleteBusy(true);
+    setConfirmError(null);
     try {
       await deletePortalStorageSpaceObject(accountId, space.id, objectKey);
+      // The file left the list even when the drawer already moved on.
+      onRefreshObjects();
+      if (activeObjectRef.current !== activeObject) return;
       setPendingAction(null);
-      onMessage(
-        t({
+      onActionOutcome?.({
+        action: "delete",
+        message: t({
           en: `${resolvedName} removed from the file list.`,
           fr: `${resolvedName} retiré de la liste des fichiers.`,
           de: `${resolvedName} wurde aus der Dateiliste entfernt.`,
           zh: `已从文件列表移除 ${resolvedName}。`,
         }),
-      );
-      onRefreshObjects();
+      });
       onClose();
     } catch (error) {
       console.error(error);
-      setPendingAction(null);
-      onMessage(
+      if (activeObjectRef.current !== activeObject) return;
+      // A refused deletion is recoverable: keep the confirmation open and
+      // carry the error inside it instead of closing the flow.
+      setConfirmError(
         extractApiError(
           error,
           t({
@@ -232,25 +263,37 @@ export default function StorageSpaceObjectDetailsDrawer({
 
   const confirmRestore = async (version: PortalStorageObjectVersion) => {
     if (restoringVersionId) return;
+    const activeObject = activeObjectRef.current;
+    const closesDrawer = isDeleted;
     setRestoringVersionId(version.version_id);
+    setConfirmError(null);
     try {
       await restorePortalStorageSpaceObject(accountId, space.id, objectKey, version.version_id);
+      // The restored version is live even when the drawer already moved on.
+      onRefreshObjects();
+      if (activeObjectRef.current !== activeObject) return;
       setPendingAction(null);
       await refreshAfterRestore();
-      onRefreshObjects();
-      onMessage(
-        t({
-          en: "Version restored. It is now the current version.",
-          fr: "Version restaurée. Elle est maintenant la version actuelle.",
-          de: "Version wiederhergestellt. Sie ist jetzt die aktuelle Version.",
-          zh: "版本已恢复，并成为当前版本。",
-        }),
-      );
-      if (isDeleted) onClose();
+      const message = t({
+        en: "Version restored. It is now the current version.",
+        fr: "Version restaurée. Elle est maintenant la version actuelle.",
+        de: "Version wiederhergestellt. Sie ist jetzt die aktuelle Version.",
+        zh: "版本已恢复，并成为当前版本。",
+      });
+      if (closesDrawer) {
+        // Restoring empties the trash row: announce it at list level.
+        onActionOutcome?.({ action: "restore", message });
+        onClose();
+      } else {
+        // The drawer stays open on History: keep the confirmation there.
+        setRestoreNotice(message);
+      }
     } catch (error) {
       console.error(error);
-      setPendingAction(null);
-      onMessage(
+      if (activeObjectRef.current !== activeObject) return;
+      // A refused restoration is recoverable: keep the confirmation open and
+      // carry the error inside it instead of closing the flow.
+      setConfirmError(
         extractApiError(
           error,
           t({
@@ -296,6 +339,22 @@ export default function StorageSpaceObjectDetailsDrawer({
         })
       : null;
 
+  const statusNotice = isDeleted ? (
+    <PageBanner tone="warning">
+      {t({
+        en: "This file is in the trash. Review History to restore a version.",
+        fr: "Ce fichier est dans la corbeille. Consultez l’historique pour restaurer une version.",
+        de: "Diese Datei befindet sich im Papierkorb. Stellen Sie eine Version im Verlauf wieder her.",
+        zh: "此文件在回收站中。查看“历史记录”以恢复版本。",
+      })}
+    </PageBanner>
+  ) : detailError ? <PageBanner tone="warning">{detailError}</PageBanner> : null;
+  // Download feedback lives next to the download action instead of behind the
+  // drawer, where a host banner would be covered by the full-screen layout.
+  const downloadNotice = downloadFeedback ? (
+    <PageBanner tone={downloadFeedback.tone}>{downloadFeedback.text}</PageBanner>
+  ) : null;
+
   const tabs = useMemo(
     () => [
       { id: "preview", label: t({ en: "Preview", fr: "Aperçu", de: "Vorschau", zh: "预览" }) },
@@ -328,7 +387,10 @@ export default function StorageSpaceObjectDetailsDrawer({
                 id: "delete",
                 label: t({ en: "Delete", fr: "Supprimer", de: "Löschen", zh: "删除" }),
                 tone: "danger",
-                onSelect: () => setPendingAction({ type: "delete" }),
+                onSelect: () => {
+                  setConfirmError(null);
+                  setPendingAction({ type: "delete" });
+                },
               }]
             : []
         }
@@ -341,16 +403,12 @@ export default function StorageSpaceObjectDetailsDrawer({
           zh: "文件详情视图",
         })}
         notice={
-          isDeleted ? (
-            <PageBanner tone="warning">
-              {t({
-                en: "This file is in the trash. Review History to restore a version.",
-                fr: "Ce fichier est dans la corbeille. Consultez l’historique pour restaurer une version.",
-                de: "Diese Datei befindet sich im Papierkorb. Stellen Sie eine Version im Verlauf wieder her.",
-                zh: "此文件在回收站中。查看“历史记录”以恢复版本。",
-              })}
-            </PageBanner>
-          ) : detailError ? <PageBanner tone="warning">{detailError}</PageBanner> : null
+          statusNotice || downloadNotice ? (
+            <div className="space-y-2">
+              {statusNotice}
+              {downloadNotice}
+            </div>
+          ) : null
         }
         onClose={onClose}
         onTabChange={(view) => onViewChange(view as StorageSpaceObjectDetailsView)}
@@ -396,15 +454,23 @@ export default function StorageSpaceObjectDetailsDrawer({
             })}
           </PageBanner>
         ) : activeView === "history" ? (
-          <PortalObjectHistoryPanel
-            history={history}
-            loading={historyLoading}
-            error={historyError}
-            restoringVersionId={restoringVersionId}
-            onRetry={() => void loadHistory()}
-            onLoadMore={() => void loadHistory({ keyMarker: history?.next_key_marker, versionIdMarker: history?.next_version_id_marker }, true)}
-            onRestore={(version) => setPendingAction({ type: "restore", version })}
-          />
+          <>
+            {restoreNotice ? (
+              <PageBanner tone="success" className="mb-3">{restoreNotice}</PageBanner>
+            ) : null}
+            <PortalObjectHistoryPanel
+              history={history}
+              loading={historyLoading}
+              error={historyError}
+              restoringVersionId={restoringVersionId}
+              onRetry={() => void loadHistory()}
+              onLoadMore={() => void loadHistory({ keyMarker: history?.next_key_marker, versionIdMarker: history?.next_version_id_marker }, true)}
+              onRestore={(version) => {
+                setConfirmError(null);
+                setPendingAction({ type: "restore", version });
+              }}
+            />
+          </>
         ) : null}
 
         {activeView === "sharing" ? (
@@ -520,11 +586,15 @@ export default function StorageSpaceObjectDetailsDrawer({
           cancelLabel={t(cancelMessage)}
           closeLabel={t(closeMessage)}
           loading={deleteBusy}
+          error={confirmError}
           details={[
             { label: t({ en: "File", fr: "Fichier", de: "Datei", zh: "文件" }), value: resolvedName },
             { label: t({ en: "Path", fr: "Chemin", de: "Pfad", zh: "路径" }), value: resolvedKey, mono: true },
           ]}
-          onCancel={() => setPendingAction(null)}
+          onCancel={() => {
+            setConfirmError(null);
+            setPendingAction(null);
+          }}
           onConfirm={() => void confirmDelete()}
         />
       ) : null}
@@ -537,7 +607,11 @@ export default function StorageSpaceObjectDetailsDrawer({
           cancelLabel={t(cancelMessage)}
           closeLabel={t(closeMessage)}
           loading={restoringVersionId === pendingAction.version.version_id}
-          onCancel={() => setPendingAction(null)}
+          error={confirmError}
+          onCancel={() => {
+            setConfirmError(null);
+            setPendingAction(null);
+          }}
           onConfirm={() => void confirmRestore(pendingAction.version)}
         />
       ) : null}

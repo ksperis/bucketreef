@@ -16,6 +16,18 @@ export type StorageSpaceObjectDetailsView =
   | "sharing"
   | "details";
 
+/**
+ * Outcome a file action delegates to the details drawer hosts: the successes
+ * that close the drawer and must be announced at list level. Recoverable
+ * failures stay with the drawer — inside the confirmation for deletion and
+ * restoration, next to the download action for downloads — and are never
+ * propagated to the hosts.
+ */
+export type StorageSpaceObjectActionOutcome = {
+  action: "delete" | "restore";
+  message: string;
+};
+
 export function resolveStorageSpaceObjectDetailsView({
   initialTab,
   intent,

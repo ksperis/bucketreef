@@ -127,7 +127,11 @@ filters and mobile drawers; Escape dismisses a visible hint before its drawer.
 For object details, place previous/next object navigation and the loaded-list
 position in the title row beside Download/More and the close action. Bucket
 configuration drawers use the same header placement so navigation does not
-create a dedicated row above the content. Use
+create a dedicated row above the content. Report file-action feedback where the
+action was launched: keep download outcomes next to the Download action, keep a
+refused deletion or restoration retryable inside its confirmation, and delegate
+to the host only the successes that close the drawer, so the list can announce
+them without covering feedback behind the full-screen drawer. Use
 compact icon buttons with accessible labels and preserve keyboard access and
 disabled states at the list boundaries.
 

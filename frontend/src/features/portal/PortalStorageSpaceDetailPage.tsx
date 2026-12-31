@@ -536,6 +536,7 @@ function StorageSpaceDetail() {
           space={space}
           onClose={closeObjectDrawer}
           onCreatePublicLinkRequestHandled={clearObjectCreateLinkRequest}
+          onActionOutcome={(outcome) => setMessage(outcome.message)}
           onMessage={setMessage}
           onPublicLinkCreated={() => void loadAccessSummary()}
           onRefreshObjects={() => {

@@ -69,6 +69,7 @@ const baseProps = {
   objectKey: "reports/2026/report.csv",
   space,
   onClose: vi.fn(),
+  onActionOutcome: vi.fn(),
   onMessage: vi.fn(),
   onRefreshObjects: vi.fn(),
   onViewChange: vi.fn(),
@@ -316,5 +317,200 @@ describe("StorageSpaceObjectDetailsDrawer", () => {
 
     await act(async () => resolveStaleDetail(staleDetail));
     expect(screen.queryByText("stale preview")).not.toBeInTheDocument();
+  });
+
+  it("keeps a refused download inside the drawer next to its action", async () => {
+    mocks.downloadObject.mockRejectedValue(
+      Object.assign(new Error("Request failed with status code 503"), {
+        isApiError: true,
+        response: { status: 503, data: {} },
+      }),
+    );
+    render(<StorageSpaceObjectDetailsDrawer {...baseProps} />);
+    const drawer = await screen.findByRole("complementary", { name: "report.csv" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "Download" }));
+
+    const alert = await within(drawer).findByRole("alert");
+    expect(alert).toHaveTextContent("Unable to download this file.");
+    expect(baseProps.onMessage).not.toHaveBeenCalled();
+    expect(baseProps.onActionOutcome).not.toHaveBeenCalled();
+  });
+
+  it("announces a successful download inside the drawer", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:report");
+    URL.revokeObjectURL = vi.fn();
+    mocks.downloadObject.mockResolvedValue({
+      filename: "report.csv",
+      blob: new Blob(["id,value"], { type: "text/csv" }),
+    });
+    render(<StorageSpaceObjectDetailsDrawer {...baseProps} />);
+    const drawer = await screen.findByRole("complementary", { name: "report.csv" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "Download" }));
+
+    expect(await within(drawer).findByRole("status")).toHaveTextContent("report.csv downloaded.");
+    expect(baseProps.onMessage).not.toHaveBeenCalled();
+    expect(baseProps.onActionOutcome).not.toHaveBeenCalled();
+  });
+
+  it("keeps the delete confirmation open with the error, then closes it on success", async () => {
+    mocks.deleteObject.mockRejectedValueOnce(
+      Object.assign(new Error("Request failed with status code 403"), {
+        isApiError: true,
+        response: { status: 403, data: {} },
+      }),
+    );
+    render(<StorageSpaceObjectDetailsDrawer {...baseProps} />);
+    const drawer = await screen.findByRole("complementary", { name: "report.csv" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Delete this file?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete file" }));
+
+    // A refused deletion stays retryable inside the confirmation instead of
+    // closing the flow and hiding the error behind the drawer.
+    expect(await within(dialog).findByText("Unable to delete this file.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Delete this file?" })).toBeInTheDocument();
+    expect(baseProps.onClose).not.toHaveBeenCalled();
+
+    mocks.deleteObject.mockResolvedValueOnce(undefined);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete file" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Delete this file?" })).not.toBeInTheDocument(),
+    );
+    expect(baseProps.onClose).toHaveBeenCalledTimes(1);
+    expect(baseProps.onRefreshObjects).toHaveBeenCalledTimes(1);
+    expect(baseProps.onActionOutcome).toHaveBeenCalledWith({
+      action: "delete",
+      message: "report.csv removed from the file list.",
+    });
+    expect(baseProps.onMessage).not.toHaveBeenCalled();
+  });
+
+  function mockRestorableHistory() {
+    mocks.fetchVersions.mockResolvedValue({
+      key: "reports/2026/report.csv",
+      versioning_status: "Enabled",
+      can_restore: true,
+      versions: [
+        {
+          version_id: "v2",
+          is_latest: true,
+          is_delete_marker: false,
+          last_modified: "2026-08-02T10:00:00Z",
+          size: 24,
+        },
+        {
+          version_id: "v1",
+          is_latest: false,
+          is_delete_marker: false,
+          last_modified: "2026-08-01T10:00:00Z",
+          size: 20,
+        },
+      ],
+      is_truncated: false,
+      next_key_marker: null,
+      next_version_id_marker: null,
+    });
+  }
+
+  it("keeps the restore confirmation open on failure and confirms in place on success", async () => {
+    mockRestorableHistory();
+    mocks.restoreObject.mockRejectedValueOnce(
+      Object.assign(new Error("Request failed with status code 403"), {
+        isApiError: true,
+        response: { status: 403, data: {} },
+      }),
+    );
+    render(<StorageSpaceObjectDetailsDrawer {...baseProps} activeView="history" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Restore this version?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore version" }));
+
+    // A refused restoration stays retryable inside the confirmation.
+    expect(await within(dialog).findByText("Unable to restore this version.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Restore this version?" })).toBeInTheDocument();
+
+    mocks.restoreObject.mockResolvedValueOnce(undefined);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore version" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Restore this version?" })).not.toBeInTheDocument(),
+    );
+    // The drawer stays open on History: the success is confirmed where the
+    // action was launched, without reaching the hosts.
+    expect(await screen.findByText("Version restored. It is now the current version.")).toBeInTheDocument();
+    expect(baseProps.onClose).not.toHaveBeenCalled();
+    expect(baseProps.onActionOutcome).not.toHaveBeenCalled();
+  });
+
+  it("announces a restore that closes the drawer at list level", async () => {
+    mockRestorableHistory();
+    mocks.restoreObject.mockResolvedValueOnce(undefined);
+    render(<StorageSpaceObjectDetailsDrawer {...baseProps} activeView="history" isDeleted />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
+    const dialog = await screen.findByRole("dialog", { name: "Restore this version?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore version" }));
+
+    await waitFor(() => expect(baseProps.onClose).toHaveBeenCalledTimes(1));
+    expect(baseProps.onActionOutcome).toHaveBeenCalledWith({
+      action: "restore",
+      message: "Version restored. It is now the current version.",
+    });
+    expect(baseProps.onMessage).not.toHaveBeenCalled();
+  });
+
+  it("clears the download error when the drawer moves to another object", async () => {
+    mocks.downloadObject.mockRejectedValueOnce(
+      Object.assign(new Error("Request failed with status code 503"), {
+        isApiError: true,
+        response: { status: 503, data: {} },
+      }),
+    );
+    const view = render(<StorageSpaceObjectDetailsDrawer {...baseProps} />);
+    const drawer = await screen.findByRole("complementary", { name: "report.csv" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "Download" }));
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent(
+      "Unable to download this file.",
+    );
+
+    view.rerender(
+      <StorageSpaceObjectDetailsDrawer {...baseProps} objectKey="reports/2026/other.csv" />,
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText("Unable to download this file.")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("does not announce a finished download on the next object", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:report");
+    URL.revokeObjectURL = vi.fn();
+    let resolveDownload: (value: { filename: string; blob: Blob }) => void = () => undefined;
+    mocks.downloadObject.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveDownload = resolve;
+      }),
+    );
+    const view = render(<StorageSpaceObjectDetailsDrawer {...baseProps} />);
+    const drawer = await screen.findByRole("complementary", { name: "report.csv" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "Download" }));
+    view.rerender(
+      <StorageSpaceObjectDetailsDrawer {...baseProps} objectKey="reports/2026/other.csv" />,
+    );
+
+    await act(async () =>
+      resolveDownload({ filename: "report.csv", blob: new Blob(["id,value"]) }),
+    );
+    expect(screen.queryByText("report.csv downloaded.")).not.toBeInTheDocument();
+    expect(baseProps.onMessage).not.toHaveBeenCalled();
   });
 });
