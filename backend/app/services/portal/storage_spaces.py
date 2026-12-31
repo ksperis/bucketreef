@@ -16,6 +16,7 @@ from app.core.db_transactions import (
 from app.db import (
     PortalExternalAccessCredential,
     PortalPublicLink as DBPortalPublicLink,
+    PortalStorageSpaceCreationIntent,
     PortalStorageSpaceGrant,
     PortalStorageSpaceMetadata,
     S3Account,
@@ -42,6 +43,8 @@ from app.services.portal.exceptions import (
     PortalStorageSpaceNotEmpty,
 )
 from app.services.rgw_admin import RGWAdminError
+from app.utils.rgw_identifiers import rgw_tenant_or_default
+from app.utils.s3_errors import matches_s3_error
 from app.utils.time import utcnow
 from app.utils.usage_stats import extract_usage_stats
 
@@ -105,6 +108,7 @@ class PortalStorageSpacesMixin:
             share_scope=share_scope,
             initial_shares=initial_shares,
         )
+        self._recover_pending_storage_space_creation_intents(user, access)
         bucket_name, origin, name_editable = self._storage_space_creation_target(
             user,
             access,
@@ -115,9 +119,26 @@ class PortalStorageSpacesMixin:
         bucket_created = False
         account_id = int(access.account.id)
         user_id = int(user.id)
+        self._record_storage_space_creation_intent(
+            account_id,
+            user_id,
+            bucket_name,
+            self._storage_space_creation_request_snapshot(
+                name=name,
+                naming_mode=naming_mode,
+                visibility=visibility,
+                share_scope=share_scope,
+                account_member_role=account_member_role,
+                initial_shares=validated_initial_shares,
+                description=description,
+                project_key=project_key,
+                dataset_label=dataset_label,
+            ),
+        )
         try:
             self.create_bucket(user, access, bucket_name, portal_settings=portal_settings)
             bucket_created = True
+            self._confirm_storage_space_creation_step(account_id, bucket_name, "bucket_created")
             self.sync_storage_space_server_access_logging(
                 access.account,
                 bucket_name,
@@ -138,18 +159,31 @@ class PortalStorageSpacesMixin:
                 name_editable=name_editable,
                 initial_shares=validated_initial_shares,
             )
+            self._confirm_storage_space_creation_step(
+                account_id,
+                bucket_name,
+                "metadata_id",
+                int(metadata.id),
+            )
             try:
                 self._sync_storage_space_access_projection(access.account, metadata)
             except Exception:
                 self._remove_storage_space_metadata(int(metadata.id))
                 raise
-        except Exception:
+            self._confirm_storage_space_creation_step(account_id, bucket_name, "projection_confirmed")
+            self._complete_storage_space_creation_intent(account_id, bucket_name)
+        except Exception as exc:
             self.db.rollback()
             if bucket_created:
-                try:
-                    self.delete_bucket(user, access, bucket_name, use_root=True)
-                except Exception as cleanup_exc:
-                    logger.warning("Unable to delete failed Portal Storage Space bucket %s: %s", bucket_name, cleanup_exc)
+                self._cleanup_failed_storage_space_creation(user, access, account_id, bucket_name)
+            elif matches_s3_error(
+                exc,
+                codes={"BucketAlreadyExists", "BucketAlreadyOwnedByYou"},
+            ):
+                # The bucket demonstrably pre-dated this attempt, so no
+                # partial state of ours needs recovery: same principle as
+                # the migration probe preparation.
+                self._finish_storage_space_creation_journal(account_id, bucket_name)
             raise
         storage_space = self.get_storage_space(user, access, bucket_name)
         if storage_space is None:
@@ -228,6 +262,279 @@ class PortalStorageSpacesMixin:
             )
 
         run_replayable_db_unit(self.db, remove_once)
+
+    def _storage_space_creation_request_snapshot(
+        self,
+        *,
+        name: str,
+        naming_mode: PortalStorageSpaceNamingMode,
+        visibility: PortalStorageSpaceVisibility,
+        share_scope: PortalStorageSpaceShareScope,
+        account_member_role: Optional[PortalStorageSpaceAccountMemberRole],
+        initial_shares: list[PortalStorageSpaceInitialShare],
+        description: Optional[str],
+        project_key: Optional[str],
+        dataset_label: Optional[str],
+    ) -> dict[str, Any]:
+        # Secret-free snapshot of the creation request: the remote identity is
+        # rebuilt from the account at recovery time, never read back from here.
+        return {
+            "name": name,
+            "naming_mode": naming_mode,
+            "visibility": visibility,
+            "share_scope": share_scope,
+            "account_member_role": account_member_role,
+            "description": description,
+            "project_key": project_key,
+            "dataset_label": dataset_label,
+            "initial_shares": [
+                {"user_id": int(share.user_id), "role": str(share.role)}
+                for share in initial_shares
+            ],
+        }
+
+    def _record_storage_space_creation_intent(
+        self,
+        account_id: int,
+        user_id: int,
+        bucket_name: str,
+        request: dict[str, Any],
+    ) -> None:
+        def record_once(write_db) -> None:
+            intent = write_db.scalar(
+                select(PortalStorageSpaceCreationIntent).where(
+                    PortalStorageSpaceCreationIntent.account_id == account_id,
+                    PortalStorageSpaceCreationIntent.bucket_name == bucket_name,
+                )
+            )
+            now = utcnow()
+            if intent is None:
+                write_db.add(
+                    PortalStorageSpaceCreationIntent(
+                        account_id=account_id,
+                        created_by_user_id=user_id,
+                        bucket_name=bucket_name,
+                        request=request,
+                        steps={},
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+            else:
+                intent.request = request
+                intent.steps = {}
+                intent.cleanup_error = None
+                intent.updated_at = now
+
+        run_replayable_db_unit(self.db, record_once)
+
+    def _confirm_storage_space_creation_step(
+        self,
+        account_id: int,
+        bucket_name: str,
+        step: str,
+        value: Any = True,
+    ) -> None:
+        def confirm_once(write_db) -> None:
+            intent = write_db.scalar(
+                select(PortalStorageSpaceCreationIntent).where(
+                    PortalStorageSpaceCreationIntent.account_id == account_id,
+                    PortalStorageSpaceCreationIntent.bucket_name == bucket_name,
+                )
+            )
+            if intent is None:  # pragma: no cover - defensive consistency check
+                raise PortalOperationError(
+                    "Storage Space creation journal entry is missing during confirmation."
+                )
+            intent.steps = {**(intent.steps or {}), step: value}
+            intent.updated_at = utcnow()
+
+        run_replayable_db_unit(self.db, confirm_once)
+
+    def _complete_storage_space_creation_intent(
+        self,
+        account_id: int,
+        bucket_name: str,
+    ) -> None:
+        def complete_once(write_db) -> None:
+            write_db.execute(
+                delete(PortalStorageSpaceCreationIntent).where(
+                    PortalStorageSpaceCreationIntent.account_id == account_id,
+                    PortalStorageSpaceCreationIntent.bucket_name == bucket_name,
+                )
+            )
+
+        run_replayable_db_unit(self.db, complete_once)
+
+    def _mark_storage_space_creation_cleanup_error(
+        self,
+        account_id: int,
+        bucket_name: str,
+        message: str,
+    ) -> None:
+        def mark_once(write_db) -> None:
+            intent = write_db.scalar(
+                select(PortalStorageSpaceCreationIntent).where(
+                    PortalStorageSpaceCreationIntent.account_id == account_id,
+                    PortalStorageSpaceCreationIntent.bucket_name == bucket_name,
+                )
+            )
+            if intent is None:  # pragma: no cover - defensive consistency check
+                return
+            intent.cleanup_error = message
+            intent.updated_at = utcnow()
+
+        run_replayable_db_unit(self.db, mark_once)
+
+    def _cleanup_failed_storage_space_creation(
+        self,
+        user: User,
+        access: "AccountAccess",
+        account_id: int,
+        bucket_name: str,
+    ) -> None:
+        try:
+            self.delete_bucket(user, access, bucket_name, use_root=True)
+        except Exception as cleanup_exc:
+            if matches_s3_error(cleanup_exc, codes={"NoSuchBucket", "NoBucket"}):
+                self._finish_storage_space_creation_journal(account_id, bucket_name)
+                return
+            logger.warning(
+                "Unable to delete failed Portal Storage Space bucket %s: %s",
+                bucket_name,
+                cleanup_exc,
+            )
+            self._mark_storage_space_creation_cleanup_error(
+                account_id,
+                bucket_name,
+                str(cleanup_exc),
+            )
+            return
+        self._finish_storage_space_creation_journal(account_id, bucket_name)
+
+    def _finish_storage_space_creation_journal(
+        self,
+        account_id: int,
+        bucket_name: str,
+    ) -> None:
+        try:
+            self._complete_storage_space_creation_intent(account_id, bucket_name)
+        except Exception as journal_exc:  # pragma: no cover - defensive
+            # The recovery path reconciles a stale journal entry on the next
+            # creation attempt, so a journal write failure must not mask the
+            # original creation error.
+            logger.warning(
+                "Unable to finalize the Storage Space creation journal for %s: %s",
+                bucket_name,
+                journal_exc,
+            )
+
+    def _probe_storage_space_bucket_exists(
+        self,
+        account: S3Account,
+        bucket_name: str,
+    ) -> bool:
+        rgw_admin = self._runtime_read_for_account(account)
+        tenant = rgw_tenant_or_default(account.rgw_tenant)
+        try:
+            info = rgw_admin.get_bucket_info(
+                bucket_name,
+                allow_not_found=True,
+                uid=account.rgw_user_uid,
+                **({"tenant": tenant} if tenant else {}),
+            )
+        except RGWAdminError as exc:
+            raise PortalOperationError(
+                f"Unable to establish whether Storage Space bucket '{bucket_name}' "
+                f"still exists: {exc}"
+            ) from exc
+        return info is not None
+
+    def _recover_pending_storage_space_creation_intents(
+        self,
+        user: User,
+        access: "AccountAccess",
+    ) -> None:
+        intents = list(
+            self.db.execute(
+                select(PortalStorageSpaceCreationIntent)
+                .where(PortalStorageSpaceCreationIntent.account_id == access.account.id)
+                .order_by(PortalStorageSpaceCreationIntent.id)
+            ).scalars()
+        )
+        for intent in intents:
+            self._recover_storage_space_creation_intent(user, access, intent)
+
+    def _recover_storage_space_creation_intent(
+        self,
+        user: User,
+        access: "AccountAccess",
+        intent: PortalStorageSpaceCreationIntent,
+    ) -> None:
+        account = access.account
+        account_id = int(account.id)
+        steps = dict(intent.steps or {})
+        bucket_name = intent.bucket_name
+        if steps.get("projection_confirmed") is True:
+            # The space is fully materialised; only the stale journal entry remains.
+            self._complete_storage_space_creation_intent(account_id, bucket_name)
+            return
+        metadata_id = steps.get("metadata_id")
+        if metadata_id is not None:
+            # A scoped SELECT rather than Session.get: the caller session may
+            # still hold the expired pre-compensation instance of this row in
+            # its identity map, and Session.get would mark it deleted and
+            # block the isolated SQLite writer below.
+            metadata = self.db.scalar(
+                select(PortalStorageSpaceMetadata).where(
+                    PortalStorageSpaceMetadata.id == int(metadata_id),
+                    PortalStorageSpaceMetadata.account_id == account_id,
+                    PortalStorageSpaceMetadata.bucket_name == bucket_name,
+                )
+            )
+            if metadata is not None:
+                # The bucket and metadata committed but the IAM projection
+                # never confirmed: complete it instead of publishing an
+                # incomplete space or destroying a working bucket.
+                try:
+                    self._sync_storage_space_access_projection(account, metadata)
+                except Exception as exc:
+                    raise PortalOperationError(
+                        f"Unable to recover the interrupted Storage Space creation "
+                        f"for '{bucket_name}': {exc}"
+                    ) from exc
+                self._complete_storage_space_creation_intent(account_id, bucket_name)
+                return
+            # The metadata row disappeared in the meantime; the confirmed
+            # bucket below still needs removal.
+        if steps.get("bucket_created") is not True:
+            # Creation was never confirmed: the bucket may pre-date this
+            # intent, so removing it requires operator verification.
+            if self._probe_storage_space_bucket_exists(account, bucket_name):
+                message = (
+                    f"Creation of Storage Space bucket '{bucket_name}' was not "
+                    "confirmed and the bucket exists. Verify its ownership, "
+                    "remove it, then retry."
+                )
+                self._mark_storage_space_creation_cleanup_error(account_id, bucket_name, message)
+                raise PortalOperationError(message)
+            self._complete_storage_space_creation_intent(account_id, bucket_name)
+            return
+        # The bucket creation was confirmed but the space never published:
+        # this account created it, so removal is safe.
+        try:
+            self.delete_bucket(user, access, bucket_name, use_root=True)
+        except Exception as exc:
+            if matches_s3_error(exc, codes={"NoSuchBucket", "NoBucket"}):
+                self._complete_storage_space_creation_intent(account_id, bucket_name)
+                return
+            message = (
+                f"Unable to remove the interrupted Storage Space bucket "
+                f"'{bucket_name}': {exc}"
+            )
+            self._mark_storage_space_creation_cleanup_error(account_id, bucket_name, message)
+            raise PortalOperationError(message) from exc
+        self._complete_storage_space_creation_intent(account_id, bucket_name)
 
     def _validate_storage_space_creation_access(
         self,

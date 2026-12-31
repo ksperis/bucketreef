@@ -141,6 +141,7 @@ DOMAINS = (
         (
             "portal_storage_space_metadata",
             "portal_storage_space_grants",
+            "portal_storage_space_creation_intents",
             "portal_public_links",
             "portal_external_access_credentials",
             "portal_iam_revocations",

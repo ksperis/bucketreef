@@ -29,6 +29,17 @@ erDiagram
         datetime created_at "NN"
         datetime updated_at "NN"
     }
+    portal_storage_space_creation_intents {
+        integer id PK "NN"
+        integer account_id FK "NN"
+        integer created_by_user_id "NN"
+        varchar bucket_name "NN"
+        json request "NN"
+        json steps "NN"
+        text cleanup_error
+        datetime created_at "NN"
+        datetime updated_at "NN"
+    }
     portal_public_links {
         integer id PK "NN"
         varchar token UK "NN"
@@ -102,6 +113,7 @@ erDiagram
     portal_storage_space_grants }o--|| portal_storage_space_metadata : "storage_space_metadata_id to id; ON DELETE CASCADE"
     portal_storage_space_grants }o--|| users : "user_id to id; ON DELETE CASCADE"
     portal_storage_space_grants }o--o| users : "created_by_user_id to id; ON DELETE SET NULL"
+    portal_storage_space_creation_intents }o--|| s3_accounts : "account_id to id; ON DELETE CASCADE"
     portal_public_links }o--|| s3_accounts : "account_id to id; ON DELETE CASCADE"
     portal_public_links }o--o| users : "created_by_user_id to id; ON DELETE SET NULL"
     portal_external_access_credentials }o--|| s3_accounts : "account_id to id; ON DELETE CASCADE"

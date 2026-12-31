@@ -3,7 +3,7 @@
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -96,6 +96,44 @@ class PortalStorageSpaceGrant(Base):
 
     storage_space = relationship("PortalStorageSpaceMetadata", back_populates="grants")
     user = relationship("User", foreign_keys=[user_id])
+
+
+class PortalStorageSpaceCreationIntent(Base):
+    """Durable recovery journal for an interrupted Storage Space creation.
+
+    The intent is written before the first remote effect and each step is
+    confirmed afterwards, so a crash can never leave an untraceable bucket:
+    the next creation attempt for the account recovers the pending intents
+    first. No credential is ever stored here; the remote identity is rebuilt
+    from the account at recovery time. ``created_by_user_id`` intentionally
+    carries no foreign key so recovery survives UI-user deletion, like
+    ``portal_iam_revocations``.
+    """
+
+    __tablename__ = "portal_storage_space_creation_intents"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "bucket_name",
+            name="uq_portal_storage_space_creation_intent_account_bucket",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(
+        Integer,
+        ForeignKey("s3_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_by_user_id = Column(Integer, nullable=False)
+    bucket_name = Column(String, nullable=False)
+    # Secret-free snapshot of the creation request, for operator visibility.
+    request = Column(JSON, nullable=False)
+    # Confirmed steps: bucket_created, metadata_id, projection_confirmed.
+    steps = Column(JSON, nullable=False)
+    cleanup_error = Column(Text, nullable=True)
+    created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
+    updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class PortalPublicLink(Base):

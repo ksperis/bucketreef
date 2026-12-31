@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0314_portal_storage_space_creation_intents",
     "0313_private_connection_tag_owner",
     "0312_bucket_usage_stats_64bit_volumes",
     "0311_drop_constraint_duplicate_indexes",

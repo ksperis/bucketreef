@@ -72,6 +72,7 @@ from .portal import (
     PortalExternalAccessCredential,
     PortalIAMRevocation,
     PortalPublicLink,
+    PortalStorageSpaceCreationIntent,
     PortalStorageSpaceGrant,
     PortalStorageSpaceMetadata,
 )
@@ -157,6 +158,7 @@ __all__ = [
     "BucketUsageStatsSnapshot",
     "PortalStorageSpaceMetadata",
     "PortalStorageSpaceGrant",
+    "PortalStorageSpaceCreationIntent",
     "PortalPublicLink",
     "PortalExternalAccessCredential",
     "PortalIAMRevocation",
