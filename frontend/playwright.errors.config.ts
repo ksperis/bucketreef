@@ -5,7 +5,9 @@ export default defineConfig({
   testMatch: "errorPagesVisualQa.spec.ts",
   workers: 1,
   timeout: 30_000,
-  reporter: "list",
+  reporter: process.env.CI
+    ? [["list"], ["junit", { outputFile: "../gl-test-reports/frontend-errors-junit.xml" }]]
+    : "list",
   use: {
     baseURL: "http://127.0.0.1:14377",
     viewport: { width: 1487, height: 1058 },

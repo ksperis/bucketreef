@@ -272,12 +272,14 @@ frontend-browser-e2e:
     expire_in: 1 week
     paths:
     - gl-test-reports/frontend-browser-e2e-junit.xml
+    - gl-test-reports/frontend-errors-junit.xml
     - gl-test-reports/frontend-transfer-policy-junit.xml
     - frontend/playwright-report/
     - frontend/test-results/
     reports:
       junit:
       - gl-test-reports/frontend-browser-e2e-junit.xml
+      - gl-test-reports/frontend-errors-junit.xml
       - gl-test-reports/frontend-transfer-policy-junit.xml
 frontend-demo:
   stage: test

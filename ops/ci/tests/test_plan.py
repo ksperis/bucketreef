@@ -26,6 +26,8 @@ from required import check
     ("frontend/package-lock.json", {"frontend-audit", "frontend-vuln-scan", "build-backend", "build-frontend"}, {"ceph-functional-tests"}),
     ("ops/cloudflare/package-lock.json", {"docs-build", "docs-screenshots", "frontend-audit"}, {"build-backend"}),
     ("frontend/scripts/docs-screenshots/check.mjs", {"docs-build", "frontend-quality"}, {"build-backend"}),
+    ("frontend/scripts/docs-screenshots/errorPagesVisualQa.spec.ts", {"docs-build", "docs-screenshots", "frontend-quality", "frontend-browser-e2e"}, {"backend-tests", "build-backend"}),
+    ("frontend/playwright.errors.config.ts", {"frontend-quality", "frontend-browser-e2e"}, {"backend-tests", "build-scheduler", "ceph-functional-tests"}),
     ("backend/tests/test_example.py", {"backend-tests"}, {"backend-security-contract", "backend-postgresql-tests", "backend-deadcode", "ceph-functional-tests"}),
     ("backend/tests_postgresql/test_example.py", {"backend-postgresql-tests"}, {"backend-tests", "backend-security-contract", "backend-deadcode", "ceph-functional-tests"}),
     ("backend/app/services/rgw_iam.py", {"backend-tests", "frontend-browser-e2e", "build-backend"}, {"ceph-functional-tests"}),

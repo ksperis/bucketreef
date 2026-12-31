@@ -1,7 +1,7 @@
 import { buildBaseRules, GENERAL_SETTINGS } from "./fixtures/base";
 import { multisiteRules } from "./fixtures/multisite";
 import type { DocScreenshotScenario, LocalStorageSeed, MockRule } from "./types";
-import { adminUser, storageOpsAdminUser, storageUser, superAdminUser } from "./fixtures/users";
+import { adminUser, organizationDelegateUser, storageOpsAdminUser, storageUser, superAdminUser } from "./fixtures/users";
 import { DEFAULT_MANAGER_FEATURE_POLICIES } from "../../src/api/featurePolicies";
 
 function baseStorage(): LocalStorageSeed {
@@ -304,6 +304,85 @@ const storageOpsEnabledGeneralSettingsRule: MockRule = {
     ...GENERAL_SETTINGS,
     storage_ops_enabled: true,
   },
+};
+
+const organizationsEnabledGeneralSettingsRule: MockRule = {
+  id: "settings-general-organizations-enabled",
+  path: /^\/settings\/general$/,
+  body: {
+    ...GENERAL_SETTINGS,
+    organizations_enabled: true,
+  },
+};
+
+const delegatedOrganization = {
+  id: 42,
+  name: "Helios Operations",
+  description: "Delegated operations for the Helios tenant",
+  is_active: true,
+};
+
+const organizationWorkspaceRules: MockRule[] = [
+  {
+    id: "settings-runtime-surfaces-with-organization",
+    path: /^\/settings\/runtime-surfaces$/,
+    body: {
+      admin: true,
+      ceph_admin: true,
+      storage_ops: true,
+      manager: true,
+      portal: true,
+      browser: true,
+      organization: true,
+    },
+  },
+  {
+    id: "workspace-access-with-organization",
+    path: /^\/me\/workspace-access$/,
+    body: {
+      admin: { available: false, context_count: 0 },
+      ceph_admin: { available: false, context_count: 0 },
+      storage_ops: { available: false, context_count: 0 },
+      manager: { available: false, context_count: 0 },
+      browser: { available: false, context_count: 0 },
+      portal: { available: false, context_count: 0 },
+      organization: { available: true, context_count: 1 },
+      default_workspace: "organization",
+    },
+  },
+  {
+    id: "delegated-organizations",
+    method: "GET",
+    path: /^\/organizations$/,
+    body: [delegatedOrganization],
+  },
+  {
+    id: "delegated-organization-detail",
+    method: "GET",
+    path: /^\/organizations\/42$/,
+    body: {
+      ...delegatedOrganization,
+      allocations: [],
+      user_count: 0,
+      active_user_count: 0,
+      group_count: 0,
+      membership_count: 0,
+      can_provision_accounts: false,
+      can_provision_s3_users: false,
+    },
+  },
+];
+
+/**
+ * Error-page qualification fixture: a delegated actor with exactly one
+ * organization. Kept outside the docs screenshot scenario catalog because
+ * the suite is browser qualification, not a documentation capture.
+ */
+export const organizationErrorScenario = {
+  id: "workspace-organization",
+  user: organizationDelegateUser,
+  storage: {},
+  mockRules: withBaseRules(organizationsEnabledGeneralSettingsRule, ...organizationWorkspaceRules),
 };
 
 const costEnabledGeneralSettingsRule: MockRule = {

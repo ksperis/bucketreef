@@ -162,7 +162,9 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
         elif path.startswith("doc/") or path == "README.md":
             add(DOCS, path)
         elif path.startswith("frontend/scripts/docs-screenshots/") or path.startswith("frontend/playwright.docs"):
-            add(DOCS | FRONTEND, path)
+            # The docs-screenshots fixtures also feed the error-page suite
+            # qualified by frontend-browser-e2e.
+            add(DOCS | FRONTEND | {"frontend-browser-e2e"}, path)
         elif (path == "frontend/vitest.config.ts"
               or path.startswith("frontend/src/test/")
               or (path.startswith("frontend/src/") and re.search(r"\.test\.(?:ts|tsx)$", path))):

@@ -244,3 +244,12 @@ export const storageUser = fixtureUser({
     browserS3UserDetails: [{ id: 904, name: "storage-user-helios", browser_mode: "personal_key" }],
   }),
 });
+
+/** Delegated actor whose only granted surface is one organization workspace. */
+export const organizationDelegateUser = fixtureUser({
+  id: 4,
+  email: "organization.delegate@example.com",
+  full_name: "Organization Delegate",
+  role: "ui_user",
+  ui_language: "en",
+});

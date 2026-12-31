@@ -57,8 +57,10 @@ the explanation and recovery action before the illustration.
 ## Validation
 
 From `frontend/`, run `npm run test:errors` for fixture-backed browser coverage
-of both themes, full-page and six workspace 404s, mobile layout, diagnostics,
-and session bootstrap recovery. Screenshots are saved in `test-results/`.
+of both themes, full-page and seven workspace 404s including the delegated
+Organization workspace, mobile layout, diagnostics, and session bootstrap
+recovery. The CI browser qualification runs this suite inside
+`frontend-browser-e2e`. Screenshots are saved in `test-results/`.
 These fixtures verify frontend behavior, not live Ceph/S3 authorization.
 
 Unit tests cover classification, safe diagnostics, accessibility, throttling,
