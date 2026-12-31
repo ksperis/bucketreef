@@ -93,12 +93,7 @@ def projects(connection_id: str, db: Session = Depends(get_db), user: User = Dep
 
 @router.get("/connections/{connection_id}/projects/{project_id}/access", response_model=OpenStackProjectAccessRead)
 def project_access(connection_id: str, project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_account_user), session=Depends(ui_session)):
-    access = OpenStackService(db).project_access(user, session.id, connection_id, project_id)
-    return {
-        "targets": access["targets"],
-        "access_keys": [key["access"] for key in access["credentials"]],
-        "selected_access_key": access["selected_access_key"],
-    }
+    return OpenStackService(db).project_access(user, session.id, connection_id, project_id)
 
 
 @router.post(

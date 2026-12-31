@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select, tuple_
@@ -21,7 +22,14 @@ from app.models.execution_context import (
 from app.models.openstack import (
     OpenStackAuthenticate,
     OpenStackCloudWrite,
+    OpenStackConnectionRead,
     OpenStackPrivateConnectionCreate,
+    OpenStackProjectAccessRead,
+    OpenStackProjectOptionRead,
+    OpenStackProjectOptionWarning,
+    OpenStackProjectOptionsRead,
+    OpenStackProjectRead,
+    OpenStackTargetRead,
 )
 from app.models.s3_connection import S3Connection, S3ConnectionCreate
 from app.services.access_context_contracts import AccountCapabilities
@@ -81,6 +89,63 @@ class _ActiveOpenStackProject:
     endpoint: StorageEndpoint | None
 
 
+@dataclass(frozen=True)
+class _ProjectTarget:
+    """One catalog S3 target with its managed-endpoint annotation."""
+
+    target_id: str
+    region_id: str
+    interface: Literal["public", "internal"]
+    service_type: str
+    service_name: str | None
+    endpoint_url: str
+    storage_endpoint_id: int | None
+    storage_endpoint_name: str | None
+    allowed: bool
+
+
+@dataclass(frozen=True)
+class _ProjectCredential:
+    """One EC2 credential of the selected project; the secret stays internal."""
+
+    access: str
+    secret: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class _ProjectAccess:
+    """Internal projection of one project's current S3 access details."""
+
+    project_id: str
+    project_name: str
+    targets: tuple[_ProjectTarget, ...]
+    credentials: tuple[_ProjectCredential, ...]
+    selected_access_key: str | None
+
+
+def _project_access_read(access: _ProjectAccess) -> OpenStackProjectAccessRead:
+    """The single public projection of the internal access details."""
+    return OpenStackProjectAccessRead(
+        targets=[
+            OpenStackTargetRead(
+                target_id=target.target_id,
+                region_id=target.region_id,
+                interface=target.interface,
+                service_type=target.service_type,
+                service_name=target.service_name,
+                endpoint_url=target.endpoint_url,
+                storage_endpoint_id=target.storage_endpoint_id,
+                storage_endpoint_name=target.storage_endpoint_name,
+                allowed=target.allowed,
+            )
+            for target in access.targets
+        ],
+        access_keys=[credential.access for credential in access.credentials],
+        selected_access_key=access.selected_access_key,
+    )
+
+
 class OpenStackService:
     def __init__(self, db: Session):
         self.db = db
@@ -98,7 +163,7 @@ class OpenStackService:
             return []
         return list(self.db.scalars(admitted_openstack_clouds(user.id).order_by(OpenStackCloud.name)))
 
-    def user_connections(self, user: User, auth_id: str) -> list[dict]:
+    def user_connections(self, user: User, auth_id: str) -> list[OpenStackConnectionRead]:
         active_sessions = {
             session.connection_id: session
             for session in self._active_sessions(user, auth_id, cleanup_expired=True)
@@ -115,7 +180,7 @@ class OpenStackService:
             except OpenStackError:
                 active_sessions.clear()
         return [
-            self._connection_payload(row, active_sessions.get(row.id))
+            self._connection_read_model(row, active_sessions.get(row.id))
             for row in rows
         ]
 
@@ -421,18 +486,26 @@ class OpenStackService:
             raise OpenStackError("connection_not_found", "OpenStack connection not found", 404)
         return connection
 
-    def connection_read(self, connection: OpenStackConnection, user: User, auth_id: str) -> dict:
+    def connection_read(self, connection: OpenStackConnection, user: User, auth_id: str) -> OpenStackConnectionRead:
         try:
             session = self._session(user, auth_id, connection)
         except OpenStackError:
             session = None
-        return self._connection_payload(connection, session)
+        return self._connection_read_model(connection, session)
 
-    def _connection_payload(self, connection: OpenStackConnection, session: OpenStackSession | None) -> dict:
+    def _connection_read_model(
+        self, connection: OpenStackConnection, session: OpenStackSession | None,
+    ) -> OpenStackConnectionRead:
         connected = self._session_is_active(session, connection.cloud.config_version, utcnow())
-        return dict(id=connection.id, cloud_id=connection.cloud_id, cloud_name=connection.cloud.name,
-                    display_name=connection.display_name, keystone_user_id=connection.keystone_user_id,
-                    connected=connected, expires_at=session.expires_at if connected else None)
+        return OpenStackConnectionRead(
+            id=connection.id,
+            cloud_id=connection.cloud_id,
+            cloud_name=connection.cloud.name,
+            display_name=connection.display_name,
+            keystone_user_id=connection.keystone_user_id,
+            connected=connected,
+            expires_at=session.expires_at if connected else None,
+        )
 
     def _managed_endpoints(self, endpoint_urls: set[str]) -> dict[str, StorageEndpoint]:
         canonical_urls = {}
@@ -458,27 +531,43 @@ class OpenStackService:
     def _endpoint_allowed(cloud: OpenStackCloud, endpoint: StorageEndpoint | None) -> bool:
         return not cloud.managed_endpoints_only or endpoint is not None
 
-    def _annotate_targets(self, cloud: OpenStackCloud, targets: list[dict]) -> list[dict]:
+    def _project_targets(
+        self, cloud: OpenStackCloud, targets: list[dict],
+    ) -> tuple[_ProjectTarget, ...]:
         endpoints = self._managed_endpoints({target["endpoint_url"] for target in targets})
         annotated = []
         for target in targets:
             endpoint = endpoints.get(target["endpoint_url"])
-            annotated.append({
-                **target,
-                "storage_endpoint_id": endpoint.id if endpoint is not None else None,
-                "storage_endpoint_name": endpoint.name if endpoint is not None else None,
-                "allowed": self._endpoint_allowed(cloud, endpoint),
-            })
-        return annotated
+            annotated.append(_ProjectTarget(
+                target_id=target["target_id"],
+                region_id=target["region_id"],
+                interface=target["interface"],
+                service_type=target["service_type"],
+                service_name=target["service_name"],
+                endpoint_url=target["endpoint_url"],
+                storage_endpoint_id=endpoint.id if endpoint is not None else None,
+                storage_endpoint_name=endpoint.name if endpoint is not None else None,
+                allowed=self._endpoint_allowed(cloud, endpoint),
+            ))
+        return tuple(annotated)
 
-    def project_access(self, user: User, auth_id: str, connection_id: str, project_id: str) -> dict:
-        """Resolve the selected project's current S3 catalog targets and EC2 credentials."""
+    def project_access(
+        self, user: User, auth_id: str, connection_id: str, project_id: str,
+    ) -> OpenStackProjectAccessRead:
+        """Public projection of the selected project's S3 targets and access keys."""
+        return _project_access_read(
+            self._typed_project_access(user, auth_id, connection_id, project_id)
+        )
+
+    def _typed_project_access(
+        self, user: User, auth_id: str, connection_id: str, project_id: str,
+    ) -> _ProjectAccess:
         snapshot = self._snapshot_session_for_io(user, auth_id, connection_id)
         return self._project_access_for_snapshot(snapshot, auth_id, project_id)
 
     def _project_access_for_snapshot(
         self, snapshot: _OpenStackSessionSnapshot, auth_id: str, project_id: str,
-    ) -> dict:
+    ) -> _ProjectAccess:
         client = KeystoneClient(snapshot.auth_url)
         projects = client.projects(snapshot.token)
         project = next((item for item in projects if item["id"] == project_id), None)
@@ -494,7 +583,15 @@ class OpenStackService:
             project_id,
         )
         _current_user, connection, _session = self._revalidate_session_snapshot(snapshot, auth_id)
-        available_access_keys = {credential["access"] for credential in access["credentials"]}
+        credentials = tuple(
+            _ProjectCredential(
+                access=str(credential["access"]),
+                secret=str(credential["secret"]),
+                expires_at=credential["expires_at"],
+            )
+            for credential in access["credentials"]
+        )
+        available_access_keys = {credential.access for credential in credentials}
         selected_credential = self.db.scalar(
             select(OpenStackProjectCredential)
             .join(OpenStackProjectContext, OpenStackProjectCredential.context_id == OpenStackProjectContext.id)
@@ -507,42 +604,43 @@ class OpenStackService:
             )
             .order_by(OpenStackProjectCredential.validated_at.desc(), OpenStackProjectCredential.id.desc())
         )
-        result = {
-            "project": project,
-            "targets": self._annotate_targets(connection.cloud, access["targets"]),
-            "credentials": access["credentials"],
-            "selected_access_key": (
+        result = _ProjectAccess(
+            project_id=project_id,
+            project_name=str(project["name"]),
+            targets=self._project_targets(connection.cloud, access["targets"]),
+            credentials=credentials,
+            selected_access_key=(
                 selected_credential.access_key
                 if selected_credential is not None and selected_credential.access_key in available_access_keys
                 else None
             ),
-        }
+        )
         self.db.rollback()
         return result
 
-    def projects(self, user: User, auth_id: str, connection_id: str) -> list[dict]:
+    def projects(self, user: User, auth_id: str, connection_id: str) -> list[OpenStackProjectRead]:
         """Return every Keystone project currently available to one connected identity."""
         snapshot = self._snapshot_session_for_io(user, auth_id, connection_id)
         projects = KeystoneClient(snapshot.auth_url).projects(snapshot.token)
         self._revalidate_session_snapshot(snapshot, auth_id)
         result = [
-            {
-                "project_id": project["id"],
-                "project_name": project["name"],
-                "project_domain_id": project.get("domain_id"),
-            }
+            OpenStackProjectRead(
+                project_id=project["id"],
+                project_name=project["name"],
+                project_domain_id=project.get("domain_id"),
+            )
             for project in sorted(projects, key=lambda item: (item["name"].casefold(), item["id"]))
         ]
         self.db.rollback()
         return result
 
     @staticmethod
-    def _select_project_target(access: dict, target_id: str) -> dict:
+    def _select_project_target(access: _ProjectAccess, target_id: str) -> _ProjectTarget:
         target = next(
-            (item for item in access["targets"] if item["target_id"] == target_id),
+            (item for item in access.targets if item.target_id == target_id),
             None,
         )
-        if target is None or not target["allowed"]:
+        if target is None or not target.allowed:
             raise OpenStackError(
                 "endpoint_not_allowed",
                 "S3 region is not available for this project",
@@ -551,8 +649,8 @@ class OpenStackService:
         return target
 
     @staticmethod
-    def _select_project_credential(access: dict, access_key: str | None) -> dict:
-        keys = access["credentials"]
+    def _select_project_credential(access: _ProjectAccess, access_key: str | None) -> _ProjectCredential:
+        keys = access.credentials
         if not keys:
             raise OpenStackError(
                 "no_ec2_credentials",
@@ -564,7 +662,7 @@ class OpenStackService:
                 "Select an EC2 credential",
             )
         key = (
-            next((item for item in keys if item["access"] == access_key), None)
+            next((item for item in keys if item.access == access_key), None)
             if access_key
             else keys[0]
         )
@@ -591,11 +689,11 @@ class OpenStackService:
         key = self._select_project_credential(access, payload.access_key)
 
         endpoint_fields = (
-            {"storage_endpoint_id": target["storage_endpoint_id"]}
-            if target["storage_endpoint_id"] is not None
+            {"storage_endpoint_id": target.storage_endpoint_id}
+            if target.storage_endpoint_id is not None
             else {
-                "endpoint_url": target["endpoint_url"],
-                "region": target["region_id"],
+                "endpoint_url": target.endpoint_url,
+                "region": target.region_id,
             }
         )
         connection_service = S3ConnectionsService(self.db)
@@ -604,14 +702,14 @@ class OpenStackService:
             S3ConnectionCreate(
                 name=payload.connection_name,
                 **endpoint_fields,
-                access_key_id=key["access"],
-                secret_access_key=key["secret"],
+                access_key_id=key.access,
+                secret_access_key=key.secret,
                 access_manager=payload.access_manager,
                 access_browser=payload.access_browser,
             ),
             enforce_manual_endpoint_policy=False,
             expected_managed_endpoint_url=(
-                target["endpoint_url"] if target["storage_endpoint_id"] is not None else None
+                target.endpoint_url if target.storage_endpoint_id is not None else None
             ),
         )
 
@@ -625,10 +723,10 @@ class OpenStackService:
                 lock_cloud_id=initial.cloud_id,
             )
             scoped = self if write_db is self.db else OpenStackService(write_db)
-            endpoint = scoped._managed_endpoint(target["endpoint_url"])
+            endpoint = scoped._managed_endpoint(target.endpoint_url)
             if (
                 not scoped._endpoint_allowed(connection.cloud, endpoint)
-                or (endpoint.id if endpoint is not None else None) != target["storage_endpoint_id"]
+                or (endpoint.id if endpoint is not None else None) != target.storage_endpoint_id
             ):
                 raise OpenStackError("endpoint_not_allowed", "S3 region changed; retry connection creation", 403)
             return S3ConnectionsService(write_db).persist_prepared_create(plan)
@@ -722,10 +820,10 @@ class OpenStackService:
             return 0
         return len(projects) + len(sessions) - len({project.session.id for project in projects})
 
-    def project_options(self, user: User, auth_id: str) -> dict:
+    def project_options(self, user: User, auth_id: str) -> OpenStackProjectOptionsRead:
         """Return Keystone projects that still need a session-bound S3 context."""
-        result: list[dict] = []
-        warnings: list[dict] = []
+        options: list[OpenStackProjectOptionRead] = []
+        warnings: list[OpenStackProjectOptionWarning] = []
         user_id = int(user.id)
         session_summaries = [
             {
@@ -743,12 +841,12 @@ class OpenStackService:
             try:
                 projects = self.projects(user, auth_id, connection_id)
             except OpenStackError as exc:
-                warnings.append({
-                    "connection_id": connection_id,
-                    "cloud_name": summary["cloud_name"],
-                    "identity_name": summary["identity_name"],
-                    "code": exc.code,
-                })
+                warnings.append(OpenStackProjectOptionWarning(
+                    connection_id=connection_id,
+                    cloud_name=summary["cloud_name"],
+                    identity_name=summary["identity_name"],
+                    code=exc.code,
+                ))
                 continue
             current_user = self.db.get(User, user_id, populate_existing=True)
             if current_user is None:
@@ -761,40 +859,39 @@ class OpenStackService:
             self.db.rollback()
             for project in sorted(
                 projects,
-                key=lambda item: (item["project_name"].casefold(), item["project_id"]),
+                key=lambda item: (item.project_name.casefold(), item.project_id),
             ):
-                if project["project_id"] in active_project_ids:
+                if project.project_id in active_project_ids:
                     continue
-                result.append({
-                    "connection_id": connection_id,
-                    "cloud_id": summary["cloud_id"],
-                    "cloud_name": summary["cloud_name"],
-                    "identity_name": summary["identity_name"],
-                    "keystone_user_id": summary["keystone_user_id"],
-                    "project_id": project["project_id"],
-                    "project_name": project["project_name"],
-                    "project_domain_id": project.get("project_domain_id"),
-                })
-        return {"options": result, "warnings": warnings}
+                options.append(OpenStackProjectOptionRead(
+                    connection_id=connection_id,
+                    cloud_id=summary["cloud_id"],
+                    cloud_name=summary["cloud_name"],
+                    identity_name=summary["identity_name"],
+                    keystone_user_id=summary["keystone_user_id"],
+                    project_id=project.project_id,
+                    project_name=project.project_name,
+                    project_domain_id=project.project_domain_id,
+                ))
+        return OpenStackProjectOptionsRead(options=options, warnings=warnings)
 
     def activate(self, user: User, auth_id: str, connection_id: str, project_id: str, target_id: str, access_key: str | None) -> str:
         user_id = int(user.id)
         initial = self._snapshot_session_for_io(user, auth_id, connection_id)
         session_id = initial.session_id
         access = self._project_access_for_snapshot(initial, auth_id, project_id)
-        project = access["project"]
         target = self._select_project_target(access, target_id)
         key = self._select_project_credential(access, access_key)
         cloud_id = int(initial.cloud_id)
-        project_name = str(project["name"])
-        target_region_id = str(target["region_id"])
-        target_endpoint_url = str(target["endpoint_url"])
-        target_endpoint_name = str(target["service_name"] or target["region_id"])
-        target_interface = str(target["interface"])
-        target_service_type = str(target["service_type"])
-        key_access = str(key["access"])
-        key_secret = key["secret"]
-        key_expires_at = key["expires_at"]
+        project_name = access.project_name
+        target_region_id = target.region_id
+        target_endpoint_url = target.endpoint_url
+        target_endpoint_name = target.service_name or target.region_id
+        target_interface = target.interface
+        target_service_type = target.service_type
+        key_access = key.access
+        key_secret = key.secret
+        key_expires_at = key.expires_at
         validated_at = utcnow()
         new_context_id = str(uuid4())
         new_credential_id = str(uuid4())
@@ -1001,7 +1098,7 @@ class OpenStackService:
         credential_id = str(credential.id)
         key_id = str(credential.access_key)
         secret_key = credential.secret_key
-        access = self.project_access(
+        access = self._typed_project_access(
             user,
             auth_id,
             connection_id,
@@ -1010,25 +1107,25 @@ class OpenStackService:
         key = next(
             (
                 item
-                for item in access["credentials"]
-                if item["access"] == key_id and item["secret"] == secret_key
+                for item in access.credentials
+                if item.access == key_id and item.secret == secret_key
             ),
             None,
         )
         target = next(
-            (item for item in access["targets"] if item["target_id"] == target_id),
+            (item for item in access.targets if item.target_id == target_id),
             None,
         )
         target_matches = target is not None and all(
             (
-                target["region_id"] == target_region_id,
-                target["endpoint_url"] == target_endpoint_url,
-                target["interface"] == target_interface,
-                target["service_type"] == target_service_type,
+                target.region_id == target_region_id,
+                target.endpoint_url == target_endpoint_url,
+                target.interface == target_interface,
+                target.service_type == target_service_type,
             )
         )
         validated_at = utcnow()
-        key_expires_at = key["expires_at"] if key is not None else None
+        key_expires_at = key.expires_at if key is not None else None
 
         def persist_revalidation(write_db: Session) -> str:
             self._locked_session_for_write(

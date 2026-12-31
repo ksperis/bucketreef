@@ -320,8 +320,8 @@ def test_connected_projects_are_candidates_and_reuse_previously_activated_contex
 
     assert service.catalogue(user, auth.id) == []
     options = service.project_options(user, auth.id)
-    assert options["warnings"] == []
-    assert options["options"] == [{
+    assert options.warnings == []
+    assert [row.model_dump() for row in options.options] == [{
         "connection_id": connection.id,
         "cloud_id": cloud.id,
         "cloud_name": "Cloud A",
@@ -336,8 +336,8 @@ def test_connected_projects_are_candidates_and_reuse_previously_activated_contex
     assert access.browser.available and access.browser.context_count == 1
 
     first_context = service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
-    assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
-    assert service.projects(user, auth.id, connection.id) == [{
+    assert service.project_options(user, auth.id).model_dump() == {"options": [], "warnings": []}
+    assert [row.model_dump() for row in service.projects(user, auth.id, connection.id)] == [{
         "project_id": "project-a",
         "project_name": "Project A",
         "project_domain_id": "domain-a",
@@ -356,9 +356,9 @@ def test_connected_projects_are_candidates_and_reuse_previously_activated_contex
     assert catalogue[0].endpoint_url == "https://s3.example.test"
     assert catalogue[0].endpoint_id is None
     project_access = service.project_access(user, auth.id, connection.id, "project-a")
-    assert project_access["targets"][0]["allowed"] is True
-    assert project_access["targets"][0]["storage_endpoint_id"] is None
-    assert project_access["selected_access_key"] == "EC2-ACCESS"
+    assert project_access.targets[0].allowed is True
+    assert project_access.targets[0].storage_endpoint_id is None
+    assert project_access.selected_access_key == "EC2-ACCESS"
 
     service.authenticate(
         user,
@@ -366,7 +366,7 @@ def test_connected_projects_are_candidates_and_reuse_previously_activated_contex
         OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
     )
     assert service.catalogue(user, auth.id) == []
-    assert [item["project_id"] for item in service.project_options(user, auth.id)["options"]] == ["project-a"]
+    assert [row.project_id for row in service.project_options(user, auth.id).options] == ["project-a"]
     second_context = service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
     assert second_context == first_context
     assert len(db_session.scalars(select(OpenStackProjectContext)).all()) == 1
@@ -401,13 +401,13 @@ def test_project_options_keep_healthy_connections_when_one_keystone_is_unavailab
     monkeypatch.setattr(KeystoneClient, "projects", projects)
     result = service.project_options(user, auth.id)
 
-    assert result["warnings"] == [{
+    assert [row.model_dump() for row in result.warnings] == [{
         "connection_id": connection_a.id,
         "cloud_name": "Cloud A",
         "identity_name": "Person",
         "code": "provider_unavailable",
     }]
-    assert result["options"] == [{
+    assert [row.model_dump() for row in result.options] == [{
         "connection_id": connection_b.id,
         "cloud_id": cloud_b.id,
         "cloud_name": "Cloud B",
@@ -439,9 +439,9 @@ def test_managed_endpoint_is_associated_by_catalog_url_and_reused_by_execution(d
         OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
     )
     access = service.project_access(user, auth.id, connection.id, "project-a")
-    assert access["targets"][0]["storage_endpoint_id"] == endpoint.id
-    assert access["targets"][0]["storage_endpoint_name"] == "Managed S3"
-    assert access["targets"][0]["allowed"] is True
+    assert access.targets[0].storage_endpoint_id == endpoint.id
+    assert access.targets[0].storage_endpoint_name == "Managed S3"
+    assert access.targets[0].allowed is True
 
     context_id = service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
     execution = service.resolve(user, auth.id, context_id)
@@ -479,6 +479,36 @@ def test_managed_endpoint_association_is_dynamic_for_existing_openstack_context(
     assert service.catalogue(user, auth.id)[0].endpoint_id == endpoint.id
 
 
+def test_project_access_public_projection_contains_only_public_fields(db_session, setup_cloud):
+    user, target, cloud = setup_cloud
+    auth, _ = authenticated(db_session, user)
+    service = OpenStackService(db_session)
+    connection = service.authenticate(
+        user,
+        auth.id,
+        OpenStackAuthenticate(cloud_id=cloud.id, method="password", username="person", password="PRIVATE-PASSWORD"),
+    )
+
+    access = service.project_access(user, auth.id, connection.id, "project-a")
+
+    assert access.model_dump() == {
+        "targets": [{
+            "target_id": target["target_id"],
+            "region_id": target["region_id"],
+            "interface": "public",
+            "service_type": "s3",
+            "service_name": "S3",
+            "endpoint_url": target["endpoint_url"],
+            "storage_endpoint_id": None,
+            "storage_endpoint_name": None,
+            "allowed": True,
+        }],
+        "access_keys": ["EC2-ACCESS"],
+        "selected_access_key": None,
+    }
+    assert "PRIVATE-EC2-SECRET" not in access.model_dump_json()
+
+
 def test_target_annotation_batches_canonical_managed_endpoints(db_session, setup_cloud):
     _, _, cloud = setup_cloud
     cloud.managed_endpoints_only = True
@@ -486,13 +516,23 @@ def test_target_annotation_batches_canonical_managed_endpoints(db_session, setup
     db_session.add_all(endpoints)
     db_session.commit()
     first_id, second_id = (endpoint.id for endpoint in endpoints)
-    targets = [{"endpoint_url": url} for url in (
-        "https://S3-A.example.test/",
-        "https://s3-b.example.test",
-        "https://s3-a.example.test",
-        "https://missing.example.test",
-        "http://s3-a.example.test",
-    )]
+    targets = [
+        {
+            "target_id": f"target-{index}",
+            "region_id": "region",
+            "interface": "public",
+            "service_type": "s3",
+            "service_name": "S3",
+            "endpoint_url": url,
+        }
+        for index, url in enumerate((
+            "https://S3-A.example.test/",
+            "https://s3-b.example.test",
+            "https://s3-a.example.test",
+            "https://missing.example.test",
+            "http://s3-a.example.test",
+        ))
+    ]
     queries = []
 
     def capture_sql(conn, cursor, statement, parameters, context, executemany):
@@ -501,13 +541,13 @@ def test_target_annotation_batches_canonical_managed_endpoints(db_session, setup
 
     event.listen(db_session.bind, "before_cursor_execute", capture_sql)
     try:
-        annotated = OpenStackService(db_session)._annotate_targets(cloud, targets)
+        annotated = OpenStackService(db_session)._project_targets(cloud, targets)
     finally:
         event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
-    assert [row["storage_endpoint_id"] for row in annotated] == [first_id, second_id, first_id, None, None]
-    assert [row["storage_endpoint_name"] for row in annotated] == ["s3-a", "s3-b", "s3-a", None, None]
-    assert [row["allowed"] for row in annotated] == [True, True, True, False, False]
+    assert [row.storage_endpoint_id for row in annotated] == [first_id, second_id, first_id, None, None]
+    assert [row.storage_endpoint_name for row in annotated] == ["s3-a", "s3-b", "s3-a", None, None]
+    assert [row.allowed for row in annotated] == [True, True, True, False, False]
     assert len(queries) == 1, queries
 
 
@@ -563,14 +603,14 @@ def test_connection_list_batches_active_sessions(db_session, setup_cloud, monkey
 
     event.listen(db_session.bind, "before_cursor_execute", capture_sql)
     try:
-        rows = {row["id"]: row for row in service.user_connections(user, auth_id)}
+        rows = {row.id: row for row in service.user_connections(user, auth_id)}
     finally:
         event.remove(db_session.bind, "before_cursor_execute", capture_sql)
 
     assert set(rows) == set(connection_ids.values())
-    assert {row["display_name"] for row in rows.values() if row["connected"]} == {"active"}
-    assert all(row["expires_at"] is None for row in rows.values() if not row["connected"])
-    assert rows[connection_ids["active"]]["expires_at"] is not None
+    assert {row.display_name for row in rows.values() if row.connected} == {"active"}
+    assert all(row.expires_at is None for row in rows.values() if not row.connected)
+    assert rows[connection_ids["active"]].expires_at is not None
     assert len([query for query in queries if "FROM openstack_sessions" in query]) == 3
     assert len([query for query in queries if "FROM openstack_connections" in query
                 and "FROM openstack_sessions" not in query]) == 1
@@ -578,15 +618,15 @@ def test_connection_list_batches_active_sessions(db_session, setup_cloud, monkey
     assert db_session.scalar(select(OpenStackSession.token).where(
         OpenStackSession.connection_id == connection_ids["expired"],
     )) is None
-    assert {row["display_name"] for row in service.user_connections(user, other_auth_id)
-            if row["connected"]} == {"other-session"}
+    assert {row.display_name for row in service.user_connections(user, other_auth_id)
+            if row.connected} == {"other-session"}
     assert service.connection_read(
         db_session.get(OpenStackConnection, connection_ids["active"]), user, auth_id,
     ) == rows[connection_ids["active"]]
     AuthSessionService(db_session).revoke_session(auth_id, "test")
-    assert all(not row["connected"] for row in service.user_connections(user, auth_id))
-    assert {row["display_name"] for row in service.user_connections(user, other_auth_id)
-            if row["connected"]} == {"other-session"}
+    assert all(not row.connected for row in service.user_connections(user, auth_id))
+    assert {row.display_name for row in service.user_connections(user, other_auth_id)
+            if row.connected} == {"other-session"}
 
 
 def test_workspace_context_count_batches_active_project_checks(db_session, setup_cloud, monkeypatch):
@@ -884,9 +924,9 @@ def test_managed_endpoints_only_keeps_unmanaged_target_visible_but_rejects_activ
     )
 
     access = service.project_access(user, auth.id, connection.id, "project-a")
-    assert len(access["targets"]) == 1
-    assert access["targets"][0]["allowed"] is False
-    assert access["targets"][0]["storage_endpoint_id"] is None
+    assert len(access.targets) == 1
+    assert access.targets[0].allowed is False
+    assert access.targets[0].storage_endpoint_id is None
     with pytest.raises(OpenStackError) as caught:
         service.activate(user, auth.id, connection.id, "project-a", target["target_id"], None)
     assert caught.value.code == "endpoint_not_allowed"
@@ -918,14 +958,14 @@ def test_removed_managed_endpoint_makes_project_available_for_reactivation(db_se
     service, user, auth, _, context_id = connect(db_session, setup_cloud)
     assert [row.id for row in service.catalogue(user, auth.id)] == [context_id]
     assert service.workspace_context_count(user, auth.id) == 1
-    assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
+    assert service.project_options(user, auth.id).model_dump() == {"options": [], "warnings": []}
 
     db_session.delete(endpoint)
     db_session.commit()
 
     assert service.catalogue(user, auth.id) == []
     assert service.workspace_context_count(user, auth.id) == 1
-    assert [item["project_id"] for item in service.project_options(user, auth.id)["options"]] == ["project-a"]
+    assert [row.project_id for row in service.project_options(user, auth.id).options] == ["project-a"]
     access = ExecutionContextCatalogService(db_session, auth.id).workspace_access(user)
     assert access.manager.available and access.manager.context_count == 1
     assert access.browser.available and access.browser.context_count == 1
@@ -940,7 +980,7 @@ def test_removed_managed_endpoint_makes_project_available_for_reactivation(db_se
     db_session.commit()
     assert [row.id for row in service.catalogue(user, auth.id)] == [context_id]
     assert service.workspace_context_count(user, auth.id) == 1
-    assert service.project_options(user, auth.id) == {"options": [], "warnings": []}
+    assert service.project_options(user, auth.id).model_dump() == {"options": [], "warnings": []}
 
 
 @pytest.mark.parametrize("field", ["access_manager", "access_browser"])
