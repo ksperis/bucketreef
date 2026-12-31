@@ -31,6 +31,23 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## Single-use password reset links
+
+Migrations `0319_ui_user_password_resets` and
+`0320_public_password_reset_setting` separate invitations from password
+resets. `0319` adds the `ui_user_password_resets` table — one current link
+per account, stored as a token digest plus the issuance snapshot — and the
+`identity_source` column on `ui_user_invitations`, which distinguishes a
+local invitation (single-use activation link) from a federated OIDC welcome
+delivery; existing invitation rows receive the `local` server default.
+`0320` materializes the
+`general.allow_public_password_reset_request` setting, defaulting to `false`,
+so the public "Forgot your password?" flow stays disabled until an operator
+enables it. Downgrading to an earlier revision drops the reset table and the
+`identity_source` column; staged reset links stop working and the public
+request switch is removed, with no effect on accounts or invitations. Deploy
+the backend and the bundled frontend together.
+
 ## Delegated member group membership deltas
 
 Deploy the backend and the bundled frontend together; no migration is

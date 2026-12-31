@@ -129,6 +129,9 @@ describe("SessionProvider OIDC bootstrap", () => {
     expect(shouldBootstrapSession("/identity/link/attempt-1")).toBe(false);
     expect(shouldBootstrapSession("/identity/link/attempt-1/")).toBe(false);
     expect(shouldBootstrapSession("/setup/first-admin")).toBe(false);
+    expect(shouldBootstrapSession("/accept-invitation")).toBe(false);
+    expect(shouldBootstrapSession("/reset-password")).toBe(false);
+    expect(shouldBootstrapSession("/reset-password/")).toBe(false);
     expect(shouldBootstrapSession("/oidc/google/start")).toBe(true);
     expect(shouldBootstrapSession("/login")).toBe(true);
   });

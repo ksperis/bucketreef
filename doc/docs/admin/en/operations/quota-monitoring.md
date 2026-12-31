@@ -42,9 +42,19 @@ group, or RGW-user access also hides older quota alerts.
 
 Set the relay host, port, sender and STARTTLS option in **Admin → General
 settings → Email delivery**. These non-secret fields are stored in
-`quota_notifications`. The relay also sends [UI account invitations](../platform/index.md#invite-a-ui-user-by-email),
+`quota_notifications`. The relay also sends [UI account
+invitations](../platform/index.md#invite-a-ui-user-by-email) and
+[single-use password reset links](../security/authentication.md#password-reset),
 even when quota alerts are disabled. Invitation delivery verifies the relay
 certificate when STARTTLS is enabled.
+
+`GET /api/settings/general` reports `smtp_configured` so the Admin interface
+can show whether delivery is possible. When the relay is incomplete, the
+invitation and password reset blocks stay visible with their pending state,
+but sending is disabled: issuing an invitation or reset link fails with a
+configuration error instead of staging a token nobody can receive, and a
+public "Forgot your password?" request is accepted silently without staging a
+link. Restore the relay settings, then resend from the existing record.
 
 SMTP password is runtime-only:
 

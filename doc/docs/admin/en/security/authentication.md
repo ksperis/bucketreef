@@ -1,7 +1,7 @@
 # Authentication Security
 
 This page is the operating contract for browser sessions, API tokens,
-federation, WebAuthn, and authentication recovery.
+federation, WebAuthn, password resets, and authentication recovery.
 
 ## Authentication classes
 
@@ -78,6 +78,46 @@ No automatic or default administrator exists in any environment. Initial setup
 closes permanently as soon as any user exists; recovery of an existing
 administrator is a separate operator action. The CLI reminds the operator to
 enroll a passkey and enable the Admin passkey policy before production.
+
+## Password reset
+
+Single-use password reset links are separate from account invitations: an
+invitation provisions or activates an account, while a reset link lets a person
+who already owns a local password choose a new one. At most one current link
+exists per account, stored as a SHA-256 token digest plus the issuance snapshot
+(email, role, organization, language, and `auth_version`). The token itself is
+never persisted, returned, or logged. Sending a new link replaces the previous
+one, and consuming a link atomically sets the new password, increments
+`auth_version`, revokes every session and API token of that user in the same
+transaction, and marks the link consumed. A link is valid for **30 minutes**.
+An expired, consumed, revoked, or origin-mismatched link, a link whose account
+snapshot no longer matches, and a link for an inactive account are all rejected
+with the same unavailable answer; a password that fails the policy is rejected
+without consuming the link.
+
+Administrators issue reset links from **Admin → UI Users → a user → Security →
+Password reset** (`POST /api/admin/users/{id}/password-reset`); **Resend reset
+link** replaces the current link and **Revoke reset link** invalidates it while
+it is still pending, expired, or awaiting resend. Organization delegates issue
+and revoke reset links for members of their own organizations through the
+matching delegated route; a target outside the delegated scope is rejected as
+not found. These routes are admin sensitive actions and follow the WebAuthn
+policy above.
+
+Accounts without a local password — federated LDAP or OIDC accounts — show a
+Password reset block explaining that the password is managed by the identity
+provider; the backend refuses to stage a reset link for them.
+
+The public "Forgot your password?" flow is disabled by default.
+`AppSettings.general.allow_public_password_reset_request`, edited in
+**Admin → Authentication settings**, exposes the request form on the sign-in
+page and is served through `GET /api/settings/login` as
+`allow_password_reset_request`. Requests are rate-limited and answer identically
+for an eligible account, an unknown address, a disabled setting, and an
+unusable relay, so they enumerate neither accounts nor configuration; a link is
+staged only for an active account owning a local password. The reset page reads
+the token from the URL fragment, clears it from the address bar, and posts it
+once to `POST /api/auth/password-reset/accept`.
 
 ## Federation
 

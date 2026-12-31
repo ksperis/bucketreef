@@ -121,6 +121,73 @@ async function inviteFromAdmin(page: Page, email: string) {
   await expect(page.getByRole("heading", { name: "Email invitation", exact: true })).toBeVisible();
 }
 
+async function createLocalUser(page: Page, email: string, secret: string) {
+  await page.goto("/admin/users");
+  await page.getByRole("button", { name: "Create user", exact: true }).click();
+  await page.getByRole("radio", { name: /Local account/ }).check();
+  await page.getByRole("radio", { name: /Administrator-set password/ }).check();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(secret);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByText("User created")).toBeVisible();
+}
+
+async function openPasswordResetRegion(page: Page, email: string) {
+  await page.goto("/admin/users");
+  await page.getByRole("row").filter({ hasText: email }).getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("tab", { name: "Security", exact: true }).click();
+  const region = page.getByRole("tabpanel", { name: "Security" }).getByRole("region", { name: "Password reset" });
+  await expect(region).toBeVisible();
+  return region;
+}
+
+async function receivedResetLink(inbox: APIRequestContext, email: string, previousId?: string) {
+  let summary: MailpitSummary | undefined;
+  await expect.poll(async () => {
+    summary = await findMessage(inbox, email, previousId);
+    return Boolean(summary);
+  }, { message: "SMTP reset email reached Mailpit", timeout: 10_000 }).toBe(true);
+
+  const response = await inbox.get(`${mailpitOrigin}/api/v1/message/${summary!.ID}`);
+  expect(response.status(), "Read captured reset email").toBe(200);
+  const message = await response.json() as { Subject: string; To: MailpitAddress[]; Text: string };
+  expect(message.To.map(({ Address }) => Address)).toEqual([email]);
+  expect(message.Subject).toBe("Your BucketReef password reset");
+  expect(message.Text.includes("30 minutes"), "Message describes the expiry").toBe(true);
+  const expectedPrefix = `${E2E_FRONTEND_BASE_URL}/reset-password#token=`;
+  const link = message.Text.split(/\s+/).find((word) => word.startsWith(expectedPrefix));
+  expect(Boolean(link && /^[A-Za-z0-9_-]+$/.test(link.slice(expectedPrefix.length))), "Message contains a valid local link").toBe(true);
+  return { link: link!, id: summary!.ID };
+}
+
+async function consumeResetLink(page: Page, link: string, secret: string) {
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+  await expect.poll(async () => new URL(page.url()).hash === "", {
+    message: "The browser removed the reset token from the address bar",
+  }).toBe(true);
+  await page.getByLabel("Password", { exact: true }).fill(secret);
+  await page.getByLabel("Confirm password", { exact: true }).fill(secret);
+  await page.getByRole("button", { name: "Reset password", exact: true }).click();
+  await expect(page.getByText("Your password has been reset. Sign in with your new password.")).toBeVisible();
+}
+
+async function setPublicPasswordResetRequest(page: Page, enabled: boolean) {
+  const headers = await sessionHeaders(page);
+  const current = await page.request.get("/api/admin/settings", { headers });
+  expect(current.status(), "Read the application settings").toBe(200);
+  const revision = current.headers()["x-app-settings-revision"] ?? "";
+  expect(Boolean(revision), "The settings document carries a revision").toBe(true);
+  const document = await current.json();
+  document.general.allow_public_password_reset_request = enabled;
+  const saved = await page.request.put("/api/admin/settings", {
+    headers: { ...headers, "X-App-Settings-Revision": revision },
+    data: document,
+  });
+  expect(saved.status(), "Save the application settings").toBe(200);
+  expect((await saved.json()).general.allow_public_password_reset_request).toBe(enabled);
+}
+
 test("delivers Admin and Organization invitations, consumes links once, and recovers from SMTP refusal", async ({
   browser, page, request,
 }) => {
@@ -273,5 +340,122 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
   } finally {
     await desktop.close();
     await mobile.close();
+  }
+});
+
+test("delivers Admin password reset links once, revokes old sessions, and recovers from SMTP refusal", async ({
+  browser, page, request,
+}) => {
+  const errors = collectApplicationErrors(page);
+  const email = "reset.admin@example.com";
+  const originalPassword = "An original reset password";
+  const newPassword = "A renewed reset password";
+  const ownerContext = await browser.newContext({
+    baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "light", storageState: anonymousStorage,
+  });
+  const recipientContext = await browser.newContext({
+    baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "light", storageState: anonymousStorage,
+  });
+  let owner: Page;
+  try {
+    await test.step("Admin creates a local account and its owner signs in", async () => {
+      await createLocalUser(page, email, originalPassword);
+      expect(await findUiUser(page, email)).toMatchObject({ is_active: true, has_local_password: true });
+      owner = await ownerContext.newPage();
+      collectApplicationErrors(owner);
+      await owner.goto("/login");
+      await signIn(owner, email, originalPassword);
+    });
+
+    await test.step("A guaranteed SMTP refusal fails the delivery and a resend succeeds", async () => {
+      const chaos = `${mailpitOrigin}/api/v1/chaos`;
+      expect((await request.put(chaos, { data: { Recipient: { ErrorCode: 550, Probability: 100 } } })).status()).toBe(200);
+      try {
+        const failed = await openPasswordResetRegion(page, email);
+        await failed.getByRole("button", { name: "Send reset link", exact: true }).click();
+        await expect(failed.getByText("The reset email could not be sent.")).toBeVisible();
+        expect(Boolean(await findMessage(request, email)), "Refused reset mail never reached the inbox").toBe(false);
+      } finally {
+        expect((await request.put(chaos, { data: {} })).status()).toBe(200);
+      }
+      const resent = await openPasswordResetRegion(page, email);
+      await resent.getByRole("button", { name: "Resend reset link", exact: true }).click();
+      await expect(resent.getByText("Reset email accepted by the relay.")).toBeVisible();
+    });
+
+    await test.step("The single-use link resets the password and revokes the previous session", async () => {
+      const { link, id } = await receivedResetLink(request, email);
+      const recipient = await recipientContext.newPage();
+      await consumeResetLink(recipient, link, newPassword);
+      await expect.poll(async () => (await owner.request.get("/api/users/me")).status(), {
+        message: "Consuming the link revokes the previous session",
+      }).toBe(401);
+      await recipient.goto(link);
+      await expect(recipient.getByRole("button", { name: "Reset password", exact: true })).toBeVisible();
+      await recipient.getByLabel("Password", { exact: true }).fill(newPassword);
+      await recipient.getByLabel("Confirm password", { exact: true }).fill(newPassword);
+      await recipient.getByRole("button", { name: "Reset password", exact: true }).click();
+      await expect(recipient.getByText("This password reset link is unavailable. Request a new one from the sign-in page.")).toBeVisible();
+
+      await owner.goto("/login");
+      await owner.locator("#login-email").fill(email);
+      await owner.locator("#login-password").fill(originalPassword);
+      await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(owner.getByRole("alert")).toBeVisible();
+      expect((await owner.request.get("/api/auth/session")).status()).toBe(401);
+      await owner.locator("#login-email").fill(email);
+      await owner.locator("#login-password").fill(newPassword);
+      await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect.poll(async () => (await owner.request.get("/api/auth/session")).status()).toBe(200);
+
+      const used = await openPasswordResetRegion(page, email);
+      await expect(used.getByText("Reset link used")).toBeVisible();
+      await expect(used.getByRole("button", { name: /reset link/i })).toHaveCount(0);
+      expect(Boolean(await findMessage(request, email, id)), "No second reset mail was sent").toBe(false);
+    });
+    expect(errors.length, "No application errors in the Admin workspace").toBe(0);
+  } finally {
+    await ownerContext.close();
+    await recipientContext.close();
+  }
+});
+
+test("gates the public password reset flow behind the Admin setting", async ({ browser, page, request }) => {
+  const errors = collectApplicationErrors(page);
+  const email = "reset.public@example.com";
+  const newPassword = "A public reset password";
+  const anonymous = await browser.newContext({
+    baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "light", storageState: anonymousStorage,
+  });
+  try {
+    const login = await anonymous.newPage();
+    await login.goto("/login");
+    await test.step("The login page hides the request while the setting is off", async () => {
+      await createLocalUser(page, email, "An initial public password");
+      await expect(login.getByRole("button", { name: "Forgot your password?" })).toHaveCount(0);
+    });
+
+    await test.step("Enabling the setting exposes a non-enumerating request and a usable link", async () => {
+      await setPublicPasswordResetRequest(page, true);
+      await login.reload();
+      await expect(login.getByRole("button", { name: "Forgot your password?" })).toBeVisible();
+      await login.getByRole("button", { name: "Forgot your password?" }).click();
+      await login.locator("#forgot-email").fill(email);
+      await login.getByRole("button", { name: "Send reset link", exact: true }).click();
+      await expect(login.getByText("If a BucketReef account matches this address, a password reset link is on its way.")).toBeVisible();
+      const { link } = await receivedResetLink(request, email);
+      await consumeResetLink(login, link, newPassword);
+      await login.goto("/login");
+      await signIn(login, email, newPassword);
+    });
+
+    await test.step("Disabling the setting hides the request again", async () => {
+      await setPublicPasswordResetRequest(page, false);
+      await login.goto("/login");
+      await expect(login.getByRole("button", { name: "Forgot your password?" })).toHaveCount(0);
+    });
+    expect(errors.length, "No application errors in the Admin workspace").toBe(0);
+  } finally {
+    await anonymous.close();
   }
 });

@@ -262,15 +262,27 @@ badge.
 
 ### Invite a UI user by email
 
-In **Admin → UI Users → Create user**, choose **Email invitation**. Enter the
-recipient's email and choose the role, groups, and resource access as for a local
-account. The email must not already belong to a UI identity. BucketReef creates
-the account inactive, and the recipient sets their password using the single-use
-link within **48 hours**. They then sign in normally, with the passkey policy
-configured for their role. **Local account** and **LDAP directory** remain
-available for other provisioning flows.
+In **Admin → UI Users → Create user**, choose the account's identity source.
+**Local account** provisions the password set by the administrator. **Email
+invitation** creates an inactive account whose recipient chooses the password
+from a single-use link valid for **48 hours**; the email must not already
+belong to a UI identity. **LDAP directory** imports a searched directory entry
+as an active passwordless account. **OIDC account** creates an active account
+for a known issuer and subject with the identity linked in advance. Role,
+groups, and resource access follow the same choices in every mode.
 
-The **Email invitation** section is shown in **Security** for every UI user.
+The invitation recipient sets the password from the link, then signs in
+normally with the passkey policy configured for their role. Federated accounts
+never receive a local password and sign in through their identity provider: an
+LDAP import can attach a welcome message, and an OIDC creation with provider,
+issuer, and subject sends a welcome email explaining the provider sign-in.
+With only an OIDC email address, no account is created: **Send sign-in
+instructions** delivers the provider sign-in guidance, and the first sign-in
+provisions the account. A welcome delivery is tracked like an invitation,
+without token or expiry, and can be resent or revoked from the record.
+
+The **Email invitation** section is shown in **Security** for every UI user;
+federated welcome deliveries show the matching **Welcome email** section.
 For an open invitation, **Resend invitation** replaces the previous link and
 starts a new 48-hour window. **Revoke invitation** permanently invalidates that
 invitation and leaves the account inactive. To block access after acceptance,
@@ -282,6 +294,11 @@ and resend from the existing record. An accepted SMTP message only confirms
 the relay received it. After an interrupted send, refresh the user's record
 once the send window has passed before resending. BucketReef never retries
 delivery automatically.
+
+An account with a local password can also receive a single-use **password
+reset** link from **Security**: it replaces any previous link, stays valid for
+**30 minutes**, and is revocable while pending. See
+[Password reset](../security/authentication.md#password-reset).
 
 The UI User editor uses **Profile and preferences** and **Security**, matching
 the personal profile. Profile and preferences includes identity, avatar,

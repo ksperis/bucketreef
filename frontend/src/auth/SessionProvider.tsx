@@ -29,6 +29,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function shouldBootstrapSession(pathname: string): boolean {
   return pathname !== "/setup/first-admin" &&
     !/^\/accept-invitation\/?$/.test(pathname) &&
+    !/^\/reset-password\/?$/.test(pathname) &&
     !/^\/oidc\/[^/]+\/callback\/?$/.test(pathname) &&
     !/^\/identity\/link\/[^/]+\/?$/.test(pathname);
 }

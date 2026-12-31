@@ -44,8 +44,8 @@ Options:
   --frontend-port <port>  Frontend origin port (default: ${DEFAULT_PORTS.frontend})
   --backend-port <port>   FastAPI port (default: ${DEFAULT_PORTS.backend})
   --s3-port <port>        Moto S3 port (default: ${DEFAULT_PORTS.s3})
-  --smtp-port <port>      Mailpit SMTP port for invitations (default: 1025)
-  --mailpit-port <port>   Mailpit inbox port for invitations (default: 8025)
+  --smtp-port <port>      Mailpit SMTP port for invitation and reset emails (default: 1025)
+  --mailpit-port <port>   Mailpit inbox port for invitation and reset emails (default: 8025)
   --help                  Show this help
 `;
 }
@@ -358,7 +358,7 @@ async function run(options) {
     return;
   }
   if (options.mode === "invitations") {
-    process.stdout.write("Invitation qualification passed using the Mailpit SMTP inbox.\n");
+    process.stdout.write("Invitation and password reset qualification passed using the Mailpit SMTP inbox.\n");
     return;
   }
 

@@ -153,9 +153,10 @@ boundary.
 By default, links use `PUBLIC_ORIGIN`. In a split deployment, set
 `UI_INVITATION_ORIGIN` to the User pool origin on both backends so Admin can send
 standard-account invitations to the User site; Organization invitations use
-that origin as well. Keep both origins trusted on each backend and use HTTPS
-in production. The Admin pool's `PUBLIC_ORIGIN` must remain its own public
-origin for privileged account invitations. In Helm set
+that origin as well. Single-use password reset links follow the same origin
+rules as invitations for the same account role. Keep both origins trusted on
+each backend and use HTTPS in production. The Admin pool's `PUBLIC_ORIGIN`
+must remain its own public origin for privileged account invitations. In Helm set
 `backend.env.UI_INVITATION_ORIGIN`; in Compose use `UI_INVITATION_ORIGIN` in
 `.env`. The same SMTP settings are shared, but each sending pool needs its own
 runtime access to the SMTP secret and relay.

@@ -145,7 +145,7 @@ function handleAuthRedirect() {
 
 function isAuthEndpoint(url: string): boolean {
   return url.includes("/auth/login") || url.includes("/auth/bootstrap/") ||
-    url.includes("/auth/invitations/accept") ||
+    url.includes("/auth/invitations/accept") || url.includes("/auth/password-reset/") ||
     url.includes("/auth/ldap/") || url.includes("/auth/oidc/") ||
     url.includes("/auth/webauthn/") || url.includes("/auth/recovery/") || url.includes("/auth/refresh") ||
     url.includes("/auth/logout");
