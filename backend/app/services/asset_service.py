@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Sequence
+from datetime import datetime
+from typing import NamedTuple
 from urllib.parse import quote, urlparse
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -106,6 +108,33 @@ def _asset_query(owner_kind: str, owner_id: int, asset_kind: str):
     )
 
 
+class _AssetMeta(NamedTuple):
+    """Descriptor projection of an asset row without its image bytes."""
+
+    owner_id: int
+    source: str
+    preset: str | None
+    content_type: str | None
+    updated_at: datetime | None
+    has_content: bool
+
+
+def _asset_meta_select(owner_kind: str, asset_kind: str, owner_filter):
+    """Project the descriptor fields; the usable-image presence is computed in
+    SQL so listing queries never transfer the stored image bytes."""
+    column = _OWNER_ID_COLUMNS[owner_kind]
+    return select(
+        column.label("owner_id"),
+        UiAsset.source,
+        UiAsset.preset,
+        UiAsset.content_type,
+        UiAsset.updated_at,
+        (UiAsset.content.isnot(None) & (func.length(UiAsset.content) > 0)).label(
+            "has_content"
+        ),
+    ).where(owner_filter, UiAsset.asset_kind == asset_kind)
+
+
 class AssetService:
     """Single persistence mechanism for user, group and storage-space assets.
 
@@ -126,49 +155,75 @@ class AssetService:
     ) -> UiAsset | None:
         return self.db.scalars(_asset_query(owner_kind, owner_id, asset_kind)).first()
 
-    def _assets_by_owner(
+    @staticmethod
+    def _to_asset_meta(row) -> _AssetMeta:
+        return _AssetMeta(
+            owner_id=int(row.owner_id),
+            source=str(row.source),
+            preset=row.preset,
+            content_type=row.content_type,
+            updated_at=row.updated_at,
+            has_content=bool(row.has_content),
+        )
+
+    def _asset_meta(
+        self,
+        owner_kind: str,
+        owner_id: int,
+        asset_kind: str,
+    ) -> _AssetMeta | None:
+        row = self.db.execute(
+            _asset_meta_select(
+                owner_kind,
+                asset_kind,
+                _OWNER_ID_COLUMNS[owner_kind] == owner_id,
+            )
+        ).first()
+        return self._to_asset_meta(row) if row is not None else None
+
+    def _assets_meta_by_owner(
         self,
         owner_kind: str,
         asset_kind: str,
         owner_ids: Sequence[int],
-    ) -> dict[int, UiAsset]:
+    ) -> dict[int, _AssetMeta]:
         if not owner_ids:
             return {}
-        column = _OWNER_ID_COLUMNS[owner_kind]
-        rows = self.db.scalars(
-            select(UiAsset).where(
-                column.in_(owner_ids),
-                UiAsset.asset_kind == asset_kind,
+        rows = self.db.execute(
+            _asset_meta_select(
+                owner_kind,
+                asset_kind,
+                _OWNER_ID_COLUMNS[owner_kind].in_(owner_ids),
             )
         ).all()
-        return {int(getattr(row, column.key)): row for row in rows}
+        return {meta.owner_id: meta for meta in map(self._to_asset_meta, rows)}
 
     # ------------------------------------------------------------------
     # User avatars
     # ------------------------------------------------------------------
 
     def user_avatar_descriptor(self, user: User) -> UserAvatar:
-        asset = self._asset(OWNER_USER, int(user.id), ASSET_AVATAR)
-        return self._build_user_avatar_descriptor(user, asset)
+        meta = self._asset_meta(OWNER_USER, int(user.id), ASSET_AVATAR)
+        return self._build_user_avatar_descriptor(user, meta)
 
     def user_avatar_descriptors(self, users: Sequence[User]) -> dict[int, UserAvatar]:
         owners = [(int(user.id), user) for user in users if user.id is not None]
-        assets = self._assets_by_owner(
+        metas = self._assets_meta_by_owner(
             OWNER_USER, ASSET_AVATAR, [owner_id for owner_id, _ in owners]
         )
         return {
-            owner_id: self._build_user_avatar_descriptor(user, assets.get(owner_id))
+            owner_id: self._build_user_avatar_descriptor(user, metas.get(owner_id))
             for owner_id, user in owners
         }
 
-    def _build_user_avatar_descriptor(self, user: User, asset: UiAsset | None) -> UserAvatar:
-        preference = str(asset.source) if asset is not None else "auto"
-        updated_at = asset.updated_at if asset is not None else None
+    def _build_user_avatar_descriptor(self, user: User, meta: _AssetMeta | None) -> UserAvatar:
+        preference = meta.source if meta is not None else "auto"
+        updated_at = meta.updated_at if meta is not None else None
         initials = _avatar_initials(user)
         uploaded_available = bool(
-            asset is not None
-            and asset.content
-            and asset.content_type in ALLOWED_AVATAR_CONTENT_TYPES
+            meta is not None
+            and meta.has_content
+            and meta.content_type in ALLOWED_AVATAR_CONTENT_TYPES
         )
         provider_url = _remote_picture_url(user.picture_url)
 
@@ -193,14 +248,14 @@ class AssetService:
                 user,
                 preference="uploaded",
                 initials=initials,
-                asset=asset,
+                meta=meta,
             )
         if preference == "auto" and uploaded_available:
             return self._uploaded_user_descriptor(
                 user,
                 preference="auto",
                 initials=initials,
-                asset=asset,
+                meta=meta,
             )
         if preference == "auto" and provider_url:
             return UserAvatar(
@@ -224,15 +279,15 @@ class AssetService:
         *,
         preference: UserAvatarPreference,
         initials: str,
-        asset: UiAsset | None,
+        meta: _AssetMeta | None,
     ) -> UserAvatar:
-        version = int(asset.updated_at.timestamp()) if asset is not None and asset.updated_at else 0
+        version = int(meta.updated_at.timestamp()) if meta is not None and meta.updated_at else 0
         return UserAvatar(
             preference=preference,
             source="uploaded",
             url=f"/users/{user.id}/avatar?v={version}",
             initials=initials,
-            updated_at=asset.updated_at if asset is not None else None,
+            updated_at=meta.updated_at if meta is not None else None,
         )
 
     def set_user_avatar_preference(self, user: User, preference: UserAvatarPreference) -> None:
@@ -339,28 +394,28 @@ class AssetService:
     # ------------------------------------------------------------------
 
     def group_avatar_descriptor(self, group: UiGroup) -> UiGroupAvatar:
-        asset = self._asset(OWNER_UI_GROUP, int(group.id), ASSET_AVATAR)
-        return self._build_group_avatar_descriptor(group, asset)
+        meta = self._asset_meta(OWNER_UI_GROUP, int(group.id), ASSET_AVATAR)
+        return self._build_group_avatar_descriptor(group, meta)
 
     def group_avatar_descriptors(self, groups: Sequence[UiGroup]) -> dict[int, UiGroupAvatar]:
         owners = [(int(group.id), group) for group in groups if group.id is not None]
-        assets = self._assets_by_owner(
+        metas = self._assets_meta_by_owner(
             OWNER_UI_GROUP, ASSET_AVATAR, [owner_id for owner_id, _ in owners]
         )
         return {
-            owner_id: self._build_group_avatar_descriptor(group, assets.get(owner_id))
+            owner_id: self._build_group_avatar_descriptor(group, metas.get(owner_id))
             for owner_id, group in owners
         }
 
-    def _build_group_avatar_descriptor(self, group: UiGroup, asset: UiAsset | None) -> UiGroupAvatar:
-        source = str(asset.source) if asset is not None else "initials"
-        updated_at = asset.updated_at if asset is not None else None
+    def _build_group_avatar_descriptor(self, group: UiGroup, meta: _AssetMeta | None) -> UiGroupAvatar:
+        source = meta.source if meta is not None else "initials"
+        updated_at = meta.updated_at if meta is not None else None
         initials = _group_initials(group.name)
         if (
             source == "uploaded"
-            and asset is not None
-            and asset.content
-            and asset.content_type in ALLOWED_AVATAR_CONTENT_TYPES
+            and meta is not None
+            and meta.has_content
+            and meta.content_type in ALLOWED_AVATAR_CONTENT_TYPES
         ):
             version = int(updated_at.timestamp()) if updated_at else 0
             return UiGroupAvatar(
@@ -370,7 +425,7 @@ class AssetService:
                 url=f"/admin/groups/{group.id}/avatar?v={version}",
                 updated_at=updated_at,
             )
-        icon = str((asset.preset if asset is not None else None) or "")
+        icon = str((meta.preset if meta is not None else None) or "")
         if source == "preset" and icon in GROUP_AVATAR_ICONS:
             return UiGroupAvatar(
                 source="preset",
@@ -391,11 +446,11 @@ class AssetService:
         self,
         group: UiGroup,
     ) -> tuple[UiGroupAvatarSource, UiGroupAvatarIcon | None]:
-        asset = self._asset(OWNER_UI_GROUP, int(group.id), ASSET_AVATAR)
-        if asset is None:
+        meta = self._asset_meta(OWNER_UI_GROUP, int(group.id), ASSET_AVATAR)
+        if meta is None:
             return "initials", None
-        preset = str(asset.preset) if asset.preset else None
-        return str(asset.source), preset  # type: ignore[return-value]
+        preset = str(meta.preset) if meta.preset else None
+        return meta.source, preset  # type: ignore[return-value]
 
     def set_group_avatar_choice(
         self,
@@ -484,8 +539,8 @@ class AssetService:
     ) -> PortalStorageSpaceIcon:
         if metadata is None:
             return self._build_storage_space_icon_descriptor(None, None)
-        asset = self._asset(OWNER_STORAGE_SPACE, int(metadata.id), ASSET_ICON)
-        return self._build_storage_space_icon_descriptor(metadata, asset)
+        meta = self._asset_meta(OWNER_STORAGE_SPACE, int(metadata.id), ASSET_ICON)
+        return self._build_storage_space_icon_descriptor(metadata, meta)
 
     def storage_space_icon_descriptors(
         self,
@@ -494,18 +549,18 @@ class AssetService:
         owners = [
             (int(row.id), row) for row in metadata_rows if getattr(row, "id", None) is not None
         ]
-        assets = self._assets_by_owner(
+        metas = self._assets_meta_by_owner(
             OWNER_STORAGE_SPACE, ASSET_ICON, [owner_id for owner_id, _ in owners]
         )
         return {
-            owner_id: self._build_storage_space_icon_descriptor(row, assets.get(owner_id))
+            owner_id: self._build_storage_space_icon_descriptor(row, metas.get(owner_id))
             for owner_id, row in owners
         }
 
     def _build_storage_space_icon_descriptor(
         self,
         metadata: PortalStorageSpaceMetadata | None,
-        asset: UiAsset | None,
+        meta: _AssetMeta | None,
     ) -> PortalStorageSpaceIcon:
         if metadata is None:
             return PortalStorageSpaceIcon(
@@ -514,13 +569,13 @@ class AssetService:
                 url=None,
                 updated_at=None,
             )
-        updated_at = asset.updated_at if asset is not None else None
-        source = str(asset.source) if asset is not None else "preset"
+        updated_at = meta.updated_at if meta is not None else None
+        source = meta.source if meta is not None else "preset"
         if (
             source == "uploaded"
-            and asset is not None
-            and asset.content
-            and asset.content_type in ALLOWED_AVATAR_CONTENT_TYPES
+            and meta is not None
+            and meta.has_content
+            and meta.content_type in ALLOWED_AVATAR_CONTENT_TYPES
         ):
             version = int(updated_at.timestamp() * 1_000_000) if updated_at else 0
             encoded_space_id = quote(metadata.bucket_name, safe="")
@@ -533,7 +588,7 @@ class AssetService:
                 ),
                 updated_at=updated_at,
             )
-        preset = str(asset.preset) if asset is not None and asset.preset else "bucket"
+        preset = str(meta.preset) if meta is not None and meta.preset else "bucket"
         return PortalStorageSpaceIcon(
             source="preset",
             preset=preset,
