@@ -8,9 +8,9 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gitlab_api import CEPH_RELEASES, evidence_job_names, expected_names, successful_jobs, latest_baseline
+from gitlab_api import evidence_job_names, expected_names, successful_jobs, latest_baseline
 from plan import ROOT, PUBLIC, select
-from render_gitlab import render
+from render_gitlab import ceph_matrix_releases, render
 from secret_report import AWS_FIXTURES, FIXTURE_LOCATIONS, finding_metadata, summarize
 from ceph_result import verify
 
@@ -78,9 +78,7 @@ def test_ceph_functional_job_is_a_self_sufficed_dind_matrix_over_postgresql():
     assert '@postgres:5432/' in job['variables']['DATABASE_URL']
     # One matrix member per qualified Ceph release, injected from the
     # compatibility file (single source of truth for the matrix).
-    compat = yaml.safe_load((ROOT / 'ops/ci/ceph-compat.yml').read_text())
-    versions = [release['version'] for release in compat['releases']]
-    assert job['parallel']['matrix'] == [{'CEPH_RELEASE': versions}]
+    assert job['parallel']['matrix'] == [{'CEPH_RELEASE': ceph_matrix_releases()}]
     assert job['timeout'] == '90m'
 
 
@@ -92,24 +90,48 @@ def test_ceph_matrix_members_are_serialized_by_a_shared_resource_group():
     assert config['ceph-functional-tests']['resource_group'] == 'ceph-functional-lab'
 
 
-def test_ceph_release_name_lock_matches_the_compatibility_file():
+def test_ceph_evidence_names_follow_the_rendered_matrix():
+    # The rendered pipeline and the evidence expansion must consume the very
+    # same recorded read: render() stores the resolved manifest versions in the
+    # plan, and expected_names() expands exactly those releases.
+    plan = {**select('qualify', None), 'sha': 'a' * 40, 'parent_id': 10}
+    config = render(plan)
+    releases = ceph_matrix_releases()
+    assert plan['ceph_releases'] == releases
+    assert config['ceph-functional-tests']['parallel']['matrix'] == [{'CEPH_RELEASE': releases}]
+    assert [name for name in expected_names(plan['jobs'], plan['ceph_releases'])
+            if name.startswith('ceph-functional-tests: [')] == [f'ceph-functional-tests: [{release}]' for release in releases]
+
+
+def test_manifest_version_change_moves_matrix_and_expected_evidence_together(tmp_path):
+    # A version bumped in the manifest alone must move the required job names
+    # and the expected evidence together; no second copy can lag behind.
+    manifest = tmp_path / 'ops/ci'
+    manifest.mkdir(parents=True)
     compat = yaml.safe_load((ROOT / 'ops/ci/ceph-compat.yml').read_text())
-    assert list(CEPH_RELEASES) == [release['version'] for release in compat['releases']]
-    assert expected_names(['ceph-functional-tests']) == [
-        f'ceph-functional-tests: [{release}]' for release in CEPH_RELEASES
-    ]
+    compat['releases'][0]['version'] = 'v99.1.0'
+    (manifest / 'ceph-compat.yml').write_text(yaml.safe_dump(compat))
+    releases = ceph_matrix_releases(tmp_path)
+    assert releases[0] == 'v99.1.0'
+    names = expected_names(['ceph-functional-tests'], releases)
+    assert names == [f'ceph-functional-tests: [{release}]' for release in releases]
+    with pytest.raises(ValueError):
+        expected_names(['ceph-functional-tests'])
 
 
 def test_ceph_matrix_requires_every_release():
-    names = expected_names(['ceph-functional-tests'])
+    releases = ceph_matrix_releases()
+    names = expected_names(['ceph-functional-tests'], releases)
     jobs = [{'id': i, 'name': name, 'status': 'success', 'allow_failure': False,
              'commit': {'id': 'a' * 40}} for i, name in enumerate(names)]
-    assert len(successful_jobs(jobs, names, 'a' * 40)) == len(CEPH_RELEASES)
+    assert len(successful_jobs(jobs, names, 'a' * 40)) == len(releases)
     with pytest.raises(ValueError):
         successful_jobs(jobs[:-1], names, 'a' * 40)
-    jobs[-1]['status'] = 'failed'
-    with pytest.raises(ValueError):
-        successful_jobs(jobs, names, 'a' * 40)
+    for status in ('failed', 'canceled'):
+        jobs[-1]['status'] = status
+        with pytest.raises(ValueError):
+            successful_jobs(jobs, names, 'a' * 40)
+        jobs[-1]['status'] = 'success'
 
 
 def test_pipeline_plan_bootstrap_round_trips_large_plan_without_argv_payload(tmp_path):

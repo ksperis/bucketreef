@@ -11,7 +11,7 @@ def integration_record(api, plan, pipeline_id):
     pipeline = api.get(f"pipelines/{pipeline_id}")
     if pipeline["sha"] != plan["sha"] or pipeline["ref"] != plan["ref"] or pipeline["source"] != "parent_pipeline":
         raise ValueError("Unexpected qualification pipeline")
-    jobs = successful_jobs(api.jobs(pipeline_id), expected_names(plan["jobs"]), plan["sha"])
+    jobs = successful_jobs(api.jobs(pipeline_id), expected_names(plan["jobs"], plan.get("ceph_releases", ())), plan["sha"])
     return {"schema": 1, "sha": plan["sha"], "ref": plan["ref"], "parent_id": plan["parent_id"],
             "pipeline_id": pipeline_id, "plan": plan, "jobs": jobs}
 

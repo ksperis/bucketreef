@@ -17,6 +17,22 @@ def templates():
 BUILD_GATES = {"project-naming", "ci-contract", "secret-scan"}
 
 
+def ceph_matrix_releases(root=ROOT):
+    """Resolve the qualified Ceph versions from the single compatibility manifest.
+
+    The manifest is the only source of truth: this one read feeds both the
+    rendered matrix and the releases recorded in the plan, so the evidence
+    expansion (gitlab_api.expected_names) can never drift from the matrix.
+    Only the GitLab plan job calls this; it is the one environment that
+    installs PyYAML, keeping the evidence-side scripts stdlib-only.
+    """
+    compat = yaml.safe_load((root / "ops/ci/ceph-compat.yml").read_text())
+    releases = [release["version"] for release in compat["releases"]]
+    if not releases:
+        raise ValueError("The Ceph compatibility manifest qualifies no release")
+    return releases
+
+
 def dependency_artifacts(consumer, dependency, profile):
     """Download only artifacts the consumer reads; status-only edges stay cheap."""
     if dependency == "pipeline-plan":
@@ -71,6 +87,12 @@ def render(plan):
         names.add("integration-ready")
         if profile == "qualify" and (plan["ref"] == "main" or is_release_ref(plan["ref"])):
             names.add("release-preflight")
+    ceph_releases = ceph_matrix_releases() if "ceph-functional-tests" in names else None
+    if ceph_releases is not None:
+        # Record the resolved matrix in the plan itself: the qualification and
+        # resume jobs expand evidence from this recorded plan (ci-plan.json)
+        # without needing to re-read or re-parse the compatibility manifest.
+        plan["ceph_releases"] = ceph_releases
     payload = base64.b64encode(json.dumps(plan).encode()).decode()
     plan_bootstrap = "\n".join([
         "python3 - <<'BUCKETREEF_CI_PLAN_PY'",
@@ -108,11 +130,9 @@ def render(plan):
         if name == "bootstrap-release-bundles":
             job.setdefault("variables", {})["BUNDLE_BOOTSTRAP_VERSION"] = plan["bootstrap_version"]
         if name == "ceph-functional-tests":
-            # One matrix member per qualified Ceph release. The compatibility
-            # file is the single source of truth for the matrix; the evidence
-            # name lock (gitlab_api.CEPH_RELEASES) is enforced by the tests.
-            compat = yaml.safe_load((ROOT / "ops/ci/ceph-compat.yml").read_text())
-            job["parallel"] = {"matrix": [{"CEPH_RELEASE": [release["version"] for release in compat["releases"]]}]}
+            # One matrix member per qualified Ceph release, from the same
+            # recorded read embedded in the plan above.
+            job["parallel"] = {"matrix": [{"CEPH_RELEASE": ceph_releases}]}
         dependencies = job.get("needs", [])
         if name.startswith("build-"):
             dependencies = sorted(set(plan["jobs"]) & BUILD_GATES)

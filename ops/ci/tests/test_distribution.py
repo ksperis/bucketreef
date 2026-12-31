@@ -18,7 +18,14 @@ import qualification
 import registry
 from gitlab_api import expected_names
 from plan import COMPONENTS, PUBLIC, select
-from render_gitlab import render
+from render_gitlab import ceph_matrix_releases, render
+
+
+def record_ceph_releases(plan):
+    """Mirror what render() records so simulated plans carry the matrix source."""
+    if 'ceph-functional-tests' in plan['jobs']:
+        plan['ceph_releases'] = ceph_matrix_releases()
+    return plan
 
 SHA = 'a' * 40
 DIGEST = 'sha256:' + 'b' * 64
@@ -26,8 +33,8 @@ IMAGE = {'digest': DIGEST, 'platforms': {'amd64': 'sha256:'+'c'*64, 'arm64': 'sh
 
 
 def qualified():
-    plan = {**select('qualify', []), 'sha': SHA}
-    jobs = {name: index for index, name in enumerate(expected_names(plan['jobs']), 1)}
+    plan = record_ceph_releases({**select('qualify', []), 'sha': SHA})
+    jobs = {name: index for index, name in enumerate(expected_names(plan['jobs'], plan.get('ceph_releases', ())), 1)}
     record = {'schema': 1, 'sha': SHA, 'ref': 'main', 'pipeline_id': 10, 'parent_id': 9,
               'plan': plan, 'jobs': jobs, 'images': {c: copy.deepcopy(IMAGE) for c in COMPONENTS}, 'scans': {}}
     for component in COMPONENTS:
@@ -46,11 +53,11 @@ def prepared(monkeypatch, tmp_path, *, profile='prepare-release'):
         monkeypatch.setenv(name, value)
     monkeypatch.delenv('RELEASE_SOURCE_SHA', raising=False)
     record = qualified()
-    plan = {**select(profile, []), 'sha':SHA, 'parent_id':19}
+    plan = record_ceph_releases({**select(profile, []), 'sha':SHA, 'parent_id':19})
     jobs = [{'id':i, 'name':name, 'status':'success', 'commit':{'id':SHA}}
-            for i,name in enumerate(sorted(set(expected_names([*plan['jobs'], *dist.REQUIRED]))), 1)]
+            for i,name in enumerate(sorted(set(expected_names([*plan['jobs'], *dist.REQUIRED], plan.get('ceph_releases', ())))), 1)]
     ids = {job['name']:job['id'] for job in jobs}
-    record.update(plan=plan, pipeline_id=20, parent_id=19, jobs={name:ids[name] for name in expected_names(plan['jobs'])})
+    record.update(plan=plan, pipeline_id=20, parent_id=19, jobs={name:ids[name] for name in expected_names(plan['jobs'], plan.get('ceph_releases', ()))})
     for key, scan in record['scans'].items():
         component, arch = key.rsplit('-',1)
         scan.update(pipeline_id=20, job_id=ids[f'{component}-image-vuln-scan: [{arch}]'])

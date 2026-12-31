@@ -47,7 +47,7 @@ def verify_jobs(api, record):
     if (pipeline["sha"] != record["sha"] or not (pipeline["ref"] == "main" or is_release_ref(pipeline["ref"]))
             or pipeline["source"] != "parent_pipeline"):
         raise ValueError("Qualification pipeline provenance differs")
-    actual = successful_jobs(api.jobs(record["pipeline_id"]), expected_names(record["plan"]["jobs"]), record["sha"])
+    actual = successful_jobs(api.jobs(record["pipeline_id"]), expected_names(record["plan"]["jobs"], record["plan"].get("ceph_releases", ())), record["sha"])
     if actual != record["jobs"]:
         raise ValueError("Qualification no longer matches successful job evidence")
     return record

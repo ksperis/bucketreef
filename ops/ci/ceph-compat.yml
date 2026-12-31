@@ -3,9 +3,10 @@
 # The functional suite probes RGW capabilities at runtime and skips the
 # scenarios a release cannot provide, so this file never gates test outcomes.
 # It is the single source of truth for WHICH releases the CI matrix qualifies
-# and the exact container images the harness starts; the CI contract tests
-# enforce that the rendered matrix, the evidence name expansion and this file
-# never drift apart.
+# and the exact container images the harness starts. The GitLab plan step reads
+# it once: the resolved versions feed both the rendered matrix and the plan
+# record, and the evidence expansion reads that record, so the matrix and the
+# required evidence names can never drift apart.
 #
 # Schema:
 #   version  - Ceph release the entrypoint boots (quay.io/ceph/ceph tag)
