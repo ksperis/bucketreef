@@ -45,6 +45,7 @@ def test_login_settings_endpoints_are_sorted_by_name_case_insensitive(client, db
                 allow_login_access_keys=False,
                 allow_login_endpoint_list=True,
                 allow_login_custom_endpoint=False,
+                allow_public_password_reset_request=False,
             ),
             branding=SimpleNamespace(login_logo_url=None),
         ),
@@ -58,6 +59,26 @@ def test_login_settings_endpoints_are_sorted_by_name_case_insensitive(client, db
     assert payload["endpoints"][0]["is_default"] is False
 
 
+def test_login_settings_expose_the_public_password_reset_switch(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.routers.settings.load_app_settings_for_db",
+        lambda _db: SimpleNamespace(
+            general=SimpleNamespace(
+                allow_login_access_keys=False,
+                allow_login_endpoint_list=False,
+                allow_login_custom_endpoint=False,
+                allow_public_password_reset_request=True,
+            ),
+            branding=SimpleNamespace(login_logo_url=None),
+        ),
+    )
+
+    response = client.get("/api/settings/login")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["allow_password_reset_request"] is True
+
+
 def test_login_settings_uses_configured_endpoint_when_catalog_is_empty(client, monkeypatch):
     monkeypatch.setattr(
         "app.routers.settings.load_app_settings_for_db",
@@ -66,6 +87,7 @@ def test_login_settings_uses_configured_endpoint_when_catalog_is_empty(client, m
                 allow_login_access_keys=True,
                 allow_login_endpoint_list=False,
                 allow_login_custom_endpoint=True,
+                allow_public_password_reset_request=False,
             ),
             branding=SimpleNamespace(login_logo_url=None),
         ),

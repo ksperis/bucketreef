@@ -1437,6 +1437,48 @@ def test_authentication_setting_change_is_guarded_before_side_effects(auth_clien
     assert load_app_settings_for_db(db_session).general.require_passkey_for_admins is True
 
 
+def test_public_password_reset_setting_change_is_guarded_before_side_effects(auth_client, db_session, monkeypatch):
+    @contextmanager
+    def settings_session():
+        yield db_session
+
+    monkeypatch.setattr(app_settings_service, "_open_settings_session", settings_session)
+    _set_admin_passkey_policy(db_session, True)
+    admin = _user(db_session, email="reset-switch-admin@example.com", role=UserRole.UI_SUPERADMIN.value)
+    credentials = authenticate_ui_client(auth_client, db_session, admin, mfa_verified=False)
+    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    current = load_app_settings_for_db(db_session)
+    assert current.general.allow_public_password_reset_request is False
+
+    enabling = current.model_copy(deep=True)
+    enabling.general.allow_public_password_reset_request = True
+    guarded = auth_client.put(
+        "/api/admin/settings",
+        json=enabling.model_dump(mode="json"),
+        headers=headers,
+    )
+
+    assert guarded.status_code == 403
+    assert guarded.json()["detail"] == "Recent WebAuthn verification required"
+    assert load_app_settings_for_db(db_session).general.allow_public_password_reset_request is False
+
+    # Without the admin passkey requirement the interactive superadmin session
+    # satisfies the same guard, and the switch persists.
+    _set_admin_passkey_policy(db_session, False)
+    fresh = load_app_settings_for_db(db_session)
+    enabling_now = fresh.model_copy(deep=True)
+    enabling_now.general.allow_public_password_reset_request = True
+    allowed = auth_client.put(
+        "/api/admin/settings",
+        json=enabling_now.model_dump(mode="json"),
+        headers=headers,
+    )
+
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["general"]["allow_public_password_reset_request"] is True
+    assert load_app_settings_for_db(db_session).general.allow_public_password_reset_request is True
+
+
 @pytest.mark.parametrize("role,verified,expected", [
     (UserRole.UI_USER.value, True, 403),
     (UserRole.UI_ADMIN.value, True, 403),

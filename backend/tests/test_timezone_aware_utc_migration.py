@@ -62,6 +62,7 @@ POST_MIGRATION_UTC_COLUMNS = {
     "external_identity_link_requests": ("created_at", "expires_at", "decided_at"),
     "first_admin_bootstrap": ("expires_at", "consumed_at"),
     "ui_user_invitations": ("issued_at", "expires_at", "send_deadline", "accepted_at", "revoked_at"),
+    "ui_user_password_resets": ("issued_at", "expires_at", "send_deadline", "consumed_at", "revoked_at"),
     "onboarding_journeys": ("configured_at", "created_at", "updated_at"),
     "endpoint_service_identities": ("last_reconciled_at", "created_at", "updated_at"),
     "key_rotation_intents": ("created_at", "updated_at"),

@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0320_public_password_reset_setting",
     "0319_ui_user_password_resets",
     "0318_healthcheck_segment_latency_total",
     "0317_portal_public_links_storage_space_anchor",
@@ -1193,6 +1194,7 @@ def test_billing_0216_restore_preserves_history_and_resets_v2_configuration(
             expected_settings = _static_app_settings_payload()
             del expected_settings["general"]["organizations_enabled"]
             del expected_settings["general"]["allow_shared_identity_access"]
+            del expected_settings["general"]["allow_public_password_reset_request"]
             expected_settings["manager"]["feature_policies"]["managed_private_connection_provisioning"] = "disabled"
             expected_settings["portal"]["feature_policies"]["browser_access"] = "default_on"
             expected_settings["general"]["cost_enabled"] = True

@@ -113,6 +113,7 @@ class GeneralSettings(ApiModel):
     allow_user_profile_name_edit: bool = False
     allow_user_external_identity_link: bool = False
     allow_user_external_identity_unlink: bool = False
+    allow_public_password_reset_request: bool = False
 
     @field_validator("documentation_base_url", mode="before")
     @classmethod
@@ -217,6 +218,7 @@ class LoginSettings(ApiModel):
     allow_login_access_keys: bool
     allow_login_endpoint_list: bool
     allow_login_custom_endpoint: bool
+    allow_password_reset_request: bool
     default_endpoint_url: Optional[str]
     endpoints: list[StorageEndpointPublic]
     login_logo_url: Optional[str]

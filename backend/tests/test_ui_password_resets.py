@@ -1,17 +1,19 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
 import hashlib
+import json
 import smtplib
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.security import get_password_hash, verify_password
 from app.db import AuditLog, AuthSession, Organization, UiUserPasswordReset, User, UserOrganizationAdminGrant
 from app.main import app
+from app.models.user_password_reset import PASSWORD_RESET_REQUEST_MESSAGE
 from app.routers import auth_common
 from app.routers.dependencies import get_current_ui_admin
 from app.services.app_settings_service import load_app_settings_for_db, save_app_settings_for_db
@@ -23,6 +25,7 @@ from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trust
 
 ADMIN = "/api/admin/users"
 ACCEPT = "/api/auth/password-reset/accept"
+REQUEST = "/api/auth/password-reset/request"
 OLD_PASSWORD = "an existing local password"
 NEW_PASSWORD = "a new local test password"
 UNAVAILABLE = {"detail": {"code": "password_reset_unavailable"}}
@@ -389,3 +392,121 @@ def test_org_delegate_manages_member_password_reset_within_scope(client, db_sess
     )).all()
     assert {row.action for row in logs} >= {"ui_user_password_reset_issued", "ui_user_password_reset_revoked"}
     assert all(token not in str(row.audit_metadata) for row in logs)
+
+
+def _public_request(client, email):
+    return client.post(REQUEST, headers=trusted_origin_headers(), json={"email": email})
+
+
+def _enable_public_password_reset(db):
+    settings = load_app_settings_for_db(db)
+    settings.general.allow_public_password_reset_request = True
+    save_app_settings_for_db(db, settings)
+
+
+def test_public_password_reset_request_is_gated_by_the_general_setting(client, db_session, smtp_outbox):
+    member = _seed_user(db_session, "forgot@example.com")
+
+    # Disabled by default: the endpoint answers uniformly and stages nothing.
+    disabled = _public_request(client, "forgot@example.com")
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json() == {"message": PASSWORD_RESET_REQUEST_MESSAGE}
+    assert disabled.headers["cache-control"] == "no-store"
+    assert smtp_outbox == []
+    assert db_session.scalar(select(func.count()).select_from(UiUserPasswordReset)) == 0
+
+    _enable_public_password_reset(db_session)
+    enabled = _public_request(client, "forgot@example.com")
+    assert enabled.status_code == 200
+    assert enabled.json() == disabled.json()
+    assert smtp_outbox[-1][0] == ["forgot@example.com"]
+    token = _token(smtp_outbox[-1])
+    row = db_session.get(UiUserPasswordReset, member.id)
+    assert row is not None
+    assert row.token_digest == hashlib.sha256(token.encode()).hexdigest()
+
+    # The public link behaves exactly like an administrator-issued one.
+    assert _accept(client, token).status_code == 204
+    db_session.expire_all()
+    assert verify_password(NEW_PASSWORD, db_session.get(User, member.id).hashed_password)
+
+    logs = db_session.scalars(select(AuditLog).where(
+        AuditLog.action.like("ui_user_password_reset_%"), AuditLog.scope == "public",
+    )).all()
+    assert {row.action for row in logs} == {"ui_user_password_reset_issued", "ui_user_password_reset_smtp"}
+    assert all(row.user_id is None and row.ip_address for row in logs)
+    assert all(token not in str(row.audit_metadata) for row in logs)
+
+
+def test_public_password_reset_request_never_reveals_account_existence(client, db_session, smtp_outbox):
+    _enable_public_password_reset(db_session)
+    member = _seed_user(db_session, "known@example.com")
+    _seed_user(db_session, "dormant@example.com", is_active=False)
+    _seed_user(db_session, "passwordless@example.com", password=None)
+    dormant_org = Organization(name="Dormant", is_active=False)
+    db_session.add(dormant_org)
+    db_session.flush()
+    _seed_user(db_session, "org.member@example.com", organization_id=dormant_org.id)
+    db_session.commit()
+
+    bodies = set()
+    for email in (
+        "known@example.com", "KNOWN@example.com", "unknown@example.com",
+        "dormant@example.com", "passwordless@example.com", "org.member@example.com",
+    ):
+        response = _public_request(client, email)
+        assert response.status_code == 200, response.text
+        bodies.add(json.dumps(response.json(), sort_keys=True))
+    assert bodies == {json.dumps({"message": PASSWORD_RESET_REQUEST_MESSAGE}, sort_keys=True)}
+
+    # Only the eligible account produced mail; the case-variant request
+    # resolved to the same account and refreshed its single current link.
+    assert [message[0] for message in smtp_outbox] == [["known@example.com"], ["known@example.com"]]
+    assert db_session.scalars(select(UiUserPasswordReset.user_id)).all() == [member.id]
+    # Exactly one link is ever current: the second request replaced the first.
+    first_token = _token(smtp_outbox[0])
+    second_token = _token(smtp_outbox[-1])
+    assert first_token != second_token
+    row = db_session.get(UiUserPasswordReset, member.id)
+    assert row.token_digest == hashlib.sha256(second_token.encode()).hexdigest()
+    assert _accept(client, first_token).json() == UNAVAILABLE
+
+    # A malformed address is masked like every other invalid request.
+    malformed = client.post(REQUEST, headers=trusted_origin_headers(), json={"email": "not-an-email"})
+    assert malformed.status_code == 422
+    assert malformed.json() == {"detail": {"code": "password_reset_invalid_request"}}
+
+
+def test_public_password_reset_request_is_rate_limited_per_address_and_origin(
+    client, db_session, smtp_outbox, monkeypatch,
+):
+    _enable_public_password_reset(db_session)
+    monkeypatch.setattr(auth_common.settings, "login_rate_limit_max_attempts", 2)
+    _seed_user(db_session, "limited@example.com")
+    assert _public_request(client, "limited@example.com").status_code == 200
+    # Each address keeps its own budget; the shared origin cap stays higher.
+    assert _public_request(client, "other@example.com").status_code == 200
+    assert _public_request(client, "limited@example.com").status_code == 200
+    limited = _public_request(client, "limited@example.com")
+    assert limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) > 0
+    # An untouched address is unaffected by the exhausted first-address budget.
+    assert _public_request(client, "third@example.com").status_code == 200
+    assert len(smtp_outbox) == 2
+
+
+def test_public_password_reset_request_without_smtp_stays_uniform(client, db_session):
+    # Without the smtp_outbox fixture no relay is configured.
+    _enable_public_password_reset(db_session)
+    _seed_user(db_session, "nosmtp@example.com")
+    response = _public_request(client, "nosmtp@example.com")
+    assert response.status_code == 200
+    assert response.json() == {"message": PASSWORD_RESET_REQUEST_MESSAGE}
+    assert db_session.scalar(select(func.count()).select_from(UiUserPasswordReset)) == 0
+
+
+def test_public_password_reset_request_requires_a_trusted_origin(client):
+    response = client.post(
+        REQUEST, headers={"Origin": "https://other.example.com"}, json={"email": "anyone@example.com"},
+    )
+    assert response.status_code == 403

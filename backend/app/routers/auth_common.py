@@ -140,6 +140,10 @@ class AuthAttemptContext:
     def clear_rate_limit(self) -> None:
         self.limiter.clear_account(account=self.account_key, ip_address=self.ip_address)
 
+    def record_attempt(self) -> None:
+        """Consume one window budget unit for this account/IP pair."""
+        self.limiter.record_attempt(account=self.account_key, ip_address=self.ip_address)
+
 
 def external_identity_link_response(
     *,

@@ -92,6 +92,7 @@ _SENSITIVE_GENERAL_SETTINGS = (
     "require_passkey_for_users",
     "allow_user_external_identity_link",
     "allow_user_external_identity_unlink",
+    "allow_public_password_reset_request",
 )
 
 

@@ -19,6 +19,7 @@ def test_public_settings_responses_require_complete_canonical_payloads() -> None
         "allow_login_access_keys",
         "allow_login_endpoint_list",
         "allow_login_custom_endpoint",
+        "allow_password_reset_request",
         "default_endpoint_url",
         "endpoints",
         "login_logo_url",

@@ -74,6 +74,7 @@ def get_login_settings(db: Session = Depends(get_db)) -> LoginSettings:
         allow_login_access_keys=allow_access_keys,
         allow_login_endpoint_list=allow_list,
         allow_login_custom_endpoint=allow_custom,
+        allow_password_reset_request=general.allow_public_password_reset_request,
         default_endpoint_url=default_endpoint_url,
         endpoints=endpoints,
         login_logo_url=settings.branding.login_logo_url,

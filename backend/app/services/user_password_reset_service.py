@@ -24,6 +24,7 @@ from app.services.audit_service import AuditService
 from app.services.auth_session_service import AuthSessionService
 from app.services.smtp_mailer import SMTPMailer
 from app.services.user_invitation_email import (
+    InvitationConfigurationError,
     invitation_language,
     invitation_mailer,
     invitation_origin,
@@ -34,6 +35,7 @@ from app.services.user_password_reset_state import (
     password_reset_matches_user,
     password_reset_state,
 )
+from app.utils.normalize import normalize_optional_email
 from app.utils.time import utcnow
 
 
@@ -105,8 +107,64 @@ class UserPasswordResetService:
         attempt = run_replayable_db_unit(self.db, persist)
         self._deliver(
             actor_id, "ui_user_password_reset_issued", attempt, token,
-            delegated=organization_id is not None,
+            scope="organization" if organization_id is not None else "admin",
         )
+
+    def request_for_email(self, email: str, *, client_ip: str | None = None) -> bool:
+        """Public self-service entry point behind "Forgot your password?".
+
+        Only an active account owning a local password stages and mails a
+        link. Unknown addresses, ineligible accounts, an in-flight delivery,
+        an inactive organization and an unconfigured relay are all silent
+        no-ops so neither the response nor the audit trail can enumerate
+        accounts or leak deployment configuration. Returns whether a link
+        was staged for delivery.
+        """
+        normalized = normalize_optional_email(email)
+        if normalized is None:
+            return False
+        user_id = self.db.scalar(select(User.id).where(User.email == normalized))
+        if user_id is None:
+            self.db.rollback()
+            return False
+        try:
+            mailer = invitation_mailer(self.db)
+        except InvitationConfigurationError:
+            self.db.rollback()
+            logger.warning("Public password reset request skipped: no usable SMTP relay is configured")
+            return False
+        token = secrets.token_urlsafe(32)
+
+        def persist(db: Session) -> _ResetAttempt | None:
+            _lock_sqlite_writer(db)
+            try:
+                user, organization = self._manage(db, user_id, lambda _db, _user: None, None)
+            except (ResourceNotFoundError, ResourceConflictError):
+                return None
+            if organization is not None and not organization.is_active:
+                return None
+            row = self._current_row(db, user)
+            if row is not None and password_reset_delivery(row, utcnow()) == "sending":
+                return None
+            if row is None:
+                row = UiUserPasswordReset(user_id=user.id)
+                db.add(row)
+            return self._stage_attempt(
+                row, user, mailer=mailer, origin=invitation_origin(user.role), token=token,
+            )
+
+        try:
+            attempt = run_replayable_db_unit(self.db, persist)
+        except InvitationConfigurationError:
+            logger.warning("Public password reset request skipped: the reset origin is not a trusted public origin")
+            return False
+        if attempt is None:
+            return False
+        self._deliver(
+            None, "ui_user_password_reset_issued", attempt, token,
+            scope="public", ip_address=client_ip,
+        )
+        return True
 
     def revoke(
         self, user_id: int, *, actor_id: int,
@@ -255,9 +313,14 @@ class UserPasswordResetService:
             recipient=user.email, origin=origin, language=row.language, mailer=mailer,
         )
 
-    def _deliver(self, actor_id: int, action: str, attempt: _ResetAttempt, token: str, *, delegated: bool) -> None:
-        scope = "organization" if delegated else "admin"
-        self._audit(actor_id, action, attempt.user_id, attempt.organization_id, attempt.attempt_id, scope=scope)
+    def _deliver(
+        self, actor_id: int | None, action: str, attempt: _ResetAttempt, token: str,
+        *, scope: str, ip_address: str | None = None,
+    ) -> None:
+        self._audit(
+            actor_id, action, attempt.user_id, attempt.organization_id, attempt.attempt_id,
+            scope=scope, ip_address=ip_address,
+        )
         self.db.rollback()  # No request transaction during SMTP.
         outcome = send_password_reset_email(
             attempt.mailer, recipient=attempt.recipient, origin=attempt.origin, token=token,
@@ -275,7 +338,7 @@ class UserPasswordResetService:
             outcome = "uncertain"
         self._audit(
             actor_id, "ui_user_password_reset_smtp", attempt.user_id, attempt.organization_id, attempt.attempt_id,
-            scope=scope, outcome=outcome,
+            scope=scope, outcome=outcome, ip_address=ip_address,
         )
 
     @staticmethod
@@ -289,15 +352,15 @@ class UserPasswordResetService:
         ).values(delivery=outcome))
 
     def _audit(
-        self, actor_id: int, action: str, user_id: int, organization_id: int | None,
-        attempt_id: str, *, scope: str, outcome: str | None = None,
+        self, actor_id: int | None, action: str, user_id: int, organization_id: int | None,
+        attempt_id: str, *, scope: str, outcome: str | None = None, ip_address: str | None = None,
     ) -> None:
-        actor = self.db.get(User, actor_id, populate_existing=True)
+        actor = self.db.get(User, actor_id, populate_existing=True) if actor_id is not None else None
         metadata = {"principal_kind": "user", "principal_id": user_id, "attempt_id": attempt_id}
         if outcome is not None:
             metadata["outcome"] = outcome
         AuditService(self.db).record_action(
             user=actor, scope=scope, action=action, entity_type="ui_user", entity_id=str(user_id),
-            organization_id=organization_id, metadata=metadata,
+            organization_id=organization_id, metadata=metadata, ip_address=ip_address,
             status={"failed": "failure", "uncertain": "partial"}.get(outcome, "success"),
         )

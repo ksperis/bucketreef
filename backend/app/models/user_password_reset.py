@@ -30,3 +30,15 @@ class PasswordResetAcceptance(ApiModel):
 
 class PasswordResetRequestEmail(ApiModel):
     email: EmailStr
+
+
+PASSWORD_RESET_REQUEST_MESSAGE = (
+    "If an account matches that address, a password reset link is on its way."
+)
+
+
+class PasswordResetRequestAccepted(ApiModel):
+    """Uniform public answer: eligible, unknown, disabled and misconfigured
+    deployments all return this exact payload."""
+
+    message: str = PASSWORD_RESET_REQUEST_MESSAGE

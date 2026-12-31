@@ -283,7 +283,7 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
                 "OrganizationDelegationService": {"invite_member", "change_member_invitation"},
             })
             signals["delegated_user_password_reset_audit"] = _calls_service_method(node, {
-                "UserPasswordResetService": {"request", "revoke", "accept"},
+                "UserPasswordResetService": {"request", "request_for_email", "revoke", "accept"},
                 "OrganizationDelegationService": {"change_member_password_reset"},
             })
             signals["delegated_purge_stream"] = any(

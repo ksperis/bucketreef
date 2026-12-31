@@ -48,7 +48,9 @@ class AuthRateLimitService:
                 elapsed = int((now - window).total_seconds())
                 raise LoginRateLimitedError(self.settings.login_rate_limit_window_seconds - elapsed)
 
-    def record_failure(self, *, account: str, ip_address: str) -> None:
+    def record_attempt(self, *, account: str, ip_address: str) -> None:
+        """Charge one window budget unit for an account/IP pair, whatever the
+        outcome of the attempt was."""
         now = utcnow()
         window = self._window_start(now)
         keys = (
@@ -89,6 +91,9 @@ class AuthRateLimitService:
                         )
 
         run_replayable_db_unit(self.db, persist)
+
+    def record_failure(self, *, account: str, ip_address: str) -> None:
+        self.record_attempt(account=account, ip_address=ip_address)
 
     def clear_account(self, *, account: str, ip_address: str) -> None:
         key = self._key("account_ip", account.lower(), ip_address)
