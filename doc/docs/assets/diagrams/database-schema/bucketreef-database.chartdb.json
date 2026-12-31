@@ -4183,7 +4183,7 @@
       "name": "audit_logs",
       "schema": null,
       "x": 900,
-      "y": 7246,
+      "y": 7276,
       "fields": [
         {
           "id": "field:audit_logs.id",
@@ -17235,7 +17235,7 @@
       "name": "cost_usage_daily",
       "schema": null,
       "x": 2520,
-      "y": 7246,
+      "y": 7276,
       "fields": [
         {
           "id": "field:cost_usage_daily.id",
@@ -17600,7 +17600,7 @@
       "name": "cost_storage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7246,
+      "y": 7276,
       "fields": [
         {
           "id": "field:cost_storage_daily.id",
@@ -17923,7 +17923,7 @@
       "name": "cost_models",
       "schema": null,
       "x": 2520,
-      "y": 8704,
+      "y": 8734,
       "fields": [
         {
           "id": "field:cost_models.id",
@@ -18149,7 +18149,7 @@
       "name": "cost_endpoint_overrides",
       "schema": null,
       "x": 2940,
-      "y": 7712,
+      "y": 7742,
       "fields": [
         {
           "id": "field:cost_endpoint_overrides.id",
@@ -18381,7 +18381,7 @@
       "name": "quota_usage_hourly",
       "schema": null,
       "x": 2520,
-      "y": 7712,
+      "y": 7742,
       "fields": [
         {
           "id": "field:quota_usage_hourly.id",
@@ -18767,7 +18767,7 @@
       "name": "quota_usage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7712,
+      "y": 7742,
       "fields": [
         {
           "id": "field:quota_usage_daily.id",
@@ -19132,7 +19132,7 @@
       "name": "quota_alert_states",
       "schema": null,
       "x": 2940,
-      "y": 7246,
+      "y": 7276,
       "fields": [
         {
           "id": "field:quota_alert_states.id",
@@ -19365,7 +19365,7 @@
       "name": "user_notifications",
       "schema": null,
       "x": 480,
-      "y": 7246,
+      "y": 7276,
       "fields": [
         {
           "id": "field:user_notifications.id",
@@ -20132,7 +20132,7 @@
       "name": "endpoint_health_checks",
       "schema": null,
       "x": 2100,
-      "y": 8208,
+      "y": 8238,
       "fields": [
         {
           "id": "field:endpoint_health_checks.id",
@@ -20378,7 +20378,7 @@
       "name": "endpoint_health_latest",
       "schema": null,
       "x": 2520,
-      "y": 8208,
+      "y": 8238,
       "fields": [
         {
           "id": "field:endpoint_health_latest.id",
@@ -20730,7 +20730,7 @@
       "name": "endpoint_health_status_segments",
       "schema": null,
       "x": 2100,
-      "y": 8704,
+      "y": 8734,
       "fields": [
         {
           "id": "field:endpoint_health_status_segments.id",
@@ -21083,7 +21083,7 @@
       "name": "endpoint_health_rollups",
       "schema": null,
       "x": 2940,
-      "y": 8208,
+      "y": 8238,
       "fields": [
         {
           "id": "field:endpoint_health_rollups.id",
@@ -21431,7 +21431,7 @@
       "name": "bucket_migrations",
       "schema": null,
       "x": 60,
-      "y": 7246,
+      "y": 7276,
       "fields": [
         {
           "id": "field:bucket_migrations.execution_auth_session_id",
@@ -22207,7 +22207,7 @@
       "name": "bucket_migration_items",
       "schema": null,
       "x": 480,
-      "y": 8252,
+      "y": 8282,
       "fields": [
         {
           "id": "field:bucket_migration_items.id",
@@ -23000,7 +23000,7 @@
       "name": "bucket_migration_events",
       "schema": null,
       "x": 60,
-      "y": 8252,
+      "y": 8282,
       "fields": [
         {
           "id": "field:bucket_migration_events.id",
@@ -23236,7 +23236,7 @@
       "name": "bucket_usage_stats_snapshots",
       "schema": null,
       "x": 480,
-      "y": 10024,
+      "y": 10054,
       "fields": [
         {
           "id": "field:bucket_usage_stats_snapshots.id",
@@ -24184,7 +24184,7 @@
       "id": "table:portal_storage_space_grants",
       "name": "portal_storage_space_grants",
       "schema": null,
-      "x": 2100,
+      "x": 2520,
       "y": 5882,
       "fields": [
         {
@@ -24404,7 +24404,7 @@
       "name": "portal_storage_space_creation_intents",
       "schema": null,
       "x": 2940,
-      "y": 6348,
+      "y": 6378,
       "fields": [
         {
           "id": "field:portal_storage_space_creation_intents.id",
@@ -24636,7 +24636,7 @@
       "id": "table:portal_public_links",
       "name": "portal_public_links",
       "schema": null,
-      "x": 2940,
+      "x": 2100,
       "y": 5882,
       "fields": [
         {
@@ -24712,6 +24712,27 @@
           "primaryKey": false,
           "unique": false,
           "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_public_links.storage_space_metadata_id",
+          "name": "storage_space_metadata_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
           "increment": null,
           "isArray": false,
           "createdAt": 0,
@@ -24901,6 +24922,17 @@
           "unique": false,
           "fieldIds": [
             "field:portal_public_links.expires_at"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": null
+        },
+        {
+          "id": "index:portal_public_links:ix_portal_public_links_storage_space",
+          "name": "ix_portal_public_links_storage_space",
+          "unique": false,
+          "fieldIds": [
+            "field:portal_public_links.storage_space_metadata_id"
           ],
           "createdAt": 0,
           "isPrimaryKey": false,
@@ -25337,7 +25369,7 @@
       "name": "portal_external_access_credential_intents",
       "schema": null,
       "x": 2100,
-      "y": 6348,
+      "y": 6378,
       "fields": [
         {
           "id": "field:portal_external_access_credential_intents.id",
@@ -25611,7 +25643,7 @@
       "name": "portal_iam_revocations",
       "schema": null,
       "x": 2520,
-      "y": 6348,
+      "y": 6378,
       "fields": [
         {
           "id": "field:portal_iam_revocations.id",
@@ -26176,7 +26208,7 @@
       "id": "table:portal_admin_request_messages",
       "name": "portal_admin_request_messages",
       "schema": null,
-      "x": 2520,
+      "x": 2940,
       "y": 5882,
       "fields": [
         {
@@ -26380,7 +26412,7 @@
       "name": "backend_operation_leases",
       "schema": null,
       "x": 60,
-      "y": 10024,
+      "y": 10054,
       "fields": [
         {
           "id": "field:backend_operation_leases.operation_name",
@@ -26528,7 +26560,7 @@
       "name": "app_settings",
       "schema": null,
       "x": 900,
-      "y": 9378,
+      "y": 9408,
       "fields": [
         {
           "id": "field:app_settings.key",
@@ -26665,7 +26697,7 @@
       "name": "deployment_configuration",
       "schema": null,
       "x": 900,
-      "y": 10024,
+      "y": 10054,
       "fields": [
         {
           "id": "field:deployment_configuration.key",
@@ -27588,7 +27620,7 @@
       "name": "webhook_endpoints",
       "schema": null,
       "x": 900,
-      "y": 8252,
+      "y": 8282,
       "fields": [
         {
           "id": "field:webhook_endpoints.id",
@@ -27790,7 +27822,7 @@
       "name": "webhook_endpoint_subscriptions",
       "schema": null,
       "x": 480,
-      "y": 9378,
+      "y": 9408,
       "fields": [
         {
           "id": "field:webhook_endpoint_subscriptions.id",
@@ -27920,7 +27952,7 @@
       "name": "webhook_deliveries",
       "schema": null,
       "x": 60,
-      "y": 9378,
+      "y": 9408,
       "fields": [
         {
           "id": "field:webhook_deliveries.id",
@@ -29982,6 +30014,19 @@
       "createdAt": 0
     },
     {
+      "id": "relationship:portal_public_links.storage_space_metadata_id->portal_storage_space_metadata.id",
+      "name": "fk_portal_public_links_storage_space_metadata_id_portal_storage_space_metadata_id [ON DELETE SET NULL]",
+      "sourceSchema": null,
+      "sourceTableId": "table:portal_public_links",
+      "targetSchema": null,
+      "targetTableId": "table:portal_storage_space_metadata",
+      "sourceFieldId": "field:portal_public_links.storage_space_metadata_id",
+      "targetFieldId": "field:portal_storage_space_metadata.id",
+      "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
       "id": "relationship:portal_public_links.created_by_user_id->users.id",
       "name": "fk_portal_public_links_created_by_user_id_users_id [ON DELETE SET NULL]",
       "sourceSchema": null,
@@ -30228,7 +30273,7 @@
       "x": 2040,
       "y": 5134,
       "width": 1320,
-      "height": 1680,
+      "height": 1710,
       "color": "#2563EB",
       "order": 3
     },
@@ -30236,7 +30281,7 @@
       "id": "area:operations-audit",
       "name": "Operations and audit",
       "x": 0,
-      "y": 7114,
+      "y": 7144,
       "width": 1320,
       "height": 3706,
       "color": "#D97706",
@@ -30246,7 +30291,7 @@
       "id": "area:observability-quota-cost",
       "name": "Observability quota and cost",
       "x": 2040,
-      "y": 7114,
+      "y": 7144,
       "width": 1320,
       "height": 2056,
       "color": "#059669",

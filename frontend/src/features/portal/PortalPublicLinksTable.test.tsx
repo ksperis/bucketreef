@@ -35,4 +35,21 @@ describe("PortalPublicLinksTable", () => {
     expect(within(screen.getByRole("row", { name: /report.csv/ })).getByRole("button", { name: "Copy link" }))
       .toBeInTheDocument();
   });
+
+  it("renders orphaned links with a neutral status badge", () => {
+    render(
+      <PortalPublicLinksTable
+        links={[buildPortalPublicLink({ status: "Orphaned" })]}
+        status="ready"
+        emptyMessage="No public links"
+        fitContainer
+        onCopy={vi.fn()}
+        onRevoke={vi.fn()}
+      />,
+    );
+
+    const badge = screen.getByText("Orphaned");
+    expect(badge).toBeInTheDocument();
+    expect(badge.closest("td")?.textContent).not.toContain("Active");
+  });
 });

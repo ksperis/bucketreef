@@ -99,6 +99,7 @@ export function portalPublicLinkStatusLabel(status: string, t: TFunction): strin
   if (status === "Active") return t({ en: "Active", fr: "Actif", de: "Aktiv", zh: "活跃" });
   if (status === "Revoked") return t({ en: "Revoked", fr: "Révoqué", de: "Widerrufen", zh: "已撤销" });
   if (status === "Expired") return t({ en: "Expired", fr: "Expiré", de: "Abgelaufen", zh: "已过期" });
+  if (status === "Orphaned") return t({ en: "Orphaned", fr: "Orphelin", de: "Verwaist", zh: "已孤立" });
   return status;
 }
 

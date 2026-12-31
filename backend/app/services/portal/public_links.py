@@ -23,6 +23,7 @@ from app.models.portal_storage_spaces import PortalStorageSpaceSummary
 from app.models.portal_sharing import PortalPublicLink
 from app.services.portal.exceptions import (
     PortalBadRequestError,
+    PortalConflictError,
     PortalForbiddenError,
     PortalGoneError,
     PortalNotFoundError,
@@ -46,7 +47,6 @@ class PortalPublicLinksMixin:
         link: DBPortalPublicLink,
         now: datetime | None = None,
         *,
-        account: S3Account | None = None,
         metadata: PortalStorageSpaceMetadata | None = None,
     ) -> str:
         now = now or utcnow()
@@ -54,10 +54,24 @@ class PortalPublicLinksMixin:
             return "Revoked"
         if link.expires_at is not None and link.expires_at <= now:
             return "Expired"
-        account = account or link.account
-        if metadata is None and account is not None:
-            metadata = self._storage_space_metadata(account, link.bucket_name)
-        if metadata and metadata.archived_at:
+        # The persisted Storage Space reference is the only anchor that can make
+        # a link active: a historical row without one stays permanently inactive,
+        # even when a re-imported bucket matches its stored name again, and a
+        # reference that no longer designates the stored account and bucket is
+        # not trusted as an active authorisation.
+        if link.storage_space_metadata_id is None:
+            return "Orphaned"
+        if metadata is None or metadata.id != link.storage_space_metadata_id:
+            metadata = self.db.scalar(
+                select(PortalStorageSpaceMetadata).where(
+                    PortalStorageSpaceMetadata.id == link.storage_space_metadata_id
+                )
+            )
+        if metadata is None:
+            return "Orphaned"
+        if metadata.account_id != link.account_id or metadata.bucket_name != link.bucket_name:
+            return "Orphaned"
+        if metadata.archived_at is not None:
             return "Archived"
         return "Active"
 
@@ -70,7 +84,6 @@ class PortalPublicLinksMixin:
         link: DBPortalPublicLink,
         storage_space: PortalStorageSpaceSummary,
         *,
-        account: S3Account,
         metadata: PortalStorageSpaceMetadata | None,
     ) -> PortalPublicLink:
         return PortalPublicLink(
@@ -80,7 +93,7 @@ class PortalPublicLinksMixin:
             object_name=self._object_name(link.object_key),
             url=self._public_link_url(link.token),
             expires_at=link.expires_at,
-            status=self._public_link_status(link, account=account, metadata=metadata),
+            status=self._public_link_status(link, metadata=metadata),
         )
 
     def list_storage_space_public_links(
@@ -113,7 +126,6 @@ class PortalPublicLinksMixin:
             self._public_link_card(
                 link,
                 storage_space,
-                account=access.account,
                 metadata=metadata,
             )
             for link in links
@@ -140,6 +152,8 @@ class PortalPublicLinksMixin:
         self._require_storage_space_manager(user, access, bucket_name)
         self._require_storage_space_full_content_access(user, access, bucket_name)
         metadata = self._require_storage_space_active(access.account, bucket_name)
+        if metadata is None:
+            raise PortalNotFoundError("Storage space not found or not allowed.")
         if access.portal_role == PortalAccountRole.PORTAL_MANAGER.value:
             if self._metadata_visibility(metadata) == "private":
                 raise PortalForbiddenError("Private storage spaces cannot be shared.")
@@ -149,13 +163,19 @@ class PortalPublicLinksMixin:
             expires_at = normalize_utc(expires_at, name="Public link expiration")
             if expires_at <= utcnow():
                 raise PortalBadRequestError("Public link expiration must be in the future.")
-        client = self._portal_object_client(user, access.account)
-        self._head_storage_space_object(client, bucket_name, space_id, object_key)
-        token = secrets.token_urlsafe(32)
+        # Capture every identifier the publish unit needs as plain scalars while
+        # the metadata is still fresh. The unit rolls the caller session back,
+        # which expires its ORM instances, so touching one inside the unit would
+        # reopen a stale read transaction on the caller's connection; capturing
+        # before the remote check also keeps a concurrent space removal a clean
+        # publish-time conflict instead of a stale-object error.
         account_id = access.account.id
         created_by_user_id = user.id
         created_by_email = user.email
-        metadata_id = metadata.id
+        metadata_id = int(metadata.id)
+        client = self._portal_object_client(user, access.account)
+        self._head_storage_space_object(client, bucket_name, space_id, object_key)
+        token = secrets.token_urlsafe(32)
 
         def persist_link(write_db):
             account = write_db.scalar(
@@ -163,10 +183,27 @@ class PortalPublicLinksMixin:
             )
             if account is None or account.storage_allocation_id is not None:
                 raise PortalForbiddenError("Public links are unavailable for allocated accounts.")
+            # The publish transaction re-verifies the persisted Storage Space and
+            # derives every identifier from its canonical row, so a link can
+            # never be published against a space that vanished or got archived
+            # while the remote object check was in flight, nor anchored to a
+            # divergent account or bucket name.
+            space = write_db.scalar(
+                select(PortalStorageSpaceMetadata)
+                .where(PortalStorageSpaceMetadata.id == metadata_id)
+                .with_for_update()
+            )
+            if space is None or space.archived_at is not None:
+                raise PortalConflictError("Storage space is no longer available for public links.")
+            if space.account_id != account.id or space.bucket_name != bucket_name:
+                raise PortalConflictError(
+                    "Storage space identity does not match the public link target."
+                )
             link = DBPortalPublicLink(
                 token=token,
-                account_id=account_id,
-                bucket_name=bucket_name,
+                account_id=space.account_id,
+                bucket_name=space.bucket_name,
+                storage_space_metadata_id=space.id,
                 object_key=object_key,
                 label=label,
                 created_by_user_id=created_by_user_id,
@@ -185,7 +222,6 @@ class PortalPublicLinksMixin:
         return self._public_link_card(
             link,
             storage_space,
-            account=access.account,
             metadata=metadata,
         )
 
@@ -240,7 +276,7 @@ class PortalPublicLinksMixin:
         account = link.account
         if account is None or account.storage_allocation_id is not None:
             raise PortalNotFoundError("Public link account not found.")
-        link_status = self._public_link_status(link, account=account)
+        link_status = self._public_link_status(link)
         if link_status != "Active":
             raise PortalGoneError(f"Public link is {link_status.lower()}.")
         access_key, secret_key = self._account_credentials(account)

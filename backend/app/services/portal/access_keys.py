@@ -563,9 +563,7 @@ class PortalAccessKeysMixin:
             self._confirm_external_credential_step(intent_id, "policy_applied")
             new_key = iam_service.create_access_key(iam_username)
             self._confirm_external_credential_step(intent_id, "access_key_id", str(new_key.access_key_id))
-            account_id = int(access.account.id)
             metadata_id = int(metadata.id)
-            bucket_name = str(metadata.bucket_name)
             created_by_user_id = int(user.id)
             persisted_iam_user_id = iam_user.user_id or iam_user.arn or iam_username
             persisted_iam_username = iam_user.name or iam_username
@@ -574,10 +572,24 @@ class PortalAccessKeysMixin:
             persisted_at = utcnow()
 
             def stage_credential_once(write_db) -> int:
+                # The publish transaction re-verifies the persisted Storage Space
+                # and derives the account and bucket from its canonical row, so a
+                # credential can never be staged against a space that vanished or
+                # got archived while the remote IAM effects were in flight, nor
+                # carry identifiers diverging from the anchored metadata.
+                space = write_db.scalar(
+                    select(PortalStorageSpaceMetadata)
+                    .where(PortalStorageSpaceMetadata.id == metadata_id)
+                    .with_for_update()
+                )
+                if space is None or space.archived_at is not None:
+                    raise PortalConflictError(
+                        "Storage space is no longer available for external access."
+                    )
                 credential = PortalExternalAccessCredential(
-                    account_id=account_id,
-                    storage_space_metadata_id=metadata_id,
-                    bucket_name=bucket_name,
+                    account_id=space.account_id,
+                    storage_space_metadata_id=space.id,
+                    bucket_name=space.bucket_name,
                     created_by_user_id=created_by_user_id,
                     external_email=external_email,
                     permission=permission,

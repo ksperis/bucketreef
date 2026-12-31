@@ -45,6 +45,7 @@ erDiagram
         varchar token UK "NN"
         integer account_id FK "NN"
         varchar bucket_name "NN"
+        integer storage_space_metadata_id FK
         text object_key "NN"
         varchar label
         integer created_by_user_id FK
@@ -128,6 +129,7 @@ erDiagram
     portal_storage_space_grants }o--o| users : "created_by_user_id to id; ON DELETE SET NULL"
     portal_storage_space_creation_intents }o--|| s3_accounts : "account_id to id; ON DELETE CASCADE"
     portal_public_links }o--|| s3_accounts : "account_id to id; ON DELETE CASCADE"
+    portal_public_links }o--o| portal_storage_space_metadata : "storage_space_metadata_id to id; ON DELETE SET NULL"
     portal_public_links }o--o| users : "created_by_user_id to id; ON DELETE SET NULL"
     portal_external_access_credentials }o--|| s3_accounts : "account_id to id; ON DELETE CASCADE"
     portal_external_access_credentials }o--|| portal_storage_space_metadata : "storage_space_metadata_id to id; ON DELETE CASCADE"

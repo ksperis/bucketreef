@@ -991,8 +991,7 @@ class PortalStorageSpacesMixin:
         ) or 0
         public_links = self.db.scalars(
             select(DBPortalPublicLink).where(
-                DBPortalPublicLink.account_id == account.id,
-                DBPortalPublicLink.bucket_name == bucket_name,
+                DBPortalPublicLink.storage_space_metadata_id == metadata.id,
                 DBPortalPublicLink.revoked_at.is_(None),
             )
         ).all()

@@ -96,6 +96,8 @@ from app.services.portal.exceptions import (
     PortalAccessKeyProtected,
     PortalConflictError,
     PortalForbiddenError,
+    PortalGoneError,
+    PortalNotFoundError,
     PortalOperationError,
     PortalStorageSpaceNotEmpty,
 )
@@ -2328,7 +2330,16 @@ def test_delete_storage_space_removes_empty_imported_bucket_and_access_state(mon
                 token="delete-space-token",
                 account_id=account.id,
                 bucket_name="imported-data",
+                storage_space_metadata_id=metadata.id,
                 object_key="old-report.csv",
+                created_by_user_id=owner.id,
+                created_by_email=owner.email,
+            ),
+            PortalPublicLink(
+                token="delete-space-historical-token",
+                account_id=account.id,
+                bucket_name="imported-data",
+                object_key="legacy-report.csv",
                 created_by_user_id=owner.id,
                 created_by_email=owner.email,
             ),
@@ -2407,6 +2418,15 @@ def test_delete_storage_space_removes_empty_imported_bucket_and_access_state(mon
         sa.select(PortalPublicLink).where(PortalPublicLink.token == "delete-space-token")
     ).one()
     assert link.revoked_at is not None
+    # The historical receipt without a verifiable storage space reference is
+    # preserved untouched: it was never an active authorisation of this space.
+    historical_link = db_session.scalars(
+        sa.select(PortalPublicLink).where(
+            PortalPublicLink.token == "delete-space-historical-token"
+        )
+    ).one()
+    assert historical_link.revoked_at is None
+    assert historical_link.storage_space_metadata_id is None
 
 
 def test_delete_storage_space_allows_portal_manager_on_private_space(monkeypatch, db_session):
@@ -8198,25 +8218,26 @@ def test_archived_storage_space_suspends_public_link_download(db_session):
     owner = User(email="owner-archived-link@example.com", hashed_password="x", role="ui_user")
     db_session.add_all([account, owner])
     db_session.commit()
-    db_session.add_all(
-        [
-            PortalStorageSpaceMetadata(
-                account_id=account.id,
-                bucket_name="archived-data",
-                display_name="Archived Data",
-                visibility="shared",
-                archived_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-            ),
-            PortalPublicLink(
-                token="archived-token",
-                account_id=account.id,
-                bucket_name="archived-data",
-                object_key="report.csv",
-                created_by_user_id=owner.id,
-                created_by_email=owner.email,
-                created_at=utcnow(),
-            ),
-        ]
+    metadata = PortalStorageSpaceMetadata(
+        account_id=account.id,
+        bucket_name="archived-data",
+        display_name="Archived Data",
+        visibility="shared",
+        archived_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    db_session.add(metadata)
+    db_session.commit()
+    db_session.add(
+        PortalPublicLink(
+            token="archived-token",
+            account_id=account.id,
+            bucket_name="archived-data",
+            storage_space_metadata_id=metadata.id,
+            object_key="report.csv",
+            created_by_user_id=owner.id,
+            created_by_email=owner.email,
+            created_at=utcnow(),
+        )
     )
     db_session.commit()
 
@@ -8224,6 +8245,265 @@ def test_archived_storage_space_suspends_public_link_download(db_session):
 
     with pytest.raises(RuntimeError, match="archived"):
         service.download_public_link("archived-token")
+
+
+def test_public_link_creation_anchors_storage_space_identity(monkeypatch, db_session):
+    monkeypatch.setattr(portal_public_links.settings, "public_origin", "https://portal.example.test/")
+    account = make_s3_account(db_session, name="portal-anchor-link", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    owner = User(email="owner-anchor@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, owner])
+    db_session.commit()
+    metadata = PortalStorageSpaceMetadata(
+        account_id=account.id,
+        bucket_name="anchor-data",
+        display_name="Anchor Data",
+        visibility="shared",
+    )
+    db_session.add(metadata)
+    db_session.commit()
+
+    service = PortalService(db_session)
+    monkeypatch.setattr(
+        service,
+        "list_storage_spaces",
+        lambda *_args, **_kwargs: [
+            portal_storage_space_summary(
+                id="anchor-data",
+                name="Anchor Data",
+                role="Owner",
+                internal_bucket_name="anchor-data",
+            )
+        ],
+    )
+
+    class FakeClient:
+        def head_object(self, **_kwargs):
+            return {"ContentLength": 1024}
+
+    monkeypatch.setattr(service, "_portal_object_client", lambda *_args, **_kwargs: FakeClient())
+    access = _portal_access(account, owner, portal_role=PortalAccountRole.PORTAL_MANAGER.value, can_manage_buckets=True)
+
+    link = service.create_storage_space_public_link(owner, access, "anchor-data", object_key="report.csv")
+
+    persisted = db_session.scalar(sa.select(PortalPublicLink).where(PortalPublicLink.id == link.id))
+    assert persisted is not None
+    assert persisted.storage_space_metadata_id == metadata.id
+    assert persisted.account_id == account.id
+    assert persisted.bucket_name == "anchor-data"
+    assert link.status == "Active"
+
+
+def test_public_link_creation_fails_closed_when_space_vanishes_during_publish(monkeypatch, db_session):
+    account = make_s3_account(db_session, name="portal-vanish-link", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    owner = User(email="owner-vanish@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, owner])
+    db_session.commit()
+    metadata = PortalStorageSpaceMetadata(
+        account_id=account.id,
+        bucket_name="vanish-data",
+        display_name="Vanish Data",
+        visibility="shared",
+    )
+    db_session.add(metadata)
+    db_session.commit()
+    metadata_id = metadata.id
+
+    service = PortalService(db_session)
+    monkeypatch.setattr(
+        service,
+        "list_storage_spaces",
+        lambda *_args, **_kwargs: [
+            portal_storage_space_summary(
+                id="vanish-data", name="Vanish Data", role="Owner", internal_bucket_name="vanish-data"
+            )
+        ],
+    )
+
+    class FakeClient:
+        def head_object(self, **_kwargs):
+            return {"ContentLength": 1024}
+
+    monkeypatch.setattr(service, "_portal_object_client", lambda *_args, **_kwargs: FakeClient())
+
+    def vanish(*_args, **_kwargs):
+        # A concurrent space deletion committed while the remote object check runs.
+        row = db_session.scalar(
+            sa.select(PortalStorageSpaceMetadata).where(PortalStorageSpaceMetadata.id == metadata_id)
+        )
+        db_session.delete(row)
+        db_session.commit()
+
+    monkeypatch.setattr(service, "_head_storage_space_object", vanish)
+    access = _portal_access(account, owner, portal_role=PortalAccountRole.PORTAL_MANAGER.value, can_manage_buckets=True)
+
+    with pytest.raises(PortalConflictError, match="no longer available"):
+        service.create_storage_space_public_link(owner, access, "vanish-data", object_key="report.csv")
+
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(PortalPublicLink)) == 0
+
+
+def test_public_link_creation_fails_closed_when_space_archived_during_publish(monkeypatch, db_session):
+    account = make_s3_account(db_session, name="portal-archive-race-link", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    owner = User(email="owner-archive-race@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, owner])
+    db_session.commit()
+    metadata = PortalStorageSpaceMetadata(
+        account_id=account.id,
+        bucket_name="archive-race-data",
+        display_name="Archive Race Data",
+        visibility="shared",
+    )
+    db_session.add(metadata)
+    db_session.commit()
+    metadata_id = metadata.id
+
+    service = PortalService(db_session)
+    monkeypatch.setattr(
+        service,
+        "list_storage_spaces",
+        lambda *_args, **_kwargs: [
+            portal_storage_space_summary(
+                id="archive-race-data",
+                name="Archive Race Data",
+                role="Owner",
+                internal_bucket_name="archive-race-data",
+            )
+        ],
+    )
+
+    class FakeClient:
+        def head_object(self, **_kwargs):
+            return {"ContentLength": 1024}
+
+    monkeypatch.setattr(service, "_portal_object_client", lambda *_args, **_kwargs: FakeClient())
+
+    def archive_space(*_args, **_kwargs):
+        # The space is archived while the remote object check is in flight.
+        row = db_session.scalar(
+            sa.select(PortalStorageSpaceMetadata).where(PortalStorageSpaceMetadata.id == metadata_id)
+        )
+        row.archived_at = utcnow()
+        db_session.commit()
+
+    monkeypatch.setattr(service, "_head_storage_space_object", archive_space)
+    access = _portal_access(account, owner, portal_role=PortalAccountRole.PORTAL_MANAGER.value, can_manage_buckets=True)
+
+    with pytest.raises(PortalConflictError, match="no longer available"):
+        service.create_storage_space_public_link(
+            owner, access, "archive-race-data", object_key="report.csv"
+        )
+
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(PortalPublicLink)) == 0
+
+
+def test_public_link_without_storage_space_reference_is_orphaned(db_session):
+    account = make_s3_account(db_session, name="portal-orphan-link", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    owner = User(email="owner-orphan@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, owner])
+    db_session.commit()
+    # A historical receipt: the link no longer references a persisted Storage Space.
+    link = PortalPublicLink(
+        token="orphan-token",
+        account_id=account.id,
+        bucket_name="orphan-data",
+        object_key="report.csv",
+        created_by_user_id=owner.id,
+        created_by_email=owner.email,
+        storage_space_metadata_id=None,
+    )
+    db_session.add(link)
+    db_session.commit()
+
+    service = PortalService(db_session)
+    reloaded = db_session.scalar(sa.select(PortalPublicLink).where(PortalPublicLink.token == "orphan-token"))
+    assert service._public_link_status(reloaded) == "Orphaned"
+    with pytest.raises(PortalGoneError, match="orphaned"):
+        service.download_public_link("orphan-token")
+
+
+def test_public_link_with_divergent_storage_space_reference_is_orphaned(db_session):
+    account = make_s3_account(db_session, name="portal-divergent-link", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    owner = User(email="owner-divergent@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, owner])
+    db_session.commit()
+    db_session.add_all(
+        [
+            PortalStorageSpaceMetadata(
+                account_id=account.id, bucket_name="bucket-a", display_name="A", visibility="shared"
+            ),
+            PortalStorageSpaceMetadata(
+                account_id=account.id, bucket_name="bucket-b", display_name="B", visibility="shared"
+            ),
+        ]
+    )
+    db_session.commit()
+    metadata_b = db_session.scalar(
+        sa.select(PortalStorageSpaceMetadata).where(PortalStorageSpaceMetadata.bucket_name == "bucket-b")
+    )
+    # The reference points at bucket-b while the stored bucket name says bucket-a.
+    link = PortalPublicLink(
+        token="divergent-token",
+        account_id=account.id,
+        bucket_name="bucket-a",
+        storage_space_metadata_id=metadata_b.id,
+        object_key="report.csv",
+        created_by_user_id=owner.id,
+        created_by_email=owner.email,
+    )
+    db_session.add(link)
+    db_session.commit()
+
+    service = PortalService(db_session)
+    reloaded = db_session.scalar(sa.select(PortalPublicLink).where(PortalPublicLink.token == "divergent-token"))
+    assert service._public_link_status(reloaded) == "Orphaned"
+    with pytest.raises(PortalGoneError, match="orphaned"):
+        service.download_public_link("divergent-token")
+
+
+def test_orphaned_public_link_is_not_revived_by_reimport(db_session):
+    account = make_s3_account(db_session, name="portal-reimport-link", rgw_access_key="ROOT-AK", rgw_secret_key="ROOT-SK")
+    owner = User(email="owner-reimport@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, owner])
+    db_session.commit()
+    metadata = PortalStorageSpaceMetadata(
+        account_id=account.id, bucket_name="reimport-data", display_name="Reimport", visibility="shared"
+    )
+    db_session.add(metadata)
+    db_session.commit()
+    link = PortalPublicLink(
+        token="reimport-token",
+        account_id=account.id,
+        bucket_name="reimport-data",
+        storage_space_metadata_id=metadata.id,
+        object_key="report.csv",
+        created_by_user_id=owner.id,
+        created_by_email=owner.email,
+    )
+    db_session.add(link)
+    db_session.commit()
+    link_id = link.id
+
+    # Deleting the space nulls the reference (ON DELETE SET NULL); the receipt survives.
+    db_session.delete(metadata)
+    db_session.commit()
+    orphaned = db_session.scalar(sa.select(PortalPublicLink).where(PortalPublicLink.id == link_id))
+    assert orphaned.storage_space_metadata_id is None
+    assert orphaned.revoked_at is None
+
+    # Re-importing the same bucket creates a new metadata row, but the historical
+    # receipt is never silently re-anchored or re-activated.
+    db_session.add(
+        PortalStorageSpaceMetadata(
+            account_id=account.id, bucket_name="reimport-data", display_name="Reimport", visibility="shared"
+        )
+    )
+    db_session.commit()
+
+    service = PortalService(db_session)
+    reloaded = db_session.scalar(sa.select(PortalPublicLink).where(PortalPublicLink.id == link_id))
+    assert service._public_link_status(reloaded) == "Orphaned"
+    with pytest.raises(PortalGoneError, match="orphaned"):
+        service.download_public_link("reimport-token")
 
 
 def test_portal_governance_activity_is_filtered_by_visible_storage_spaces(monkeypatch, db_session):
@@ -9927,6 +10207,10 @@ def test_create_external_access_key_scopes_policy_to_storage_space(
     assert created.bucket_name == metadata.bucket_name
     assert created.permission == permission
     assert row.external_email == "partner@example.org"
+    # The staged credential is anchored in the canonical metadata identity.
+    assert row.storage_space_metadata_id == metadata.id
+    assert row.account_id == metadata.account_id
+    assert row.bucket_name == metadata.bucket_name
     assert not hasattr(row, "secret_access_key")
     assert synced == [(metadata.bucket_name, metadata.id, False)]
     assert row.iam_username.startswith("bkr-portal-ext-")
@@ -10040,6 +10324,97 @@ def test_create_external_access_key_commit_failure_compensates_remote_state(
     assert db_session.scalar(
         sa.select(sa.func.count()).select_from(PortalExternalAccessCredentialIntent)
     ) == 0
+
+
+def test_create_external_access_key_fails_closed_when_space_archived_during_creation(
+    monkeypatch,
+    db_session,
+):
+    account = make_s3_account(
+        db_session,
+        name="portal-account-ext-archive",
+        rgw_access_key="ROOT-AK",
+        rgw_secret_key="ROOT-SK",
+    )
+    user = User(email="portal-owner-ext-archive@example.com", hashed_password="x", role="ui_user")
+    db_session.add_all([account, user])
+    db_session.commit()
+    metadata = PortalStorageSpaceMetadata(
+        account_id=account.id,
+        bucket_name="external-archive",
+        owner_user_id=user.id,
+    )
+    db_session.add(metadata)
+    db_session.commit()
+    metadata_id = metadata.id
+
+    class _FakeIAMService:
+        def __init__(self):
+            self.calls = []
+
+        def create_user(self, name, create_key=False, allow_existing=False):  # noqa: ARG002
+            self.calls.append(("create_user", name))
+            return IAMUser(name=name, user_id="uid-ext-archive"), None
+
+        def put_user_inline_policy(self, user_name, policy_name, policy_document):  # noqa: ARG002
+            self.calls.append(("put_policy", user_name, policy_name))
+
+        def create_access_key(self, user_name):
+            self.calls.append(("create_key", user_name))
+            # The space is archived while the remote IAM effects are in flight.
+            row = db_session.scalar(
+                sa.select(PortalStorageSpaceMetadata).where(
+                    PortalStorageSpaceMetadata.id == metadata_id
+                )
+            )
+            row.archived_at = utcnow()
+            db_session.commit()
+            return IAMAccessKey(
+                access_key_id="AK-EXT-ARCHIVE",
+                secret_access_key="SK-EXT-ARCHIVE",
+                status="Active",
+            )
+
+        def delete_access_key(self, user_name, access_key_id):
+            self.calls.append(("delete_key", user_name, access_key_id))
+
+        def delete_user_inline_policy(self, user_name, policy_name):
+            self.calls.append(("delete_policy", user_name, policy_name))
+
+        def delete_user(self, user_name):
+            self.calls.append(("delete_user", user_name))
+
+    iam_service = _FakeIAMService()
+    service = PortalService(db_session)
+    monkeypatch.setattr(service, "_get_iam_service", lambda _account: iam_service)
+    monkeypatch.setattr(
+        service,
+        "get_effective_portal_settings",
+        lambda _account: portal_settings_fixture(allow_portal_user_external_sharing=True),
+    )
+    monkeypatch.setattr(
+        service, "_sync_storage_space_access_projection", lambda *_args, **_kwargs: None
+    )
+
+    with pytest.raises(PortalConflictError, match="no longer available"):
+        service.create_external_access_key(
+            user,
+            _portal_access(account, user),
+            PortalAccessKeyCreate(
+                target_type="external",
+                storage_space_id=metadata.bucket_name,
+                external_email="partner@example.org",
+                permission="read_only",
+            ),
+        )
+
+    # The staged credential never committed and the remote IAM identity was
+    # compensated, so no access survives an archived storage space.
+    assert db_session.scalar(
+        sa.select(sa.func.count()).select_from(PortalExternalAccessCredential)
+    ) == 0
+    assert any(call[0] == "delete_key" for call in iam_service.calls)
+    assert any(call[0] == "delete_user" for call in iam_service.calls)
 
 
 def test_create_external_access_key_retries_busy_local_stage_without_replaying_remote_state(

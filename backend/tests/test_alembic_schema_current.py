@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0317_portal_public_links_storage_space_anchor",
     "0316_storage_allocation_operation_lease",
     "0315_portal_external_credential_intents",
     "0314_portal_storage_space_creation_intents",
@@ -355,6 +356,70 @@ def test_usage_snapshot_64bit_widening_preserves_snapshots(tmp_path):
             assert connection.scalar(
                 sa.text("SELECT total_bytes FROM bucket_usage_stats_snapshots")
             ) == large_bytes
+    finally:
+        engine.dispose()
+
+
+def test_public_link_storage_space_anchor_backfill(tmp_path):
+    # The 0317 revision anchors each Portal public link in the persisted
+    # Storage Space identity: links whose account and bucket still match a
+    # metadata row gain the reference, unverifiable historical rows stay NULL,
+    # and the reference is a SET NULL foreign key that outlives the space.
+    database_url = f"sqlite:///{tmp_path / 'public-link-anchor.sqlite'}"
+    previous_revision = "0316_storage_allocation_operation_lease"
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+    try:
+        command.upgrade(config, previous_revision)
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                "INSERT INTO portal_storage_space_metadata "
+                "(id, account_id, bucket_name, display_name, visibility, share_scope, "
+                "origin, name_editable, created_at, updated_at) "
+                "VALUES (51, 9, 'anchored-bucket', 'Anchored', 'shared', 'restricted', "
+                "'imported', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(sa.text(
+                "INSERT INTO portal_public_links "
+                "(id, token, account_id, bucket_name, object_key, created_at) "
+                "VALUES (61, 'anchor-token', 9, 'anchored-bucket', 'report.csv', "
+                "CURRENT_TIMESTAMP), "
+                "(62, 'orphan-token', 9, 'gone-bucket', 'legacy.csv', CURRENT_TIMESTAMP)"
+            ))
+
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            anchored = connection.execute(sa.text(
+                "SELECT id, storage_space_metadata_id FROM portal_public_links ORDER BY id"
+            )).all()
+            assert anchored == [(61, 51), (62, None)]
+            anchor_fk = next(
+                item
+                for item in sa.inspect(connection).get_foreign_keys("portal_public_links")
+                if item["constrained_columns"] == ["storage_space_metadata_id"]
+            )
+            assert anchor_fk["referred_table"] == "portal_storage_space_metadata"
+            assert anchor_fk.get("options", {}).get("ondelete") == "SET NULL"
+
+        # The downgrade drops the anchor without touching the space; the next
+        # upgrade re-derives it from the account and bucket match and keeps the
+        # unverifiable historical receipt NULL.
+        command.downgrade(config, previous_revision)
+        with engine.connect() as connection:
+            columns = {
+                column["name"]
+                for column in sa.inspect(connection).get_columns("portal_public_links")
+            }
+            assert "storage_space_metadata_id" not in columns
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.execute(sa.text(
+                "SELECT storage_space_metadata_id FROM portal_public_links WHERE id = 61"
+            )).scalar() == 51
+            assert connection.execute(sa.text(
+                "SELECT storage_space_metadata_id FROM portal_public_links WHERE id = 62"
+            )).scalar() is None
     finally:
         engine.dispose()
 

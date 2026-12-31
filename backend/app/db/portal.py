@@ -141,6 +141,7 @@ class PortalPublicLink(Base):
     __table_args__ = (
         UniqueConstraint("token", name="uq_portal_public_links_token"),
         Index("ix_portal_public_links_account_bucket", "account_id", "bucket_name"),
+        Index("ix_portal_public_links_storage_space", "storage_space_metadata_id"),
         Index("ix_portal_public_links_expires", "expires_at"),
     )
 
@@ -148,6 +149,18 @@ class PortalPublicLink(Base):
     token = Column(String, nullable=False)
     account_id = Column(Integer, ForeignKey("s3_accounts.id", ondelete="CASCADE"), nullable=False)
     bucket_name = Column(String, nullable=False)
+    # Persisted Storage Space identity anchoring this grant. Publication derives
+    # every identifier from the referenced metadata row, so a link can never be
+    # anchored to a space that vanished, got archived, or diverges from the
+    # published target. Historical rows whose reference cannot be verified keep
+    # NULL and stay permanently inactive, even when a re-imported bucket matches
+    # the stored name again. SET NULL keeps the revoked receipt after the space
+    # is deleted.
+    storage_space_metadata_id = Column(
+        Integer,
+        ForeignKey("portal_storage_space_metadata.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     object_key = Column(Text, nullable=False)
     label = Column(String, nullable=True)
     created_by_user_id = Column(

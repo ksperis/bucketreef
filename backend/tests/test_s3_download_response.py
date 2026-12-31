@@ -60,7 +60,8 @@ def response_factory(request, monkeypatch, db_session):
         user = User(email="download@example.test", hashed_password="x", role="ui_user")
         db_session.add_all([account, user])
         db_session.flush()
-        db_session.add(PortalStorageSpaceMetadata(account_id=account.id, bucket_name="bucket", visibility="shared"))
+        metadata = PortalStorageSpaceMetadata(account_id=account.id, bucket_name="bucket", visibility="shared")
+        db_session.add(metadata)
         db_session.flush()
         service = PortalService(db_session)
         if request.param == "portal":
@@ -78,6 +79,7 @@ def response_factory(request, monkeypatch, db_session):
 
         db_session.add(PortalPublicLink(
             token="public-download", account_id=account.id, bucket_name="bucket", object_key="folder/file.txt",
+            storage_space_metadata_id=metadata.id,
         ))
         db_session.flush()
         monkeypatch.setattr(public_links, "get_s3_client", lambda *_args, **_kwargs: client)
