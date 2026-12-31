@@ -152,8 +152,8 @@ describe("Manager migration routing", () => {
       </MemoryRouter>
     );
 
-    await screen.findByText("Migration #11");
-    await user.click(screen.getByRole("button", { name: /Migration #11/i }));
+    await screen.findByText("#11");
+    await user.click(screen.getByRole("button", { name: "Open" }));
 
     await user.click(await screen.findByRole("button", { name: "Migration actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Correct configuration" }));

@@ -54,6 +54,7 @@ export function useManagerMigrationsList(sourceContextId: string) {
   const [migrations, setMigrations] = useState<BucketMigrationListItem[]>([]);
   const [migrationsLoading, setMigrationsLoading] = useState(true);
   const [migrationsError, setMigrationsError] = useState<string | null>(null);
+  const requestGenerationRef = useRef(0);
 
   const refresh = useCallback(async () => {
     setMigrationsError(null);
@@ -61,15 +62,24 @@ export function useManagerMigrationsList(sourceContextId: string) {
       setMigrations([]);
       return;
     }
+    // A late response from a previous context or an earlier refresh must not
+    // land on this list.
+    const generation = ++requestGenerationRef.current;
     try {
       const items = await listManagerMigrations(100, sourceContextId);
+      if (requestGenerationRef.current !== generation) return;
       setMigrations(items);
     } catch (error) {
+      if (requestGenerationRef.current !== generation) return;
       setMigrationsError(extractError(error));
     }
   }, [sourceContextId]);
 
   useEffect(() => {
+    // Each context starts from a clean consultation: the previous context's
+    // rows never remain visible as if they belonged to this one.
+    setMigrations([]);
+    setMigrationsError(null);
     setMigrationsLoading(true);
     refresh().finally(() => setMigrationsLoading(false));
     const interval = window.setInterval(() => {
