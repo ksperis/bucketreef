@@ -17,14 +17,15 @@ export function buckets(c: DemoRequest): Response | undefined {
   const endpointId = ceph ? Number(ceph[1]) : undefined;
   const browser = match?.[1] === "browser";
   const account = ceph ? undefined : browser ? scopedBrowserAccount(c) : scopedAccount(c);
-  if (!name || name === "stream" || (match?.[1] === "browser" && name === "search")) {
+  if (!name || name === "stream" || (ceph && name === "query") || (match?.[1] === "browser" && name === "search")) {
     const selected = browser && account
       ? scopedBrowserBuckets(c, account)
       : state.buckets.filter(b => endpointId ? b.endpointId === endpointId : b.accountId === account!.id);
-    if (method === "GET") {
-      let views = selected.map(bucketView);
-      if (ceph) {
-        const cephViews: CephAdminBucket[] = views.map(view => ({
+    if (ceph) {
+      // The workbench reads and the advanced-search stream carry the same
+      // structured JSON body; both resolve through this one listing.
+      if (method === "GET" || (method === "POST" && (name === "query" || name === "stream"))) {
+        const cephViews: CephAdminBucket[] = selected.map(bucketView).map(view => ({
           name: view.name,
           tenant: null,
           owner: view.owner ?? null,
@@ -45,6 +46,10 @@ export function buckets(c: DemoRequest): Response | undefined {
         }));
         return listing(cephViews, c, { stats_available: true, stats_warning: null });
       }
+      return undefined;
+    }
+    if (method === "GET") {
+      let views = selected.map(bucketView);
       if (browser && account && usesDemoPortalBrowser(c, account)) {
         views = views.map(b => {
           const space = state.spaces.find(s => s.bucketName === b.name)!;

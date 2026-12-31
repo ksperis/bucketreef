@@ -16,7 +16,7 @@ from app.models.storage_ops import (
     PaginatedStorageOpsBucketsResponse,
     StorageOpsBucketListingCacheRefreshResponse,
 )
-from app.routers.listing_common import require_advanced_filter_stream_payload, stream_listing_response
+from app.routers.listing_common import stream_listing_response
 from app.routers.dependencies import (
     get_s3_execution_context,
     get_current_storage_ops_admin,
@@ -143,16 +143,16 @@ def query_storage_ops_buckets(
     )
 
 
-@router.get("/stream")
+@router.post("/stream")
 async def stream_storage_ops_buckets(
     request: Request,
-    query: Annotated[BucketListingRequest, Query()],
+    payload: BucketListingRequest,
     user: User = Depends(get_current_storage_ops_admin),
     db: Session = Depends(get_db),
     service: BucketsService = Depends(BucketsService),
 ) -> StreamingResponse:
-    require_advanced_filter_stream_payload(query.advanced_filter)
-
+    # The stream carries the same structured listing body as POST /query, so
+    # a search keeps one contract whether it resolves directly or streams.
     return stream_listing_response(
         request,
         compute=lambda progress_callback, cancel_check: _compute_storage_ops_listing(
@@ -160,7 +160,7 @@ async def stream_storage_ops_buckets(
             db=db,
             user=user,
             service=service,
-            query=query,
+            query=payload,
             progress_callback=progress_callback,
             cancel_check=cancel_check,
         ),

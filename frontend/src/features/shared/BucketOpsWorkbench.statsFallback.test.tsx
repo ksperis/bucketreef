@@ -348,8 +348,8 @@ describe("BucketOpsWorkbench Ceph Admin stats fallback", () => {
     expect(newEndpointStatsRequests.every((withStats) => withStats === true)).toBe(true);
   });
 
-  it("falls back to plain listing when an exact quick filter payload is too large for streaming", async () => {
-    mocks.listCephAdminBuckets.mockResolvedValue({
+  it("streams an exact quick filter payload beyond the former URL-length limit", async () => {
+    const emptyListing = {
       items: [],
       total: 0,
       page: 1,
@@ -357,7 +357,9 @@ describe("BucketOpsWorkbench Ceph Admin stats fallback", () => {
       has_next: false,
       stats_available: true,
       stats_warning: null,
-    });
+    };
+    mocks.listCephAdminBuckets.mockResolvedValue(emptyListing);
+    mocks.streamCephAdminBuckets.mockResolvedValue(emptyListing);
 
     render(
       <MemoryRouter>
@@ -382,9 +384,11 @@ describe("BucketOpsWorkbench Ceph Admin stats fallback", () => {
       target: { value: longExactFilter },
     });
 
-    await waitFor(() => expect(mocks.listCephAdminBuckets).toHaveBeenCalled());
-    expect(mocks.streamCephAdminBuckets).not.toHaveBeenCalled();
-    expect(mocks.listCephAdminBuckets).toHaveBeenCalledWith(
+    // The stream carries the same structured body as the direct read, so the
+    // oversized exact-match payload keeps real progress instead of falling
+    // back to a progress-less listing.
+    await waitFor(() => expect(mocks.streamCephAdminBuckets).toHaveBeenCalled());
+    expect(mocks.streamCephAdminBuckets).toHaveBeenCalledWith(
       7,
       expect.objectContaining({
         advanced_filter: expect.stringContaining('"op":"in"'),

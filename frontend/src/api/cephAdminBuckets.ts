@@ -7,12 +7,11 @@ import type { PaginatedResponse } from "./types";
 import type { BucketUiTagDefinition } from "./bucketUiTags";
 import type { BucketFeatureStatus, BucketTag } from "./bucketContracts";
 import {
-  buildBucketListingQuery,
   buildBucketListingRequestBody,
-  shouldUsePostBucketListing,
   type BucketListingParams,
 } from "./bucketListingTransport";
 import {
+  buildJsonPostRequestInit,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -99,19 +98,13 @@ export async function listCephAdminBuckets(
   params?: BucketListingParams,
   options?: ListCephAdminBucketsOptions
 ): Promise<PaginatedCephAdminBucketsResponse> {
-  const usePost = shouldUsePostBucketListing(params);
-  const { data } = usePost
-    ? await client.post<PaginatedCephAdminBucketsResponse>(
-        `/ceph-admin/endpoints/${endpointId}/buckets/query`,
-        buildBucketListingRequestBody(params),
-        {
-          signal: options?.signal,
-        }
-      )
-    : await client.get<PaginatedCephAdminBucketsResponse>(`/ceph-admin/endpoints/${endpointId}/buckets`, {
-        params: buildBucketListingQuery(params),
-        signal: options?.signal,
-      });
+  const { data } = await client.post<PaginatedCephAdminBucketsResponse>(
+    `/ceph-admin/endpoints/${endpointId}/buckets/query`,
+    buildBucketListingRequestBody(params),
+    {
+      signal: options?.signal,
+    }
+  );
   return data;
 }
 
@@ -142,10 +135,10 @@ export async function streamCephAdminBuckets(
   params?: BucketListingParams,
   options?: SseStreamOptions<CephAdminListingStreamProgress>
 ): Promise<PaginatedCephAdminBucketsResponse> {
-  const query = buildBucketListingQuery(params);
   return streamApiResultWithSse<CephAdminListingStreamProgress, PaginatedCephAdminBucketsResponse>({
-    url: buildApiRequestUrl(`/ceph-admin/endpoints/${endpointId}/buckets/stream`, query),
+    url: buildApiRequestUrl(`/ceph-admin/endpoints/${endpointId}/buckets/stream`),
     options,
+    requestInit: buildJsonPostRequestInit(buildBucketListingRequestBody(params)),
     streamFailedLabel: "Advanced search stream failed",
     missingResultMessage: "Advanced search stream ended without a result payload",
   });

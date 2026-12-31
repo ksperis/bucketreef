@@ -428,9 +428,9 @@ def test_storage_ops_stream_emits_progress_and_result(client, monkeypatch):
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
     try:
-        response = client.get(
+        response = client.post(
             "/api/storage-ops/buckets/stream",
-            params={"advanced_filter": '{"match":"all","rules":[]}'},
+            json={"advanced_filter": '{"match":"all","rules":[]}'},
         )
         assert response.status_code == 200
         assert "event: progress" in response.text
@@ -454,9 +454,9 @@ def test_storage_ops_stream_hides_unexpected_error_details(client, monkeypatch):
     app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
     app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
     try:
-        response = client.get(
+        response = client.post(
             "/api/storage-ops/buckets/stream",
-            params={"advanced_filter": '{"match":"all","rules":[]}'},
+            json={"advanced_filter": '{"match":"all","rules":[]}'},
         )
         assert response.status_code == 200
         assert "event: error" in response.text
@@ -1416,7 +1416,10 @@ def test_storage_ops_list_and_stream_apply_context_advanced_filters(client, monk
         assert payload["total"] == 1
         assert [item["name"] for item in payload["items"]] == ["1::alpha"]
 
-        stream_response = client.get("/api/storage-ops/buckets/stream", params={"advanced_filter": advanced_filter})
+        stream_response = client.post(
+            "/api/storage-ops/buckets/stream",
+            json={"advanced_filter": advanced_filter},
+        )
         assert stream_response.status_code == 200
         blocks = stream_response.text.split("\n\n")
         result_event = next((block for block in blocks if block.startswith("event: result")), "")
@@ -1424,6 +1427,73 @@ def test_storage_ops_list_and_stream_apply_context_advanced_filters(client, monk
         data_line = next((line for line in result_event.splitlines() if line.startswith("data: ")), "")
         assert data_line
         stream_payload = json.loads(data_line.removeprefix("data: "))
+        assert stream_payload["total"] == 1
+        assert [item["name"] for item in stream_payload["items"]] == ["1::alpha"]
+    finally:
+        app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
+        app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
+        app.dependency_overrides.pop(storage_ops_router.BucketsService, None)
+
+
+def test_storage_ops_stream_matches_direct_query_beyond_the_former_url_limit(client, monkeypatch):
+    def fake_list_storage_ops_contexts(user, db):  # noqa: ARG001
+        return [
+            make_execution_context(
+                kind="account",
+                id="1",
+                display_name="Account A",
+                endpoint_name="Primary Endpoint",
+                capabilities=ExecutionContextCapabilities(can_manage_iam=True, sts_capable=False, admin_api_capable=True),
+            ),
+        ]
+
+    def fake_get_s3_execution_context(*, request, context_ref, actor, db):  # noqa: ARG001
+        return _source_context(context_ref)
+
+    class FakeBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            if account.context_id == "1":
+                return [Bucket(name="alpha", used_bytes=10)]
+            return []
+
+    # A long multi-rule exact-match search well beyond the former URL-length
+    # branch: the direct query and the stream carry the same JSON body and
+    # must resolve to the same payload.
+    long_filter = json.dumps(
+        {
+            "match": "all",
+            "rules": [
+                {
+                    "field": "name",
+                    "op": "in",
+                    "value": [f"bucket-{index:04d}" for index in range(600)] + ["alpha"],
+                },
+                {"field": "context_kind", "op": "eq", "value": "account"},
+            ],
+        }
+    )
+    assert len(long_filter) > 4000
+    body = {"page": 1, "page_size": 25, "advanced_filter": long_filter}
+
+    monkeypatch.setattr(storage_ops_router, "list_storage_ops_contexts", fake_list_storage_ops_contexts)
+    monkeypatch.setattr(storage_ops_router, "get_s3_execution_context", fake_get_s3_execution_context)
+
+    app.dependency_overrides[dependencies.require_storage_ops_enabled] = lambda: None
+    app.dependency_overrides[dependencies.get_current_storage_ops_admin] = _admin_user
+    app.dependency_overrides[storage_ops_router.BucketsService] = lambda: FakeBucketsService()
+    try:
+        direct = client.post("/api/storage-ops/buckets/query", json=body)
+        stream = client.post("/api/storage-ops/buckets/stream", json=body)
+        assert direct.status_code == 200
+        assert stream.status_code == 200
+
+        blocks = stream.text.split("\n\n")
+        result_event = next((block for block in blocks if block.startswith("event: result")), "")
+        assert result_event
+        data_line = next((line for line in result_event.splitlines() if line.startswith("data: ")), "")
+        assert data_line
+        stream_payload = json.loads(data_line.removeprefix("data: "))
+        assert stream_payload == direct.json()
         assert stream_payload["total"] == 1
         assert [item["name"] for item in stream_payload["items"]] == ["1::alpha"]
     finally:

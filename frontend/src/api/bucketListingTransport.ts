@@ -19,33 +19,9 @@ export type BucketListingParams = {
   force_refresh?: boolean;
 };
 
-// Stay well below common proxy/browser URL limits when advanced_filter expands
-// into large exact-match bucket lists.
-export const BUCKET_LISTING_POST_QUERY_THRESHOLD = 4000;
-
-export function buildBucketListingQuery(params?: BucketListingParams): URLSearchParams {
-  const query = new URLSearchParams();
-  if (!params) return query;
-  if (params.page !== undefined) query.set("page", String(params.page));
-  if (params.page_size !== undefined) query.set("page_size", String(params.page_size));
-  if (typeof params.filter === "string" && params.filter.trim().length > 0) query.set("filter", params.filter);
-  if (typeof params.advanced_filter === "string" && params.advanced_filter.trim().length > 0) {
-    query.set("advanced_filter", params.advanced_filter);
-  }
-  if (typeof params.sort_by === "string" && params.sort_by.trim().length > 0) query.set("sort_by", params.sort_by);
-  if (typeof params.sort_dir === "string" && params.sort_dir.trim().length > 0) query.set("sort_dir", params.sort_dir);
-  if (Array.isArray(params.include) && params.include.length > 0) query.set("include", params.include.join(","));
-  if (params.with_stats !== undefined) query.set("with_stats", params.with_stats ? "true" : "false");
-  params.ui_tag_ids?.forEach((id) => query.append("ui_tag_ids", String(id)));
-  if (params.ui_tag_match) query.set("ui_tag_match", params.ui_tag_match);
-  if (params.force_refresh) query.set("force_refresh", "true");
-  return query;
-}
-
-export function shouldUsePostBucketListing(params?: BucketListingParams): boolean {
-  return buildBucketListingQuery(params).toString().length > BUCKET_LISTING_POST_QUERY_THRESHOLD;
-}
-
+// One structured query serves both bucket listing surfaces: direct reads and
+// SSE streams carry the same JSON body, so no transport decision depends on
+// the serialized query length.
 export function buildBucketListingRequestBody(
   params?: BucketListingParams
 ): BucketListingParams | undefined {

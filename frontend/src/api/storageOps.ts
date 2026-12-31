@@ -48,12 +48,11 @@ import type {
 } from "./cephAdminBuckets";
 import type { CephAdminListingStreamProgress } from "./cephAdminEntityListing";
 import {
-  buildBucketListingQuery,
   buildBucketListingRequestBody,
-  shouldUsePostBucketListing,
   type BucketListingParams,
 } from "./bucketListingTransport";
 import {
+  buildJsonPostRequestInit,
   streamApiResultWithSse,
   type SseStreamOptions,
 } from "./sseApiStream";
@@ -140,19 +139,13 @@ export async function listStorageOpsBuckets(
   params?: BucketListingParams,
   options?: ListStorageOpsBucketsOptions
 ): Promise<PaginatedStorageOpsBucketsResponse> {
-  const usePost = shouldUsePostBucketListing(params);
-  const { data } = usePost
-    ? await client.post<PaginatedStorageOpsBucketsResponse>(
-        "/storage-ops/buckets/query",
-        buildBucketListingRequestBody(params),
-        {
-          signal: options?.signal,
-        }
-      )
-    : await client.get<PaginatedStorageOpsBucketsResponse>("/storage-ops/buckets", {
-        params: buildBucketListingQuery(params),
-        signal: options?.signal,
-      });
+  const { data } = await client.post<PaginatedStorageOpsBucketsResponse>(
+    "/storage-ops/buckets/query",
+    buildBucketListingRequestBody(params),
+    {
+      signal: options?.signal,
+    }
+  );
   return data;
 }
 
@@ -168,10 +161,10 @@ export async function streamStorageOpsBuckets(
   params?: BucketListingParams,
   options?: SseStreamOptions<CephAdminListingStreamProgress>
 ): Promise<PaginatedStorageOpsBucketsResponse> {
-  const query = buildBucketListingQuery(params);
   return streamApiResultWithSse<CephAdminListingStreamProgress, PaginatedStorageOpsBucketsResponse>({
-    url: buildApiRequestUrl("/storage-ops/buckets/stream", query),
+    url: buildApiRequestUrl("/storage-ops/buckets/stream"),
     options,
+    requestInit: buildJsonPostRequestInit(buildBucketListingRequestBody(params)),
     streamFailedLabel: "Advanced search stream failed",
     missingResultMessage: "Advanced search stream ended without a result payload",
   });

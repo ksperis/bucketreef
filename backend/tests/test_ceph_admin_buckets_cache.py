@@ -241,7 +241,7 @@ def _list_buckets(*, ctx, db=None, **listing_options):
 async def _stream_buckets(*, request, ctx, db=None, **listing_options):
     return await buckets_router.stream_buckets(
         request=request,
-        query=_bucket_listing_request(**listing_options),
+        payload=_bucket_listing_request(**listing_options),
         ctx=ctx,
         db=db,
     )
@@ -3084,25 +3084,59 @@ def test_ceph_admin_bucket_listing_scan_reports_item_progress():
     assert scan_snapshots[-1].total == 101
 
 
-def test_ceph_admin_bucket_stream_requires_advanced_filter_payload():
-    async def _run() -> None:
-        request = SimpleNamespace(is_disconnected=lambda: asyncio.sleep(0, result=False))
-        with pytest.raises(HTTPException) as exc:
-            await _stream_buckets(
-                request=request,
-                page=1,
-                page_size=25,
-                filter=None,
-                advanced_filter=None,
-                sort_by="name",
-                sort_dir="asc",
-                include=[],
-                with_stats=False,
-                ctx=_ceph_admin_context(999, SimpleNamespace()),
-            )
-        assert exc.value.status_code == 400
+def test_ceph_admin_bucket_stream_accepts_the_same_request_as_direct_listing(monkeypatch: pytest.MonkeyPatch):
+    # The stream no longer imposes a filter format specific to streaming: it
+    # carries the same listing body as the direct reads.
+    ctx, _ = _build_ctx(endpoint_id=305, payload=[])
+    seen: list[BucketListingRequest] = []
 
-    asyncio.run(_run())
+    def fake_compute(
+        *,
+        query: BucketListingRequest,
+        db=None,
+        ctx,
+        progress_callback=None,
+        cancel_check=None,
+    ):
+        seen.append(query)
+        return PaginatedCephAdminBucketsResponse(
+            items=[],
+            total=0,
+            page=query.page,
+            page_size=query.page_size,
+            has_next=False,
+            stats_available=True,
+            stats_warning=None,
+        )
+
+    monkeypatch.setattr(buckets_router, "_compute_bucket_listing", fake_compute)
+
+    async def _run() -> str:
+        request = SimpleNamespace(is_disconnected=lambda: asyncio.sleep(0, result=False))
+        response = await _stream_buckets(
+            request=request,
+            page=2,
+            page_size=50,
+            filter="archive",
+            advanced_filter=None,
+            sort_by="name",
+            sort_dir="asc",
+            include=[],
+            with_stats=False,
+            ctx=ctx,
+        )
+        chunks: list[str] = []
+        async for chunk in response.body_iterator:
+            chunks.append(chunk.decode() if isinstance(chunk, bytes) else chunk)
+        return "".join(chunks)
+
+    body = asyncio.run(_run())
+    assert "event: result" in body
+    assert len(seen) == 1
+    assert seen[0].page == 2
+    assert seen[0].page_size == 50
+    assert seen[0].filter == "archive"
+    assert seen[0].advanced_filter is None
 
 
 def test_ceph_admin_bucket_stream_emits_progress_result_and_done(monkeypatch: pytest.MonkeyPatch):

@@ -14,11 +14,7 @@ vi.mock("./sseApiStream", () => ({
   streamApiResultWithSse: vi.fn(),
 }));
 
-import {
-  BUCKET_LISTING_POST_QUERY_THRESHOLD,
-  buildBucketListingQuery,
-  shouldUsePostBucketListing,
-} from "./bucketListingTransport";
+import { buildBucketListingRequestBody } from "./bucketListingTransport";
 import { listCephAdminBuckets, refreshCephAdminBucketListingCache } from "./cephAdminBuckets";
 import { listStorageOpsBuckets, refreshStorageOpsBucketListingCache } from "./storageOps";
 
@@ -51,48 +47,49 @@ describe("bucket listing transport", () => {
     clientMock.post.mockResolvedValue({ data: emptyResponse });
   });
 
-  it("uses GET for short Ceph Admin listing payloads", async () => {
-    const params = {
+  it("sends one structured body for a short Ceph Admin listing", async () => {
+    await listCephAdminBuckets(7, {
       page: 1,
       page_size: 25,
       advanced_filter: '{"match":"all","rules":[{"field":"name","op":"eq","value":"bucket-a"}]}',
       with_stats: true,
-    } as const;
+    });
 
-    expect(shouldUsePostBucketListing(params)).toBe(false);
-
-    await listCephAdminBuckets(7, params);
-
-    expect(clientMock.get).toHaveBeenCalledWith(
-      "/ceph-admin/endpoints/7/buckets",
+    expect(clientMock.post).toHaveBeenCalledWith(
+      "/ceph-admin/endpoints/7/buckets/query",
       expect.objectContaining({
-        params: expect.any(URLSearchParams),
-      })
+        page: 1,
+        page_size: 25,
+        advanced_filter: '{"match":"all","rules":[{"field":"name","op":"eq","value":"bucket-a"}]}',
+        with_stats: true,
+      }),
+      expect.any(Object)
     );
-    const config = clientMock.get.mock.calls[0]?.[1];
-    expect(config?.params.toString()).toContain("advanced_filter=");
-    expect(clientMock.post).not.toHaveBeenCalled();
+    expect(clientMock.get).not.toHaveBeenCalled();
   });
 
-  it("uses POST for oversized Ceph Admin listing payloads", async () => {
+  it("keeps the same structured body for a long multi-rule Ceph Admin filter", async () => {
     const params = {
-      page: 1,
-      page_size: 25,
+      page: 2,
+      page_size: 50,
       advanced_filter: buildLongAdvancedFilter(600),
       include: ["owner_name", "owner_quota"],
+      sort_by: "used_bytes" as const,
+      sort_dir: "desc" as const,
       with_stats: false,
     };
-
-    expect(buildBucketListingQuery(params).toString().length).toBeGreaterThan(BUCKET_LISTING_POST_QUERY_THRESHOLD);
-    expect(shouldUsePostBucketListing(params)).toBe(true);
 
     await listCephAdminBuckets(7, params);
 
     expect(clientMock.post).toHaveBeenCalledWith(
       "/ceph-admin/endpoints/7/buckets/query",
       expect.objectContaining({
+        page: 2,
+        page_size: 50,
         advanced_filter: params.advanced_filter,
         include: ["owner_name", "owner_quota"],
+        sort_by: "used_bytes",
+        sort_dir: "desc",
         with_stats: false,
       }),
       expect.any(Object)
@@ -100,15 +97,13 @@ describe("bucket listing transport", () => {
     expect(clientMock.get).not.toHaveBeenCalled();
   });
 
-  it("uses POST for oversized Storage Ops listing payloads", async () => {
+  it("sends one structured body for Storage Ops listings", async () => {
     const params = {
       page: 1,
       page_size: 25,
       advanced_filter: buildLongAdvancedFilter(600),
       with_stats: false,
     };
-
-    expect(shouldUsePostBucketListing(params)).toBe(true);
 
     await listStorageOpsBuckets(1, params);
 
@@ -137,16 +132,34 @@ describe("bucket listing transport", () => {
     expect(clientMock.get).not.toHaveBeenCalled();
   });
 
-  it("carries force_refresh on the GET listing query only when requested", () => {
-    expect(buildBucketListingQuery({ force_refresh: true }).toString()).toContain("force_refresh=true");
-    expect(buildBucketListingQuery({}).toString()).not.toContain("force_refresh");
+  it("normalizes the shared structured query", () => {
+    const body = buildBucketListingRequestBody({
+      page: 1,
+      filter: "   ",
+      advanced_filter: "",
+      include: [],
+      ui_tag_ids: [3],
+      ui_tag_match: "all",
+      with_stats: false,
+      force_refresh: false,
+    });
+
+    expect(body).toMatchObject({
+      page: 1,
+      ui_tag_ids: [3],
+      ui_tag_match: "all",
+      with_stats: false,
+    });
+    expect(body?.filter).toBeUndefined();
+    expect(body?.advanced_filter).toBeUndefined();
+    expect(body?.include).toBeUndefined();
+    expect(body?.force_refresh).toBeUndefined();
   });
 
-  it("carries force_refresh in the POST listing body", async () => {
+  it("carries force_refresh in the structured body", async () => {
     await listStorageOpsBuckets(1, {
       page: 1,
       page_size: 25,
-      advanced_filter: buildLongAdvancedFilter(600),
       with_stats: false,
       force_refresh: true,
     });

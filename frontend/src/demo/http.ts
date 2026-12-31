@@ -154,13 +154,20 @@ export function scopedBucket(c: DemoRequest, name: string, endpointId?: number):
 export function scopedBrowserBucket(c: DemoRequest, name: string): DemoBucket {
   return required(scopedBrowserBuckets(c).find(candidate => candidate.name === decodeURIComponent(name)), "Bucket not found in this Browser context");
 }
-export function page<T>(items: T[], url: URL) {
-  const search = (url.searchParams.get("search") ?? url.searchParams.get("query") ?? "").toLowerCase();
+export function page<T>(items: T[], url: URL, body?: Record<string, unknown>) {
+  // Structured reads carry their query in the JSON body; URL reads keep it in
+  // the search params. The demo serves both shapes from one pager.
+  const read = (key: string): string | null => {
+    const fromBody = body?.[key];
+    if (fromBody !== undefined && fromBody !== null) return String(fromBody);
+    return url.searchParams.get(key);
+  };
+  const search = (read("search") ?? read("query") ?? "").toLowerCase();
   let matches = search ? items.filter(item => JSON.stringify(item).toLowerCase().includes(search)) : [...items];
-  const sort = url.searchParams.get("sort_by");
-  if (sort) matches = matches.sort((a, b) => String((a as Record<string, unknown>)[sort] ?? "").localeCompare(String((b as Record<string, unknown>)[sort] ?? "")) * (url.searchParams.get("sort_dir") === "desc" ? -1 : 1));
-  const size = Math.max(1, Math.min(Number(url.searchParams.get("page_size")) || 50, 1000));
-  const current = Math.max(1, Number(url.searchParams.get("page")) || 1);
+  const sort = read("sort_by");
+  if (sort) matches = matches.sort((a, b) => String((a as Record<string, unknown>)[sort] ?? "").localeCompare(String((b as Record<string, unknown>)[sort] ?? "")) * (read("sort_dir") === "desc" ? -1 : 1));
+  const size = Math.max(1, Math.min(Number(read("page_size")) || 50, 1000));
+  const current = Math.max(1, Number(read("page")) || 1);
   return { items: matches.slice((current - 1) * size, current * size), total: matches.length, page: current, page_size: size, has_next: current * size < matches.length };
 }
 export function listing(
@@ -168,7 +175,7 @@ export function listing(
   c: DemoRequest,
   extra: Record<string, unknown> = {},
 ): Response {
-  const data = { ...page(items, c.url), ...extra };
+  const data = { ...page(items, c.url, c.method === "POST" ? c.body : undefined), ...extra };
   return c.path.endsWith("/stream") ? streamResult(data) : json(data);
 }
 function streamResult(value: unknown): Response {

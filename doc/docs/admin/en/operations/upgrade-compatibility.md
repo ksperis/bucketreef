@@ -31,6 +31,25 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## Bucket search shares one structured query between JSON reads and SSE
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The Ceph Admin and Storage Ops bucket workbenches now carry one
+structured listing body on every read: direct reads keep the `POST .../query`
+route, and the advanced-search stream moves to `POST .../stream` with the same
+JSON body instead of re-encoding the filters into the stream URL. The
+URL-length threshold that downgraded long advanced searches to a
+progress-less direct read is removed, so a long multi-rule filter keeps real
+progress, and the bucket streams no longer impose the streaming-only
+requirement that `advanced_filter` be a JSON payload; for the same body a
+stream resolves exactly like the direct listing. The Ceph Admin account and
+user listing streams keep their previous contract. Security behavior is
+unchanged: the routes keep their existing authorization dependencies, the
+session CSRF and trusted-origin policy applies to the new `POST` streams like
+every other unsafe method, and scoped API tokens follow the usual method-based
+scope mapping, so these structured listing reads need the domain `write` scope
+for token callers, matching the existing `POST` streaming reads.
+
 ## Multisite diagnostics reserve part of the observation budget
 
 Deploy the backend and the bundled frontend together; no migration is

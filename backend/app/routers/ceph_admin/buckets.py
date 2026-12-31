@@ -15,7 +15,7 @@ from app.models.ceph_admin import PaginatedCephAdminBucketsResponse
 from app.routers.ceph_admin import bucket_config, bucket_tools
 from app.routers.ceph_admin.dependencies import get_ceph_admin_context
 from app.services.ceph_admin_context import CephAdminContext
-from app.routers.listing_common import require_advanced_filter_stream_payload, stream_listing_response
+from app.routers.listing_common import stream_listing_response
 from app.services.bucket_listing_shared import BucketListingFilterError
 from app.services.bucket_ui_tags_service import BucketUiTagsService
 from app.services.ceph_admin_bucket_listing_service import compute_ceph_admin_bucket_listing
@@ -86,19 +86,19 @@ def _compute_bucket_listing(
         raise_bad_gateway_from_runtime(exc)
 
 
-@router.get("/stream")
+@router.post("/stream")
 async def stream_buckets(
     request: Request,
-    query: Annotated[BucketListingRequest, Query()],
+    payload: BucketListingRequest,
     ctx: CephAdminContext = Depends(get_ceph_admin_context),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    require_advanced_filter_stream_payload(query.advanced_filter)
-
+    # The stream carries the same structured listing body as POST /query, so
+    # a search keeps one contract whether it resolves directly or streams.
     return stream_listing_response(
         request,
         compute=lambda progress_callback, cancel_check: _compute_bucket_listing(
-            query=query,
+            query=payload,
             ctx=ctx,
             db=db,
             progress_callback=progress_callback,

@@ -31,7 +31,7 @@ describe("streamCephAdminBuckets", () => {
       "event: done\n",
       "data: {\"request_id\":\"r1\"}\n\n",
     ]);
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
       return new Response(responseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -59,6 +59,16 @@ describe("streamCephAdminBuckets", () => {
     ]);
     expect(result.total).toBe(1);
     expect(result.items.map((item) => item.name)).toEqual(["bucket-a"]);
+    // The stream carries the same structured JSON body as the direct query.
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0] ?? [];
+    expect(String(requestUrl)).toContain("/api/ceph-admin/endpoints/7/buckets/stream");
+    expect(String(requestUrl)).not.toContain("advanced_filter");
+    expect(requestInit?.method).toBe("POST");
+    expect(JSON.parse(String(requestInit?.body))).toMatchObject({
+      page: 1,
+      page_size: 25,
+      advanced_filter: '{"match":"all","rules":[]}',
+    });
   });
 
   it("throws when stream emits an error event", async () => {

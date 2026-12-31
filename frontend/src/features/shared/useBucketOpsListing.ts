@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
 import {
-  shouldUsePostBucketListing,
   type BucketListingParams,
   type BucketListingSortBy,
 } from "../../api/bucketListingTransport";
@@ -176,11 +175,12 @@ export function useBucketOpsListing({
         ui_tag_match: uiTagMatch,
         force_refresh: freshReload ? true : undefined,
       };
+      // The stream carries the same structured body as the direct read, so
+      // an advanced search keeps real progress at any filter size.
       const canUseAdvancedStream =
         advancedSearchEnabled &&
         typeof advancedFilterParam === "string" &&
-        advancedFilterParam.trim().startsWith("{") &&
-        !shouldUsePostBucketListing(baseParams);
+        advancedFilterParam.trim().startsWith("{");
 
       let baseResponse;
       if (canUseAdvancedStream) {
