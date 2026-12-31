@@ -26,7 +26,6 @@ import { useBrowserContextMenu } from "./useBrowserContextMenu";
 import { useBrowserCopyActions } from "./useBrowserCopyActions";
 import { useBrowserCopyDialog } from "./useBrowserCopyDialog";
 import { useBrowserCreateFolder } from "./useBrowserCreateFolder";
-import { useBrowserDownloads } from "./useBrowserDownloads";
 import { useBrowserFolderTree } from "./useBrowserFolderTree";
 import { useBrowserLazyColumns } from "./useBrowserLazyColumns";
 import { useBrowserKeyboardShortcuts } from "./useBrowserKeyboardShortcuts";
@@ -45,14 +44,13 @@ import { useBrowserOperationOverview } from "./useBrowserOperationOverview";
 import { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
 import { useBrowserPanelLayout } from "./useBrowserPanelLayout";
 import { useBrowserPrefixVersions } from "./useBrowserPrefixVersions";
-import { useBrowserQueuedUpload } from "./useBrowserQueuedUpload";
 import { useBrowserRuntimeData } from "./useBrowserRuntimeData";
 import { useBrowserRecursiveObjectListing } from "./useBrowserRecursiveObjectListing";
 import { useBrowserSearch } from "./useBrowserSearch";
 import { useBrowserSelection } from "./useBrowserSelection";
 import { useBrowserObjectNavigation } from "./useBrowserObjectNavigation";
+import { useBrowserTransferOperations } from "./useBrowserTransferOperations";
 import { useBrowserTransferRuntime } from "./useBrowserTransferRuntime";
-import { useBrowserUploadQueue } from "./useBrowserUploadQueue";
 import { useBrowserWorkspaceAccountAction } from "./useBrowserWorkspaceAccountAction";
 import { useBrowserWorkspaceSidebarBody } from "./useBrowserWorkspaceSidebarBody";
 import { createBrowserActionExecution } from "./browserActionExecution";
@@ -973,24 +971,15 @@ export default function BrowserPage({
     openObjectDetails(item, "versions");
   };
 
-  const startQueuedUpload = useBrowserQueuedUpload({
-    clearOperationController,
-    completeOperation,
-    createOperationController,
-    onStatus: setStatusMessage,
-    onWarning: setWarningMessage,
-    presignObject: presignObjectRequest,
-    presignPart: presignPartRequest,
-    requestOptions: browserRequestOptions,
-    sseCustomerKeyBase64,
-    startOperation,
-    transferReporter,
-    updateOperation,
-    uploadMode,
-  });
-
   const {
+    archivePreparation,
+    cancelArchivePreparation,
     cancelUploadGroup,
+    downloadArchive,
+    downloadFolder: handleDownloadFolder,
+    downloadItems: handleDownloadItems,
+    downloadTarget: handleDownloadTarget,
+    downloadVersion: handleDownloadVersion,
     dragging,
     fileInputRef,
     folderInputRef,
@@ -1001,21 +990,44 @@ export default function BrowserPage({
     handleFileInputChange,
     handleFolderInputChange,
     removeQueuedUpload,
-  } = useBrowserUploadQueue({
-    contextId: contextIdForApi,
+    savePreparedArchive,
+  } = useBrowserTransferOperations({
     bucketName,
+    cancelDownloadDetails,
     cancelOperationController,
-    enabled: hasExecutionContext && uploadMode !== "unavailable",
+    clearOperationController,
+    completeOperation,
+    contextId: contextIdForApi,
+    createOperationController,
+    currentPath,
+    downloadParallelism,
+    enabled: hasExecutionContext,
+    listAllObjectsForPrefix,
     normalizedPrefix,
-    onRefreshListing: refreshUploadedListing,
-    onShowOperations: showOperationsBar,
+    onOpenDeletedItemVersions: (item) => openObjectDetails(item, "versions"),
+    onRefreshUploadedListing: refreshUploadedListing,
     onStatus: setStatusMessage,
     onWarning: setWarningMessage,
     operations,
-    parallelism: uploadParallelism,
     prefix,
+    presignObject: presignObjectRequest,
+    presignPart: presignPartRequest,
+    requestOptions: browserRequestOptions,
+    setDownloadDetails,
     setUploadQueue,
-    startUpload: startQueuedUpload,
+    showOperations: showOperationsBar,
+    sseActive,
+    sseCustomerKeyBase64,
+    startOperation,
+    streamingZipThresholdMb:
+      browserSettings?.streaming_zip_threshold_mb ??
+      DEFAULT_STREAMING_ZIP_THRESHOLD_MB,
+    transferReporter,
+    updateOperation,
+    uploadMode,
+    uploadParallelism,
+    useProxyTransfers,
+    versioningEnabled: isVersioningEnabled,
     workspaceNoun,
   });
 
@@ -1067,45 +1079,6 @@ export default function BrowserPage({
     showOperations: showOperationsBar,
     startOperation,
     updateOperation,
-    versioningEnabled: isVersioningEnabled,
-  });
-
-  const {
-    archivePreparation,
-    cancelArchivePreparation,
-    downloadFolder: handleDownloadFolder,
-    downloadArchive,
-    downloadItems: handleDownloadItems,
-    downloadTarget: handleDownloadTarget,
-    downloadVersion: handleDownloadVersion,
-    savePreparedArchive,
-  } = useBrowserDownloads({
-    contextId: contextIdForApi,
-    bucketName,
-    cancelDownloadDetails,
-    clearOperationController,
-    completeOperation,
-    createOperationController,
-    currentPath,
-    enabled: hasExecutionContext,
-    listAllObjectsForPrefix,
-    onOpenDeletedItemVersions: (item) => openObjectDetails(item, "versions"),
-    onStatus: setStatusMessage,
-    onWarning: setWarningMessage,
-    parallelism: downloadParallelism,
-    presignDownload: presignObjectRequest,
-    requestOptions: browserRequestOptions,
-    setDownloadDetails,
-    showOperations: showOperationsBar,
-    sseActive,
-    sseCustomerKeyBase64,
-    startOperation,
-    streamingZipThresholdMb:
-      browserSettings?.streaming_zip_threshold_mb ??
-      DEFAULT_STREAMING_ZIP_THRESHOLD_MB,
-    transferReporter,
-    updateOperation,
-    useProxyTransfers,
     versioningEnabled: isVersioningEnabled,
   });
 
