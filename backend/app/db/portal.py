@@ -205,6 +205,47 @@ class PortalExternalAccessCredential(Base):
     storage_space = relationship("PortalStorageSpaceMetadata")
 
 
+class PortalExternalAccessCredentialIntent(Base):
+    """Durable recovery journal for an interrupted external credential creation.
+
+    The intent is written before the first remote IAM effect and each step is
+    confirmed afterwards, so a crash can never leave an untraceable IAM
+    identity or access key: the next external credential creation for the
+    account reconciles the pending intents first. The journal stores non-secret
+    identifiers only — the one-time secret is never persisted here, and a
+    staged-but-unpublished credential (whose secret was lost with the
+    interrupted response) is cleaned up before a new issuance.
+    ``created_by_user_id`` intentionally carries no foreign key so recovery
+    survives UI-user deletion, like ``portal_iam_revocations``.
+    """
+
+    __tablename__ = "portal_external_access_credential_intents"
+    __table_args__ = (
+        Index("ix_portal_external_access_credential_intents_account", "account_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(
+        Integer,
+        ForeignKey("s3_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # Plain identifiers, never foreign keys: the journal must outlive the
+    # storage space and the creating user so recovery can clean the remote
+    # state the interrupted attempt left behind.
+    storage_space_metadata_id = Column(Integer, nullable=False)
+    created_by_user_id = Column(Integer, nullable=False)
+    external_email = Column(String, nullable=False)
+    permission = Column(String, nullable=False)
+    iam_username = Column(String, nullable=False)
+    # Confirmed steps: identity_created, policy_applied, access_key_id,
+    # credential_id, projection_confirmed.
+    steps = Column(JSON, nullable=False)
+    cleanup_error = Column(Text, nullable=True)
+    created_at = Column(UTCDateTime(), default=utcnow, nullable=False)
+    updated_at = Column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+
+
 class PortalIAMRevocation(Base):
     """Durable cleanup intent for a removed Portal IAM identity."""
 

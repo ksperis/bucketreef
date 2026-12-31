@@ -4183,7 +4183,7 @@
       "name": "audit_logs",
       "schema": null,
       "x": 900,
-      "y": 7126,
+      "y": 7186,
       "fields": [
         {
           "id": "field:audit_logs.id",
@@ -17193,7 +17193,7 @@
       "name": "cost_usage_daily",
       "schema": null,
       "x": 2520,
-      "y": 7126,
+      "y": 7186,
       "fields": [
         {
           "id": "field:cost_usage_daily.id",
@@ -17558,7 +17558,7 @@
       "name": "cost_storage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7126,
+      "y": 7186,
       "fields": [
         {
           "id": "field:cost_storage_daily.id",
@@ -17881,7 +17881,7 @@
       "name": "cost_models",
       "schema": null,
       "x": 2520,
-      "y": 8584,
+      "y": 8644,
       "fields": [
         {
           "id": "field:cost_models.id",
@@ -18107,7 +18107,7 @@
       "name": "cost_endpoint_overrides",
       "schema": null,
       "x": 2940,
-      "y": 7592,
+      "y": 7652,
       "fields": [
         {
           "id": "field:cost_endpoint_overrides.id",
@@ -18339,7 +18339,7 @@
       "name": "quota_usage_hourly",
       "schema": null,
       "x": 2520,
-      "y": 7592,
+      "y": 7652,
       "fields": [
         {
           "id": "field:quota_usage_hourly.id",
@@ -18725,7 +18725,7 @@
       "name": "quota_usage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7592,
+      "y": 7652,
       "fields": [
         {
           "id": "field:quota_usage_daily.id",
@@ -19090,7 +19090,7 @@
       "name": "quota_alert_states",
       "schema": null,
       "x": 2940,
-      "y": 7126,
+      "y": 7186,
       "fields": [
         {
           "id": "field:quota_alert_states.id",
@@ -19323,7 +19323,7 @@
       "name": "user_notifications",
       "schema": null,
       "x": 480,
-      "y": 7126,
+      "y": 7186,
       "fields": [
         {
           "id": "field:user_notifications.id",
@@ -20090,7 +20090,7 @@
       "name": "endpoint_health_checks",
       "schema": null,
       "x": 2100,
-      "y": 8088,
+      "y": 8148,
       "fields": [
         {
           "id": "field:endpoint_health_checks.id",
@@ -20336,7 +20336,7 @@
       "name": "endpoint_health_latest",
       "schema": null,
       "x": 2520,
-      "y": 8088,
+      "y": 8148,
       "fields": [
         {
           "id": "field:endpoint_health_latest.id",
@@ -20688,7 +20688,7 @@
       "name": "endpoint_health_status_segments",
       "schema": null,
       "x": 2100,
-      "y": 8584,
+      "y": 8644,
       "fields": [
         {
           "id": "field:endpoint_health_status_segments.id",
@@ -21041,7 +21041,7 @@
       "name": "endpoint_health_rollups",
       "schema": null,
       "x": 2940,
-      "y": 8088,
+      "y": 8148,
       "fields": [
         {
           "id": "field:endpoint_health_rollups.id",
@@ -21389,7 +21389,7 @@
       "name": "bucket_migrations",
       "schema": null,
       "x": 60,
-      "y": 7126,
+      "y": 7186,
       "fields": [
         {
           "id": "field:bucket_migrations.execution_auth_session_id",
@@ -22165,7 +22165,7 @@
       "name": "bucket_migration_items",
       "schema": null,
       "x": 480,
-      "y": 8132,
+      "y": 8192,
       "fields": [
         {
           "id": "field:bucket_migration_items.id",
@@ -22958,7 +22958,7 @@
       "name": "bucket_migration_events",
       "schema": null,
       "x": 60,
-      "y": 8132,
+      "y": 8192,
       "fields": [
         {
           "id": "field:bucket_migration_events.id",
@@ -23194,7 +23194,7 @@
       "name": "bucket_usage_stats_snapshots",
       "schema": null,
       "x": 480,
-      "y": 9904,
+      "y": 9964,
       "fields": [
         {
           "id": "field:bucket_usage_stats_snapshots.id",
@@ -24361,7 +24361,7 @@
       "id": "table:portal_storage_space_creation_intents",
       "name": "portal_storage_space_creation_intents",
       "schema": null,
-      "x": 2520,
+      "x": 2940,
       "y": 6288,
       "fields": [
         {
@@ -25291,10 +25291,284 @@
       "parentAreaId": "area:portal"
     },
     {
+      "id": "table:portal_external_access_credential_intents",
+      "name": "portal_external_access_credential_intents",
+      "schema": null,
+      "x": 2100,
+      "y": 6288,
+      "fields": [
+        {
+          "id": "field:portal_external_access_credential_intents.id",
+          "name": "id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": true,
+          "unique": true,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.account_id",
+          "name": "account_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.storage_space_metadata_id",
+          "name": "storage_space_metadata_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.created_by_user_id",
+          "name": "created_by_user_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.external_email",
+          "name": "external_email",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.permission",
+          "name": "permission",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.iam_username",
+          "name": "iam_username",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.steps",
+          "name": "steps",
+          "type": {
+            "id": "json",
+            "name": "json"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.cleanup_error",
+          "name": "cleanup_error",
+          "type": {
+            "id": "text",
+            "name": "text"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.created_at",
+          "name": "created_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:portal_external_access_credential_intents.updated_at",
+          "name": "updated_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        }
+      ],
+      "indexes": [
+        {
+          "id": "index:portal_external_access_credential_intents:primary-key",
+          "name": "",
+          "unique": true,
+          "fieldIds": [
+            "field:portal_external_access_credential_intents.id"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": true,
+          "comments": null
+        },
+        {
+          "id": "index:portal_external_access_credential_intents:ix_portal_external_access_credential_intents_account",
+          "name": "ix_portal_external_access_credential_intents_account",
+          "unique": false,
+          "fieldIds": [
+            "field:portal_external_access_credential_intents.account_id"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": null
+        }
+      ],
+      "checkConstraints": [],
+      "color": "#2563EB",
+      "isView": false,
+      "isMaterializedView": false,
+      "createdAt": 0,
+      "width": 360,
+      "comments": null,
+      "order": 80,
+      "expanded": true,
+      "parentAreaId": "area:portal"
+    },
+    {
       "id": "table:portal_iam_revocations",
       "name": "portal_iam_revocations",
       "schema": null,
-      "x": 2100,
+      "x": 2520,
       "y": 6288,
       "fields": [
         {
@@ -25478,7 +25752,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 80,
+      "order": 81,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -25852,7 +26126,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 81,
+      "order": 82,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -26055,7 +26329,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 82,
+      "order": 83,
       "expanded": true,
       "parentAreaId": "area:portal"
     },
@@ -26064,7 +26338,7 @@
       "name": "backend_operation_leases",
       "schema": null,
       "x": 60,
-      "y": 9904,
+      "y": 9964,
       "fields": [
         {
           "id": "field:backend_operation_leases.operation_name",
@@ -26203,7 +26477,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 83,
+      "order": 84,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -26212,7 +26486,7 @@
       "name": "app_settings",
       "schema": null,
       "x": 900,
-      "y": 9258,
+      "y": 9318,
       "fields": [
         {
           "id": "field:app_settings.key",
@@ -26340,7 +26614,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 84,
+      "order": 85,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -26349,7 +26623,7 @@
       "name": "deployment_configuration",
       "schema": null,
       "x": 900,
-      "y": 9904,
+      "y": 9964,
       "fields": [
         {
           "id": "field:deployment_configuration.key",
@@ -26477,7 +26751,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 85,
+      "order": 86,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -26599,7 +26873,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 86,
+      "order": 87,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -26936,7 +27210,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 87,
+      "order": 88,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27031,7 +27305,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 88,
+      "order": 89,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27263,7 +27537,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 89,
+      "order": 90,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27272,7 +27546,7 @@
       "name": "webhook_endpoints",
       "schema": null,
       "x": 900,
-      "y": 8132,
+      "y": 8192,
       "fields": [
         {
           "id": "field:webhook_endpoints.id",
@@ -27465,7 +27739,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 90,
+      "order": 91,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27474,7 +27748,7 @@
       "name": "webhook_endpoint_subscriptions",
       "schema": null,
       "x": 480,
-      "y": 9258,
+      "y": 9318,
       "fields": [
         {
           "id": "field:webhook_endpoint_subscriptions.id",
@@ -27595,7 +27869,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 91,
+      "order": 92,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27604,7 +27878,7 @@
       "name": "webhook_deliveries",
       "schema": null,
       "x": 60,
-      "y": 9258,
+      "y": 9318,
       "fields": [
         {
           "id": "field:webhook_deliveries.id",
@@ -28021,7 +28295,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 92,
+      "order": 93,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     }
@@ -29718,6 +29992,19 @@
       "createdAt": 0
     },
     {
+      "id": "relationship:portal_external_access_credential_intents.account_id->s3_accounts.id",
+      "name": "fk_portal_external_access_credential_intents_account_id_s3_accounts_id [ON DELETE CASCADE]",
+      "sourceSchema": null,
+      "sourceTableId": "table:portal_external_access_credential_intents",
+      "targetSchema": null,
+      "targetTableId": "table:s3_accounts",
+      "sourceFieldId": "field:portal_external_access_credential_intents.account_id",
+      "targetFieldId": "field:s3_accounts.id",
+      "sourceCardinality": "many",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
       "id": "relationship:portal_iam_revocations.account_id->s3_accounts.id",
       "name": "fk_portal_iam_revocations_account_id_s3_accounts_id [ON DELETE CASCADE]",
       "sourceSchema": null,
@@ -29899,7 +30186,7 @@
       "x": 2040,
       "y": 5074,
       "width": 1320,
-      "height": 1620,
+      "height": 1680,
       "color": "#2563EB",
       "order": 3
     },
@@ -29907,7 +30194,7 @@
       "id": "area:operations-audit",
       "name": "Operations and audit",
       "x": 0,
-      "y": 6994,
+      "y": 7054,
       "width": 1320,
       "height": 3706,
       "color": "#D97706",
@@ -29917,7 +30204,7 @@
       "id": "area:observability-quota-cost",
       "name": "Observability quota and cost",
       "x": 2040,
-      "y": 6994,
+      "y": 7054,
       "width": 1320,
       "height": 2056,
       "color": "#059669",

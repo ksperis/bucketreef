@@ -6,12 +6,19 @@ from __future__ import annotations
 import logging
 import re
 import secrets
-from typing import Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.db_transactions import rollback_safely, run_replayable_db_unit
-from app.db import AccountIAMUser, PortalExternalAccessCredential, PortalStorageSpaceMetadata, S3Account, User
+from app.db import (
+    AccountIAMUser,
+    PortalExternalAccessCredential,
+    PortalExternalAccessCredentialIntent,
+    PortalStorageSpaceMetadata,
+    S3Account,
+    User,
+)
 from app.core.domain_enums import PortalAccountRole
 from app.models.app_settings import PortalEffectiveSettings
 from app.models.iam import AccessKey as ModelAccessKey, IAMUser
@@ -295,6 +302,234 @@ class PortalAccessKeysMixin:
         permission = payload.permission if payload.permission in {"read_only", "read_write"} else "read_only"
         return metadata, external_email, permission
 
+    def _record_external_credential_intent(
+        self,
+        *,
+        account_id: int,
+        metadata_id: int,
+        created_by_user_id: int,
+        external_email: str,
+        permission: str,
+        iam_username: str,
+    ) -> int:
+        def record_once(write_db) -> int:
+            intent = write_db.scalar(
+                select(PortalExternalAccessCredentialIntent).where(
+                    PortalExternalAccessCredentialIntent.account_id == account_id,
+                    PortalExternalAccessCredentialIntent.iam_username == iam_username,
+                )
+            )
+            now = utcnow()
+            if intent is None:
+                intent = PortalExternalAccessCredentialIntent(
+                    account_id=account_id,
+                    storage_space_metadata_id=metadata_id,
+                    created_by_user_id=created_by_user_id,
+                    external_email=external_email,
+                    permission=permission,
+                    iam_username=iam_username,
+                    steps={},
+                    created_at=now,
+                    updated_at=now,
+                )
+                write_db.add(intent)
+            else:
+                # The same deterministic username is reused only after a
+                # verified cleanup; start a fresh confirmation cycle.
+                intent.storage_space_metadata_id = metadata_id
+                intent.created_by_user_id = created_by_user_id
+                intent.external_email = external_email
+                intent.permission = permission
+                intent.steps = {}
+                intent.cleanup_error = None
+                intent.updated_at = now
+            write_db.flush()
+            return int(intent.id)
+
+        return run_replayable_db_unit(self.db, record_once)
+
+    def _confirm_external_credential_step(
+        self,
+        intent_id: int,
+        step: str,
+        value: Any = True,
+    ) -> None:
+        def confirm_once(write_db) -> None:
+            intent = write_db.get(PortalExternalAccessCredentialIntent, intent_id)
+            if intent is None:  # pragma: no cover - defensive consistency check
+                raise PortalOperationError(
+                    "External Portal credential journal entry is missing during confirmation."
+                )
+            intent.steps = {**(intent.steps or {}), step: value}
+            intent.updated_at = utcnow()
+
+        run_replayable_db_unit(self.db, confirm_once)
+
+    def _complete_external_credential_journal(self, intent_id: int) -> None:
+        def complete_once(write_db) -> None:
+            write_db.execute(
+                delete(PortalExternalAccessCredentialIntent).where(
+                    PortalExternalAccessCredentialIntent.id == intent_id
+                )
+            )
+
+        run_replayable_db_unit(self.db, complete_once)
+
+    def _mark_external_credential_journal_error(
+        self,
+        intent_id: int,
+        message: str,
+    ) -> None:
+        def mark_once(write_db) -> None:
+            intent = write_db.get(PortalExternalAccessCredentialIntent, intent_id)
+            if intent is None:  # pragma: no cover - defensive consistency check
+                return
+            intent.cleanup_error = message
+            intent.updated_at = utcnow()
+
+        run_replayable_db_unit(self.db, mark_once)
+
+    def _finalize_failed_external_credential_journal(
+        self,
+        intent_id: int,
+        *,
+        compensation_failed: bool,
+        identity_created_known: bool,
+        error: Exception,
+    ) -> None:
+        try:
+            if compensation_failed:
+                self._mark_external_credential_journal_error(intent_id, str(error))
+            elif identity_created_known:
+                # Every confirmed remote effect was compensated; only when
+                # the identity creation itself failed is the remote state
+                # ambiguous, and the journal then stays pending so the
+                # recovery probe on the next attempt can establish the facts.
+                self._complete_external_credential_journal(intent_id)
+        except Exception as journal_exc:  # pragma: no cover - defensive
+            # The recovery path reconciles a stale journal entry on the next
+            # creation attempt, so a journal write failure must not mask the
+            # original creation error.
+            logger.error(
+                "Unable to finalize the external Portal credential journal %s: %s",
+                intent_id,
+                journal_exc,
+            )
+
+    def _recover_pending_external_credential_intents(
+        self,
+        access: "AccountAccess",
+    ) -> None:
+        intents = list(
+            self.db.execute(
+                select(PortalExternalAccessCredentialIntent)
+                .where(PortalExternalAccessCredentialIntent.account_id == access.account.id)
+                .order_by(PortalExternalAccessCredentialIntent.id)
+            ).scalars()
+        )
+        if not intents:
+            return
+        iam_service = self._get_iam_service(access.account)
+        for intent in intents:
+            self._recover_external_credential_intent(iam_service, access, intent)
+
+    def _recover_external_credential_intent(
+        self,
+        iam_service,
+        access: "AccountAccess",
+        intent: PortalExternalAccessCredentialIntent,
+    ) -> None:
+        account = access.account
+        intent_id = int(intent.id)
+        steps = dict(intent.steps or {})
+        iam_username = str(intent.iam_username)
+        if steps.get("projection_confirmed") is True:
+            # The credential is fully published; only the stale journal entry remains.
+            self._complete_external_credential_journal(intent_id)
+            return
+        space_gone = (
+            self.db.scalar(
+                select(PortalStorageSpaceMetadata.id).where(
+                    PortalStorageSpaceMetadata.id == int(intent.storage_space_metadata_id),
+                    PortalStorageSpaceMetadata.account_id == account.id,
+                )
+            )
+            is None
+        )
+        credential_id = steps.get("credential_id")
+        if credential_id is not None and not space_gone:
+            # Staged but never published: the one-time secret was lost with
+            # the interrupted response, so clean the credential up before a
+            # new issuance instead of leaving a secretless active key behind.
+            credential = self.db.scalar(
+                select(PortalExternalAccessCredential).where(
+                    PortalExternalAccessCredential.id == int(credential_id),
+                    PortalExternalAccessCredential.iam_username == iam_username,
+                )
+            )
+            if credential is not None:
+                self._cleanup_interrupted_external_credential_remote(iam_service, intent, steps)
+                self._remove_staged_external_credential(int(credential_id))
+                self._complete_external_credential_journal(intent_id)
+                return
+            # The credential row is already gone (space deletion cascade or
+            # manual removal); the remote cleanup below still applies.
+        if steps.get("identity_created") is not True:
+            # Creation was never confirmed: probe the deterministic identity
+            # name recorded in the journal before touching remote state.
+            try:
+                existing_user = iam_service.get_user(iam_username)
+            except Exception as exc:
+                message = (
+                    f"Unable to establish whether the external Portal identity "
+                    f"'{iam_username}' was created: {exc}"
+                )
+                self._mark_external_credential_journal_error(intent_id, message)
+                raise PortalOperationError(message) from exc
+            if existing_user is not None:
+                message = (
+                    f"Creation of external Portal identity '{iam_username}' was not "
+                    "confirmed and the identity exists. Verify its ownership, "
+                    "remove it, then retry."
+                )
+                self._mark_external_credential_journal_error(intent_id, message)
+                raise PortalOperationError(message)
+            self._complete_external_credential_journal(intent_id)
+            return
+        # Confirmed remote effects that never reached publication: remove them.
+        self._cleanup_interrupted_external_credential_remote(iam_service, intent, steps)
+        self._complete_external_credential_journal(intent_id)
+
+    def _cleanup_interrupted_external_credential_remote(
+        self,
+        iam_service,
+        intent: PortalExternalAccessCredentialIntent,
+        steps: dict,
+    ) -> None:
+        # The IAM deletion helpers tolerate missing entities, so this cleanup
+        # is idempotent and safe to retry on every reconciliation.
+        failed = self._cleanup_external_iam_resources(
+            iam_service,
+            iam_username=str(intent.iam_username),
+            access_key_id=steps.get("access_key_id"),
+            cleanup_identity=True,
+        )
+        if failed:
+            message = (
+                f"Unable to clean the interrupted external Portal access "
+                f"'{intent.iam_username}'. Verify the remote state, then retry."
+            )
+            self._mark_external_credential_journal_error(int(intent.id), message)
+            raise PortalOperationError(message)
+
+    def _remove_staged_external_credential(self, credential_id: int) -> None:
+        def remove_once(write_db) -> None:
+            current = write_db.get(PortalExternalAccessCredential, credential_id)
+            if current is not None:
+                write_db.delete(current)
+
+        run_replayable_db_unit(self.db, remove_once)
+
     def create_external_access_key(
         self,
         user: User,
@@ -302,20 +537,32 @@ class PortalAccessKeysMixin:
         payload: PortalAccessKeyCreate,
     ) -> PortalAccessKey:
         metadata, external_email, permission = self._validate_external_access_key_request(user, access, payload)
+        self._recover_pending_external_credential_intents(access)
         iam_service = self._get_iam_service(access.account)
         iam_username = self._external_username(access.account, metadata, external_email)
+        intent_id = self._record_external_credential_intent(
+            account_id=int(access.account.id),
+            metadata_id=int(metadata.id),
+            created_by_user_id=int(user.id),
+            external_email=external_email,
+            permission=permission,
+            iam_username=iam_username,
+        )
         iam_user: Optional[IAMUser] = None
         new_key: Optional[ModelAccessKey] = None
         credential_id: int | None = None
         projection_attempted = False
         try:
             iam_user, _ = iam_service.create_user(iam_username, create_key=False, allow_existing=False)
+            self._confirm_external_credential_step(intent_id, "identity_created")
             iam_service.put_user_inline_policy(
                 iam_username,
                 self._external_access_policy_name,
                 self._external_access_policy(access.account, metadata.bucket_name, permission),
             )
+            self._confirm_external_credential_step(intent_id, "policy_applied")
             new_key = iam_service.create_access_key(iam_username)
+            self._confirm_external_credential_step(intent_id, "access_key_id", str(new_key.access_key_id))
             account_id = int(access.account.id)
             metadata_id = int(metadata.id)
             bucket_name = str(metadata.bucket_name)
@@ -346,6 +593,7 @@ class PortalAccessKeysMixin:
                 return int(credential.id)
 
             credential_id = run_replayable_db_unit(self.db, stage_credential_once)
+            self._confirm_external_credential_step(intent_id, "credential_id", credential_id)
             credential = self.db.get(
                 PortalExternalAccessCredential,
                 credential_id,
@@ -355,6 +603,8 @@ class PortalAccessKeysMixin:
                 raise PortalOperationError("External Portal access could not be reloaded.")
             projection_attempted = True
             self._sync_storage_space_access_projection(access.account, metadata, sync_participants=False)
+            self._confirm_external_credential_step(intent_id, "projection_confirmed")
+            self._complete_external_credential_journal(intent_id)
         except Exception as exc:
             rollback_error = rollback_safely(self.db)
             if rollback_error is not None:  # pragma: no cover - defensive database failure
@@ -398,6 +648,17 @@ class PortalAccessKeysMixin:
                 iam_user=iam_user,
                 new_key=new_key,
             )
+            if rollback_error is None:
+                self._finalize_failed_external_credential_journal(
+                    intent_id,
+                    compensation_failed=(
+                        local_rollback_failed
+                        or projection_rollback_failed
+                        or iam_rollback_failed
+                    ),
+                    identity_created_known=iam_user is not None or new_key is not None,
+                    error=exc,
+                )
             if (
                 rollback_error is not None
                 or local_rollback_failed

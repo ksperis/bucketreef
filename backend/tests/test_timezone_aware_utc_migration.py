@@ -74,6 +74,7 @@ POST_MIGRATION_UTC_COLUMNS = {
     ),
     "portal_iam_revocations": ("created_at",),
     "portal_storage_space_creation_intents": ("created_at", "updated_at"),
+    "portal_external_access_credential_intents": ("created_at", "updated_at"),
     "s3_account_import_intents": ("created_at", "updated_at"),
     "s3_account_deletions": ("created_at", "updated_at"),
     "s3_user_deletions": ("created_at", "updated_at"),

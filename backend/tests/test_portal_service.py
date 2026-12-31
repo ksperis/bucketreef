@@ -29,6 +29,7 @@ from app.db import (
     AuditLog,
     AccountIAMUser,
     PortalExternalAccessCredential,
+    PortalExternalAccessCredentialIntent,
     PortalPublicLink,
     PortalStorageSpaceGrant,
     PortalStorageSpaceMetadata,
@@ -9972,6 +9973,7 @@ def test_create_external_access_key_commit_failure_compensates_remote_state(
 
         def create_access_key(self, user_name):
             self.calls.append(("create_key", user_name))
+            remote_effects_complete["value"] = True
             return IAMAccessKey(
                 access_key_id="AK-EXT-ROLLBACK",
                 secret_access_key="SK-EXT-ROLLBACK",
@@ -9987,6 +9989,7 @@ def test_create_external_access_key_commit_failure_compensates_remote_state(
         def delete_user(self, user_name):
             self.calls.append(("delete_user", user_name))
 
+    remote_effects_complete = {"value": False}
     iam_service = _FakeIAMService()
     projection_states = []
     service = PortalService(db_session)
@@ -10007,7 +10010,13 @@ def test_create_external_access_key_commit_failure_compensates_remote_state(
         )
 
     monkeypatch.setattr(service, "_sync_storage_space_access_projection", record_projection)
-    with fail_next_transaction_commit(db_session):
+    # The creation journal adds local commits around the remote effects; fail
+    # the first commit that happens after the remote effects completed, so
+    # the compensation path is the one under test.
+    with fail_next_transaction_commit(
+        db_session,
+        when=lambda: remote_effects_complete["value"],
+    ):
         with pytest.raises(RuntimeError, match="commit failed"):
             service.create_external_access_key(
                 user,
@@ -10025,9 +10034,11 @@ def test_create_external_access_key_commit_failure_compensates_remote_state(
     assert any(call[0] == "delete_policy" for call in iam_service.calls)
     assert any(call[0] == "delete_user" for call in iam_service.calls)
     assert db_session.scalar(
-        sa.select(sa.func.count())
-        .select_from(PortalExternalAccessCredential)
-        .where(PortalExternalAccessCredential.access_key_id == "AK-EXT-ROLLBACK")
+        sa.select(sa.func.count()).select_from(PortalExternalAccessCredential)
+    ) == 0
+    # The successful compensation cleared the creation journal.
+    assert db_session.scalar(
+        sa.select(sa.func.count()).select_from(PortalExternalAccessCredentialIntent)
     ) == 0
 
 
@@ -10143,15 +10154,21 @@ def test_create_external_access_key_reports_compensation_failure(
 
     iam_service = Mock()
     iam_username = "bkr-portal-ext-cleanup-failure"
+    remote_effects_complete = {"value": False}
+
+    def _create_access_key(user_name):
+        remote_effects_complete["value"] = True
+        return IAMAccessKey(
+            access_key_id="AK-EXT-CLEANUP-FAILURE",
+            secret_access_key="SK-EXT-CLEANUP-FAILURE",
+            status="Active",
+        )
+
     iam_service.create_user.return_value = (
         IAMUser(name=iam_username, user_id="uid-cleanup-failure"),
         None,
     )
-    iam_service.create_access_key.return_value = IAMAccessKey(
-        access_key_id="AK-EXT-CLEANUP-FAILURE",
-        secret_access_key="SK-EXT-CLEANUP-FAILURE",
-        status="Active",
-    )
+    iam_service.create_access_key.side_effect = _create_access_key
     iam_service.delete_user.side_effect = RuntimeError("simulated external IAM cleanup failure")
     service = PortalService(db_session)
     monkeypatch.setattr(service, "_external_username", lambda *_args: iam_username)
@@ -10162,7 +10179,12 @@ def test_create_external_access_key_reports_compensation_failure(
         lambda _account: portal_settings_fixture(allow_portal_user_external_sharing=True),
     )
     monkeypatch.setattr(service, "_sync_storage_space_access_projection", lambda *_args, **_kwargs: None)
-    with fail_next_transaction_commit(db_session):
+    # Fail the first commit after the remote effects completed: the journal
+    # confirmation that follows the access key creation.
+    with fail_next_transaction_commit(
+        db_session,
+        when=lambda: remote_effects_complete["value"],
+    ):
         with pytest.raises(
             RuntimeError,
             match="Local or remote rollback also failed",

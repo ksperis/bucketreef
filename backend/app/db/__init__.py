@@ -70,6 +70,7 @@ from .bucket_migration import BucketMigration, BucketMigrationEvent, BucketMigra
 from .bucket_usage_stats import BucketUsageStatsSnapshot
 from .portal import (
     PortalExternalAccessCredential,
+    PortalExternalAccessCredentialIntent,
     PortalIAMRevocation,
     PortalPublicLink,
     PortalStorageSpaceCreationIntent,
@@ -159,6 +160,7 @@ __all__ = [
     "PortalStorageSpaceMetadata",
     "PortalStorageSpaceGrant",
     "PortalStorageSpaceCreationIntent",
+    "PortalExternalAccessCredentialIntent",
     "PortalPublicLink",
     "PortalExternalAccessCredential",
     "PortalIAMRevocation",
