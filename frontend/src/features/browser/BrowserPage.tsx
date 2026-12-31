@@ -17,18 +17,15 @@ import {
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import BrowserObjectSearchHeader from "./BrowserObjectSearchHeader";
 import BrowserObjectsIssueDescription from "./BrowserObjectsIssueDescription";
-import { useBrowserBulkAttributes } from "./useBrowserBulkAttributes";
-import { useBrowserBulkRestore } from "./useBrowserBulkRestore";
-import { useBrowserBucketPanelViewport } from "./useBrowserBucketPanelViewport";
 import { useBrowserBucketCatalog } from "./useBrowserBucketCatalog";
 import { useBrowserBucketMenu } from "./useBrowserBucketMenu";
+import { useBrowserBucketPanelViewport } from "./useBrowserBucketPanelViewport";
 import { useBrowserClipboard } from "./useBrowserClipboard";
 import { useBrowserConfirmDialog } from "./useBrowserConfirmDialog";
 import { useBrowserContextMenu } from "./useBrowserContextMenu";
 import { useBrowserCopyActions } from "./useBrowserCopyActions";
 import { useBrowserCopyDialog } from "./useBrowserCopyDialog";
 import { useBrowserCreateFolder } from "./useBrowserCreateFolder";
-import { useBrowserDeleteItems } from "./useBrowserDeleteItems";
 import { useBrowserDownloads } from "./useBrowserDownloads";
 import { useBrowserFolderTree } from "./useBrowserFolderTree";
 import { useBrowserLazyColumns } from "./useBrowserLazyColumns";
@@ -42,6 +39,7 @@ import { useBrowserNotices } from "./useBrowserNotices";
 import { useBrowserFavoritesRuntime } from "./useBrowserFavoritesRuntime";
 import { useBrowserDetailsDrawerState } from "./useBrowserDetailsDrawerState";
 import { useBrowserObjectListing } from "./useBrowserObjectListing";
+import { useBrowserObjectMutations } from "./useBrowserObjectMutations";
 import { useBrowserObjectPresentation } from "./useBrowserObjectPresentation";
 import { useBrowserOperationOverview } from "./useBrowserOperationOverview";
 import { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
@@ -55,8 +53,6 @@ import { useBrowserSelection } from "./useBrowserSelection";
 import { useBrowserObjectNavigation } from "./useBrowserObjectNavigation";
 import { useBrowserTransferRuntime } from "./useBrowserTransferRuntime";
 import { useBrowserUploadQueue } from "./useBrowserUploadQueue";
-import { useBrowserVersionCleanup } from "./useBrowserVersionCleanup";
-import { useBrowserVersionActions } from "./useBrowserVersionActions";
 import { useBrowserWorkspaceAccountAction } from "./useBrowserWorkspaceAccountAction";
 import { useBrowserWorkspaceSidebarBody } from "./useBrowserWorkspaceSidebarBody";
 import { createBrowserActionExecution } from "./browserActionExecution";
@@ -1034,102 +1030,45 @@ export default function BrowserPage({
   });
   const openMultipartUploadsModal = multipartUploadsModal.open;
 
-  const bulkAttributesModal = useBrowserBulkAttributes({
-    contextId: contextIdForApi,
-    bucketName,
-    clearOperationController,
-    completeOperation,
-    createOperationController,
-    currentPath,
-    enabled: hasExecutionContext,
-    listAllObjectsForPrefix,
-    onRefresh: requestObjectsRefresh,
-    onRefreshNow: refreshObjectsNow,
-    onStatus: setStatusMessage,
-    onWarning: setWarningMessage,
-    parallelism: otherOperationsParallelism,
-    prefix,
-    requestOptions: browserRequestOptions,
-    showOperations: showOperationsBar,
-    startOperation,
-    updateOperation,
-  });
-  const openBulkAttributesModal = bulkAttributesModal.show;
-
   const {
-    deleteObjectsInBatches,
-    remove: handleDeleteItems,
-  } = useBrowserDeleteItems({
-    contextId: contextIdForApi,
+    bulkAttributesModal,
+    bulkRestoreModal,
+    cleanupModal,
+    handleDeleteItems,
+    handleDeleteVersion,
+    handleRestoreVersion,
+    openBulkAttributesModal,
+    openBulkRestoreModal,
+    openCleanupModal,
+  } = useBrowserObjectMutations({
     bucketName,
     cancelDeleteDetails,
     clearOperationController,
     completeOperation,
+    contextId: contextIdForApi,
     createOperationController,
     currentPath,
     enabled: hasExecutionContext,
     isOperationAborted,
     listAllObjectsForPrefix,
+    normalizedPrefix,
     onConfirm: openConfirmDialog,
     onProcessed: removeItemsFromSelection,
-    onRefresh: reloadObjects,
-    onRefreshNow: refreshObjectsNow,
     onStatus: setStatusMessage,
     onWarning: setWarningMessage,
     parallelism: otherOperationsParallelism,
     prefix,
+    refreshCurrentListing,
+    refreshListingNow: refreshObjectsNow,
+    reloadListing: reloadObjects,
+    requestListingRefresh: requestObjectsRefresh,
     requestOptions: browserRequestOptions,
     setDeleteDetails,
     showOperations: showOperationsBar,
     startOperation,
     updateOperation,
-  });
-
-  const bulkRestoreModal = useBrowserBulkRestore({
-    contextId: contextIdForApi,
-    bucketName,
-    clearOperationController,
-    completeOperation,
-    createOperationController,
-    currentPath,
-    deleteObjectsInBatches,
-    enabled: hasExecutionContext,
-    isOperationAborted,
-    listAllObjectsForPrefix,
-    normalizedPrefix,
-    onRefresh: requestObjectsRefresh,
-    onRefreshNow: refreshObjectsNow,
-    onStatus: setStatusMessage,
-    parallelism: otherOperationsParallelism,
-    prefix,
-    requestOptions: browserRequestOptions,
-    showOperations: showOperationsBar,
-    startOperation,
-    updateOperation,
     versioningEnabled: isVersioningEnabled,
   });
-  const openBulkRestoreModal = bulkRestoreModal.show;
-
-  const cleanupModal = useBrowserVersionCleanup({
-    contextId: contextIdForApi,
-    bucketName,
-    clearOperationController,
-    completeOperation,
-    createOperationController,
-    currentPath,
-    enabled: hasExecutionContext,
-    isOperationAborted,
-    normalizedPrefix,
-    onRefresh: requestObjectsRefresh,
-    onRefreshNow: refreshObjectsNow,
-    onStatus: setStatusMessage,
-    prefix,
-    requestOptions: browserRequestOptions,
-    showOperations: showOperationsBar,
-    startOperation,
-    versioningEnabled: isVersioningEnabled,
-  });
-  const openCleanupModal = cleanupModal.show;
 
   const {
     archivePreparation,
@@ -1197,27 +1136,6 @@ export default function BrowserPage({
     onPaste: handlePasteItems,
     onSelectAll: selectAllItems,
     selectedItems,
-  });
-
-  const {
-    remove: handleDeleteVersion,
-    restore: handleRestoreVersion,
-  } = useBrowserVersionActions({
-    contextId: contextIdForApi,
-    bucketName,
-    clearOperationController,
-    completeOperation,
-    createOperationController,
-    enabled: hasExecutionContext,
-    isOperationAborted,
-    onConfirm: openConfirmDialog,
-    onRefreshListing: refreshCurrentListing,
-    onRefreshVersions: async () => undefined,
-    onStatus: setStatusMessage,
-    onWarning: setWarningMessage,
-    requestOptions: browserRequestOptions,
-    startOperation,
-    versioningEnabled: isVersioningEnabled,
   });
 
   const { runItemAction, runPathAction, runSelectionAction } =
