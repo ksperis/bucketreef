@@ -3,10 +3,11 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import PageTabs, { PageTabPanel } from "./PageTabs";
+import { useUnsavedChangesGuard } from "./useUnsavedChangesGuard";
 
 function SemanticTabs({ variant }: { variant: "bar" | "line" | "card" }) {
   const [activeTab, setActiveTab] = useState("connection");
@@ -61,6 +62,74 @@ describe("PageTabs", () => {
     expect(credentialsTab).toHaveFocus();
     fireEvent.keyDown(credentialsTab, { key: "ArrowLeft" });
     expect(connectionTab).toHaveFocus();
+  });
+
+  it("keeps the keyboard on the active tab until a deferred confirmation accepts the change", () => {
+    function GuardedEditor() {
+      const [activeTab, setActiveTab] = useState("security");
+      const pendingTab = useRef<string | null>(null);
+      const guard = useUnsavedChangesGuard({
+        hasUnsavedChanges: true,
+        onClose: () => {
+          if (pendingTab.current) setActiveTab(pendingTab.current);
+          pendingTab.current = null;
+        },
+      });
+      return (
+        <>
+          <PageTabs
+            tabs={[
+              { id: "security", label: "Security", content: <p>Security panel</p> },
+              { id: "groups", label: "Groups", content: <p>Groups panel</p> },
+            ]}
+            activeTab={activeTab}
+            onChange={(tab) => {
+              if (tab === activeTab) return;
+              pendingTab.current = tab;
+              guard.requestClose();
+            }}
+            ariaLabel="User editor sections"
+            idPrefix="user-editor"
+            variant="line"
+          />
+          {guard.confirmationDialog}
+        </>
+      );
+    }
+
+    render(<GuardedEditor />);
+
+    const securityTab = screen.getByRole("tab", { name: "Security" });
+    const groupsTab = screen.getByRole("tab", { name: "Groups" });
+    securityTab.focus();
+
+    // The draft guard holds the decision while the confirmation is open.
+    fireEvent.keyDown(securityTab, { key: "ArrowRight" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(securityTab).toHaveAttribute("aria-selected", "true");
+    expect(groupsTab).toHaveAttribute("aria-selected", "false");
+
+    // Keeping the draft refuses the change and returns focus to Security.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(securityTab).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Security panel");
+
+    // Discarding accepts the request: focus, selection and panel follow.
+    fireEvent.keyDown(securityTab, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(groupsTab).toHaveFocus();
+    expect(groupsTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Groups panel");
+
+    // The next arrow starts from the accepted tab and an Escape refusal
+    // keeps focus on Groups.
+    fireEvent.keyDown(groupsTab, { key: "ArrowRight" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(groupsTab).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Groups panel");
   });
 
   it("renders content below bar tabs without adding a card frame", () => {

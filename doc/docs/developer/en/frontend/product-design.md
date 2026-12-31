@@ -348,7 +348,9 @@ or permissions validation.
   `card` for their existing embedded/contained uses.
 - Tabs follow the shared selection-height scale. Allow labels and tabs to wrap,
   with visible keyboard focus; preserve arrow, Home and End navigation and
-  disabled-tab behavior.
+  disabled-tab behavior. Keyboard focus follows the controlled selection, so a
+  tab whose change awaits a deferred confirmation keeps the active tab focused
+  until the request is accepted.
 - The sidebar uses the same primary color for its vertical selection marker.
   Keep the selected background restrained, especially in dark mode, so the
   marker remains the primary location cue. Profile reuses the navigation links'

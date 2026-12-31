@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { type KeyboardEvent, type ReactNode, useId } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
 import { cx, uiCardClass, uiDividerClass } from "./ui/styles";
 
 export type PageTab = {
@@ -67,6 +67,25 @@ export default function PageTabs({
   const generatedIdPrefix = useId();
   const resolvedIdPrefix = idPrefix ?? `page-tabs-${generatedIdPrefix}`;
 
+  // Keyboard requests wait for the controlled selection before focus follows
+  // them, so a refused change never leaves focus on a tab that stays
+  // unselected while an accepted one synchronizes focus with the panel.
+  const pendingKeyboardTab = useRef<string | null>(null);
+  const tabButtons = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    const requested = pendingKeyboardTab.current;
+    if (!requested) return;
+    if (activeTab !== requested) {
+      // The selection moved elsewhere: the request was refused or superseded
+      // and the active tab keeps the keyboard focus.
+      pendingKeyboardTab.current = null;
+      return;
+    }
+    pendingKeyboardTab.current = null;
+    tabButtons.current.get(requested)?.focus();
+  }, [activeTab]);
+
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, tabId: string) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
 
@@ -81,11 +100,8 @@ export default function PageTabs({
     if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % enabledTabs.length;
 
     event.preventDefault();
+    pendingKeyboardTab.current = enabledTabs[nextIndex].id;
     onChange(enabledTabs[nextIndex].id);
-    const enabledButtons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
-      '[role="tab"]:not(:disabled)'
-    );
-    enabledButtons?.[nextIndex]?.focus();
   };
 
   const tabList = (
@@ -104,6 +120,10 @@ export default function PageTabs({
         return (
           <button
             key={tab.id}
+            ref={(node) => {
+              if (node) tabButtons.current.set(tab.id, node);
+              else tabButtons.current.delete(tab.id);
+            }}
             type="button"
             role="tab"
             aria-selected={isActive}
