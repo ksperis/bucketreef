@@ -9,6 +9,7 @@ import type { S3AccountSelector } from "../../api/accountParams";
 import {
   deletePortalStorageSpaceObject,
   downloadPortalStorageSpaceObject,
+  downloadPortalStorageSpaceObjectBounded,
   restorePortalStorageSpaceObject,
   type PortalStorageObjectVersion,
 } from "../../api/portal";
@@ -145,16 +146,17 @@ export default function StorageSpaceObjectDetailsDrawer({
   }, [objectKey, space.id]);
 
   const loadPreview = useCallback(
-    async (signal: AbortSignal): Promise<ObjectPreviewLoadResult> => {
-      const response = await downloadPortalStorageSpaceObject(
+    async (signal: AbortSignal, maxBytes: number): Promise<ObjectPreviewLoadResult> => {
+      const blob = await downloadPortalStorageSpaceObjectBounded(
         accountId,
         space.id,
         objectKey,
+        maxBytes,
         signal,
       );
       return {
-        blob: response.blob,
-        contentType: detail?.content_type || response.blob.type || null,
+        blob,
+        contentType: detail?.content_type || blob.type || null,
       };
     },
     [accountId, detail?.content_type, objectKey, space.id],

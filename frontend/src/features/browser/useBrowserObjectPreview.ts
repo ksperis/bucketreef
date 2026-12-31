@@ -7,10 +7,11 @@ import type { BrowserRequestOptions } from "../../api/browserWorkspace";
 import type { S3ExecutionContextSelector } from "../../api/accountParams";
 import { fetchObjectMetadata } from "../../api/browserObjects";
 import {
-  proxyDownload,
+  proxyDownloadBounded,
   type PresignedUrl,
   type PresignRequest,
 } from "../../api/browserTransfers";
+import { readBlobBounded } from "../../api/boundedBlobRead";
 import type { ObjectPreviewLoadResult } from "../shared/ObjectPreview";
 import { buildInlinePreviewDisposition } from "./browserObjectDetailsModel";
 import { browserTransferScope, createBrowserDirectFetch } from "./browserDirectTransfer";
@@ -44,7 +45,7 @@ export function useBrowserObjectPreview({
   useProxyTransfers,
 }: UseBrowserObjectPreviewOptions) {
   const loadBlob = useCallback(
-    async (signal: AbortSignal): Promise<ObjectPreviewLoadResult> => {
+    async (signal: AbortSignal, maxBytes: number): Promise<ObjectPreviewLoadResult> => {
       const previewRequest: PresignRequest = {
         key: objectKey,
         operation: "get_object",
@@ -52,10 +53,11 @@ export function useBrowserObjectPreview({
         response_content_disposition: buildInlinePreviewDisposition(objectName),
       };
       const blob = useProxyTransfers
-        ? await proxyDownload(
+        ? await proxyDownloadBounded(
             contextId,
             bucketName,
             objectKey,
+            maxBytes,
             signal,
             sseCustomerKeyBase64,
             requestOptions,
@@ -65,15 +67,18 @@ export function useBrowserObjectPreview({
               bucketName,
               previewRequest,
             );
+            // The direct path talks to native S3 storage, so ask for the
+            // preview prefix with Range; readers that ignore Range still get
+            // a bounded stream read below.
             const response = await createBrowserDirectFetch(browserTransferScope(contextId, requestOptions))(presign.url, {
-              headers: presign.headers || undefined,
+              headers: { ...(presign.headers ?? {}), Range: `bytes=0-${maxBytes}` },
               signal,
             });
             if (!response.ok) {
               await response.body?.cancel();
               throw new Error("Preview download failed.");
             }
-            return response.blob();
+            return readBlobBounded(response, maxBytes);
           })();
       return { blob, contentType: blob.type || null };
     },

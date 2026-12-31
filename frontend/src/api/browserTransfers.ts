@@ -10,6 +10,7 @@ import {
 } from "./browserRequestHeaders";
 import { buildSseCustomerBackendHeaders } from "./browserSseCustomer";
 import client, { LONG_RUNNING_REQUEST_TIMEOUT_MS } from "./client";
+import { readBlobBounded } from "./boundedBlobRead";
 
 export type UploadProgressEvent = {
   loaded: number;
@@ -127,4 +128,37 @@ export async function proxyDownload(
     },
   );
   return data as Blob;
+}
+
+/**
+ * Downloads a bounded prefix of an object through the browser proxy for
+ * previews. The request keeps the proxy download contract (execution
+ * context, workspace surface, SSE-C) but never buffers more than
+ * `maxBytes + 1` bytes, so a stale or oversized object cannot drag the whole
+ * payload into the browser.
+ */
+export async function proxyDownloadBounded(
+  contextId: S3ExecutionContextSelector,
+  bucketName: string,
+  key: string,
+  maxBytes: number,
+  signal?: AbortSignal,
+  sseCustomerKeyBase64?: string | null,
+  options?: BrowserRequestOptions,
+): Promise<Blob> {
+  const { data } = await client.get<Response>(
+    `/browser/buckets/${encodeURIComponent(bucketName)}/download`,
+    {
+      ...buildBrowserRequestConfig(
+        contextId,
+        options,
+        { key },
+        buildSseCustomerBackendHeaders(sseCustomerKeyBase64),
+      ),
+      responseType: "response",
+      signal,
+      timeout: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    },
+  );
+  return readBlobBounded(data, maxBytes);
 }

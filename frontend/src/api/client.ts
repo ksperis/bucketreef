@@ -22,7 +22,7 @@ type ApiRequestConfig = {
   headers?: Record<string, string> | Headers;
   timeout?: number;
   signal?: AbortSignal;
-  responseType?: "json" | "text" | "blob" | "arraybuffer";
+  responseType?: "json" | "text" | "blob" | "arraybuffer" | "response";
   data?: unknown;
 };
 
@@ -190,6 +190,7 @@ function requestBody(data: unknown, headers: Headers): BodyInit | undefined {
 
 async function parseResponse(response: Response, responseType?: ApiRequestConfig["responseType"]): Promise<unknown> {
   if (response.status === 204) return undefined;
+  if (responseType === "response") return response;
   if (responseType === "blob") return response.blob();
   if (responseType === "arraybuffer") return response.arrayBuffer();
   if (responseType === "text") return response.text();

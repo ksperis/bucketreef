@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import client, { buildApiRequestUrl, LONG_RUNNING_REQUEST_TIMEOUT_MS } from "./client";
+import { readBlobBounded } from "./boundedBlobRead";
 import {
   buildS3AccountRequestConfig,
   type S3AccountSelector,
@@ -532,4 +533,29 @@ export async function downloadPortalStorageSpaceObject(
   const fallback = lastNonEmptyPathSegment(key, "download");
   const filename = filenameFromContentDisposition(response.headers?.["content-disposition"], fallback);
   return { blob: response.data, filename };
+}
+
+/**
+ * Downloads a bounded prefix of a Portal storage space object for previews.
+ * The request keeps the Portal download contract but never buffers more than
+ * `maxBytes + 1` bytes, so a stale or oversized object cannot drag the whole
+ * payload into the browser.
+ */
+export async function downloadPortalStorageSpaceObjectBounded(
+  accountId: S3AccountSelector,
+  spaceId: string,
+  key: string,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const { data } = await client.get<Response>(
+    `/portal/storage-spaces/${encodeURIComponent(spaceId)}/objects/download`,
+    {
+      ...buildS3AccountRequestConfig(accountId, { key }),
+      responseType: "response",
+      ...(signal ? { signal } : {}),
+      timeout: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    }
+  );
+  return readBlobBounded(data, maxBytes);
 }

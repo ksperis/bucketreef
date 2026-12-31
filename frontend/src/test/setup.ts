@@ -15,6 +15,18 @@ if (typeof window !== "undefined" && !window.matchMedia) {
     }) as unknown as MediaQueryList;
 }
 
+if (typeof Blob !== "undefined" && typeof Blob.prototype.text !== "function") {
+  // jsdom's Blob predates the Blob.text() spec method used by previews.
+  Blob.prototype.text = function (this: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(this);
+    });
+  };
+}
+
 if (typeof window !== "undefined") {
   const store = new Map<string, string>();
   const memoryStorage: Storage = {

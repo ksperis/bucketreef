@@ -14,6 +14,7 @@ import {
   buildBrowserFetchHeaders,
   presignObject,
   proxyDownload,
+  proxyDownloadBounded,
   proxyUpload,
 } from "./browserTransfers";
 
@@ -95,5 +96,49 @@ describe("browser transfer api", () => {
         SSE_CUSTOMER_KEY,
       ),
     ).toEqual(headers);
+  });
+
+  it("bounds proxy preview reads while keeping context and encryption headers", async () => {
+    clientMock.get.mockResolvedValueOnce({
+      data: new Response("id,value", { headers: { "content-type": "text/csv" } }),
+    });
+    const signal = new AbortController().signal;
+
+    const blob = await proxyDownloadBounded(
+      "account-1",
+      "research",
+      "reports/a.csv",
+      64 * 1024,
+      signal,
+      SSE_CUSTOMER_KEY,
+      { workspaceSurface: "manager" },
+    );
+
+    expect(clientMock.get).toHaveBeenCalledWith(
+      "/browser/buckets/research/download",
+      {
+        params: { context_id: "account-1", key: "reports/a.csv" },
+        headers: {
+          "X-S3-SSE-C-Key": SSE_CUSTOMER_KEY,
+          "X-S3-SSE-C-Algorithm": "AES256",
+          "X-S3-Workspace": "manager-browser",
+        },
+        responseType: "response",
+        signal,
+        timeout: 0,
+      },
+    );
+    expect(blob.type).toBe("text/csv");
+    expect(await blob.text()).toBe("id,value");
+  });
+
+  it("caps a proxy preview read at the requested budget", async () => {
+    clientMock.get.mockResolvedValueOnce({
+      data: new Response("0123456789ABCDEF"),
+    });
+
+    const blob = await proxyDownloadBounded("account-1", "research", "a.csv", 10);
+
+    expect(blob.size).toBe(11);
   });
 });

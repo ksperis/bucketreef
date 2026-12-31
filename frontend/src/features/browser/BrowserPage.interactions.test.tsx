@@ -30,7 +30,10 @@ import {
   BROWSER_EMBEDDED_COLUMNS_STORAGE_KEY,
   BROWSER_EMBEDDED_COLUMN_WIDTHS_STORAGE_KEY,
 } from "./browserEmbeddedColumnsState";
-import { OBJECT_PREVIEW_MAX_BYTES } from "../shared/ObjectPreview";
+import {
+  OBJECT_PREVIEW_MAX_BYTES,
+  OBJECT_PREVIEW_TEXT_MAX_BYTES,
+} from "../shared/ObjectPreview";
 import type { BrowserPageProps } from "./browserPageContract";
 
 const searchBrowserBucketsMock = vi.fn();
@@ -4867,7 +4870,7 @@ describe("BrowserPage interactions", () => {
       expect(fetchMock).toHaveBeenCalledWith(
         "https://example.test/a.txt",
         expect.objectContaining({
-          headers: {},
+          headers: { Range: `bytes=0-${OBJECT_PREVIEW_TEXT_MAX_BYTES}` },
         }),
       );
     });

@@ -119,6 +119,70 @@ describe("ObjectPreview", () => {
     expect(loadBlob).toHaveBeenCalledTimes(1);
   });
 
+  it("bounds text reads to the text budget and truncates stale oversized content", async () => {
+    const loadBlob = vi.fn(async () =>
+      new Blob(["x".repeat(OBJECT_PREVIEW_TEXT_MAX_BYTES + 1)], { type: "text/plain" }),
+    );
+    render(
+      <ObjectPreview
+        name="huge.log"
+        sizeBytes={10}
+        contentType="text/plain"
+        loadBlob={loadBlob}
+      />,
+    );
+
+    expect(
+      await screen.findByText("Preview truncated to the first 64 KiB."),
+    ).toBeInTheDocument();
+    expect(loadBlob).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      OBJECT_PREVIEW_TEXT_MAX_BYTES,
+    );
+    expect(
+      screen.getByText("x".repeat(OBJECT_PREVIEW_TEXT_MAX_BYTES)),
+    ).toBeInTheDocument();
+  });
+
+  it("bounds media reads to the preview budget", async () => {
+    const loadBlob = vi.fn(async () => new Blob(["image"], { type: "image/png" }));
+    render(
+      <ObjectPreview
+        name="photo.png"
+        sizeBytes={128}
+        contentType="image/png"
+        loadBlob={loadBlob}
+      />,
+    );
+
+    expect(await screen.findByRole("img", { name: "photo.png" })).toBeInTheDocument();
+    expect(loadBlob).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      OBJECT_PREVIEW_MAX_BYTES,
+    );
+  });
+
+  it("flags media that outgrows its announced size after the bounded read", async () => {
+    const loadBlob = vi.fn(async () => ({
+      blob: { size: OBJECT_PREVIEW_MAX_BYTES + 1, type: "image/png" } as unknown as Blob,
+      contentType: "image/png",
+    }));
+    render(
+      <ObjectPreview
+        name="photo.png"
+        sizeBytes={10}
+        contentType="image/png"
+        loadBlob={loadBlob}
+      />,
+    );
+
+    expect(
+      await screen.findByText(
+        "Preview is limited to files of 50 MiB or less. Download the file to open it.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("resolves missing metadata before deciding whether to load the blob", async () => {
     const resolveContentType = vi.fn(async () => "image/png");
     const loadBlob = vi.fn(async () => new Blob(["image"], { type: "image/png" }));

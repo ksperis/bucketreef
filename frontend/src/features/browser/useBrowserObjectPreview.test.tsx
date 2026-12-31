@@ -1,10 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  OBJECT_PREVIEW_MAX_BYTES,
+  OBJECT_PREVIEW_TEXT_MAX_BYTES,
+  type ObjectPreviewLoadResult,
+} from "../shared/ObjectPreview";
 import { useBrowserObjectPreview } from "./useBrowserObjectPreview";
 
 const apiMocks = vi.hoisted(() => ({
   fetchObjectMetadata: vi.fn(),
-  proxyDownload: vi.fn(),
+  proxyDownloadBounded: vi.fn(),
 }));
 
 vi.mock("../../api/browserObjects", async () => {
@@ -20,7 +25,8 @@ vi.mock("../../api/browserObjects", async () => {
 });
 
 vi.mock("../../api/browserTransfers", () => ({
-  proxyDownload: (...args: unknown[]) => apiMocks.proxyDownload(...args),
+  proxyDownloadBounded: (...args: unknown[]) =>
+    apiMocks.proxyDownloadBounded(...args),
 }));
 
 const baseOptions = {
@@ -44,7 +50,7 @@ describe("useBrowserObjectPreview", () => {
 
   it("loads proxy previews with the current encryption and workspace context", async () => {
     const blob = new Blob(["preview"], { type: "text/plain" });
-    apiMocks.proxyDownload.mockResolvedValue(blob);
+    apiMocks.proxyDownloadBounded.mockResolvedValue(blob);
     const { result } = renderHook(() =>
       useBrowserObjectPreview({
         ...baseOptions,
@@ -56,14 +62,15 @@ describe("useBrowserObjectPreview", () => {
     const controller = new AbortController();
 
     await act(async () => {
-      await expect(result.current.loadBlob(controller.signal)).resolves.toEqual(
-        { blob, contentType: "text/plain" },
-      );
+      await expect(
+        result.current.loadBlob(controller.signal, OBJECT_PREVIEW_TEXT_MAX_BYTES),
+      ).resolves.toEqual({ blob, contentType: "text/plain" });
     });
-    expect(apiMocks.proxyDownload).toHaveBeenCalledWith(
+    expect(apiMocks.proxyDownloadBounded).toHaveBeenCalledWith(
       "acc-1",
       "bucket-a",
       "docs/report.txt",
+      OBJECT_PREVIEW_TEXT_MAX_BYTES,
       controller.signal,
       "customer-key",
       { workspaceSurface: "manager" },
@@ -71,28 +78,25 @@ describe("useBrowserObjectPreview", () => {
     expect(baseOptions.presignObjectRequest).not.toHaveBeenCalled();
   });
 
-  it("loads a direct preview through an inline signed URL", async () => {
-    const blob = new Blob(["preview"], { type: "image/png" });
+  it("loads a direct preview through an inline signed URL with a ranged bounded read", async () => {
     const presignObjectRequest = vi.fn().mockResolvedValue({
       url: "https://objects.example.test/report.txt",
       method: "GET",
       expires_in: 900,
       headers: { "x-preview": "value" },
     });
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      blob: vi.fn().mockResolvedValue(blob),
-    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("preview", { headers: { "content-type": "image/png" } }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() =>
       useBrowserObjectPreview({ ...baseOptions, presignObjectRequest }),
     );
     const controller = new AbortController();
 
+    let loaded: ObjectPreviewLoadResult | undefined;
     await act(async () => {
-      await expect(result.current.loadBlob(controller.signal)).resolves.toEqual(
-        { blob, contentType: "image/png" },
-      );
+      loaded = await result.current.loadBlob(controller.signal, OBJECT_PREVIEW_MAX_BYTES);
     });
     expect(presignObjectRequest).toHaveBeenCalledWith("bucket-a", {
       key: "docs/report.txt",
@@ -102,14 +106,19 @@ describe("useBrowserObjectPreview", () => {
     });
     expect(fetchMock).toHaveBeenCalledWith(
       "https://objects.example.test/report.txt",
-      { headers: { "x-preview": "value" }, signal: controller.signal },
+      {
+        headers: { "x-preview": "value", Range: `bytes=0-${OBJECT_PREVIEW_MAX_BYTES}` },
+        signal: controller.signal,
+      },
     );
+    expect(loaded?.contentType).toBe("image/png");
+    expect(await loaded?.blob.text()).toBe("preview");
 
-    fetchMock.mockResolvedValueOnce({ ok: false });
+    fetchMock.mockResolvedValueOnce(new Response("denied", { status: 403 }));
     await act(async () => {
-      await expect(result.current.loadBlob(controller.signal)).rejects.toThrow(
-        "Preview download failed.",
-      );
+      await expect(
+        result.current.loadBlob(controller.signal, OBJECT_PREVIEW_MAX_BYTES),
+      ).rejects.toThrow("Preview download failed.");
     });
   });
 

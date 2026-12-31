@@ -27,6 +27,7 @@ import {
   deletePortalStorageSpace,
   deletePortalStorageSpaceObject,
   downloadPortalStorageSpaceObject,
+  downloadPortalStorageSpaceObjectBounded,
   fetchPortalStorageSpaceObjectDetail,
   fetchPortalStorageSpaceObjectVersions,
   importPortalStorageSpace,
@@ -255,6 +256,45 @@ describe("portal storage spaces api", () => {
       "/portal/storage-spaces/research%20data/objects/download",
       expect.objectContaining({ signal: controller.signal }),
     );
+  });
+
+  it("downloads a bounded preview blob for storage space objects", async () => {
+    clientMock.get.mockResolvedValueOnce({
+      data: new Response("id,value\n1,reef", {
+        headers: { "content-type": "text/csv" },
+      }),
+    });
+
+    const blob = await downloadPortalStorageSpaceObjectBounded(
+      101,
+      "research data",
+      "raw-data/report.csv",
+      64 * 1024,
+    );
+
+    expect(clientMock.get).toHaveBeenCalledWith(
+      "/portal/storage-spaces/research%20data/objects/download",
+      {
+        params: {
+          account_id: 101,
+          key: "raw-data/report.csv",
+        },
+        responseType: "response",
+        timeout: 0,
+      },
+    );
+    expect(blob.type).toBe("text/csv");
+    expect(await blob.text()).toBe("id,value\n1,reef");
+  });
+
+  it("caps a Portal preview read at the requested budget", async () => {
+    clientMock.get.mockResolvedValueOnce({
+      data: new Response("0123456789ABCDEF"),
+    });
+
+    const blob = await downloadPortalStorageSpaceObjectBounded(101, "space-1", "key", 10);
+
+    expect(blob.size).toBe(11);
   });
 
   it("manages storage space shares through canonical portal endpoints", async () => {

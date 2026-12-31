@@ -38,7 +38,13 @@ type ObjectPreviewProps = {
   contentType?: string | null;
   initialText?: string | null;
   resolveContentType?: (signal: AbortSignal) => Promise<string | null>;
-  loadBlob: (signal: AbortSignal) => Promise<Blob | ObjectPreviewLoadResult>;
+  /**
+   * Loads the preview payload, reading at most `maxBytes` bytes of the
+   * object. Loaders must cap their read at that budget instead of buffering
+   * the whole object, so stale announced sizes and oversized payloads stay
+   * bounded.
+   */
+  loadBlob: (signal: AbortSignal, maxBytes: number) => Promise<Blob | ObjectPreviewLoadResult>;
   labels?: Partial<ObjectPreviewLabels>;
   formatError?: (error: unknown) => string;
   variant?: "card" | "modal";
@@ -191,7 +197,11 @@ export default function ObjectPreview({
         return;
       }
 
-      const rawResult = await loadBlob(controller.signal);
+      const maxBytes =
+        sourceKind === "text"
+          ? OBJECT_PREVIEW_TEXT_MAX_BYTES
+          : OBJECT_PREVIEW_MAX_BYTES;
+      const rawResult = await loadBlob(controller.signal, maxBytes);
       if (!active) return;
       const result = normalizeLoadResult(rawResult);
       if (result.blob.size > OBJECT_PREVIEW_MAX_BYTES) {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LanguageProvider } from "../../components/language";
 import { setSessionUserCache } from "../../utils/workspaces";
+import { OBJECT_PREVIEW_TEXT_MAX_BYTES } from "./ObjectPreview";
 import StorageSpaceObjectDetailsDrawer from "./StorageSpaceObjectDetailsDrawer";
 import type { PortalWorkspaceSpace } from "../portal/portalWorkspaceModel";
 
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   createLink: vi.fn(),
   deleteObject: vi.fn(),
   downloadObject: vi.fn(),
+  downloadObjectBounded: vi.fn(),
   fetchDetail: vi.fn(),
   fetchVersions: vi.fn(),
   listLinks: vi.fn(),
@@ -20,6 +22,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../api/portal", () => ({
   deletePortalStorageSpaceObject: (...args: unknown[]) => mocks.deleteObject(...args),
   downloadPortalStorageSpaceObject: (...args: unknown[]) => mocks.downloadObject(...args),
+  downloadPortalStorageSpaceObjectBounded: (...args: unknown[]) =>
+    mocks.downloadObjectBounded(...args),
   fetchPortalStorageSpaceObjectDetail: (...args: unknown[]) => mocks.fetchDetail(...args),
   fetchPortalStorageSpaceObjectVersions: (...args: unknown[]) => mocks.fetchVersions(...args),
   restorePortalStorageSpaceObject: (...args: unknown[]) => mocks.restoreObject(...args),
@@ -128,6 +132,39 @@ describe("StorageSpaceObjectDetailsDrawer", () => {
     ).toBeInTheDocument();
     expect(mocks.fetchVersions).not.toHaveBeenCalled();
     expect(mocks.listLinks).not.toHaveBeenCalled();
+  });
+
+  it("bounds the preview read when the server provides no preview text", async () => {
+    mocks.fetchDetail.mockResolvedValue({
+      key: "reports/2026/report.csv",
+      name: "report.csv",
+      size: 24,
+      last_modified: "2026-08-01T10:00:00Z",
+      content_type: "text/csv",
+      storage_class: "STANDARD",
+      encryption: "AES256",
+      preview_type: "text",
+      preview_text: null,
+      preview_unavailable_reason: null,
+    });
+    mocks.downloadObjectBounded.mockResolvedValue(
+      new Blob(["id,value\n1,reef"], { type: "text/csv" }),
+    );
+
+    render(<StorageSpaceObjectDetailsDrawer {...baseProps} />);
+
+    const drawer = await screen.findByRole("complementary", { name: "report.csv" });
+    expect(
+      await within(drawer).findByRole("columnheader", { name: "value" }),
+    ).toBeInTheDocument();
+    expect(mocks.downloadObjectBounded).toHaveBeenCalledWith(
+      101,
+      "space-1",
+      "reports/2026/report.csv",
+      OBJECT_PREVIEW_TEXT_MAX_BYTES,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.downloadObject).not.toHaveBeenCalled();
   });
 
   it("loads History only when requested and explains disabled versioning", async () => {
