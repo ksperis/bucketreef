@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0313_private_connection_tag_owner",
     "0312_bucket_usage_stats_64bit_volumes",
     "0311_drop_constraint_duplicate_indexes",
     "0310_ui_assets_owner_referential_integrity",
@@ -351,6 +352,167 @@ def test_usage_snapshot_64bit_widening_preserves_snapshots(tmp_path):
             assert connection.scalar(
                 sa.text("SELECT total_bytes FROM bucket_usage_stats_snapshots")
             ) == large_bytes
+    finally:
+        engine.dispose()
+
+
+def test_private_connection_tag_owner_migration_cleans_verified_orphans(tmp_path):
+    # Legacy user deletions released private connection tag definitions
+    # instead of deleting them: the ownerless orphans disappear with the
+    # 0313 revision, the database then rejects any new ownerless private
+    # definition, and genuinely global domains keep their definitions.
+    database_url = f"sqlite:///{tmp_path / 'private-tag-owner.sqlite'}"
+    previous_revision = "0312_bucket_usage_stats_64bit_volumes"
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+
+    def insert_definition(domain_kind, owner_user_id, label, label_key, color_key):
+        return (
+            "INSERT INTO tag_definitions "
+            "(domain_kind, owner_user_id, label, label_key, color_key, created_at, updated_at) "
+            f"VALUES ('{domain_kind}', "
+            f"{'NULL' if owner_user_id is None else owner_user_id}, "
+            f"'{label}', '{label_key}', '{color_key}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+
+    try:
+        command.upgrade(config, previous_revision)
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                "INSERT INTO users (id, email, hashed_password, role, is_active, updated_at) "
+                "VALUES (71, 'tag-owner@example.test', 'password-hash', 'ui_user', 1, "
+                "CURRENT_TIMESTAMP)"
+            ))
+            # The owned definition and the ownerless release of the same
+            # private label: the exact legacy state that collided on the
+            # ownerless-label unique index at the second user deletion.
+            connection.execute(sa.text(insert_definition(
+                "private_connection_user", 71, "Prod", "prod", "slate"
+            )))
+            connection.execute(sa.text(insert_definition(
+                "private_connection_user", None, "Prod", "prod", "slate"
+            )))
+            connection.execute(sa.text(insert_definition(
+                "private_connection_user", None, "Legacy", "legacy", "slate"
+            )))
+            connection.execute(sa.text(insert_definition(
+                "admin_managed", None, "prod", "prod", "red"
+            )))
+            connection.execute(sa.text(insert_definition(
+                "endpoint", None, "env", "env", "red"
+            )))
+
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            remaining = connection.execute(sa.text(
+                "SELECT domain_kind, owner_user_id, label FROM tag_definitions "
+                "ORDER BY domain_kind"
+            )).all()
+            assert remaining == [
+                ("admin_managed", None, "prod"),
+                ("endpoint", None, "env"),
+                ("private_connection_user", 71, "Prod"),
+            ]
+
+        # The database now rejects an ownerless private definition...
+        with pytest.raises(sa.exc.IntegrityError):
+            with engine.begin() as connection:
+                connection.execute(sa.text(insert_definition(
+                    "private_connection_user", None, "New", "new", "slate"
+                )))
+        # ...while owned private definitions and global domains stay free.
+        with engine.begin() as connection:
+            connection.execute(sa.text(insert_definition(
+                "private_connection_user", 71, "New", "new", "slate"
+            )))
+            connection.execute(sa.text(insert_definition(
+                "bucket_ui_ceph_admin", None, "Shared", "shared", "green"
+            )))
+
+        # The downgrade drops the constraint; deleted orphans stay deleted.
+        command.downgrade(config, previous_revision)
+        with engine.begin() as connection:
+            connection.execute(sa.text(insert_definition(
+                "private_connection_user", None, "After", "after", "slate"
+            )))
+        with engine.connect() as connection:
+            assert connection.scalar(sa.text(
+                "SELECT count(*) FROM tag_definitions WHERE label_key = 'legacy'"
+            )) == 0
+    finally:
+        engine.dispose()
+
+
+def test_private_connection_tag_owner_migration_blocks_linked_ownerless_definitions(tmp_path):
+    # An ownerless private definition still linked to a connection is an
+    # inconsistent link: the migration surfaces it instead of deleting live
+    # tag assignments, and completes once the operator removes the link.
+    database_url = f"sqlite:///{tmp_path / 'private-tag-linked.sqlite'}"
+    previous_revision = "0312_bucket_usage_stats_64bit_volumes"
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+    try:
+        command.upgrade(config, previous_revision)
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                "INSERT INTO users (id, email, hashed_password, role, is_active, updated_at) "
+                "VALUES (72, 'tag-linked@example.test', 'password-hash', 'ui_user', 1, "
+                "CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(sa.text(
+                "INSERT INTO storage_endpoints "
+                "(id, name, endpoint_url, provider, identity_namespace, features, "
+                "created_at, updated_at) "
+                "VALUES (72, 'tag-linked', 'https://s3.example.test', 'ceph', :namespace, "
+                "'{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ), {"namespace": "b" * 32})
+            connection.execute(sa.text(
+                "INSERT INTO s3_connections "
+                "(id, created_by_user_id, name, is_shared, is_active, access_manager, "
+                "access_browser, server_managed, storage_endpoint_id, access_key_id, "
+                "secret_access_key, created_at, updated_at) "
+                "VALUES (72, 72, 'tag-linked-connection', 0, 1, 1, 1, 0, 72, "
+                "'AKIA-TAG-LINKED', 'SECRET-TAG-LINKED', CURRENT_TIMESTAMP, "
+                "CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(sa.text(
+                "INSERT INTO tag_definitions "
+                "(id, domain_kind, owner_user_id, label, label_key, color_key, "
+                "created_at, updated_at) "
+                "VALUES (72, 'private_connection_user', NULL, 'Prod', 'prod', 'slate', "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(sa.text(
+                "INSERT INTO s3_connection_tags "
+                "(s3_connection_id, tag_definition_id, position, created_at, updated_at) "
+                "VALUES (72, 72, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+
+        with pytest.raises(RuntimeError, match="Migration blocked"):
+            command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.scalar(
+                sa.text("SELECT version_num FROM alembic_version")
+            ) == previous_revision
+            assert connection.scalar(sa.text(
+                "SELECT count(*) FROM tag_definitions WHERE id = 72"
+            )) == 1
+
+        # Once the inconsistent link is removed, the verified orphan is deleted.
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                "DELETE FROM s3_connection_tags WHERE tag_definition_id = 72"
+            ))
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.scalar(
+                sa.text("SELECT version_num FROM alembic_version")
+            ) == _EXPECTED_ALEMBIC_HEAD
+            assert connection.scalar(sa.text(
+                "SELECT count(*) FROM tag_definitions WHERE id = 72"
+            )) == 0
     finally:
         engine.dispose()
 

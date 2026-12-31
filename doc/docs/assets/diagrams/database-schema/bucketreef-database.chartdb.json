@@ -14683,7 +14683,13 @@
           "comments": null
         }
       ],
-      "checkConstraints": [],
+      "checkConstraints": [
+        {
+          "id": "check:tag_definitions:ck_tag_definitions_private_connection_owner",
+          "expression": "domain_kind <> 'private_connection_user' OR owner_user_id IS NOT NULL",
+          "createdAt": 0
+        }
+      ],
       "color": "#7C3AED",
       "isView": false,
       "isMaterializedView": false,

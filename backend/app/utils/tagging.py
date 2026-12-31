@@ -44,6 +44,24 @@ TAG_DOMAIN_PRIVATE_CONNECTION_USER = "private_connection_user"
 TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN = "bucket_ui_ceph_admin"
 TAG_DOMAIN_BUCKET_UI_STORAGE_OPS = "bucket_ui_storage_ops"
 
+# Definitions in these domains are private to their owner: an owned
+# definition disappears with its owner and can never be released into the
+# ownerless pool, which would share private metadata and collide with
+# another owner's identical private label. The private connection domain
+# goes further: the database itself rejects an ownerless definition
+# (ck_tag_definitions_private_connection_owner).
+PRIVATE_TAG_DOMAINS: tuple[str, ...] = (
+    TAG_DOMAIN_PRIVATE_CONNECTION_USER,
+    TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
+    TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
+)
+# Definitions in these domains are shared by design: a stray owner on such
+# a row is released on user deletion, never deleted.
+GLOBAL_TAG_DOMAINS: tuple[str, ...] = (
+    TAG_DOMAIN_ENDPOINT,
+    TAG_DOMAIN_ADMIN_MANAGED,
+)
+
 
 def normalize_tag_label(value: object) -> str:
     if not isinstance(value, str):

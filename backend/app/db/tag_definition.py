@@ -6,15 +6,28 @@ from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 from app.utils.tagging import DEFAULT_TAG_SCOPE
 
-from sqlalchemy import Column, ForeignKey, Index, Integer, String, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.orm import relationship
 
 from .base import Base
 
 
+# Private connection tag definitions belong to their creator: the database
+# itself must reject an ownerless definition, because releasing an owner
+# would share private metadata and collide on the ownerless-label index.
+PRIVATE_CONNECTION_OWNER_REQUIRED_SQL = (
+    "domain_kind <> 'private_connection_user' OR owner_user_id IS NOT NULL"
+)
+PRIVATE_CONNECTION_OWNER_CONSTRAINT_NAME = "ck_tag_definitions_private_connection_owner"
+
+
 class TagDefinition(Base):
     __tablename__ = "tag_definitions"
     __table_args__ = (
+        CheckConstraint(
+            PRIVATE_CONNECTION_OWNER_REQUIRED_SQL,
+            name=PRIVATE_CONNECTION_OWNER_CONSTRAINT_NAME,
+        ),
         Index("ix_tag_definitions_domain_owner", "domain_kind", "owner_user_id"),
         Index(
             "uq_tag_definitions_domain_global_label",

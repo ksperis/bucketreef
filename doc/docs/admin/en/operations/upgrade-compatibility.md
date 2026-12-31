@@ -78,6 +78,24 @@ selected row survives pagination. Write payloads are unchanged: creating or
 updating a group still sends `user_ids`, and workspace grants keep their
 principal kind and id.
 
+## Private connection tag owner constraint
+
+Apply `0313_private_connection_tag_owner` with the matching backend. User
+deletion used to release the owner of a deleted user's private connection tag
+definitions instead of deleting them: two owners of the same private label
+then collided on the ownerless-label unique index when the second owner was
+deleted, and the released definition became a silently shared global tag. The
+migration deletes the ownerless private connection definitions that carry no
+connection link — the verified orphans left by the old deletion path — and
+refuses to upgrade while an ownerless private definition still references a
+connection; resolve those links first, because deleting live tag assignments
+is an operator decision. The application now removes private connection tag
+definitions with their owner, and a database constraint rejects ownerless
+`private_connection_user` definitions. The genuinely global domains
+(`endpoint`, `admin_managed`) keep their definitions, and shared bucket UI
+tags (ownerless by design) are unaffected. The downgrade drops the constraint;
+deleted orphans are not restored.
+
 ## UI asset owner referential integrity
 
 Apply `0310_ui_assets_owner_referential_integrity` with the matching backend.

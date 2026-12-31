@@ -22,6 +22,7 @@ from app.db import (
     PortalStorageSpaceMetadata,
     RefreshToken,
     S3Connection,
+    S3ConnectionTag,
     S3User,
     User,
     UserS3Connection,
@@ -358,6 +359,7 @@ def test_delete_user_nulls_nullable_foreign_keys(db_session):
     )
     db_session.add_all([audit, migration, tag_definition])
     db_session.commit()
+    tag_definition_id = tag_definition.id
 
     UserDeletionService(db_session).delete_user(user.id)
 
@@ -366,13 +368,117 @@ def test_delete_user_nulls_nullable_foreign_keys(db_session):
         select(BucketMigration).where(BucketMigration.id == migration.id)
     )
     refreshed_definition = db_session.scalar(
-        select(TagDefinition).where(TagDefinition.id == tag_definition.id)
+        select(TagDefinition).where(TagDefinition.id == tag_definition_id)
     )
 
     assert refreshed_audit is not None and refreshed_audit.user_id is None
     assert refreshed_migration is not None and refreshed_migration.created_by_user_id is None
     assert refreshed_migration.maintenance_requested_by_user_id is None
-    assert refreshed_definition is not None and refreshed_definition.owner_user_id is None
+    # Private connection tag definitions disappear with their owner instead
+    # of being released into the ownerless pool.
+    assert refreshed_definition is None
+
+
+def test_delete_user_private_tags_allow_successive_owner_deletions(db_session):
+    # Two owners of the same private label used to collide on the
+    # ownerless-label unique index when the second owner was deleted,
+    # because the first deletion released the owner instead of removing
+    # the private definition.
+    first = User(email="private-tags-first@example.com", hashed_password="x", role=UserRole.UI_USER.value)
+    second = User(email="private-tags-second@example.com", hashed_password="x", role=UserRole.UI_USER.value)
+    db_session.add_all([first, second])
+    db_session.flush()
+
+    first_connection = S3Connection(
+        created_by_user_id=first.id,
+        name="first-private-tags",
+        **custom_endpoint_fields("https://first-private-tags.example.test"),
+        access_key_id="AKIA-FIRST-TAGS",
+        secret_access_key="SECRET-FIRST-TAGS",
+    )
+    second_connection = S3Connection(
+        created_by_user_id=second.id,
+        name="second-private-tags",
+        **custom_endpoint_fields("https://second-private-tags.example.test"),
+        access_key_id="AKIA-SECOND-TAGS",
+        secret_access_key="SECRET-SECOND-TAGS",
+    )
+    db_session.add_all([first_connection, second_connection])
+    db_session.flush()
+
+    first_definition = TagDefinition(
+        domain_kind="private_connection_user",
+        owner_user_id=first.id,
+        label="Prod",
+        label_key="prod",
+        color_key="slate",
+    )
+    second_definition = TagDefinition(
+        domain_kind="private_connection_user",
+        owner_user_id=second.id,
+        label="Prod",
+        label_key="prod",
+        color_key="slate",
+    )
+    global_definition = TagDefinition(
+        domain_kind="admin_managed",
+        owner_user_id=None,
+        label="prod",
+        label_key="prod",
+        color_key="red",
+    )
+    db_session.add_all([first_definition, second_definition, global_definition])
+    db_session.flush()
+    db_session.add_all(
+        [
+            S3ConnectionTag(
+                s3_connection_id=first_connection.id,
+                tag_definition_id=first_definition.id,
+                position=0,
+            ),
+            S3ConnectionTag(
+                s3_connection_id=second_connection.id,
+                tag_definition_id=second_definition.id,
+                position=0,
+            ),
+        ]
+    )
+    db_session.commit()
+    first_connection_id = first_connection.id
+    second_connection_id = second_connection.id
+    first_definition_id = first_definition.id
+    second_definition_id = second_definition.id
+    global_definition_id = global_definition.id
+
+    UserDeletionService(db_session).delete_user(first.id)
+
+    assert db_session.scalar(
+        select(TagDefinition).where(TagDefinition.id == first_definition_id)
+    ) is None
+    assert db_session.scalar(
+        select(S3Connection).where(S3Connection.id == first_connection_id)
+    ) is None
+    assert db_session.scalar(
+        select(S3ConnectionTag).where(
+            S3ConnectionTag.tag_definition_id == first_definition_id
+        )
+    ) is None
+    second_after_first = db_session.scalar(
+        select(TagDefinition).where(TagDefinition.id == second_definition_id)
+    )
+    assert second_after_first is not None
+    assert second_after_first.owner_user_id == second.id
+
+    UserDeletionService(db_session).delete_user(second.id)
+
+    assert db_session.scalar(
+        select(TagDefinition).where(TagDefinition.id == second_definition_id)
+    ) is None
+    # Genuinely global tags survive both deletions untouched.
+    refreshed_global = db_session.scalar(
+        select(TagDefinition).where(TagDefinition.id == global_definition_id)
+    )
+    assert refreshed_global is not None and refreshed_global.owner_user_id is None
 
 
 def test_delete_user_nulls_retained_portal_creator_references(db_session):

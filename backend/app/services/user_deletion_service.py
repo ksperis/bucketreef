@@ -21,8 +21,8 @@ from app.db import (
 from app.services.portal.iam_revocation import PortalIAMRevocationPreparation
 from app.services.portal_ownership import require_no_private_storage_space_ownership
 from app.utils.tagging import (
-    TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
-    TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
+    GLOBAL_TAG_DOMAINS,
+    PRIVATE_TAG_DOMAINS,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,24 +194,26 @@ class UserDeletionService:
         )
 
     def _cleanup_owned_tag_definitions(self, user_id: int) -> None:
-        # Private bucket UI tags must disappear with their owner. Turning them
-        # into global definitions would silently make private metadata shared.
+        # Private tag definitions disappear with their owner. Releasing the
+        # owner would silently share private metadata, and two owners of the
+        # same private label would then collide on the ownerless-label unique
+        # index when the second owner is deleted.
         self.db.execute(
             delete(TagDefinition)
             .where(
                 TagDefinition.owner_user_id == user_id,
-                TagDefinition.domain_kind.in_(
-                    [
-                        TAG_DOMAIN_BUCKET_UI_CEPH_ADMIN,
-                        TAG_DOMAIN_BUCKET_UI_STORAGE_OPS,
-                    ]
-                ),
+                TagDefinition.domain_kind.in_(PRIVATE_TAG_DOMAINS),
             )
             .execution_options(synchronize_session=False)
         )
+        # Truly global domains keep their definitions: a stray owner on a
+        # shared-domain row is released, never deleted.
         self.db.execute(
             update(TagDefinition)
-            .where(TagDefinition.owner_user_id == user_id)
+            .where(
+                TagDefinition.owner_user_id == user_id,
+                TagDefinition.domain_kind.in_(GLOBAL_TAG_DOMAINS),
+            )
             .values(owner_user_id=None)
             .execution_options(synchronize_session=False)
         )
