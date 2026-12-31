@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
+from collections import defaultdict
+from datetime import date
 from typing import Iterable, Optional
 
 from sqlalchemy.orm import Session
@@ -17,7 +19,6 @@ from app.models.cost import (
     CostDailySeriesPoint,
     CostHistoryPoint,
     CostSubjectListingRequest,
-    CostSubjectSortBy,
     CostSubjectDetail,
     CostSubjectSummary,
     CostSubjectsResponse,
@@ -26,6 +27,7 @@ from app.models.cost import (
 from app.services.cost_calculations import (
     CostPeriod,
     CostTotals,
+    EffectiveCostModel,
     build_storage_totals,
     build_usage_totals,
     bytes_to_gb,
@@ -35,8 +37,8 @@ from app.services.cost_calculations import (
     parse_cost_month,
     sum_costs,
 )
-from app.services.cost_query_service import CostQueryService
-from app.services.sequence_pagination import paginate_sequence
+from app.services.cost_query_service import CostQueryService, CostSubjectListingRow
+from app.services.pagination_window import page_window
 
 
 def _history_periods(period: CostPeriod, months: int) -> list[CostPeriod]:
@@ -53,21 +55,6 @@ def _history_periods(period: CostPeriod, months: int) -> list[CostPeriod]:
     ]
 
 
-_COST_SUBJECT_SORT_VALUE_GETTERS = {
-    "cost": lambda entry: (
-        entry.cost.total_cost
-        if entry.cost and entry.cost.total_cost is not None
-        else -1
-    ),
-    "egress": lambda entry: entry.usage.bytes_out,
-    "ingress": lambda entry: entry.usage.bytes_in,
-    "storage": lambda entry: entry.storage.avg_bytes or 0,
-    "requests": lambda entry: entry.usage.ops_total,
-    "endpoint": lambda entry: entry.storage_endpoint_name.casefold(),
-    "name": lambda entry: entry.name.casefold(),
-}
-
-
 class CostService:
     def __init__(self, db: Session) -> None:
         self.queries = CostQueryService(db)
@@ -82,25 +69,6 @@ class CostService:
     def summary(self, month: str, endpoint_id: Optional[int]) -> CostSummary:
         period = parse_cost_month(month)
         return self._summary_for_period(period, endpoint_id, "all")
-
-    @staticmethod
-    def _subject_matches_search(
-        entry: CostSubjectSummary,
-        search_value: str,
-    ) -> bool:
-        return any(
-            search_value in candidate.casefold()
-            for candidate in (
-                entry.name,
-                entry.rgw_identifier or "",
-                entry.storage_endpoint_name,
-            )
-        )
-
-    @staticmethod
-    def _subject_sort_value(entry: CostSubjectSummary, sort_by: CostSubjectSortBy):
-        getter = _COST_SUBJECT_SORT_VALUE_GETTERS[sort_by]
-        return getter(entry)
 
     def _summary_for_period(
         self,
@@ -155,30 +123,77 @@ class CostService:
         query: CostSubjectListingRequest,
     ) -> CostSubjectsResponse:
         period = parse_cost_month(query.month)
-        items = self._all_subject_summaries(period, query.endpoint_id, query.subject_type)
-
-        search_value = (query.search or "").strip().casefold()
-        if search_value:
-            items = [
-                entry
-                for entry in items
-                if self._subject_matches_search(entry, search_value)
-            ]
-        items.sort(
-            key=lambda entry: self._subject_sort_value(entry, query.sort_by),
-            reverse=query.sort_dir == "desc",
+        subject_types = ("account", "s3_user") if query.subject_type == "all" else (query.subject_type,)
+        search = (query.search or "").strip()
+        total = self.queries.subject_listing_count(
+            period,
+            endpoint_id=query.endpoint_id,
+            subject_types=subject_types,
+            search=search or None,
         )
-        page_items, total, has_next = paginate_sequence(
-            items,
-            page=query.page,
-            page_size=query.page_size,
+        window = page_window(total=total, page=query.page, page_size=query.page_size)
+        # Search, ordering and pagination run in the database; only the
+        # requested page is projected into full subject summaries.
+        rows = self.queries.subject_listing_rows(
+            period,
+            endpoint_id=query.endpoint_id,
+            subject_types=subject_types,
+            search=search or None,
+            sort_by=query.sort_by,
+            sort_desc=query.sort_dir == "desc",
+            limit=query.page_size,
+            offset=window.offset,
         )
         return CostSubjectsResponse(
-            items=page_items,
+            items=self._subject_summaries_from_rows(rows),
             total=total,
             page=query.page,
             page_size=query.page_size,
-            has_next=has_next,
+            has_next=window.has_next,
+        )
+
+    def _subject_summaries_from_rows(
+        self,
+        rows: Iterable[CostSubjectListingRow],
+    ) -> list[CostSubjectSummary]:
+        models: dict[int, Optional[EffectiveCostModel]] = {}
+        items: list[CostSubjectSummary] = []
+        for row in rows:
+            if row.endpoint_id not in models:
+                models[row.endpoint_id] = self.queries.resolve_model(row.endpoint_id)
+            items.append(self._subject_summary(row, models[row.endpoint_id]))
+        return items
+
+    @staticmethod
+    def _subject_summary(
+        row: CostSubjectListingRow,
+        model: Optional[EffectiveCostModel],
+    ) -> CostSubjectSummary:
+        avg_storage_bytes = (
+            int(row.total_bytes / row.storage_days)
+            if (row.total_bytes is not None and row.storage_days)
+            else None
+        )
+        totals = CostTotals(
+            bytes_in=int(row.bytes_in or 0),
+            bytes_out=int(row.bytes_out or 0),
+            ops_total=int(row.ops_total or 0),
+            ops_breakdown=None,
+            avg_storage_bytes=avg_storage_bytes,
+            avg_storage_gb_month=bytes_to_gb(avg_storage_bytes) if avg_storage_bytes is not None else None,
+            total_objects=int(row.total_objects) if row.total_objects is not None else None,
+            days_with_data=row.storage_days or 0,
+        )
+        return CostSubjectSummary(
+            storage_endpoint_id=row.endpoint_id,
+            storage_endpoint_name=row.endpoint_name,
+            subject_type=row.subject_type,
+            subject_id=row.subject_id,
+            name=row.name,
+            rgw_identifier=row.rgw_identifier,
+            storage=build_storage_totals(totals),
+            usage=build_usage_totals(totals),
+            cost=compute_cost(model, totals),
         )
 
     def subject_detail(
@@ -265,21 +280,38 @@ class CostService:
             raise ValueError("Invalid subject type")
 
         model = self.queries.resolve_model(endpoint_id)
+        history_periods = _history_periods(period, months)
+        if not history_periods:
+            return []
+        # The whole window is read in two range queries, then bucketed by
+        # month so every point reuses the existing monthly totals.
+        first_period, last_period = history_periods[0], history_periods[-1]
+        usage_rows = self.queries.usage_rows_for_subject_range(
+            endpoint_id,
+            subject_type,
+            subject_id,
+            first_period.start,
+            last_period.end,
+        )
+        storage_rows = self.queries.storage_rows_for_subject_range(
+            endpoint_id,
+            subject_type,
+            subject_id,
+            first_period.start,
+            last_period.end,
+        )
+        usage_by_month: dict[date, list[CostUsageDaily]] = defaultdict(list)
+        for row in usage_rows:
+            usage_by_month[row.day.replace(day=1)].append(row)
+        storage_by_month: dict[date, list[CostStorageDaily]] = defaultdict(list)
+        for row in storage_rows:
+            storage_by_month[row.day.replace(day=1)].append(row)
         history: list[CostHistoryPoint] = []
-        for history_period in _history_periods(period, months):
-            usage_rows = self.queries.usage_rows_for_subject(
-                history_period,
-                endpoint_id,
-                subject_type,
-                subject_id,
+        for history_period in history_periods:
+            totals = self._subject_totals_from_rows(
+                usage_by_month.get(history_period.start, []),
+                storage_by_month.get(history_period.start, []),
             )
-            storage_rows = self.queries.storage_rows_for_subject(
-                history_period,
-                endpoint_id,
-                subject_type,
-                subject_id,
-            )
-            totals = self._subject_totals_from_rows(usage_rows, storage_rows)
             history.append(
                 CostHistoryPoint(
                     month=history_period.month,
@@ -480,62 +512,12 @@ class CostService:
         subject_type: str,
     ) -> list[CostSubjectSummary]:
         subject_types = ("account", "s3_user") if subject_type == "all" else (subject_type,)
-        return [
-            item
-            for endpoint in self.queries.ceph_endpoints(endpoint_id)
-            for current_subject_type in subject_types
-            for item in self._subject_summaries(
-                period,
-                int(endpoint.id),
-                current_subject_type,
-                endpoint.name,
-            )
-        ]
-
-    def _subject_summaries(
-        self,
-        period: CostPeriod,
-        endpoint_id: int,
-        subject_type: str,
-        endpoint_name: Optional[str] = None,
-    ) -> list[CostSubjectSummary]:
-        usage_by_subject = self.queries.usage_totals_by_subject(
+        rows = self.queries.subject_listing_rows(
             period,
-            endpoint_id,
-            subject_type,
+            endpoint_id=endpoint_id,
+            subject_types=subject_types,
+            search=None,
+            sort_by=None,
+            sort_desc=False,
         )
-        storage_by_subject = self.queries.storage_totals_by_subject(
-            period,
-            endpoint_id,
-            subject_type,
-        )
-        model = self.queries.resolve_model(endpoint_id)
-        items: list[CostSubjectSummary] = []
-        for subject in self.queries.load_subjects(endpoint_id, subject_type):
-            subject_id = int(subject.id)
-            usage = usage_by_subject.get(subject_id, (0, 0, 0))
-            storage = storage_by_subject.get(subject_id, (None, None, 0))
-            totals = CostTotals(
-                bytes_in=usage[0],
-                bytes_out=usage[1],
-                ops_total=usage[2],
-                ops_breakdown=None,
-                avg_storage_bytes=storage[0],
-                avg_storage_gb_month=bytes_to_gb(storage[0]) if storage[0] is not None else None,
-                total_objects=storage[1],
-                days_with_data=storage[2] or 0,
-            )
-            items.append(
-                CostSubjectSummary(
-                    storage_endpoint_id=endpoint_id,
-                    storage_endpoint_name=endpoint_name or subject.storage_endpoint.name,
-                    subject_type=subject_type,
-                    subject_id=subject_id,
-                    name=subject.name,
-                    rgw_identifier=subject.rgw_user_uid,
-                    storage=build_storage_totals(totals),
-                    usage=build_usage_totals(totals),
-                    cost=compute_cost(model, totals),
-                )
-            )
-        return items
+        return self._subject_summaries_from_rows(rows)

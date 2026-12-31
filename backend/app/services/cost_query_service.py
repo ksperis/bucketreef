@@ -2,10 +2,12 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from typing import Optional, TypeAlias, TypeVar
+from datetime import date
+from typing import NamedTuple, Optional, Sequence, TypeAlias, TypeVar
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, cast, func, literal, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.types import BigInteger, Float
 
 from app.db import (
     COST_MODEL_SINGLETON_ID,
@@ -25,9 +27,29 @@ from app.services.cost_calculations import (
     EffectiveCostModel,
     bytes_to_gb,
 )
+from app.utils.sql_search import text_search_predicate
 
 CostSubject: TypeAlias = S3Account | S3User
 _CostDailyRow = TypeVar("_CostDailyRow", CostUsageDaily, CostStorageDaily)
+_GIGABYTE = 1024.0 ** 3
+_THOUSAND = 1000.0
+
+
+class CostSubjectListingRow(NamedTuple):
+    """One subject row of a cost listing, joined to its monthly aggregates."""
+
+    endpoint_id: int
+    endpoint_name: str
+    subject_type: str
+    subject_id: int
+    name: str
+    rgw_identifier: Optional[str]
+    bytes_in: int
+    bytes_out: int
+    ops_total: int
+    total_bytes: Optional[int]
+    total_objects: Optional[int]
+    storage_days: int
 
 
 def _cost_subject_model(subject_type: str) -> type[S3Account] | type[S3User]:
@@ -95,14 +117,6 @@ class CostQueryService:
             statement = statement.where(StorageEndpoint.id == endpoint_id)
         return self.db.scalars(
             statement.order_by(StorageEndpoint.name.asc(), StorageEndpoint.id.asc())
-        ).all()
-
-    def load_subjects(self, endpoint_id: int, subject_type: str) -> list[CostSubject]:
-        subject_model = _cost_subject_model(subject_type)
-        return self.db.scalars(
-            select(subject_model)
-            .where(subject_model.storage_endpoint_id == endpoint_id)
-            .order_by(subject_model.name.asc())
         ).all()
 
     def endpoint_ids_with_data(
@@ -252,87 +266,22 @@ class CostQueryService:
             return statement.where(user_column.isnot(None))
         return statement
 
-    def usage_totals_by_subject(
-        self,
-        period: CostPeriod,
-        endpoint_id: int,
-        subject_type: str,
-    ) -> dict[int, tuple[int, int, int]]:
-        column = _daily_subject_column(CostUsageDaily, subject_type)
-        rows = self.db.execute(
-            select(
-                column,
-                func.sum(CostUsageDaily.bytes_in),
-                func.sum(CostUsageDaily.bytes_out),
-                func.sum(CostUsageDaily.ops_total),
-            )
-            .where(
-                CostUsageDaily.storage_endpoint_id == endpoint_id,
-                CostUsageDaily.day >= period.start,
-                CostUsageDaily.day < period.end,
-                column.isnot(None),
-            )
-            .group_by(column)
-        ).all()
-        return {
-            int(row[0]): (int(row[1] or 0), int(row[2] or 0), int(row[3] or 0))
-            for row in rows
-            if row[0] is not None
-        }
-
-    def storage_totals_by_subject(
-        self,
-        period: CostPeriod,
-        endpoint_id: int,
-        subject_type: str,
-    ) -> dict[int, tuple[Optional[int], Optional[int], int]]:
-        column = _daily_subject_column(CostStorageDaily, subject_type)
-        rows = self.db.execute(
-            select(
-                column,
-                func.sum(CostStorageDaily.total_bytes),
-                func.sum(CostStorageDaily.total_objects),
-                func.count(func.distinct(CostStorageDaily.day)),
-            )
-            .where(
-                CostStorageDaily.storage_endpoint_id == endpoint_id,
-                CostStorageDaily.day >= period.start,
-                CostStorageDaily.day < period.end,
-                column.isnot(None),
-            )
-            .group_by(column)
-        ).all()
-        results: dict[int, tuple[Optional[int], Optional[int], int]] = {}
-        for row in rows:
-            subject_id = row[0]
-            if subject_id is None:
-                continue
-            total_bytes = row[1]
-            total_objects = row[2]
-            days = int(row[3] or 0)
-            avg_bytes = int(total_bytes / days) if (total_bytes is not None and days) else None
-            results[int(subject_id)] = (
-                avg_bytes,
-                int(total_objects) if total_objects is not None else None,
-                days,
-            )
-        return results
-
-    def _daily_rows_for_subject(
+    def _daily_rows_for_subject_range(
         self,
         model: type[_CostDailyRow],
-        period: CostPeriod,
         endpoint_id: int,
         subject_type: str,
         subject_id: int,
+        start: date,
+        end: date,
     ) -> list[_CostDailyRow]:
         column = _daily_subject_column(model, subject_type)
         return self.db.scalars(
             select(model)
             .where(
                 model.storage_endpoint_id == endpoint_id,
-                model.day >= period.start,
-                model.day < period.end,
+                model.day >= start,
+                model.day < end,
                 column == subject_id,
             )
             .order_by(model.day.asc())
@@ -345,12 +294,13 @@ class CostQueryService:
         subject_type: str,
         subject_id: int,
     ) -> list[CostUsageDaily]:
-        return self._daily_rows_for_subject(
+        return self._daily_rows_for_subject_range(
             CostUsageDaily,
-            period,
             endpoint_id,
             subject_type,
             subject_id,
+            period.start,
+            period.end,
         )
 
     def storage_rows_for_subject(
@@ -360,10 +310,291 @@ class CostQueryService:
         subject_type: str,
         subject_id: int,
     ) -> list[CostStorageDaily]:
-        return self._daily_rows_for_subject(
+        return self._daily_rows_for_subject_range(
             CostStorageDaily,
-            period,
             endpoint_id,
             subject_type,
             subject_id,
+            period.start,
+            period.end,
         )
+
+    def usage_rows_for_subject_range(
+        self,
+        endpoint_id: int,
+        subject_type: str,
+        subject_id: int,
+        start: date,
+        end: date,
+    ) -> list[CostUsageDaily]:
+        return self._daily_rows_for_subject_range(
+            CostUsageDaily, endpoint_id, subject_type, subject_id, start, end
+        )
+
+    def storage_rows_for_subject_range(
+        self,
+        endpoint_id: int,
+        subject_type: str,
+        subject_id: int,
+        start: date,
+        end: date,
+    ) -> list[CostStorageDaily]:
+        return self._daily_rows_for_subject_range(
+            CostStorageDaily, endpoint_id, subject_type, subject_id, start, end
+        )
+
+    def _subject_listing_branch(
+        self,
+        subject_model: type[S3Account] | type[S3User],
+        subject_type: str,
+        *,
+        period: CostPeriod,
+        endpoint_id: Optional[int],
+        search: Optional[str],
+        with_cost: bool,
+    ):
+        """One listing branch: every subject of one type on the Ceph scope.
+
+        The monthly usage and storage aggregates join as grouped subqueries so
+        a subject without observations still lists with zeroed totals, exactly
+        like the previous per-endpoint dictionary lookups.
+        """
+        usage_id_column = _daily_subject_column(CostUsageDaily, subject_type)
+        storage_id_column = _daily_subject_column(CostStorageDaily, subject_type)
+
+        usage_scope = select(
+            CostUsageDaily.storage_endpoint_id,
+            usage_id_column.label("subject_id"),
+            func.sum(CostUsageDaily.bytes_in).label("bytes_in"),
+            func.sum(CostUsageDaily.bytes_out).label("bytes_out"),
+            func.sum(CostUsageDaily.ops_total).label("ops_total"),
+        ).where(
+            CostUsageDaily.day >= period.start,
+            CostUsageDaily.day < period.end,
+            usage_id_column.isnot(None),
+        )
+        if endpoint_id is not None:
+            usage_scope = usage_scope.where(CostUsageDaily.storage_endpoint_id == endpoint_id)
+        usage_totals = usage_scope.group_by(
+            CostUsageDaily.storage_endpoint_id, usage_id_column
+        ).subquery()
+
+        storage_scope = select(
+            CostStorageDaily.storage_endpoint_id,
+            storage_id_column.label("subject_id"),
+            func.sum(CostStorageDaily.total_bytes).label("total_bytes"),
+            func.sum(CostStorageDaily.total_objects).label("total_objects"),
+            func.count(func.distinct(CostStorageDaily.day)).label("storage_days"),
+        ).where(
+            CostStorageDaily.day >= period.start,
+            CostStorageDaily.day < period.end,
+            storage_id_column.isnot(None),
+        )
+        if endpoint_id is not None:
+            storage_scope = storage_scope.where(CostStorageDaily.storage_endpoint_id == endpoint_id)
+        storage_totals = storage_scope.group_by(
+            CostStorageDaily.storage_endpoint_id, storage_id_column
+        ).subquery()
+
+        statement = select(
+            literal(0 if subject_type == "account" else 1).label("type_rank"),
+            literal(subject_type).label("subject_type"),
+            StorageEndpoint.id.label("endpoint_id"),
+            StorageEndpoint.name.label("endpoint_name"),
+            subject_model.id.label("subject_id"),
+            subject_model.name.label("name"),
+            subject_model.rgw_user_uid.label("rgw_identifier"),
+            func.coalesce(usage_totals.c.bytes_in, 0).label("bytes_in"),
+            func.coalesce(usage_totals.c.bytes_out, 0).label("bytes_out"),
+            func.coalesce(usage_totals.c.ops_total, 0).label("ops_total"),
+            storage_totals.c.total_bytes.label("total_bytes"),
+            storage_totals.c.total_objects.label("total_objects"),
+            func.coalesce(storage_totals.c.storage_days, 0).label("storage_days"),
+        )
+        statement = (
+            statement.join(StorageEndpoint, StorageEndpoint.id == subject_model.storage_endpoint_id)
+            .where(StorageEndpoint.provider == StorageProvider.CEPH.value)
+            .outerjoin(
+                usage_totals,
+                and_(
+                    usage_totals.c.storage_endpoint_id == StorageEndpoint.id,
+                    usage_totals.c.subject_id == subject_model.id,
+                ),
+            )
+            .outerjoin(
+                storage_totals,
+                and_(
+                    storage_totals.c.storage_endpoint_id == StorageEndpoint.id,
+                    storage_totals.c.subject_id == subject_model.id,
+                ),
+            )
+        )
+        if with_cost:
+            # Mirror compute_cost: the truncated daily storage average feeds
+            # the storage component, and a missing global model makes the cost
+            # unavailable (-1), exactly like the previous None sort value. The
+            # averages divide through the raw operator so both dialects keep
+            # the integer truncation of the Python projection (the SQLAlchemy
+            # division operator would force float or numeric division).
+            override = CostEndpointOverride
+            global_model = CostModel
+            average_storage = cast(storage_totals.c.total_bytes, BigInteger).op("/")(
+                cast(storage_totals.c.storage_days, BigInteger)
+            )
+            storage_component = case(
+                (
+                    and_(
+                        storage_totals.c.storage_days > 0,
+                        storage_totals.c.total_bytes.isnot(None),
+                    ),
+                    func.coalesce(override.storage_gb_month_price, global_model.storage_gb_month_price)
+                    * (average_storage / cast(_GIGABYTE, Float)),
+                ),
+                else_=0,
+            )
+            cost_expression = case(
+                (
+                    global_model.id.is_(None),
+                    -1,
+                ),
+                else_=(
+                    storage_component
+                    + func.coalesce(override.egress_gb_price, global_model.egress_gb_price)
+                    * (usage_totals.c.bytes_out / cast(_GIGABYTE, Float))
+                    + func.coalesce(override.ingress_gb_price, global_model.ingress_gb_price)
+                    * (usage_totals.c.bytes_in / cast(_GIGABYTE, Float))
+                    + func.coalesce(override.requests_per_1000_price, global_model.requests_per_1000_price)
+                    * (usage_totals.c.ops_total / cast(_THOUSAND, Float))
+                ),
+            )
+            statement = (
+                statement.add_columns(cost_expression.label("cost_sort_value"))
+                .outerjoin(
+                    CostEndpointOverride,
+                    CostEndpointOverride.storage_endpoint_id == StorageEndpoint.id,
+                )
+                .outerjoin(CostModel, CostModel.id == COST_MODEL_SINGLETON_ID)
+            )
+        if endpoint_id is not None:
+            statement = statement.where(StorageEndpoint.id == endpoint_id)
+        if search:
+            statement = statement.where(or_(
+                text_search_predicate(subject_model.name, search, exact=False),
+                text_search_predicate(subject_model.rgw_user_uid, search, exact=False),
+                text_search_predicate(StorageEndpoint.name, search, exact=False),
+            ))
+        return statement
+
+    def _subject_listing_scope(
+        self,
+        period: CostPeriod,
+        *,
+        endpoint_id: Optional[int],
+        subject_types: Sequence[str],
+        search: Optional[str],
+        sort_by: Optional[str],
+    ):
+        branches = [
+            self._subject_listing_branch(
+                _cost_subject_model(subject_type),
+                subject_type,
+                period=period,
+                endpoint_id=endpoint_id,
+                search=search,
+                with_cost=sort_by == "cost",
+            )
+            for subject_type in subject_types
+        ]
+        scoped = branches[0] if len(branches) == 1 else branches[0].union_all(branches[1])
+        return scoped.subquery("cost_subjects")
+
+    def subject_listing_count(
+        self,
+        period: CostPeriod,
+        *,
+        endpoint_id: Optional[int],
+        subject_types: Sequence[str],
+        search: Optional[str],
+    ) -> int:
+        scoped = self._subject_listing_scope(
+            period,
+            endpoint_id=endpoint_id,
+            subject_types=subject_types,
+            search=search,
+            sort_by=None,
+        )
+        return int(self.db.scalar(select(func.count()).select_from(scoped)) or 0)
+
+    def subject_listing_rows(
+        self,
+        period: CostPeriod,
+        *,
+        endpoint_id: Optional[int],
+        subject_types: Sequence[str],
+        search: Optional[str],
+        sort_by: Optional[str],
+        sort_desc: bool,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> list[CostSubjectListingRow]:
+        scoped = self._subject_listing_scope(
+            period,
+            endpoint_id=endpoint_id,
+            subject_types=subject_types,
+            search=search,
+            sort_by=sort_by,
+        )
+        statement = select(
+            scoped.c.endpoint_id,
+            scoped.c.endpoint_name,
+            scoped.c.subject_type,
+            scoped.c.subject_id,
+            scoped.c.name,
+            scoped.c.rgw_identifier,
+            scoped.c.bytes_in,
+            scoped.c.bytes_out,
+            scoped.c.ops_total,
+            scoped.c.total_bytes,
+            scoped.c.total_objects,
+            scoped.c.storage_days,
+        )
+        primary = None
+        if sort_by == "name":
+            primary = func.lower(scoped.c.name)
+        elif sort_by == "endpoint":
+            primary = func.lower(scoped.c.endpoint_name)
+        elif sort_by == "cost":
+            primary = scoped.c.cost_sort_value
+        elif sort_by == "egress":
+            primary = scoped.c.bytes_out
+        elif sort_by == "ingress":
+            primary = scoped.c.bytes_in
+        elif sort_by == "requests":
+            primary = scoped.c.ops_total
+        elif sort_by == "storage":
+            # Raw operator division keeps the integer truncation of the
+            # Python average on both dialects (see _subject_listing_branch).
+            primary = func.coalesce(case((
+                and_(scoped.c.total_bytes.isnot(None), scoped.c.storage_days > 0),
+                cast(scoped.c.total_bytes, BigInteger).op("/")(
+                    cast(scoped.c.storage_days, BigInteger)
+                ),
+            )), 0)
+        # The stable tail reproduces the previous endpoint, type and subject
+        # iteration order so metric ties keep their historical ranking.
+        order = [] if primary is None else [primary.desc() if sort_desc else primary.asc()]
+        order.extend(
+            [
+                scoped.c.endpoint_name.asc(),
+                scoped.c.endpoint_id.asc(),
+                scoped.c.type_rank.asc(),
+                scoped.c.name.asc(),
+                scoped.c.subject_id.asc(),
+            ]
+        )
+        statement = statement.order_by(*order)
+        if limit is not None:
+            statement = statement.limit(limit)
+        if offset:
+            statement = statement.offset(offset)
+        return [CostSubjectListingRow(*row) for row in self.db.execute(statement).all()]

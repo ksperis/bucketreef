@@ -8,7 +8,7 @@ from app.utils.time import utcnow
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 from app.core.domain_errors import CostSubjectNotFoundError
 from app.db import CostEndpointOverride, CostModel, CostStorageDaily, CostUsageDaily, S3Account, S3User, StorageEndpoint, User
@@ -1410,3 +1410,307 @@ def test_cost_analytics_reconciles_endpoints_pricing_top_ten_and_history(db_sess
     assert no_data.summary.coverage.days_collected == 0
     assert no_data.by_endpoint == []
     assert no_data.top_subjects == []
+
+
+def _legacy_subject_order(entries, sort_by, desc):
+    """The pre-bounded Python listing order, kept as the ranking reference."""
+    getters = {
+        "cost": lambda entry: (
+            entry.cost.total_cost if entry.cost and entry.cost.total_cost is not None else -1
+        ),
+        "egress": lambda entry: entry.usage.bytes_out,
+        "ingress": lambda entry: entry.usage.bytes_in,
+        "storage": lambda entry: entry.storage.avg_bytes or 0,
+        "requests": lambda entry: entry.usage.ops_total,
+        "endpoint": lambda entry: entry.storage_endpoint_name.casefold(),
+        "name": lambda entry: entry.name.casefold(),
+    }
+    return sorted(entries, key=getters[sort_by], reverse=desc)
+
+
+def test_cost_subject_listing_sql_ranking_matches_the_python_reference(db_session):
+    endpoint_a = _seed_endpoint(db_session)
+    endpoint_b = StorageEndpoint(
+        name="ceph-beta",
+        endpoint_url="http://rgw-beta.local",
+        provider="ceph",
+        is_default=False,
+    )
+    db_session.add(endpoint_b)
+    db_session.commit()
+
+    acc_alpha = S3Account(
+        name="alpha-account", rgw_account_id="RGW33333333333333333",
+        rgw_user_uid="alpha-admin", storage_endpoint_id=endpoint_a.id,
+    )
+    acc_bravo = S3Account(
+        name="Bravo-account", rgw_account_id="RGW44444444444444444",
+        rgw_user_uid="bravo-admin", storage_endpoint_id=endpoint_a.id,
+    )
+    user_charlie = S3User(
+        name="charlie-user", rgw_user_uid="charlie-user", rgw_access_key="CHARLIE-AK",
+        rgw_secret_key="CHARLIE-SK", storage_endpoint_id=endpoint_b.id,
+        feature_overrides={"cost_estimation": True},
+    )
+    user_delta = S3User(
+        name="delta-user", rgw_user_uid="delta-user", rgw_access_key="DELTA-AK",
+        rgw_secret_key="DELTA-SK", storage_endpoint_id=endpoint_b.id,
+        feature_overrides={"cost_estimation": True},
+    )
+    db_session.add_all([acc_alpha, acc_bravo, user_charlie, user_delta])
+    db_session.add_all(
+        [
+            CostModel(
+                id=1, currency="EUR", storage_gb_month_price=1, egress_gb_price=2,
+                ingress_gb_price=0.5, requests_per_1000_price=3,
+                created_at=utcnow(), updated_at=utcnow(),
+            ),
+            CostEndpointOverride(
+                storage_endpoint_id=endpoint_b.id, storage_gb_month_price=2, egress_gb_price=2,
+                ingress_gb_price=0.5, requests_per_1000_price=5,
+                created_at=utcnow(), updated_at=utcnow(),
+            ),
+            # alpha: full telemetry under the global pricing.
+            CostUsageDaily(
+                day=date(2026, 1, 5), storage_endpoint_id=endpoint_a.id, s3_account_id=acc_alpha.id,
+                bytes_in=100, bytes_out=200, ops_total=3000,
+                source="rgw_admin_usage", collected_at=utcnow(),
+            ),
+            CostStorageDaily(
+                day=date(2026, 1, 5), storage_endpoint_id=endpoint_a.id, s3_account_id=acc_alpha.id,
+                total_bytes=400, total_objects=4, source="rgw_admin_bucket_stats", collected_at=utcnow(),
+            ),
+            CostStorageDaily(
+                day=date(2026, 1, 6), storage_endpoint_id=endpoint_a.id, s3_account_id=acc_alpha.id,
+                total_bytes=100, total_objects=1, source="rgw_admin_bucket_stats", collected_at=utcnow(),
+            ),
+            # charlie: telemetry under the endpoint override pricing.
+            CostUsageDaily(
+                day=date(2026, 1, 5), storage_endpoint_id=endpoint_b.id, s3_user_id=user_charlie.id,
+                bytes_in=50, bytes_out=400, ops_total=1000,
+                source="rgw_admin_usage", collected_at=utcnow(),
+            ),
+            CostStorageDaily(
+                day=date(2026, 1, 5), storage_endpoint_id=endpoint_b.id, s3_user_id=user_charlie.id,
+                total_bytes=100, total_objects=2, source="rgw_admin_bucket_stats", collected_at=utcnow(),
+            ),
+            # delta: a single request keeps every metric distinct from bravo.
+            CostUsageDaily(
+                day=date(2026, 1, 5), storage_endpoint_id=endpoint_b.id, s3_user_id=user_delta.id,
+                bytes_in=0, bytes_out=1, ops_total=1,
+                source="rgw_admin_usage", collected_at=utcnow(),
+            ),
+            # bravo: no observation at all.
+        ]
+    )
+    db_session.commit()
+
+    service = CostService(db_session)
+    period = parse_cost_month("2026-01")
+    reference = service._all_subject_summaries(period, None, "all")
+
+    for sort_by in ("name", "endpoint", "cost", "egress", "ingress", "storage", "requests"):
+        for sort_dir in ("asc", "desc"):
+            ordered = service.list_subjects(
+                CostSubjectListingRequest(
+                    month="2026-01", page_size=100, sort_by=sort_by, sort_dir=sort_dir,
+                )
+            )
+            assert ordered.total == 4
+            expected = _legacy_subject_order(reference, sort_by, sort_dir == "desc")
+            assert [(item.subject_type, item.subject_id) for item in ordered.items] == [
+                (item.subject_type, item.subject_id) for item in expected
+            ], (sort_by, sort_dir)
+
+
+def test_cost_subject_listing_and_history_query_counts_stay_bounded(db_session):
+    endpoint = _seed_endpoint(db_session)
+    db_session.add_all(
+        S3Account(
+            name=f"bounded-account-{index}", rgw_account_id=f"RGW{500 + index:017d}",
+            rgw_user_uid=f"bounded-admin-{index}", storage_endpoint_id=endpoint.id,
+        )
+        for index in range(5)
+    )
+    db_session.commit()
+    endpoint_id = int(endpoint.id)
+
+    service = CostService(db_session)
+    statements: list[str] = []
+
+    def capture_selects(_conn, _cursor, statement, *_args):
+        if statement.startswith("SELECT"):
+            statements.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", capture_selects)
+    try:
+        small = service.list_subjects(
+            CostSubjectListingRequest(month="2026-01", endpoint_id=endpoint_id, page_size=200)
+        )
+        small_count = len(statements)
+        statements.clear()
+
+        # Grow the same endpoint inventory: twenty-five more subjects.
+        db_session.add_all(
+            S3Account(
+                name=f"grown-account-{index}", rgw_account_id=f"RGW{600 + index:017d}",
+                rgw_user_uid=f"grown-admin-{index}", storage_endpoint_id=endpoint_id,
+            )
+            for index in range(25)
+        )
+        db_session.commit()
+        statements.clear()
+
+        grown = service.list_subjects(
+            CostSubjectListingRequest(month="2026-01", endpoint_id=endpoint_id, page_size=200)
+        )
+        grown_count = len(statements)
+        statements.clear()
+
+        # A second endpoint joins the scope; the bounded queries stay constant
+        # while the pricing resolution follows the endpoints of the page.
+        endpoint_b = StorageEndpoint(
+            name="ceph-bounded", endpoint_url="http://rgw-bounded.local",
+            provider="ceph", is_default=False,
+        )
+        db_session.add(endpoint_b)
+        db_session.flush()
+        endpoint_b_id = int(endpoint_b.id)
+        db_session.add_all(
+            S3Account(
+                name=f"scoped-account-{index}", rgw_account_id=f"RGW{700 + index:017d}",
+                rgw_user_uid=f"scoped-admin-{index}", storage_endpoint_id=endpoint_b_id,
+            )
+            for index in range(5)
+        )
+        db_session.commit()
+        statements.clear()
+
+        scoped = service.list_subjects(
+            CostSubjectListingRequest(month="2026-01", endpoint_id=endpoint_b_id, page_size=200)
+        )
+        assert small.total == 5 and grown.total == 30 and scoped.total == 5
+        assert grown_count == small_count
+        statements.clear()
+
+        wide = service.list_subjects(
+            CostSubjectListingRequest(month="2026-01", page_size=200)
+        )
+        wide_count = len(statements)
+        statements.clear()
+
+        # The wide listing keeps the same query budget when the inventory of
+        # both endpoints grows again.
+        db_session.add_all(
+            S3Account(
+                name=f"wider-account-{index}", rgw_account_id=f"RGW{800 + index:017d}",
+                rgw_user_uid=f"wider-admin-{index}", storage_endpoint_id=endpoint_b_id,
+            )
+            for index in range(25)
+        )
+        db_session.commit()
+        statements.clear()
+
+        wider = service.list_subjects(
+            CostSubjectListingRequest(month="2026-01", page_size=200)
+        )
+        assert wide.total == 35 and wider.total == 60
+        assert len(statements) == wide_count
+        statements.clear()
+
+        # The history reads the whole window in two range queries, whatever
+        # the number of daily rows inside it.
+        history_account = S3Account(
+            name="history-account", rgw_account_id="RGW01234567890123456",
+            rgw_user_uid="history-admin", storage_endpoint_id=endpoint_b_id,
+        )
+        db_session.add(history_account)
+        db_session.flush()
+        history_account_id = int(history_account.id)
+        db_session.commit()
+        statements.clear()
+
+        history = service.subject_history("2026-01", endpoint_b_id, "account", history_account_id)
+        history_count = len(statements)
+        statements.clear()
+
+        db_session.add_all(
+            CostUsageDaily(
+                day=date(2026, 1, day), storage_endpoint_id=endpoint_b_id,
+                s3_account_id=history_account_id, bytes_in=day, bytes_out=day, ops_total=day,
+                source="rgw_admin_usage", collected_at=utcnow(),
+            )
+            for day in range(1, 29)
+        )
+        db_session.commit()
+        statements.clear()
+
+        grown_history = service.subject_history("2026-01", endpoint_b_id, "account", history_account_id)
+        assert len(history) == 12 and len(grown_history) == 12
+        assert len(statements) == history_count
+    finally:
+        event.remove(bind, "before_cursor_execute", capture_selects)
+
+
+def test_cost_subject_history_buckets_rows_on_month_boundaries(db_session):
+    endpoint = _seed_endpoint(db_session)
+    account = _seed_account(db_session, endpoint.id)
+    db_session.add_all(
+        [
+            CostModel(
+                id=1, currency="EUR", storage_gb_month_price=0, egress_gb_price=0,
+                ingress_gb_price=0, requests_per_1000_price=1,
+                created_at=utcnow(), updated_at=utcnow(),
+            ),
+            CostUsageDaily(
+                day=date(2026, 1, 31), storage_endpoint_id=endpoint.id, s3_account_id=account.id,
+                bytes_in=0, bytes_out=0, ops_total=1000,
+                source="rgw_admin_usage", collected_at=utcnow(),
+            ),
+            CostUsageDaily(
+                day=date(2026, 2, 1), storage_endpoint_id=endpoint.id, s3_account_id=account.id,
+                bytes_in=0, bytes_out=0, ops_total=2000,
+                source="rgw_admin_usage", collected_at=utcnow(),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    history = CostService(db_session).subject_history("2026-02", endpoint.id, "account", account.id)
+
+    assert len(history) == 12
+    by_month = {point.month: point for point in history}
+    assert by_month["2025-03"].coverage.days_collected == 0
+    assert by_month["2026-01"].cost.total_cost == pytest.approx(1)
+    assert by_month["2026-01"].coverage.days_collected == 1
+    assert by_month["2026-02"].cost.total_cost == pytest.approx(2)
+    assert by_month["2026-02"].coverage.days_collected == 1
+
+
+def test_cost_subject_listing_pages_past_the_end_and_empty_search(db_session):
+    endpoint = _seed_endpoint(db_session)
+    db_session.add_all(
+        S3Account(
+            name=f"page-account-{index}", rgw_account_id=f"RGW{900 + index:017d}",
+            rgw_user_uid=f"page-admin-{index}", storage_endpoint_id=endpoint.id,
+        )
+        for index in range(3)
+    )
+    db_session.commit()
+
+    service = CostService(db_session)
+    second = service.list_subjects(
+        CostSubjectListingRequest(month="2026-01", page=2, page_size=2)
+    )
+    assert second.total == 3 and len(second.items) == 1 and second.has_next is False
+
+    third = service.list_subjects(
+        CostSubjectListingRequest(month="2026-01", page=3, page_size=2)
+    )
+    assert third.total == 3 and third.items == [] and third.has_next is False
+
+    missing = service.list_subjects(
+        CostSubjectListingRequest(month="2026-01", page_size=10, search="no-such-subject")
+    )
+    assert missing.total == 0 and missing.items == [] and missing.has_next is False
