@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Callable
 
 from app.models.bucket_listing import BucketListingRequest
@@ -45,6 +45,8 @@ from app.utils.tagging import TAG_DOMAIN_BUCKET_UI_STORAGE_OPS
 
 
 STORAGE_OPS_CONTEXT_LISTING_MAX_WORKERS = 6
+
+_CONTEXT_LISTING_CANCEL_POLL_SECONDS = 0.2
 
 _PARTIAL_BUCKET_STATS_WARNING = (
     "Bucket usage metrics are unavailable for some authorized contexts; "
@@ -258,6 +260,7 @@ class _StorageOpsBucketListingPipeline:
             context=context,
             service=self.service,
             query=query,
+            cancel_check=self.cancel_check,
         )
 
     def _list_contexts_serially(
@@ -282,19 +285,32 @@ class _StorageOpsBucketListingPipeline:
         results: list[StorageOpsContextListingResult] = []
         total = len(contexts)
         max_workers = min(STORAGE_OPS_CONTEXT_LISTING_MAX_WORKERS, total)
-        with ThreadPoolExecutor(
+        executor = ThreadPoolExecutor(
             max_workers=max_workers,
             thread_name_prefix="storage-ops-list",
-        ) as executor:
-            futures = [
+        )
+        try:
+            pending = {
                 executor.submit(self._list_context_buckets, context, query)
                 for context in contexts
-            ]
-            for index, future in enumerate(as_completed(futures), start=1):
+            }
+            processed = 0
+            while pending:
                 invoke_cancel_check(self.cancel_check)
-                results.append(future.result())
-                self._emit_context_listing_progress(index, total)
-                invoke_cancel_check(self.cancel_check)
+                done, _ = wait(
+                    pending,
+                    timeout=_CONTEXT_LISTING_CANCEL_POLL_SECONDS,
+                    return_when=FIRST_COMPLETED,
+                )
+                for future in done:
+                    pending.discard(future)
+                    results.append(future.result())
+                    processed += 1
+                    self._emit_context_listing_progress(processed, total)
+        finally:
+            # A closed stream must not start the queued contexts; a listing
+            # already in flight finishes and releases its own resources.
+            executor.shutdown(wait=False, cancel_futures=True)
         return results
 
     def _emit_context_listing_progress(self, processed: int, total: int) -> None:

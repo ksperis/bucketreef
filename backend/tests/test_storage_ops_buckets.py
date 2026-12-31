@@ -32,7 +32,7 @@ from app.services import storage_ops_context_service
 from app.services.bucket_listing_enrichment import _BucketEnricher
 from app.services import app_settings_service, effective_access_service
 from app.services.connection_identity_service import ConnectionIdentityResolution
-from app.services.listing_progress import ListingProgressSnapshot
+from app.services.listing_progress import ListingCancelled, ListingProgressSnapshot
 from app.services.s3_client import S3OperationError
 from app.services.s3_execution_context import S3ExecutionContext
 from app.services.storage_ops_bucket_listing_request import prepare_storage_ops_bucket_listing_request
@@ -657,7 +657,7 @@ def test_storage_ops_listing_fanout_propagates_context_failures(monkeypatch):
         for context_id in ("1", "2")
     ]
 
-    def list_context_buckets(*, context, service, query):  # noqa: ARG001
+    def list_context_buckets(*, context, service, query, cancel_check=None):  # noqa: ARG001
         if context.ref.context_id == "2":
             raise RuntimeError("context listing failed")
         return storage_ops_context_listing.StorageOpsContextListingResult(
@@ -687,6 +687,57 @@ def test_storage_ops_listing_fanout_propagates_context_failures(monkeypatch):
             service=SimpleNamespace(),
             request=BucketListingRequest(with_stats=False),
         )
+
+
+def test_storage_ops_listing_fanout_stops_queued_contexts_when_cancelled(monkeypatch):
+    refs = _coverage_context_refs(8)
+    lock = threading.Lock()
+    started: list[str] = []
+    finished: list[str] = []
+    cancel_requested = threading.Event()
+
+    def list_context_buckets(*, context, service, query, cancel_check=None):  # noqa: ARG001
+        context_id = context.ref.context_id
+        with lock:
+            started.append(context_id)
+        if context_id == "1":
+            # Let the collector pass its first poll before the stream is gone.
+            time.sleep(0.1)
+            cancel_requested.set()
+        # Slow listings keep the six workers busy past the cancel poll.
+        time.sleep(0.3)
+        with lock:
+            finished.append(context_id)
+        return storage_ops_context_listing.StorageOpsContextListingResult(
+            status="ok",
+            buckets=[],
+            stats_available=True,
+        )
+
+    def cancel_check():
+        if cancel_requested.is_set():
+            raise ListingCancelled("stream closed")
+
+    monkeypatch.setattr(
+        storage_ops_listing_service,
+        "list_storage_ops_context_buckets",
+        list_context_buckets,
+    )
+
+    with pytest.raises(ListingCancelled):
+        storage_ops_listing_service.compute_storage_ops_bucket_listing(
+            load_context_refs=lambda: refs,
+            resolve_context=lambda ref: _source_context(ref.context_id),
+            service=SimpleNamespace(),
+            request=BucketListingRequest(with_stats=False),
+            cancel_check=cancel_check,
+        )
+
+    # The queued contexts never start; the in-flight listings finish and
+    # release their own resources once the stream is gone.
+    time.sleep(0.5)
+    assert set(started) == {"1", "2", "3", "4", "5", "6"}
+    assert set(finished) == {"1", "2", "3", "4", "5", "6"}
 
 
 def _coverage_context_refs(count: int):
@@ -1577,7 +1628,7 @@ def test_storage_ops_applies_cheap_field_prefilter_before_feature_enrichment(cli
         def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
             return [Bucket(name="alpha", used_bytes=1), Bucket(name="beta", used_bytes=1)]
 
-    def fake_enrich_buckets(buckets, requested_features, include_tags, service, execution_context):  # noqa: ANN001, ARG001
+    def fake_enrich_buckets(buckets, requested_features, include_tags, service, execution_context, cancel_check=None):  # noqa: ANN001, ARG001
         enrich_inputs.append([bucket.name for bucket in buckets])
         enriched: list[BucketListingSummary] = []
         for bucket in buckets:
@@ -1711,7 +1762,7 @@ def test_storage_ops_notifications_feature_filter_uses_enrichment(monkeypatch):
         def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
             return [Bucket(name="alpha"), Bucket(name="beta")]
 
-    def fake_enrich_buckets(buckets, requested_features, include_tags, service, execution_context):  # noqa: ANN001, ARG001
+    def fake_enrich_buckets(buckets, requested_features, include_tags, service, execution_context, cancel_check=None):  # noqa: ANN001, ARG001
         captured["requested_features"] = requested_features
         captured["include_tags"] = include_tags
         enriched: list[BucketListingSummary] = []

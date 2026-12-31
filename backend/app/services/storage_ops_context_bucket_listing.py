@@ -231,6 +231,7 @@ def _enrich_storage_ops_context_buckets(
     context: StorageOpsResolvedContext,
     service: BucketsService,
     query: StorageOpsBucketListingRequest,
+    cancel_check: Callable[[], None] | None = None,
 ) -> list[StorageOpsBucketSummary]:
     if not buckets or (not query.requested_features and not query.include_tags):
         return buckets
@@ -243,6 +244,7 @@ def _enrich_storage_ops_context_buckets(
         query.include_tags,
         service.configuration,
         context.context,
+        cancel_check=cancel_check,
     ):
         enriched_payload = enriched.model_dump(mode="json")
         enriched_payload.update(
@@ -267,6 +269,7 @@ def list_storage_ops_context_buckets(
     context: StorageOpsResolvedContext,
     service: BucketsService,
     query: StorageOpsBucketListingRequest,
+    cancel_check: Callable[[], None] | None = None,
 ) -> StorageOpsContextListingResult:
     execution_context = context.context
     listing = _load_storage_ops_context_buckets(
@@ -276,6 +279,7 @@ def list_storage_ops_context_buckets(
     )
     if listing.status != "ok":
         return listing
+    invoke_cancel_check(cancel_check)
     context_buckets = _enrich_storage_ops_context_owner_details(
         buckets=listing.buckets,
         execution_context=execution_context,
@@ -293,11 +297,13 @@ def list_storage_ops_context_buckets(
             buckets=[],
             stats_available=listing.stats_available,
         )
+    invoke_cancel_check(cancel_check)
     context_buckets = _enrich_storage_ops_context_buckets(
         buckets=context_buckets,
         context=context,
         service=service,
         query=query,
+        cancel_check=cancel_check,
     )
 
     context_buckets = apply_storage_ops_advanced_filter(

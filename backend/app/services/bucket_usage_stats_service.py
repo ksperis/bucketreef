@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
@@ -591,6 +591,10 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
         cancel_check: CancelCheck | None,
     ) -> BucketUsageStatsBucketResult:
         started = monotonic()
+        # A closed stream must not start a new scan or take a lease; the
+        # per-page scan checks below stop a scan already in flight.
+        if cancel_check:
+            cancel_check()
         lease = self._acquire_bucket_lease(target)
         if self.session_factory is not None and lease is None:
             return BucketUsageStatsBucketResult(
@@ -644,7 +648,9 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
     ) -> tuple[list[BucketUsageStatsBucketResult], _BucketUsageRunTotals]:
         bucket_results: list[BucketUsageStatsBucketResult] = []
         totals = _BucketUsageRunTotals()
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        executor = ThreadPoolExecutor(max_workers=max_workers)
+        pending: dict[Future[BucketUsageStatsBucketResult], BucketUsageStatsResolvedTarget] = {}
+        try:
             pending = {
                 executor.submit(
                     self._run_target,
@@ -679,6 +685,10 @@ class BucketUsageStatsService(LongRunningS3ClientMixin):
                                 message=f"{totals.completed_buckets}/{len(targets)} buckets completed",
                             )
                         )
+        finally:
+            # A closed stream must not start the queued targets; a scan
+            # already in flight finishes and releases its lease and client.
+            executor.shutdown(wait=False, cancel_futures=True)
         return bucket_results, totals
 
     def _snapshot_from_row(self, row: BucketUsageStatsSnapshotRow) -> BucketUsageStatsSnapshot:

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,7 @@ from app.models.bucket_usage_stats import BucketUsageStatsSnapshot
 from app.services import bucket_usage_stats_collection_service as collection_module
 from app.services.bucket_usage_stats_collection_service import BucketUsageStatsCollectionService
 from app.services.bucket_usage_stats_service import (
+    BucketUsageStatsCancelled,
     BucketUsageStatsOptions,
     BucketUsageStatsResolvedTarget,
     BucketUsageStatsService,
@@ -413,3 +416,102 @@ def test_usage_run_aggregates_mixed_results_and_completion_progress(monkeypatch)
     assert final_progress.listed_versions == 4
     assert final_progress.listed_delete_markers == 2
     assert final_progress.total_bytes == 200
+
+
+def test_usage_run_stops_queued_targets_on_cancellation_without_holding_leases(monkeypatch):
+    service = BucketUsageStatsService()
+    lock = threading.Lock()
+    started: list[str] = []
+    finished: list[str] = []
+    held: set[str] = set()
+    cancel_requested = threading.Event()
+
+    def acquire(target):
+        with lock:
+            if target.bucket_name in held:
+                return None
+            held.add(target.bucket_name)
+        return SimpleNamespace(operation_name=target.bucket_name)
+
+    def release(lease):
+        with lock:
+            held.discard(lease.operation_name)
+
+    def calculate(target, **_kwargs):
+        with lock:
+            started.append(target.bucket_name)
+        if target.bucket_name == "bucket-a":
+            # Let the collector pass its first poll before the stream is gone.
+            time.sleep(0.1)
+            cancel_requested.set()
+        # Slow scans keep both workers busy past the cancel poll.
+        time.sleep(0.3)
+        with lock:
+            finished.append(target.bucket_name)
+        return BucketUsageStatsSnapshot(
+            scope_kind="manager",
+            scope_id="1",
+            scope_name="Account",
+            bucket_name=target.bucket_name,
+            bucket_tenant="",
+            scan_mode="versions",
+            object_version_count=2,
+            current_version_count=2,
+            noncurrent_version_count=0,
+            delete_marker_count=1,
+            total_bytes=100,
+            current_bytes=100,
+            noncurrent_bytes=0,
+            data_type_distribution=[],
+            storage_class_distribution=[],
+            size_distribution=[],
+            age_distribution=[],
+            current_vs_noncurrent=[],
+            warnings=[],
+            calculated_at=utcnow(),
+        )
+
+    def cancel_check():
+        if cancel_requested.is_set():
+            raise BucketUsageStatsCancelled("stream closed")
+
+    monkeypatch.setattr(service, "_acquire_bucket_lease", acquire)
+    monkeypatch.setattr(service, "_release_bucket_lease", release)
+    monkeypatch.setattr(service, "calculate_and_persist", calculate)
+
+    def make_target(bucket_name: str) -> BucketUsageStatsResolvedTarget:
+        return BucketUsageStatsResolvedTarget(
+            context=S3ExecutionContext(
+                context_id="1",
+                context_kind="account",
+                name="Account",
+                access_key="ak",
+                secret_key="sk",
+                id=1,
+                storage_endpoint_id=7,
+            ),
+            bucket_name=bucket_name,
+            scope_kind="manager",
+            scope_id="1",
+            context_id="1",
+            context_name="Account",
+        )
+
+    targets = [
+        make_target(name)
+        for name in ("bucket-a", "bucket-b", "bucket-c", "bucket-d", "bucket-e")
+    ]
+
+    with pytest.raises(BucketUsageStatsCancelled):
+        service.run(
+            targets,
+            BucketUsageStatsOptions(parallelism=2),
+            cancel_check=cancel_check,
+        )
+
+    # The queued targets never start and never take a lease; the in-flight
+    # scans finish and release their leases once the stream is gone.
+    time.sleep(0.5)
+    assert set(started) == {"bucket-a", "bucket-b"}
+    assert set(finished) == {"bucket-a", "bucket-b"}
+    assert held == set()
