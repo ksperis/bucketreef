@@ -61,6 +61,10 @@ class CephMultisiteService:
         self.calls = 0
         self.budget_lock = Lock()
         self.local_zones: dict[int, LocalZoneConfiguration] = {}
+        # While endpoint discovery runs under a reservation, its reads are also
+        # capped at the discovery deadline so one slow endpoint cannot consume
+        # the time the requested observations need.
+        self._discovery_deadline: float | None = None
 
     def resolve(self, endpoint_id: int) -> StorageEndpoint:
         # Use precisely the workspace's endpoint authority for secondary targets.
@@ -83,10 +87,11 @@ class CephMultisiteService:
 
     def client(self, endpoint):
         identity = endpoint.service_identity("ceph_admin")
+        deadline = self.deadline if self._discovery_deadline is None else min(self.deadline, self._discovery_deadline)
         return get_rgw_admin_client(
             endpoint=resolve_rgw_admin_api_endpoint(endpoint), region=endpoint.region,
             verify_tls=endpoint.verify_tls, access_key=identity.access_key, secret_key=identity.secret_key,
-            request_timeout_seconds=max(.1, min(self.settings.ceph_multisite_timeout_seconds, self.deadline - monotonic())),
+            request_timeout_seconds=max(.1, min(self.settings.ceph_multisite_timeout_seconds, deadline - monotonic())),
         )
 
     def _key(self, endpoint, operation: Operation, scope: tuple) -> tuple:
@@ -169,6 +174,14 @@ class CephMultisiteService:
             self.local_zones[endpoint.id] = observation.data
             observation.provenance.realm_id = observation.data.realm_id
             observation.provenance.local_zone_id = observation.data.id
+            with _CACHE_LOCK:
+                cached = _CACHE.get(self._key(endpoint, "zone_configuration", ()))
+                if cached is not None:
+                    # Keep the stored entry's provenance matching the discovered
+                    # realm and zone so a cache hit only ever serves an
+                    # observation whose provenance corresponds to its use.
+                    cached[1].provenance.realm_id = observation.data.realm_id
+                    cached[1].provenance.local_zone_id = observation.data.id
         else:
             self.local_zones.pop(endpoint.id, None)
         return observation
@@ -192,41 +205,73 @@ class CephMultisiteService:
             reason_code=None,
         )
 
-    def _attach_diagnostic_endpoints(self, period: Period) -> None:
+    def _discovery_call_cap(self) -> int:
+        # Endpoint discovery may not consume the whole call budget: half of it
+        # stays reserved for the observations the request actually asks for.
+        budget = self.settings.ceph_multisite_call_budget
+        return budget - budget // 2
+
+    def _attach_diagnostic_endpoints(self, period: Period, *, reserve_observations: bool) -> None:
         # The catalogue and execution share CephAdminEndpointService. Never
         # connect to the untrusted endpoint URLs published in the period.
-        for ref in self.endpoints.list_endpoints():
-            endpoint = self._resolve_diagnostic_endpoint(ref.id)
-            if endpoint is None:
-                # A secondary endpoint may be withdrawn between catalogue and
-                # resolution. It no longer contributes a usable association.
-                continue
-            discovered = self.local_zone(endpoint)
-            if (
-                discovered.availability != "available"
-                or discovered.data is None
-                or discovered.data.realm_id != period.realm_id
-            ):
-                continue
-            zone = next(
-                (candidate for candidate in period.zones if candidate.id == discovered.data.id),
-                None,
-            )
-            if zone is not None:
-                zone.endpoints.append(EndpointReference(
-                    id=endpoint.id,
-                    name=endpoint.name,
-                    diagnostic=False,
-                ))
+        discovery_deadline = (
+            self.deadline - self.settings.ceph_multisite_deadline_seconds / 2
+            if reserve_observations
+            else self.deadline
+        )
+        saved_discovery_deadline = self._discovery_deadline
+        self._discovery_deadline = discovery_deadline
+        truncated = False
+        try:
+            for ref in self.endpoints.list_endpoints():
+                if reserve_observations:
+                    with self.budget_lock:
+                        call_cap_reached = self.calls >= self._discovery_call_cap()
+                    if call_cap_reached or monotonic() >= discovery_deadline:
+                        # Stop before the reserved share is consumed. Zones left
+                        # unresolved below report the budget as their cause.
+                        truncated = True
+                        break
+                endpoint = self._resolve_diagnostic_endpoint(ref.id)
+                if endpoint is None:
+                    # A secondary endpoint may be withdrawn between catalogue and
+                    # resolution. It no longer contributes a usable association.
+                    continue
+                discovered = self.local_zone(endpoint)
+                if (
+                    discovered.availability != "available"
+                    or discovered.data is None
+                    or discovered.data.realm_id != period.realm_id
+                ):
+                    continue
+                zone = next(
+                    (candidate for candidate in period.zones if candidate.id == discovered.data.id),
+                    None,
+                )
+                if zone is not None:
+                    zone.endpoints.append(EndpointReference(
+                        id=endpoint.id,
+                        name=endpoint.name,
+                        diagnostic=False,
+                    ))
 
-        for zone in period.zones:
-            if len(zone.endpoints) == 1:
-                zone.endpoints[0].diagnostic = True
-                zone.diagnostic_endpoint_id = zone.endpoints[0].id
-            else:
-                zone.diagnostic_endpoint_id = None
+            for zone in period.zones:
+                if len(zone.endpoints) == 1:
+                    zone.endpoints[0].diagnostic = True
+                    zone.diagnostic_endpoint_id = zone.endpoints[0].id
+                    zone.diagnostic_endpoint_reason = None
+                else:
+                    zone.diagnostic_endpoint_id = None
+                    if len(zone.endpoints) > 1:
+                        zone.diagnostic_endpoint_reason = "ambiguous"
+                    elif truncated:
+                        zone.diagnostic_endpoint_reason = "collection_budget_exhausted"
+                    else:
+                        zone.diagnostic_endpoint_reason = "unassociated"
+        finally:
+            self._discovery_deadline = saved_discovery_deadline
 
-    def topology(self) -> Topology:
+    def topology(self, *, reserve_observations: bool = True) -> Topology:
         local_zone = self.local_zone(self.entry)
         if local_zone.availability != "available" or local_zone.data is None:
             return Topology(
@@ -282,7 +327,7 @@ class CephMultisiteService:
             topology.configuration_reason = "local_zone_not_in_period"
             return topology
 
-        self._attach_diagnostic_endpoints(data)
+        self._attach_diagnostic_endpoints(data, reserve_observations=reserve_observations)
         return topology
 
     def validated_zone(self, topology: Topology, endpoint):

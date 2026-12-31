@@ -31,6 +31,21 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## Multisite diagnostics reserve part of the observation budget
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. Endpoint discovery in the multisite diagnostics now honors the call
+budget and the collection deadline under a reservation: it consumes at most
+half of each, so the observations a request asks for keep their reserved share
+and a slow endpoint no longer starves the replication page. A bare topology
+read has no following observation phase and keeps the full limits. Zone
+payloads gain an additive `diagnostic_endpoint_reason` field that distinguishes
+an ambiguous mapping, an unassociated zone, and a zone discovery could not
+reach because the budget ran out; the overview table displays the cause instead
+of silently omitting the zone. Cached zone configurations keep the discovered
+realm and zone in their provenance, so a cache hit only serves an observation
+whose provenance matches.
+
 ## Bucket listing refresh is carried by the read request
 
 Deploy the backend and the bundled frontend together; no migration is

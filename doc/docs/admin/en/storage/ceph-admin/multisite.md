@@ -82,6 +82,18 @@ lists render in slices of at most 1,000. Configuration is cached for 60 seconds
 and statuses for 10 seconds; each request rechecks workspace and endpoint
 authorization. Credentials, configuration and exact scope isolate cache keys.
 
+Endpoint discovery shares those limits under a reservation: a topology read
+that may be followed by observations consumes at most half of the call budget
+and half of the collection deadline, and its probes shorten their socket
+timeout as the reserved deadline approaches, so the requested observations
+keep their reserved share. A bare topology read has no following observation
+phase and keeps the full limits. A zone without a diagnostic endpoint reports
+its cause: several registered endpoints mapped to it, no registered endpoint
+did, or discovery stopped within its reserved budget. The overview table
+displays the cause instead of omitting the zone. Cached zone configurations
+keep the discovered realm and zone in their provenance, so a cache hit only
+serves an observation whose provenance corresponds to its use.
+
 Operators may tune `CEPH_MULTISITE_TIMEOUT_SECONDS`,
 `CEPH_MULTISITE_DEADLINE_SECONDS` and `CEPH_MULTISITE_CALL_BUDGET`.
 Collection is on demand and refresh is manual. There is no background collector,

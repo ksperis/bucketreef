@@ -14,11 +14,11 @@ const MULTISITE_TOPOLOGY: MultisiteTopology = {
   period: multisiteObservation({ id: "period-a", realm_id: "realm-a", epoch: "9", realm_epoch: "11", master_zone: "zone-a", details: {},
     zones: [
       { id: "zone-a", name: "Paris", zonegroup_id: "zg-a", zonegroup_name: "Europe", metadata_master: true, read_only: false, sync_from_all: true, sync_from: [], policy_requires_confirmation: false,
-        endpoints: [{ id: 11, name: "Ceph Paris", diagnostic: true }], diagnostic_endpoint_id: 11 },
+        endpoints: [{ id: 11, name: "Ceph Paris", diagnostic: true }], diagnostic_endpoint_id: 11, diagnostic_endpoint_reason: null },
       { id: "zone-b", name: "Lyon", zonegroup_id: "zg-a", zonegroup_name: "Europe", metadata_master: false, read_only: false, sync_from_all: true, sync_from: [], policy_requires_confirmation: false,
-        endpoints: [{ id: 12, name: "Ceph Lyon", diagnostic: true }], diagnostic_endpoint_id: 12 },
+        endpoints: [{ id: 12, name: "Ceph Lyon", diagnostic: true }], diagnostic_endpoint_id: 12, diagnostic_endpoint_reason: null },
       { id: "zone-c", name: "Unavailable remote zone with a long operational display name", zonegroup_id: "zg-a", zonegroup_name: "Europe", metadata_master: false, read_only: true, sync_from_all: true, sync_from: [], policy_requires_confirmation: true,
-        endpoints: [], diagnostic_endpoint_id: null },
+        endpoints: [], diagnostic_endpoint_id: null, diagnostic_endpoint_reason: "unassociated" },
     ] }, 11),
   realm: multisiteObservation({ id: "realm-a", name: "European realm" }, 11),
 };

@@ -115,12 +115,12 @@ describe("multisite frontend state helpers", () => {
             {
               id: "zone-a", name: "A", zonegroup_id: "zg", zonegroup_name: "ZG", metadata_master: true,
               read_only: false, sync_from_all: true, sync_from: [], policy_requires_confirmation: false,
-              endpoints: [{ id: 11, name: "Source", diagnostic: true }], diagnostic_endpoint_id: 11,
+              endpoints: [{ id: 11, name: "Source", diagnostic: true }], diagnostic_endpoint_id: 11, diagnostic_endpoint_reason: null,
             },
             {
               id: "zone-b", name: "B", zonegroup_id: "zg", zonegroup_name: "ZG", metadata_master: false,
               read_only: true, sync_from_all: true, sync_from: [], policy_requires_confirmation: false,
-              endpoints: [{ id: 12, name: "Destination", diagnostic: true }], diagnostic_endpoint_id: 12,
+              endpoints: [{ id: 12, name: "Destination", diagnostic: true }], diagnostic_endpoint_id: 12, diagnostic_endpoint_reason: null,
             },
           ]);
 
@@ -134,12 +134,12 @@ describe("multisite frontend state helpers", () => {
             {
               id: "zone-a", name: "A", zonegroup_id: "zg", zonegroup_name: "ZG", metadata_master: true,
               read_only: false, sync_from_all: false, sync_from: [], policy_requires_confirmation: false,
-              endpoints: [{ id: 11, name: "Source", diagnostic: true }], diagnostic_endpoint_id: 11,
+              endpoints: [{ id: 11, name: "Source", diagnostic: true }], diagnostic_endpoint_id: 11, diagnostic_endpoint_reason: null,
             },
             {
               id: "zone-b", name: "B", zonegroup_id: "zg", zonegroup_name: "ZG", metadata_master: false,
               read_only: false, sync_from_all: false, sync_from: ["zone-a"], policy_requires_confirmation: false,
-              endpoints: [{ id: 12, name: "Destination", diagnostic: true }], diagnostic_endpoint_id: 12,
+              endpoints: [{ id: 12, name: "Destination", diagnostic: true }], diagnostic_endpoint_id: 12, diagnostic_endpoint_reason: null,
             },
           ]);
 

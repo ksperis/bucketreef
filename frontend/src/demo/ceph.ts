@@ -69,6 +69,7 @@ function multisiteTopology(c: DemoRequest, endpointId: number): MultisiteTopolog
     policy_requires_confirmation: false,
     endpoints: [{ id: candidate.id, name: candidate.name, diagnostic: true }],
     diagnostic_endpoint_id: candidate.id,
+    diagnostic_endpoint_reason: null,
   }));
   return {
     local_zone: multisiteObservation(c, endpointId, "zone", {

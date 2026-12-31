@@ -17,6 +17,12 @@ Operation = Literal[
     "zone_configuration", "period", "realm", "metadata_status", "data_status", "bucket_status",
     "bucket_instance", "bilog_info", "metadata_log", "data_log", "bilog",
 ]
+# Why a zone has no diagnostic endpoint: several registered endpoints map to it,
+# no registered endpoint maps to it, or endpoint discovery stopped before this
+# zone could be resolved because the collection budget was exhausted.
+DiagnosticEndpointReason = Literal[
+    "ambiguous", "unassociated", "collection_budget_exhausted",
+]
 T = TypeVar("T")
 
 
@@ -81,6 +87,7 @@ class Zone(ApiModel):
     policy_requires_confirmation: bool = False
     endpoints: list[EndpointReference] = Field(default_factory=list)
     diagnostic_endpoint_id: int | None = None
+    diagnostic_endpoint_reason: DiagnosticEndpointReason | None = None
 
 
 class Period(ApiModel):

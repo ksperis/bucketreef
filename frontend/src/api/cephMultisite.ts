@@ -21,12 +21,14 @@ export type MultisiteObservation<T> = {
     collection_id: string;
   };
 };
+export type MultisiteDiagnosticEndpointReason = "ambiguous" | "unassociated" | "collection_budget_exhausted";
 export type MultisiteZone = {
   id: string; name: string; zonegroup_id: string; zonegroup_name: string;
   metadata_master: boolean; read_only: boolean | null;
   sync_from_all: boolean | null; sync_from: string[]; policy_requires_confirmation: boolean;
   endpoints: { id: number; name: string; diagnostic: boolean }[];
   diagnostic_endpoint_id: number | null;
+  diagnostic_endpoint_reason: MultisiteDiagnosticEndpointReason | null;
 };
 export type MultisiteLocalZoneConfiguration = {
   id: string;

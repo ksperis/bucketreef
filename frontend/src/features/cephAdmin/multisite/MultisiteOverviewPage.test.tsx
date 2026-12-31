@@ -126,6 +126,7 @@ function overview(name: string, marker: string, collectedAt: string, nextOffset:
       policy_requires_confirmation: false,
       endpoints: [{ id: 1, name: "Source endpoint", diagnostic: true }],
       diagnostic_endpoint_id: 1,
+      diagnostic_endpoint_reason: null,
     },
     {
       id: "zone-destination",
@@ -139,6 +140,7 @@ function overview(name: string, marker: string, collectedAt: string, nextOffset:
       policy_requires_confirmation: false,
       endpoints: [{ id: 2, name: "Destination endpoint", diagnostic: true }],
       diagnostic_endpoint_id: 2,
+      diagnostic_endpoint_reason: null,
     },
   ];
   return {
@@ -256,6 +258,26 @@ describe("MultisiteOverviewPage", () => {
     expect(getMultisiteOverviewMock).toHaveBeenLastCalledWith(1, 0, expect.any(AbortSignal));
     page0Again.resolve(overview("Realm page 0 again", "marker-c", "2026-10-27T10:02:00Z", 8));
     expect(await screen.findByText("Realm page 0 again")).toBeInTheDocument();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("explains why a zone has no diagnostic endpoint", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fixture = overview("Realm fixture", "marker-a", "2026-10-27T10:00:00Z", null);
+    const zones = fixture.topology.period.data?.zones;
+    expect(zones).toBeDefined();
+    zones![0] = { ...zones![0], endpoints: [], diagnostic_endpoint_id: null, diagnostic_endpoint_reason: "ambiguous" };
+    zones![1] = { ...zones![1], endpoints: [], diagnostic_endpoint_id: null, diagnostic_endpoint_reason: "collection_budget_exhausted" };
+    getMultisiteOverviewMock.mockResolvedValue(fixture);
+
+    render(<MultisiteOverviewPage />);
+    expect(await screen.findByText("Realm fixture")).toBeInTheDocument();
+    expect(screen.getByText("Ambiguous mapping")).toBeInTheDocument();
+    expect(screen.getByText("Several registered endpoints map to this zone.")).toBeInTheDocument();
+    expect(screen.getByText("Budget exhausted")).toBeInTheDocument();
+    expect(screen.getByText("Discovery stopped early to preserve the budget reserved for the requested observations.")).toBeInTheDocument();
+    expect(screen.queryByText("No registered endpoint")).not.toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });

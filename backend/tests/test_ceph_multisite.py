@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from copy import deepcopy
 from time import monotonic
 from types import SimpleNamespace
 
@@ -45,6 +46,7 @@ from app.services.ceph_multisite_normalize import (
 from app.services.ceph_multisite_service import CephMultisiteService, reset_multisite_cache
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from tests.service_identity_helpers import service_identity
+from tests.storage_endpoint_features import persisted_endpoint_features
 
 
 @pytest.fixture(autouse=True)
@@ -622,6 +624,266 @@ def test_topology_does_not_map_secondary_from_stale_zone_configuration(
     assert zone_b.endpoints == []
     assert zone_b.diagnostic_endpoint_id is None
     assert secondary.id not in service.local_zones
+
+
+def _discovery_endpoints(db_session, count: int) -> list[StorageEndpoint]:
+    endpoints = [_endpoint(db_session, endpoint_id=index, zone=f"zone-{index}") for index in range(1, count + 1)]
+    for endpoint in endpoints:
+        # The real client path resolves persisted feature flags; discovery
+        # fixtures must carry the canonical feature set to reach that path.
+        endpoint.features = persisted_endpoint_features()
+    db_session.flush()
+    return endpoints
+
+
+def _mock_multisite_observations(
+    monkeypatch,
+    service: CephMultisiteService,
+    endpoints: list[StorageEndpoint],
+    *,
+    clock: list[float] | None = None,
+    zone_overrides: dict[int, str] | None = None,
+    mock_client: bool = True,
+) -> None:
+    # Bypass period/realm reads (no budget cost) and serve zone configurations
+    # and flow statuses from a fake client so the real budget gates run.
+    zones = [
+        Zone(
+            id=f"zone-{index}",
+            name=f"zone-{index}",
+            zonegroup_id="zg-a",
+            zonegroup_name="zg-a",
+            metadata_master=index == 1,
+            sync_from_all=True,
+            sync_from=[],
+        )
+        for index in range(1, len(endpoints) + 1)
+    ]
+    period = Observation(
+        availability="available",
+        data=Period(
+            id="period-a", realm_id="realm-a", epoch="42", realm_epoch="7",
+            master_zone="zone-1", zones=zones, details={},
+        ),
+        collected_at="2026-10-27T10:00:00+00:00",
+        last_success_at="2026-10-27T10:00:00+00:00",
+        provenance=Provenance(
+            endpoint_id=endpoints[0].id, realm_id="realm-a", local_zone_id="zone-1",
+            operation="period", http_status=200, collection_id="test-collection",
+        ),
+    )
+    realm = Observation(
+        availability="available",
+        data={"id": "realm-a", "name": "realm-a"},
+        collected_at="2026-10-27T10:00:00+00:00",
+        provenance=Provenance(
+            endpoint_id=endpoints[0].id, realm_id="realm-a", local_zone_id="zone-1",
+            operation="realm", collection_id="test-collection",
+        ),
+    )
+    real_observe = service.observe
+
+    def observe(endpoint, operation, *args, **kwargs):
+        if operation == "period":
+            return deepcopy(period)
+        if operation == "realm":
+            return deepcopy(realm)
+        return real_observe(endpoint, operation, *args, **kwargs)
+
+    monkeypatch.setattr(service, "observe", observe)
+
+    def zone_id_for(endpoint) -> str:
+        return (zone_overrides or {}).get(endpoint.id, f"zone-{endpoint.id}")
+
+    if mock_client:
+        def client(endpoint):
+            def read_zone():
+                if clock is not None:
+                    clock[0] += 3.0
+                zone_id = zone_id_for(endpoint)
+                return {
+                    "id": zone_id, "name": zone_id, "realm_id": "realm-a",
+                    "placements": [], "storage_classes": [],
+                }
+
+            def read_metadata():
+                return {"info": {"status": "sync", "num_shards": 1}, "markers": []}
+
+            def read_data(source_zone_id):
+                return {"info": {"status": "sync", "num_shards": 1}, "markers": []}
+
+            return SimpleNamespace(
+                get_zone_configuration=read_zone,
+                get_metadata_sync_status=read_metadata,
+                get_data_sync_status=read_data,
+            )
+
+        monkeypatch.setattr(service, "client", client)
+    by_id = {endpoint.id: endpoint for endpoint in endpoints}
+    monkeypatch.setattr(
+        service.endpoints,
+        "list_endpoints",
+        lambda: [SimpleNamespace(id=endpoint.id) for endpoint in endpoints],
+    )
+    monkeypatch.setattr(service, "resolve", lambda endpoint_id: by_id[endpoint_id])
+
+
+def test_topology_reserves_half_call_budget_for_observations_and_marks_unresolved_zones(
+    db_session, monkeypatch,
+) -> None:
+    endpoints = _discovery_endpoints(db_session, 20)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    monkeypatch.setattr(service.settings, "ceph_multisite_call_budget", 32)
+    _mock_multisite_observations(monkeypatch, service, endpoints)
+
+    topology = service.topology()
+
+    # Half of the documented 32-call budget stays reserved for the requested
+    # observations; discovery stops at its share and reports why the rest is
+    # unresolved instead of silently consuming everything.
+    assert service.calls == 16
+    zones = {zone.id: zone for zone in topology.period.data.zones}
+    for index in range(1, 17):
+        assert zones[f"zone-{index}"].diagnostic_endpoint_id == index
+        assert zones[f"zone-{index}"].diagnostic_endpoint_reason is None
+    for index in range(17, 21):
+        assert zones[f"zone-{index}"].diagnostic_endpoint_id is None
+        assert zones[f"zone-{index}"].diagnostic_endpoint_reason == "collection_budget_exhausted"
+
+
+def test_second_topology_completes_endpoint_discovery_from_warm_cache(
+    db_session, monkeypatch,
+) -> None:
+    endpoints = _discovery_endpoints(db_session, 20)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    monkeypatch.setattr(service.settings, "ceph_multisite_call_budget", 32)
+    _mock_multisite_observations(monkeypatch, service, endpoints)
+    service.topology()
+    assert service.calls == 16
+
+    second = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    monkeypatch.setattr(second.settings, "ceph_multisite_call_budget", 32)
+    _mock_multisite_observations(monkeypatch, second, endpoints)
+
+    warm = second.topology()
+
+    # Cached reads cost nothing; only the four endpoints the first discovery
+    # never reached consume calls, and the mapping completes.
+    assert second.calls == 4
+    zones = {zone.id: zone for zone in warm.period.data.zones}
+    assert all(zone.diagnostic_endpoint_id is not None for zone in zones.values())
+    assert all(zone.diagnostic_endpoint_reason is None for zone in zones.values())
+    assert all(len(zone.endpoints) == 1 for zone in zones.values())
+
+
+def test_discovery_stops_at_the_deadline_floor_when_endpoint_reads_are_slow(
+    db_session, monkeypatch,
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(multisite_service_module, "monotonic", lambda: clock[0])
+    endpoints = _discovery_endpoints(db_session, 20)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    monkeypatch.setattr(service.settings, "ceph_multisite_call_budget", 32)
+    _mock_multisite_observations(monkeypatch, service, endpoints, clock=clock)
+
+    topology = service.topology()
+
+    # Each read costs three simulated seconds: discovery stops at the deadline
+    # floor (half of the 20-second collection deadline) well before the call cap.
+    assert service.calls == 4
+    zones = {zone.id: zone for zone in topology.period.data.zones}
+    assert zones["zone-4"].diagnostic_endpoint_id == 4
+    assert zones["zone-5"].diagnostic_endpoint_reason == "collection_budget_exhausted"
+
+
+def test_discovery_probe_timeout_is_capped_at_the_reserved_floor(db_session, monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(multisite_service_module, "monotonic", lambda: clock[0])
+    endpoints = _discovery_endpoints(db_session, 6)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    monkeypatch.setattr(service.settings, "ceph_multisite_call_budget", 32)
+    _mock_multisite_observations(monkeypatch, service, endpoints, mock_client=False)
+    captured: list[float] = []
+
+    def fake_client_factory(**kwargs):
+        captured.append(kwargs["request_timeout_seconds"])
+        clock[0] += 3.0
+        # The factory receives the resolved admin URL; map it back to its zone
+        # so discovery associations follow the endpoint that was probed.
+        zone_id = kwargs["endpoint"].split("//", 1)[1].split(".", 1)[0]
+        return SimpleNamespace(get_zone_configuration=lambda: {
+            "id": zone_id, "name": zone_id, "realm_id": "realm-a",
+            "placements": [], "storage_classes": [],
+        })
+
+    monkeypatch.setattr(multisite_service_module, "get_rgw_admin_client", fake_client_factory)
+
+    service.topology()
+
+    # The entry read keeps the 8-second socket cap; discovery probes shrink as
+    # the reserved deadline floor approaches, so one slow endpoint cannot eat
+    # the time the requested observations need.
+    assert captured == [8, 7, 4, 1]
+
+
+def test_zone_diagnostic_reason_distinguishes_ambiguous_from_unassociated(
+    db_session, monkeypatch,
+) -> None:
+    endpoints = _discovery_endpoints(db_session, 3)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    _mock_multisite_observations(monkeypatch, service, endpoints, zone_overrides={3: "zone-2"})
+
+    topology = service.topology()
+
+    zones = {zone.id: zone for zone in topology.period.data.zones}
+    assert zones["zone-1"].diagnostic_endpoint_id == 1
+    assert zones["zone-1"].diagnostic_endpoint_reason is None
+    assert zones["zone-2"].diagnostic_endpoint_id is None
+    assert zones["zone-2"].diagnostic_endpoint_reason == "ambiguous"
+    assert [ref.id for ref in zones["zone-2"].endpoints] == [2, 3]
+    assert zones["zone-3"].diagnostic_endpoint_id is None
+    assert zones["zone-3"].diagnostic_endpoint_reason == "unassociated"
+
+
+def test_cached_zone_configuration_keeps_matching_provenance(db_session, monkeypatch) -> None:
+    endpoints = _discovery_endpoints(db_session, 3)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    _mock_multisite_observations(monkeypatch, service, endpoints)
+
+    service.topology()
+
+    stored = [
+        entry[1]
+        for key, entry in multisite_service_module._CACHE.items()
+        if key[3] == "zone_configuration"
+    ]
+    assert {observation.provenance.local_zone_id for observation in stored} == {"zone-1", "zone-2", "zone-3"}
+    for observation in stored:
+        assert observation.provenance.realm_id == "realm-a"
+        assert observation.provenance.local_zone_id == observation.data.id
+
+
+def test_overview_collectes_metadata_flows_within_the_reserved_budget(
+    db_session, monkeypatch,
+) -> None:
+    endpoints = _discovery_endpoints(db_session, 20)
+    service = CephMultisiteService(db_session, endpoints[0].id, actor_id=10)
+    monkeypatch.setattr(service.settings, "ceph_multisite_call_budget", 32)
+    _mock_multisite_observations(monkeypatch, service, endpoints)
+
+    overview = service.overview()
+
+    # Discovery consumed its reserved half; the other half still funded the
+    # page's metadata reads instead of leaving the page empty.
+    assert service.calls == 32
+    assert len(overview.metadata) == 8
+    assert sum(1 for flow in overview.metadata if flow.status.availability == "available") == 7
+    assert any(flow.status.reason_code == "metadata_master" for flow in overview.metadata)
+    assert sum(1 for flow in overview.data if flow.status.availability == "available") == 9
+    assert sum(1 for flow in overview.data if flow.status.reason_code == "collection_budget_exhausted") == 15
+    zones = {zone.id: zone for zone in overview.topology.period.data.zones}
+    assert zones["zone-8"].diagnostic_endpoint_id == 8
+    assert zones["zone-17"].diagnostic_endpoint_reason == "collection_budget_exhausted"
 
 
 @pytest.mark.parametrize("provider_convention", ["empty-200", "not-found-404"])

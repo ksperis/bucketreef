@@ -65,7 +65,9 @@ Service = Annotated[CephMultisiteService, Depends(service)]
 
 @router.get("/topology", response_model=Topology)
 def topology(svc: Service):
-    return _run_multisite_action(svc.topology)
+    # A bare topology read has no following observation phase, so endpoint
+    # discovery is not required to reserve a share of the collection budget.
+    return _run_multisite_action(svc.topology, reserve_observations=False)
 
 
 @router.get("/state", response_model=MultisiteState)

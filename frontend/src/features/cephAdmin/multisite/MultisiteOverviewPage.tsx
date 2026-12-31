@@ -382,6 +382,48 @@ export default function MultisiteOverviewPage() {
         </UiBadge>
       ),
     },
+    {
+      id: "diagnostic",
+      label: text("Diagnostic endpoint"),
+      render: (zone) => {
+        if (zone.diagnostic_endpoint_id != null) {
+          const endpoint = zone.endpoints.find((candidate) => candidate.id === zone.diagnostic_endpoint_id);
+          return (
+            <div>
+              <div className="font-semibold">{endpoint?.name ?? `#${zone.diagnostic_endpoint_id}`}</div>
+              <div className="ui-caption-token-muted">#{zone.diagnostic_endpoint_id}</div>
+            </div>
+          );
+        }
+        // A zone without a diagnostic endpoint must say why: several endpoints
+        // mapped to it, none did, or discovery stopped within its reserved budget.
+        if (zone.diagnostic_endpoint_reason === "ambiguous") {
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <UiBadge tone="neutral">{text("Ambiguous mapping")}</UiBadge>
+              <span className={`ui-caption ${uiMutedTextClass}`}>{text("Several registered endpoints map to this zone.")}</span>
+            </div>
+          );
+        }
+        if (zone.diagnostic_endpoint_reason === "unassociated") {
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <UiBadge tone="neutral">{text("No registered endpoint")}</UiBadge>
+              <span className={`ui-caption ${uiMutedTextClass}`}>{text("No registered endpoint maps to this zone.")}</span>
+            </div>
+          );
+        }
+        if (zone.diagnostic_endpoint_reason === "collection_budget_exhausted") {
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <UiBadge tone="warning">{text("Budget exhausted")}</UiBadge>
+              <span className={`ui-caption ${uiMutedTextClass}`}>{text("Discovery stopped early to preserve the budget reserved for the requested observations.")}</span>
+            </div>
+          );
+        }
+        return <span>—</span>;
+      },
+    },
   ];
 
   const flowColumns = (family: FlowFamily): Array<DataTableColumn<MultisiteFlow>> => [
