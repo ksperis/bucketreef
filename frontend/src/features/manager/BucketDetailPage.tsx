@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { useEffect, useMemo, useState, useCallback, useId, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useId } from "react";
 import { useParams } from "react-router-dom";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
@@ -71,6 +71,12 @@ import {
   bucketConfigurationDeleteCopy,
   type BucketConfigurationDeleteKind,
 } from "./bucketDetail/bucketDetailConstants";
+import {
+  hasBucketDetailUnsavedChanges,
+  isBucketDetailConfigurationBusy,
+  useBucketDetailTabLifecycle,
+  type BucketDetailTabLifecycleFeatures,
+} from "./bucketDetail/bucketDetailTabLifecycle";
 import { formatBytes } from "../../utils/format";
 import type { UiRole } from "../../api/users";
 import BucketFeatureGrid from "./bucketDetail/BucketFeatureGrid";
@@ -538,186 +544,110 @@ function BucketDetailPageContent({
     dirty: quotaDirty,
   } = quotaController;
 
-  const mutations = {
-    versioning: versioningController.saving,
-    objectLock: objectLockController.saving,
-    lifecycle: lifecycleController.saving,
-    policy: policyController.saving,
-    acl: bucketAclController.saving,
-    replication: replicationController.saving,
-    encryption: encryptionController.saving,
-    publicAccess: publicAccessController.saving,
-    website: websiteController.saving || websiteController.clearing,
-    accessLogging: accessLoggingController.saving || accessLoggingController.clearing,
-    notifications: notificationsController.saving,
-    tags: bucketTagsController.saving || bucketTagsController.clearing,
-    quota: quotaController.saving,
+  // One record per configuration feature: dirty draft, saving state, loading
+  // flag, and clean reload entry. The tab lifecycle module owns which tabs
+  // refresh which features and which flags prompt or mark the page busy.
+  const featureLifecycle: BucketDetailTabLifecycleFeatures = {
+    accessLogging: {
+      dirty: accessLoggingDirty,
+      load: loadAccessLogging,
+      loading: accessLoggingLoading,
+      saving: accessLoggingController.saving || accessLoggingController.clearing,
+    },
+    acl: {
+      dirty: aclDirty,
+      load: loadBucketAcl,
+      loading: bucketAclLoading,
+      saving: bucketAclController.saving,
+    },
+    cors: {
+      dirty: corsDirty,
+      load: loadCors,
+      loading: corsLoading,
+      saving: corsController.saving,
+    },
+    encryption: {
+      dirty: encryptionDirty,
+      load: loadEncryption,
+      loading: encryptionLoading,
+      saving: encryptionController.saving,
+    },
+    lifecycle: {
+      dirty: lifecycleDirty,
+      load: loadLifecycle,
+      loading: lifecycleLoading,
+      saving: lifecycleController.saving,
+    },
+    notifications: {
+      dirty: notificationsDirty,
+      load: loadNotifications,
+      loading: notificationsLoading,
+      saving: notificationsController.saving,
+    },
+    objectLock: {
+      dirty: objectLockDirty,
+      load: loadObjectLock,
+      loading: objectLockLoading,
+      saving: objectLockController.saving,
+    },
+    policy: {
+      dirty: policyDirty,
+      load: loadPolicy,
+      loading: policyLoading,
+      saving: policyController.saving,
+    },
+    publicAccess: {
+      dirty: publicAccessDirty,
+      load: loadPublicAccessBlock,
+      loading: publicAccessLoading,
+      saving: publicAccessController.saving,
+    },
+    quota: {
+      dirty: quotaDirty,
+      load: refreshBucketMeta,
+      loading: loadingBucket,
+      saving: quotaController.saving,
+    },
+    replication: {
+      dirty: replicationDirty,
+      load: loadReplication,
+      loading: replicationLoading,
+      saving: replicationController.saving,
+    },
+    tags: {
+      dirty: tagsDirty,
+      load: loadBucketTags,
+      loading: bucketTagsLoading,
+      saving: bucketTagsController.saving || bucketTagsController.clearing,
+    },
+    versioning: {
+      dirty: versioningDirty,
+      load: loadVersioning,
+      loading: versioningLoading,
+      saving: versioningController.saving,
+    },
+    website: {
+      dirty: websiteDirty,
+      load: loadWebsite,
+      loading: websiteLoading,
+      saving: websiteController.saving || websiteController.clearing,
+    },
   };
-  const drafts = {
-    versioning: versioningDirty,
-    objectLock: objectLockDirty,
-    policy: policyDirty,
-    acl: aclDirty,
-    publicAccess: publicAccessDirty,
-    website: websiteDirty,
-    accessLogging: accessLoggingDirty,
-    tags: tagsDirty,
-    quota: quotaDirty,
-  };
-  // Modal feature editors own their unsaved-changes prompt inside
-  // SettingsFormDialog. Keep their drafts protected from reloads without
-  // registering a second page-level prompt through onDirtyChange.
-  const protectedDrafts = {
-    ...drafts,
-    lifecycle: lifecycleDirty,
-    cors: corsDirty,
-    encryption: encryptionDirty,
-    notifications: notificationsDirty,
-    replication: replicationDirty,
-  };
-  // Tab changes and Refresh may reload clean sections only. Reading the latest
-  // flags through a ref avoids triggering the load effect on every draft edit.
-  const protectedMutations = {
-    ...mutations,
-    cors: corsController.saving,
-  };
-  const protectedFeatures = useRef({ drafts: protectedDrafts, mutations: protectedMutations });
-  protectedFeatures.current = { drafts: protectedDrafts, mutations: protectedMutations };
-
-  const refreshActiveTab = useCallback(async () => {
-    const loadClean = (feature: keyof typeof protectedFeatures.current.drafts, load: () => Promise<void>) => {
-      const current = protectedFeatures.current;
-      return current.drafts[feature] || current.mutations[feature] ? Promise.resolve() : load();
-    };
-    if (activeTab === "overview") {
-      await Promise.all([
-        loadClean("quota", refreshBucketMeta),
-        loadClean("versioning", loadVersioning),
-        loadClean("objectLock", loadObjectLock),
-        loadClean("tags", loadBucketTags),
-        loadClean("lifecycle", loadLifecycle),
-        loadClean("policy", loadPolicy),
-        loadClean("acl", loadBucketAcl),
-        loadClean("cors", loadCors),
-        loadClean("replication", loadReplication),
-        loadClean("encryption", loadEncryption),
-        loadClean("publicAccess", loadPublicAccessBlock),
-        loadClean("website", loadWebsite),
-        loadClean("accessLogging", loadAccessLogging),
-        loadClean("notifications", loadNotifications),
-      ]);
-      return;
-    }
-    if (activeTab === "objects") {
-      await refreshObjects();
-      return;
-    }
-    if (activeTab === "properties") {
-      await Promise.all([
-        loadClean("versioning", loadVersioning), loadClean("objectLock", loadObjectLock), loadClean("tags", loadBucketTags),
-        loadClean("encryption", loadEncryption), loadClean("website", loadWebsite), loadClean("accessLogging", loadAccessLogging),
-        loadClean("notifications", loadNotifications),
-      ]);
-      return;
-    }
-    if (activeTab === "permissions") {
-      await Promise.all([
-        loadClean("publicAccess", loadPublicAccessBlock), loadClean("acl", loadBucketAcl),
-        loadClean("policy", loadPolicy), loadClean("cors", loadCors),
-      ]);
-      return;
-    }
-    if (activeTab === "data-management") {
-      await Promise.all([
-        loadClean("lifecycle", loadLifecycle), loadClean("replication", loadReplication),
-      ]);
-      return;
-    }
-    if (activeTab === "usage-metrics") {
-      await Promise.all([
-        loadClean("quota", refreshBucketMeta), loadUsageStats(),
-      ]);
-    }
-  }, [
+  const { activeTabLoading, refreshActiveTab } = useBucketDetailTabLifecycle({
     activeTab,
-    loadAccessLogging,
-    loadBucketAcl,
-    loadBucketTags,
-    loadCors,
-    loadEncryption,
-    loadLifecycle,
-    loadUsageStats,
-    loadNotifications,
-    loadObjectLock,
-    loadPolicy,
-    loadPublicAccessBlock,
-    loadReplication,
-    loadVersioning,
-    loadWebsite,
-    refreshObjects,
-    refreshBucketMeta,
-  ]);
+    features: featureLifecycle,
+    objects: { load: refreshObjects, loading: objectsLoading },
+    usageStats: {
+      load: loadUsageStats,
+      loading: usageStatsLoading,
+      recalculating: usageStatsRecalculating,
+    },
+  });
 
   useEffect(() => {
     if (!hasContext) return;
     void refreshActiveTab();
   }, [hasContext, refreshActiveTab]);
-
-  const activeTabLoading = useMemo(() => {
-    if (activeTab === "overview") {
-      return (
-        loadingBucket ||
-        versioningLoading ||
-        objectLockLoading ||
-        lifecycleLoading ||
-        policyLoading ||
-        bucketAclLoading ||
-        corsLoading ||
-        replicationLoading ||
-        encryptionLoading ||
-        publicAccessLoading ||
-        websiteLoading ||
-        accessLoggingLoading ||
-        notificationsLoading ||
-        bucketTagsLoading
-      );
-    }
-    if (activeTab === "objects") {
-      return objectsLoading;
-    }
-    if (activeTab === "properties") {
-      return versioningLoading || objectLockLoading || bucketTagsLoading || encryptionLoading || websiteLoading || accessLoggingLoading || notificationsLoading;
-    }
-    if (activeTab === "permissions") {
-      return publicAccessLoading || bucketAclLoading || policyLoading || corsLoading;
-    }
-    if (activeTab === "data-management") {
-      return lifecycleLoading || replicationLoading;
-    }
-    if (activeTab === "usage-metrics") {
-      return loadingBucket || usageStatsLoading || usageStatsRecalculating;
-    }
-    return false;
-  }, [
-    accessLoggingLoading,
-    activeTab,
-    bucketAclLoading,
-    bucketTagsLoading,
-    corsLoading,
-    encryptionLoading,
-    lifecycleLoading,
-    loadingBucket,
-    notificationsLoading,
-    objectLockLoading,
-    objectsLoading,
-    policyLoading,
-    publicAccessLoading,
-    replicationLoading,
-    usageStatsLoading,
-    usageStatsRecalculating,
-    versioningLoading,
-    websiteLoading,
-  ]);
 
   const canRefreshActiveTab = hasContext;
 
@@ -789,8 +719,8 @@ function BucketDetailPageContent({
   }, [bucket?.owner, bucketAcl?.owner]);
   const bucketTenant = (bucket?.tenant ?? "").trim() || null;
 
-  const hasUnsavedChanges = Object.values(drafts).some(Boolean);
-  const configurationBusy = Object.values(mutations).some(Boolean);
+  const hasUnsavedChanges = hasBucketDetailUnsavedChanges(featureLifecycle);
+  const configurationBusy = isBucketDetailConfigurationBusy(featureLifecycle);
 
   useEffect(() => {
     onDirtyChange?.(hasUnsavedChanges);
