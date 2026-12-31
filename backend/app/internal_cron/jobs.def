@@ -26,4 +26,5 @@ usage-history	internal/usage-history/collect	CRON_HTTP_TIMEOUT_SECONDS	30
 bucket-usage-stats	internal/bucket-usage-stats/collect	BUCKET_USAGE_STATS_CRON_HTTP_TIMEOUT_SECONDS	86400
 notification-retention	internal/notifications/purge	CRON_HTTP_TIMEOUT_SECONDS	30
 auth-session-retention	internal/auth-sessions/purge	CRON_HTTP_TIMEOUT_SECONDS	30
+history-retention	internal/history/purge	CRON_HTTP_TIMEOUT_SECONDS	30
 access-key-expiration	internal/access-key-expirations/run	CRON_HTTP_TIMEOUT_SECONDS	30

@@ -238,6 +238,13 @@ notifications older than `USER_NOTIFICATIONS_RETENTION_DAYS`, reports the
 deleted row count, and is protected against concurrent runs by a database
 operation lease. A retention value of `0` disables the purge.
 
+`POST /api/internal/history/purge` purges expired quota and cost history
+(`quota_usage_hourly`, `quota_usage_daily`, `cost_usage_daily`, and
+`cost_storage_daily`) in bounded transactional batches. Each pass uses one
+fixed cutoff and stops per series at `HISTORY_PURGE_MAX_ROWS_PER_PASS`; a
+capped or interrupted pass resumes idempotently on the next scheduled run.
+The response reports per-series deleted counts and a `capped` flag.
+
 ### Durable credential lifecycle
 
 Ceph ENV inventories require an explicit `service_identity_mode`; omission is a

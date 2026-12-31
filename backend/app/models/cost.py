@@ -11,7 +11,6 @@ from app.core.domain_enums import CostSubjectCollectionStage, S3SubjectFilter, S
 from app.models.admin_listing import AdminSortableListingRequest
 from app.models.base import ApiModel
 from app.models.pagination import PaginatedResponse
-from app.models.retention import DataRetentionResult
 
 
 CostSubjectType = S3SubjectFilter
@@ -54,7 +53,6 @@ class CostCollectionResult(ApiModel):
     usage_records: int
     storage_records: int
     errors: list[CostCollectionError]
-    retention: DataRetentionResult
 
 
 class CostCoverage(ApiModel):

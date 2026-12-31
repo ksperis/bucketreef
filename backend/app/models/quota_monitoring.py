@@ -6,7 +6,6 @@ from typing import Literal, Optional
 
 from app.core.domain_enums import S3SubjectType
 from app.models.base import ApiModel
-from app.models.retention import DataRetentionResult
 
 
 class QuotaMonitoringSubjectError(ApiModel):
@@ -38,7 +37,6 @@ class QuotaMonitoringRunResult(ApiModel):
     subjects_processed: int
     errors: list[QuotaMonitoringSubjectError]
     warnings: list[str | QuotaMonitoringSubjectWarning]
-    retention: DataRetentionResult
     status: Optional[Literal["skipped"]]
     reason: Optional[str]
 

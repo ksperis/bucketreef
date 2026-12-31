@@ -123,22 +123,6 @@ def test_cost_collection_keeps_rgw_outside_transaction_and_retries_only_upsert(
         "app.services.cost_collection_service.get_supervision_rgw_client",
         lambda _endpoint: fake_admin,
     )
-    monkeypatch.setattr(
-        "app.services.cost_collection_service.DataRetentionService.purge_all",
-        lambda _self: {
-            "quota_history": {
-                "hourly_retention_days": 30,
-                "daily_retention_days": 365,
-                "deleted_hourly": 0,
-                "deleted_daily": 0,
-            },
-            "cost_history": {
-                "daily_retention_days": 365,
-                "deleted_usage_daily": 0,
-                "deleted_storage_daily": 0,
-            },
-        },
-    )
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
         "INSERT INTO cost_usage_daily",
@@ -405,22 +389,6 @@ def test_cost_collection_returns_structured_errors_without_exception_detail(db_s
     monkeypatch.setattr(
         "app.services.cost_collection_service.get_supervision_rgw_client",
         lambda _endpoint: (_ for _ in ()).throw(RGWAdminError("secret upstream detail")),
-    )
-    monkeypatch.setattr(
-        "app.services.cost_collection_service.DataRetentionService.purge_all",
-        lambda _self: {
-            "quota_history": {
-                "hourly_retention_days": 30,
-                "daily_retention_days": 365,
-                "deleted_hourly": 0,
-                "deleted_daily": 0,
-            },
-            "cost_history": {
-                "daily_retention_days": 365,
-                "deleted_usage_daily": 0,
-                "deleted_storage_daily": 0,
-            },
-        },
     )
 
     result = CostCollector(db_session).collect_daily(date(2026, 9, 25))

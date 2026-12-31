@@ -2,10 +2,10 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -36,17 +36,6 @@ class DataRetentionService:
     def _now(self) -> datetime:
         return self.reference_now or utcnow()
 
-    def _hourly_cutoff(self) -> datetime | None:
-        days = self.settings.quota_history_hourly_retention_days
-        if days <= 0:
-            return None
-        return self._now() - timedelta(days=days)
-
-    def _daily_cutoff(self, retention_days: int) -> date | None:
-        if retention_days <= 0:
-            return None
-        return self._now().date() - timedelta(days=retention_days)
-
     def _delete_rows(self, model, *filters) -> int:
         result = self.db.execute(
             delete(model)
@@ -54,56 +43,6 @@ class DataRetentionService:
             .execution_options(synchronize_session=False)
         )
         return int(result.rowcount or 0)
-
-    def _purge_quota_history(self) -> dict[str, Any]:
-        deleted_hourly = 0
-        deleted_daily = 0
-
-        hourly_cutoff = self._hourly_cutoff()
-        if hourly_cutoff is not None:
-            deleted_hourly = self._delete_rows(
-                QuotaUsageHourly,
-                QuotaUsageHourly.hour_ts < hourly_cutoff,
-            )
-
-        daily_cutoff = self._daily_cutoff(self.settings.quota_history_daily_retention_days)
-        if daily_cutoff is not None:
-            deleted_daily = self._delete_rows(
-                QuotaUsageDaily,
-                QuotaUsageDaily.day < daily_cutoff,
-            )
-
-        return {
-            "quota_history": {
-                "hourly_retention_days": self.settings.quota_history_hourly_retention_days,
-                "daily_retention_days": self.settings.quota_history_daily_retention_days,
-                "deleted_hourly": int(deleted_hourly),
-                "deleted_daily": int(deleted_daily),
-            }
-        }
-
-    def _purge_cost_daily(self) -> dict[str, Any]:
-        deleted_usage = 0
-        deleted_storage = 0
-
-        daily_cutoff = self._daily_cutoff(self.settings.cost_daily_retention_days)
-        if daily_cutoff is not None:
-            deleted_usage = self._delete_rows(
-                CostUsageDaily,
-                CostUsageDaily.day < daily_cutoff,
-            )
-            deleted_storage = self._delete_rows(
-                CostStorageDaily,
-                CostStorageDaily.day < daily_cutoff,
-            )
-
-        return {
-            "cost_history": {
-                "daily_retention_days": self.settings.cost_daily_retention_days,
-                "deleted_usage_daily": int(deleted_usage),
-                "deleted_storage_daily": int(deleted_storage),
-            }
-        }
 
     def _purge_user_notifications_in_transaction(self) -> dict[str, Any]:
         retention_days = self.settings.user_notifications_retention_days
@@ -149,34 +88,120 @@ class DataRetentionService:
             commit_or_rollback(self.db)
         return result
 
-    def _purge_all_in_transaction(self) -> dict[str, Any]:
-        quota_result = self._purge_quota_history()
-        cost_result = self._purge_cost_daily()
-        return {**quota_result, **cost_result}
+    def _delete_expired_batch(self, model, time_column, cutoff, *, limit: int) -> int:
+        def delete_batch(write_db: Session) -> int:
+            expired_ids = (
+                select(model.id)
+                .where(time_column < cutoff)
+                .order_by(time_column)
+                .limit(limit)
+            )
+            result = write_db.execute(
+                delete(model)
+                .where(model.id.in_(expired_ids))
+                .execution_options(synchronize_session=False)
+            )
+            return int(result.rowcount or 0)
 
-    def purge_all(self) -> dict[str, Any]:
-        if self.commit_on_success and self.db.get_bind().dialect.name == "sqlite":
-            reference_now = self._now()
-
-            def purge_once(write_db: Session) -> dict[str, Any]:
-                service = DataRetentionService(
-                    write_db,
-                    commit_on_success=False,
-                    reference_now=reference_now,
-                )
-                service.settings = self.settings
-                return service._purge_all_in_transaction()
-
-            return run_replayable_db_unit(self.db, purge_once)
-
-        result = self._purge_all_in_transaction()
-        quota = result["quota_history"]
-        cost = result["cost_history"]
-        if self.commit_on_success and (
-            quota["deleted_hourly"]
-            or quota["deleted_daily"]
-            or cost["deleted_usage_daily"]
-            or cost["deleted_storage_daily"]
-        ):
+        if not self.commit_on_success:
+            return delete_batch(self.db)
+        if self.db.get_bind().dialect.name == "sqlite":
+            return run_replayable_db_unit(self.db, delete_batch)
+        count = delete_batch(self.db)
+        if count:
             commit_or_rollback(self.db)
-        return result
+        return count
+
+    def _purge_series(self, model, time_column, cutoff, *, batch_size: int, max_rows: int) -> tuple[int, bool]:
+        """Delete expired rows in bounded batches and report whether the pass capped.
+
+        Each batch commits on its own, so an interrupted pass keeps its
+        progress. The cutoff stays fixed for the whole pass, which makes the
+        next run resume idempotently on the same window.
+        """
+        if cutoff is None:
+            return 0, False
+        deleted = 0
+        while deleted < max_rows:
+            batch_limit = min(batch_size, max_rows - deleted)
+            count = self._delete_expired_batch(
+                model,
+                time_column,
+                cutoff,
+                limit=batch_limit,
+            )
+            deleted += count
+            if count < batch_limit:
+                return deleted, False
+        # The per-pass work limit stopped the loop: expired rows may remain
+        # and the next scheduled pass resumes from the same cutoff.
+        return deleted, True
+
+    def purge_expired_history(self) -> dict[str, Any]:
+        """Purge expired quota and cost history in bounded transactional batches."""
+        now = self._now()
+        hourly_retention_days = int(self.settings.quota_history_hourly_retention_days)
+        quota_daily_retention_days = int(self.settings.quota_history_daily_retention_days)
+        cost_daily_retention_days = int(self.settings.cost_daily_retention_days)
+        batch_size = max(1, int(self.settings.history_purge_batch_size))
+        max_rows = max(1, int(self.settings.history_purge_max_rows_per_pass))
+
+        hourly_cutoff = (
+            None
+            if hourly_retention_days <= 0
+            else now - timedelta(days=hourly_retention_days)
+        )
+        quota_daily_cutoff = (
+            None
+            if quota_daily_retention_days <= 0
+            else now.date() - timedelta(days=quota_daily_retention_days)
+        )
+        cost_cutoff = (
+            None
+            if cost_daily_retention_days <= 0
+            else now.date() - timedelta(days=cost_daily_retention_days)
+        )
+
+        deleted_hourly, hourly_capped = self._purge_series(
+            QuotaUsageHourly,
+            QuotaUsageHourly.hour_ts,
+            hourly_cutoff,
+            batch_size=batch_size,
+            max_rows=max_rows,
+        )
+        deleted_daily, quota_daily_capped = self._purge_series(
+            QuotaUsageDaily,
+            QuotaUsageDaily.day,
+            quota_daily_cutoff,
+            batch_size=batch_size,
+            max_rows=max_rows,
+        )
+        deleted_usage, usage_capped = self._purge_series(
+            CostUsageDaily,
+            CostUsageDaily.day,
+            cost_cutoff,
+            batch_size=batch_size,
+            max_rows=max_rows,
+        )
+        deleted_storage, storage_capped = self._purge_series(
+            CostStorageDaily,
+            CostStorageDaily.day,
+            cost_cutoff,
+            batch_size=batch_size,
+            max_rows=max_rows,
+        )
+        return {
+            "quota_history": {
+                "hourly_retention_days": hourly_retention_days,
+                "daily_retention_days": quota_daily_retention_days,
+                "deleted_hourly": int(deleted_hourly),
+                "deleted_daily": int(deleted_daily),
+                "capped": bool(hourly_capped or quota_daily_capped),
+            },
+            "cost_history": {
+                "daily_retention_days": cost_daily_retention_days,
+                "deleted_usage_daily": int(deleted_usage),
+                "deleted_storage_daily": int(deleted_storage),
+                "capped": bool(usage_capped or storage_capped),
+            },
+        }

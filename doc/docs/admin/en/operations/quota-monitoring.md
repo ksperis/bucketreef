@@ -102,15 +102,27 @@ History model:
 - `quota_usage_hourly` stores the timestamped detail for each usage collection run and subject
 - `quota_usage_daily` stores the daily rollup for long-term trends
 
-Shared retention service (`DataRetentionService`) is used by quota and cost jobs.
+Quota and cost collection never purge history. One dedicated retention job runs
+`POST /api/internal/history/purge` through the shared `DataRetentionService`:
+each pass deletes expired rows in bounded transactional batches from one fixed
+cutoff, so a retention drop cannot monopolize writes or fail a collection run,
+and a capped or interrupted pass resumes idempotently on the next schedule.
 
 Retention env vars:
 
 - `QUOTA_HISTORY_HOURLY_RETENTION_DAYS` (default `30`)
 - `QUOTA_HISTORY_DAILY_RETENTION_DAYS` (default `365`)
 - `COST_DAILY_RETENTION_DAYS` (default `365`)
+- `HISTORY_PURGE_BATCH_SIZE` (default `1000`; rows deleted per batch)
+- `HISTORY_PURGE_MAX_ROWS_PER_PASS` (default `50000`; per-series work limit)
 
-Set retention to `0` to disable purge for the corresponding dataset.
+Set retention to `0` to disable purge for the corresponding dataset. When a
+pass reaches `HISTORY_PURGE_MAX_ROWS_PER_PASS`, its result reports
+`capped: true` and the next pass continues from the same cutoff.
+
+Compose schedules the purge daily with `HISTORY_RETENTION_CRON_SCHEDULE`
+(default `45 3 * * *`); Helm uses `historyRetentionCronJob`. The internal
+endpoint is token- and lease-protected and reports the deleted counts.
 
 User notification retention is separate. `USER_NOTIFICATIONS_RETENTION_DAYS`
 defaults to `90`, applies to read and unread notifications, and accepts `0` to

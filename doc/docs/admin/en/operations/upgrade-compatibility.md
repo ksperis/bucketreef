@@ -31,6 +31,20 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## History retention runs as a dedicated scheduled job
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. Quota monitoring, usage history collection, and cost collection no
+longer purge quota/cost history: their run responses drop the `retention`
+field. Purging now runs as one dedicated internal job,
+`POST /api/internal/history/purge`, scheduled by `HISTORY_RETENTION_CRON_SCHEDULE`
+(default `45 3 * * *`) in Compose or `historyRetentionCronJob` in Helm (both
+disabled by default until enabled). Each pass deletes expired rows in bounded
+transactional batches from one fixed cutoff; when a pass reaches
+`HISTORY_PURGE_MAX_ROWS_PER_PASS` its result reports `capped: true` and the
+next pass resumes idempotently. Retention day settings and the `0` disables
+semantics are unchanged, and no stored data is migrated.
+
 ## Canonical effective association projections
 
 Deploy the backend and the bundled frontend together; no migration is

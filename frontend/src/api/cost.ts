@@ -44,27 +44,12 @@ export type CostSubjectCollectionError = {
 
 export type CostCollectionError = CostEndpointCollectionError | CostSubjectCollectionError;
 
-export type DataRetentionResult = {
-  quota_history: {
-    hourly_retention_days: number;
-    daily_retention_days: number;
-    deleted_hourly: number;
-    deleted_daily: number;
-  };
-  cost_history: {
-    daily_retention_days: number;
-    deleted_usage_daily: number;
-    deleted_storage_daily: number;
-  };
-};
-
 export type CostCollectionResult = {
   day: string;
   endpoints: number;
   usage_records: number;
   storage_records: number;
   errors: CostCollectionError[];
-  retention: DataRetentionResult;
 };
 
 export type CostBreakdown = {

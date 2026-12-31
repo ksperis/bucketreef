@@ -416,6 +416,16 @@ class Settings(BaseSettings):
         ge=0,
         description="Retention in days for quota_usage_daily; 0 disables purge (QUOTA_HISTORY_DAILY_RETENTION_DAYS)",
     )
+    history_purge_batch_size: int = Field(
+        1000,
+        ge=1,
+        description="Rows deleted per transactional batch by the history retention purge (HISTORY_PURGE_BATCH_SIZE)",
+    )
+    history_purge_max_rows_per_pass: int = Field(
+        50000,
+        ge=1,
+        description="Maximum rows deleted per history series by one history retention purge pass (HISTORY_PURGE_MAX_ROWS_PER_PASS)",
+    )
     user_notifications_retention_days: int = Field(
         90,
         ge=0,

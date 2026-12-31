@@ -12,15 +12,20 @@ class QuotaHistoryRetentionResult(ApiModel):
     daily_retention_days: int
     deleted_hourly: int
     deleted_daily: int
+    # True when a series stopped on the per-pass work limit: expired rows
+    # remain and the next scheduled pass resumes from the same cutoff.
+    capped: bool
 
 
 class CostHistoryRetentionResult(ApiModel):
     daily_retention_days: int
     deleted_usage_daily: int
     deleted_storage_daily: int
+    capped: bool
 
 
-class DataRetentionResult(ApiModel):
+class HistoryRetentionPurgeResponse(ApiModel):
+    status: Literal["completed"]
     quota_history: QuotaHistoryRetentionResult
     cost_history: CostHistoryRetentionResult
 

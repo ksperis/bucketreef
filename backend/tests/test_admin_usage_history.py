@@ -339,19 +339,6 @@ def test_collect_usage_history_runs_without_quota_alerts_or_audit_rows(client: T
             "warnings": [],
             "status": None,
             "reason": None,
-            "retention": {
-                "quota_history": {
-                    "hourly_retention_days": 30,
-                    "daily_retention_days": 365,
-                    "deleted_hourly": 0,
-                    "deleted_daily": 0,
-                },
-                "cost_history": {
-                    "daily_retention_days": 365,
-                    "deleted_usage_daily": 0,
-                    "deleted_storage_daily": 0,
-                },
-            },
         }
 
     monkeypatch.setattr(

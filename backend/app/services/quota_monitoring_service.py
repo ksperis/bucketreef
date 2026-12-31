@@ -18,7 +18,6 @@ from app.core.domain_enums import StorageProvider
 from app.models.app_settings import AppSettings
 from app.services.allocated_storage_usage import verified_allocated_usage
 from app.services.app_settings_service import load_app_settings_for_db
-from app.services.data_retention_service import DataRetentionService
 from app.services.quota_alert_content import QuotaAlertContent, build_quota_alert_content
 from app.services.quota_alert_email_service import QuotaAlertEmailService
 from app.services.quota_alert_recipients_service import (
@@ -576,15 +575,6 @@ class QuotaMonitoringService:
             run.summary["email_errors"] += 1
 
     def _finish_run(self, summary: dict[str, Any]) -> dict[str, Any]:
-        retention_now = utcnow()
-        summary["retention"] = run_replayable_db_unit(
-            self.db,
-            lambda write_db: DataRetentionService(
-                write_db,
-                commit_on_success=False,
-                reference_now=retention_now,
-            ).purge_all(),
-        )
         summary["finished_at"] = utcnow().isoformat()
         return summary
 

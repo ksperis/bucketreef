@@ -60,10 +60,13 @@ def test_runtime_images_are_fixed_non_root_and_read_only_compatible():
     assert "run-internal-job.sh notification-retention" in scheduler_entrypoint
     assert "AUTH_SESSION_RETENTION_CRON_SCHEDULE" in scheduler_entrypoint
     assert "run-internal-job.sh auth-session-retention" in scheduler_entrypoint
+    assert "HISTORY_RETENTION_CRON_SCHEDULE" in scheduler_entrypoint
+    assert "run-internal-job.sh history-retention" in scheduler_entrypoint
     assert "ACCESS_KEY_EXPIRATION_CRON_SCHEDULE" in scheduler_entrypoint
     assert "run-internal-job.sh access-key-expiration" in scheduler_entrypoint
     jobs_definition = _read("backend/app/internal_cron/jobs.def")
     assert "internal/auth-sessions/purge" in jobs_definition
+    assert "internal/history/purge" in jobs_definition
     assert "X-Internal-Token" in _read("ops/cron/run-internal-job.sh")
     assert "exec supercronic" in scheduler_entrypoint
 
@@ -127,6 +130,9 @@ def test_compose_services_drop_privileges_and_keep_public_port():
             "AUTH_SESSION_RETENTION_CRON_SCHEDULE"
         ] == "${AUTH_SESSION_RETENTION_CRON_SCHEDULE:-30 3 * * *}"
         assert services["scheduler"]["environment"][
+            "HISTORY_RETENTION_CRON_SCHEDULE"
+        ] == "${HISTORY_RETENTION_CRON_SCHEDULE:-45 3 * * *}"
+        assert services["scheduler"]["environment"][
             "ACCESS_KEY_EXPIRATION_CRON_SCHEDULE"
         ]
         assert services["scheduler"]["environment"][
@@ -146,6 +152,7 @@ def test_helm_workloads_apply_least_privilege_contract():
         "bucket-usage-stats-cronjob.yaml",
         "notification-retention-cronjob.yaml",
         "auth-session-retention-cronjob.yaml",
+        "history-retention-cronjob.yaml",
         "access-key-expiration-cronjob.yaml",
     ]
     for filename in templates:
@@ -157,7 +164,10 @@ def test_helm_workloads_apply_least_privilege_contract():
 
     values = yaml.safe_load(_read("deploy/helm/bucketreef/values.yaml"))
     assert values["backend"]["env"]["AUTH_SESSION_RETENTION_DAYS"] == "30"
+    assert values["backend"]["env"]["HISTORY_PURGE_BATCH_SIZE"] == "1000"
+    assert values["backend"]["env"]["HISTORY_PURGE_MAX_ROWS_PER_PASS"] == "50000"
     assert values["authSessionRetentionCronJob"]["schedule"] == "30 3 * * *"
+    assert values["historyRetentionCronJob"]["schedule"] == "45 3 * * *"
     for section in ("backend", "frontend", "postgresql"):
         assert values[section]["podSecurityContext"]["runAsNonRoot"] is True
         assert values[section]["podSecurityContext"]["seccompProfile"]["type"] == "RuntimeDefault"
@@ -188,6 +198,7 @@ def test_strict_network_policies_are_fail_closed_and_cover_all_workloads():
 
     template = _read("deploy/helm/bucketreef/templates/networkpolicies.yaml")
     assert "auth-session-retention-cron" in template
+    assert "history-retention-cron" in template
     for component in ("frontend", "backend", "cronjobs", "postgresql", "deployment-configuration"):
         assert f'}}-{component}' in template
     assert "publicHttpsEgress is required" in template

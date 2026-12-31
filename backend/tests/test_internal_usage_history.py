@@ -21,19 +21,6 @@ def _monitor_result(**overrides):
         "warnings": [],
         "status": None,
         "reason": None,
-        "retention": {
-            "quota_history": {
-                "hourly_retention_days": 30,
-                "daily_retention_days": 365,
-                "deleted_hourly": 0,
-                "deleted_daily": 0,
-            },
-            "cost_history": {
-                "daily_retention_days": 365,
-                "deleted_usage_daily": 0,
-                "deleted_storage_daily": 0,
-            },
-        },
     }
     result.update(overrides)
     return result
@@ -74,19 +61,6 @@ def test_internal_usage_history_collect_uses_daily_history_mode(client, monkeypa
         "history_daily_upserts": 2,
         "errors": [],
         "warnings": [],
-        "retention": {
-            "quota_history": {
-                "hourly_retention_days": 30,
-                "daily_retention_days": 365,
-                "deleted_hourly": 0,
-                "deleted_daily": 0,
-            },
-            "cost_history": {
-                "daily_retention_days": 365,
-                "deleted_usage_daily": 0,
-                "deleted_storage_daily": 0,
-            },
-        },
         "status": None,
         "reason": None,
     }
@@ -127,19 +101,6 @@ def test_internal_quota_monitor_does_not_persist_usage_history(client, monkeypat
         "email_errors": 0,
         "errors": [],
         "warnings": [],
-        "retention": {
-            "quota_history": {
-                "hourly_retention_days": 30,
-                "daily_retention_days": 365,
-                "deleted_hourly": 0,
-                "deleted_daily": 0,
-            },
-            "cost_history": {
-                "daily_retention_days": 365,
-                "deleted_usage_daily": 0,
-                "deleted_storage_daily": 0,
-            },
-        },
         "status": None,
         "reason": None,
     }

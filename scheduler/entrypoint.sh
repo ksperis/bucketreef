@@ -17,6 +17,7 @@ umask 077
   echo "${BUCKET_USAGE_STATS_CRON_SCHEDULE:-17 * * * *} /bin/sh /opt/cron/run-internal-job.sh bucket-usage-stats"
   echo "${NOTIFICATION_RETENTION_CRON_SCHEDULE:-15 3 * * *} /bin/sh /opt/cron/run-internal-job.sh notification-retention"
   echo "${AUTH_SESSION_RETENTION_CRON_SCHEDULE:-30 3 * * *} /bin/sh /opt/cron/run-internal-job.sh auth-session-retention"
+  echo "${HISTORY_RETENTION_CRON_SCHEDULE:-45 3 * * *} /bin/sh /opt/cron/run-internal-job.sh history-retention"
   echo "${ACCESS_KEY_EXPIRATION_CRON_SCHEDULE:-* * * * *} /bin/sh /opt/cron/run-internal-job.sh access-key-expiration"
 } > "$crontab_file"
 

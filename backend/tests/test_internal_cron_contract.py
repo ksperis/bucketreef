@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 """Contract tests for the shared internal cron job definition and launchers.
 
-Both deployment packages run the same eight scheduled jobs: the Compose
+Both deployment packages run the same nine scheduled jobs: the Compose
 scheduler through ops/cron/run-internal-job.sh and the Helm chart CronJobs
 through "python -m app.internal_cron". These tests exercise both launchers
 against a local HTTP receiver, check the cost UTC-day rule, the non-2xx and
@@ -34,6 +34,7 @@ from app.routers.internal import (
 )
 from app.routers.internal import cost_collect as internal_cost
 from app.routers.internal import healthchecks as internal_healthchecks
+from app.routers.internal import history_retention as internal_history_retention
 from app.routers.internal import quota_monitor as internal_quota_monitor
 from app.routers.internal import usage_history as internal_usage_history
 from app.routers.internal import user_notifications as internal_user_notifications
@@ -53,6 +54,7 @@ EXPECTED_JOBS = {
     "bucket-usage-stats": "internal/bucket-usage-stats/collect",
     "notification-retention": "internal/notifications/purge",
     "auth-session-retention": "internal/auth-sessions/purge",
+    "history-retention": "internal/history/purge",
     "access-key-expiration": "internal/access-key-expirations/run",
 }
 
@@ -143,7 +145,7 @@ def _assert_job_request(seen_request: dict[str, str], job_name: str) -> None:
     assert seen_request["token"] == TEST_TOKEN
 
 
-def test_definition_covers_the_eight_scheduled_jobs():
+def test_definition_covers_the_nine_scheduled_jobs():
     assert {name: job.route for name, job in JOBS.items()} == EXPECTED_JOBS
     assert JOBS["bucket-usage-stats"].timeout_env == "BUCKET_USAGE_STATS_CRON_HTTP_TIMEOUT_SECONDS"
     assert JOBS["bucket-usage-stats"].default_timeout_seconds == 86400
@@ -158,6 +160,7 @@ INTERNAL_JOB_ROUTERS = {
     "bucket-usage-stats": internal_bucket_usage_stats.router,
     "notification-retention": internal_user_notifications.router,
     "auth-session-retention": internal_auth_sessions.router,
+    "history-retention": internal_history_retention.router,
     "access-key-expiration": internal_access_key_expirations.router,
 }
 
@@ -425,10 +428,11 @@ def test_scheduler_entrypoint_schedules_every_defined_job():
         "BUCKET_USAGE_STATS_CRON_SCHEDULE",
         "NOTIFICATION_RETENTION_CRON_SCHEDULE",
         "AUTH_SESSION_RETENTION_CRON_SCHEDULE",
+        "HISTORY_RETENTION_CRON_SCHEDULE",
         "ACCESS_KEY_EXPIRATION_CRON_SCHEDULE",
     ):
         assert schedule_var in entrypoint
-    assert not re.search(r"run-(healthcheck|cost|quota-monitor|usage-history|bucket-usage-stats|notification-retention|auth-session-retention|access-key-expirations)\.sh", entrypoint)
+    assert not re.search(r"run-(healthcheck|cost|quota-monitor|usage-history|bucket-usage-stats|notification-retention|auth-session-retention|history-retention|access-key-expirations)\.sh", entrypoint)
 
 
 def test_scheduler_image_ships_the_shared_definition():

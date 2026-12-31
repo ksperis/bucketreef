@@ -69,7 +69,8 @@ Treat estimated costs as provisional when coverage is low or source counts do no
 
 ## Retention
 
-Cost daily tables are purged by the shared `DataRetentionService` (used by cost and quota jobs).
+Cost daily tables are purged by the dedicated history retention job
+(`POST /api/internal/history/purge`), not by cost collection.
 
 - `COST_DAILY_RETENTION_DAYS` (default `365`)
 - `0` disables cost purge

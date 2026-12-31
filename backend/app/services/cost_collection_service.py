@@ -30,8 +30,6 @@ from app.models.cost import (
     CostEndpointCollectionError,
     CostSubjectCollectionError,
 )
-from app.models.retention import DataRetentionResult
-from app.services.data_retention_service import DataRetentionService
 from app.services.rgw_admin import RGWAdminClient, RGWAdminError
 from app.services.rgw_supervision import get_supervision_rgw_client
 from app.services.traffic_service import aggregate_usage, flatten_usage_entries
@@ -143,23 +141,12 @@ class CostCollector:
             )
             storage_records += created_storage_records
             errors.extend(storage_errors)
-        retention_now = utcnow()
         return CostCollectionResult(
             day=day.isoformat(),
             endpoints=endpoints_count,
             usage_records=usage_records,
             storage_records=storage_records,
             errors=errors,
-            retention=DataRetentionResult.model_validate(
-                run_replayable_db_unit(
-                    self.db,
-                    lambda write_db: DataRetentionService(
-                        write_db,
-                        commit_on_success=False,
-                        reference_now=retention_now,
-                    ).purge_all(),
-                )
-            ),
         )
 
     def _load_subjects(self, endpoint: StorageEndpoint) -> list[_CostSubject]:

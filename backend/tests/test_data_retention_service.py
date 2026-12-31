@@ -51,7 +51,24 @@ def _seed_endpoint_and_account(db_session) -> tuple[StorageEndpoint, S3Account]:
     return endpoint, account
 
 
-def test_purge_all_removes_old_quota_and_cost_rows(db_session):
+def _retention_settings(
+    *,
+    hourly_days: int = 30,
+    quota_daily_days: int = 365,
+    cost_daily_days: int = 365,
+    batch_size: int = 1000,
+    max_rows_per_pass: int = 50000,
+):
+    return SimpleNamespace(
+        quota_history_hourly_retention_days=hourly_days,
+        quota_history_daily_retention_days=quota_daily_days,
+        cost_daily_retention_days=cost_daily_days,
+        history_purge_batch_size=batch_size,
+        history_purge_max_rows_per_pass=max_rows_per_pass,
+    )
+
+
+def test_purge_expired_history_removes_old_quota_and_cost_rows(db_session):
     endpoint, account = _seed_endpoint_and_account(db_session)
     now = utcnow()
     current_hour = now.replace(minute=0, second=0, microsecond=0)
@@ -149,31 +166,157 @@ def test_purge_all_removes_old_quota_and_cost_rows(db_session):
     db_session.commit()
 
     service = DataRetentionService(db_session)
-    service.settings = SimpleNamespace(
-        quota_history_hourly_retention_days=30,
-        quota_history_daily_retention_days=365,
-        cost_daily_retention_days=365,
-    )
+    service.settings = _retention_settings()
 
-    first = service.purge_all()
+    first = service.purge_expired_history()
     assert first["quota_history"]["deleted_hourly"] == 1
     assert first["quota_history"]["deleted_daily"] == 1
     assert first["cost_history"]["deleted_usage_daily"] == 1
     assert first["cost_history"]["deleted_storage_daily"] == 1
+    assert first["quota_history"]["capped"] is False
+    assert first["cost_history"]["capped"] is False
 
     assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 1
     assert db_session.scalar(select(func.count()).select_from(QuotaUsageDaily)) == 1
     assert db_session.scalar(select(func.count()).select_from(CostUsageDaily)) == 1
     assert db_session.scalar(select(func.count()).select_from(CostStorageDaily)) == 1
 
-    second = service.purge_all()
+    second = service.purge_expired_history()
     assert second["quota_history"]["deleted_hourly"] == 0
     assert second["quota_history"]["deleted_daily"] == 0
     assert second["cost_history"]["deleted_usage_daily"] == 0
     assert second["cost_history"]["deleted_storage_daily"] == 0
+    assert second["quota_history"]["capped"] is False
+    assert second["cost_history"]["capped"] is False
 
 
-def test_purge_all_with_zero_retention_disables_purge(db_session):
+def test_purge_expired_history_stops_at_the_per_pass_limit_and_resumes(db_session):
+    endpoint, account = _seed_endpoint_and_account(db_session)
+    now = utcnow()
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+
+    db_session.add_all(
+        [
+            QuotaUsageHourly(
+                hour_ts=current_hour - timedelta(days=45 + offset),
+                storage_endpoint_id=endpoint.id,
+                s3_account_id=account.id,
+                s3_user_id=None,
+                used_bytes=1,
+                used_objects=1,
+                usage_ratio_pct=1.0,
+                collected_at=now,
+            )
+            for offset in range(5)
+        ]
+    )
+    db_session.add(
+        QuotaUsageHourly(
+            hour_ts=current_hour,
+            storage_endpoint_id=endpoint.id,
+            s3_account_id=account.id,
+            s3_user_id=None,
+            used_bytes=10,
+            used_objects=1,
+            usage_ratio_pct=1.0,
+            collected_at=now,
+        )
+    )
+    db_session.commit()
+
+    service = DataRetentionService(db_session, reference_now=now)
+    service.settings = _retention_settings(
+        quota_daily_days=0,
+        cost_daily_days=0,
+        batch_size=2,
+        max_rows_per_pass=4,
+    )
+
+    first = service.purge_expired_history()
+    assert first["quota_history"]["deleted_hourly"] == 4
+    assert first["quota_history"]["capped"] is True
+    assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 2
+
+    second = service.purge_expired_history()
+    assert second["quota_history"]["deleted_hourly"] == 1
+    assert second["quota_history"]["capped"] is False
+
+    remaining = db_session.scalars(select(QuotaUsageHourly)).all()
+    assert [row.hour_ts for row in remaining] == [current_hour]
+
+
+def test_purge_expired_history_keeps_per_table_windows(db_session):
+    endpoint, account = _seed_endpoint_and_account(db_session)
+    now = utcnow()
+    old_hour = now.replace(minute=0, second=0, microsecond=0) - timedelta(days=45)
+    old_day = now.date() - timedelta(days=400)
+
+    db_session.add_all(
+        [
+            QuotaUsageHourly(
+                hour_ts=old_hour,
+                storage_endpoint_id=endpoint.id,
+                s3_account_id=account.id,
+                s3_user_id=None,
+                used_bytes=1,
+                used_objects=1,
+                usage_ratio_pct=1.0,
+                collected_at=now,
+            ),
+            QuotaUsageDaily(
+                day=old_day,
+                storage_endpoint_id=endpoint.id,
+                s3_account_id=account.id,
+                s3_user_id=None,
+                last_used_bytes=1,
+                last_used_objects=1,
+                max_ratio_pct=1.0,
+                samples_count=1,
+                updated_at=now,
+            ),
+            CostUsageDaily(
+                day=old_day,
+                storage_endpoint_id=endpoint.id,
+                s3_account_id=account.id,
+                bytes_in=1,
+                bytes_out=1,
+                ops_total=1,
+                source="rgw_admin_usage",
+                collected_at=now,
+            ),
+            CostStorageDaily(
+                day=old_day,
+                storage_endpoint_id=endpoint.id,
+                s3_account_id=account.id,
+                total_bytes=1,
+                total_objects=1,
+                source="rgw_admin_bucket_stats",
+                collected_at=now,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    service = DataRetentionService(db_session, reference_now=now)
+    # Hourly retention disabled: only that window keeps its rows.
+    service.settings = _retention_settings(hourly_days=0)
+
+    result = service.purge_expired_history()
+
+    assert result["quota_history"]["hourly_retention_days"] == 0
+    assert result["quota_history"]["deleted_hourly"] == 0
+    assert result["quota_history"]["deleted_daily"] == 1
+    assert result["cost_history"]["deleted_usage_daily"] == 1
+    assert result["cost_history"]["deleted_storage_daily"] == 1
+    assert result["quota_history"]["capped"] is False
+    assert result["cost_history"]["capped"] is False
+    assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 1
+    assert db_session.scalar(select(func.count()).select_from(QuotaUsageDaily)) == 0
+    assert db_session.scalar(select(func.count()).select_from(CostUsageDaily)) == 0
+    assert db_session.scalar(select(func.count()).select_from(CostStorageDaily)) == 0
+
+
+def test_purge_expired_history_with_zero_retention_disables_purge(db_session):
     endpoint, account = _seed_endpoint_and_account(db_session)
     now = utcnow()
 
@@ -224,17 +367,19 @@ def test_purge_all_with_zero_retention_disables_purge(db_session):
     db_session.commit()
 
     service = DataRetentionService(db_session)
-    service.settings = SimpleNamespace(
-        quota_history_hourly_retention_days=0,
-        quota_history_daily_retention_days=0,
-        cost_daily_retention_days=0,
+    service.settings = _retention_settings(
+        hourly_days=0,
+        quota_daily_days=0,
+        cost_daily_days=0,
     )
 
-    result = service.purge_all()
+    result = service.purge_expired_history()
     assert result["quota_history"]["deleted_hourly"] == 0
     assert result["quota_history"]["deleted_daily"] == 0
     assert result["cost_history"]["deleted_usage_daily"] == 0
     assert result["cost_history"]["deleted_storage_daily"] == 0
+    assert result["quota_history"]["capped"] is False
+    assert result["cost_history"]["capped"] is False
 
     assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 1
     assert db_session.scalar(select(func.count()).select_from(QuotaUsageDaily)) == 1
@@ -242,15 +387,15 @@ def test_purge_all_with_zero_retention_disables_purge(db_session):
     assert db_session.scalar(select(func.count()).select_from(CostStorageDaily)) == 1
 
 
-def test_purge_all_rolls_back_quota_and_cost_deletes_when_commit_fails(db_session):
+def test_purge_expired_history_commits_batches_and_resumes_after_commit_failure(db_session):
     endpoint, account = _seed_endpoint_and_account(db_session)
     now = utcnow()
-    old_hour = now.replace(minute=0, second=0, microsecond=0) - timedelta(days=45)
-    old_day = now.date() - timedelta(days=400)
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+
     db_session.add_all(
         [
             QuotaUsageHourly(
-                hour_ts=old_hour,
+                hour_ts=current_hour - timedelta(days=45 + offset),
                 storage_endpoint_id=endpoint.id,
                 s3_account_id=account.id,
                 s3_user_id=None,
@@ -258,36 +403,34 @@ def test_purge_all_rolls_back_quota_and_cost_deletes_when_commit_fails(db_sessio
                 used_objects=1,
                 usage_ratio_pct=1.0,
                 collected_at=now,
-            ),
-            CostUsageDaily(
-                day=old_day,
-                storage_endpoint_id=endpoint.id,
-                s3_account_id=account.id,
-                bytes_in=1,
-                bytes_out=1,
-                ops_total=1,
-                source="rgw_admin_usage",
-                collected_at=now,
-            ),
+            )
+            for offset in range(3)
         ]
     )
     db_session.commit()
 
-    service = DataRetentionService(db_session)
-    service.settings = SimpleNamespace(
-        quota_history_hourly_retention_days=30,
-        quota_history_daily_retention_days=0,
-        cost_daily_retention_days=365,
+    service = DataRetentionService(db_session, reference_now=now)
+    service.settings = _retention_settings(
+        quota_daily_days=0,
+        cost_daily_days=0,
+        batch_size=1,
+        max_rows_per_pass=10,
     )
-    with fail_next_transaction_commit(db_session):
+    with fail_next_transaction_commit(db_session, occurrence=2):
         with pytest.raises(RuntimeError, match="commit failed"):
-            service.purge_all()
+            service.purge_expired_history()
 
-    assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 1
-    assert db_session.scalar(select(func.count()).select_from(CostUsageDaily)) == 1
+    # The first batch committed before the failure; the remaining batches
+    # were never committed and the next pass resumes on the same cutoff.
+    assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 2
+
+    result = service.purge_expired_history()
+    assert result["quota_history"]["deleted_hourly"] == 2
+    assert result["quota_history"]["capped"] is False
+    assert db_session.scalar(select(func.count()).select_from(QuotaUsageHourly)) == 0
 
 
-def test_purge_all_retries_busy_snapshot_from_fresh_sqlite_transaction(db_session):
+def test_purge_expired_history_retries_busy_snapshot_from_fresh_sqlite_transaction(db_session):
     endpoint, account = _seed_endpoint_and_account(db_session)
     now = utcnow()
     db_session.add(
@@ -305,17 +448,13 @@ def test_purge_all_retries_busy_snapshot_from_fresh_sqlite_transaction(db_sessio
     db_session.commit()
 
     service = DataRetentionService(db_session, reference_now=now)
-    service.settings = SimpleNamespace(
-        quota_history_hourly_retention_days=30,
-        quota_history_daily_retention_days=0,
-        cost_daily_retention_days=0,
-    )
+    service.settings = _retention_settings(quota_daily_days=0, cost_daily_days=0)
 
     with fail_next_sqlite_statement_with_busy_snapshot(
         db_session,
         "DELETE FROM quota_usage_hourly",
     ) as matching_statements:
-        result = service.purge_all()
+        result = service.purge_expired_history()
 
     assert len(matching_statements) == 2
     assert result["quota_history"]["deleted_hourly"] == 1

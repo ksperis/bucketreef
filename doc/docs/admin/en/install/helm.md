@@ -27,7 +27,7 @@ remain in `deploy/helm/bucketreef` for chart development and CI validation.
 
 - Backend and frontend Deployments + Services.
 - Optional Ingress.
-- Built-in CronJobs for cost, healthchecks, quota monitoring, usage history collection, bucket composition collection, user notification retention, authentication session retention, and access-key expiration.
+- Built-in CronJobs for cost, healthchecks, quota monitoring, usage history collection, bucket composition collection, user notification retention, authentication session retention, history retention purge, and access-key expiration.
 - Optional bundled PostgreSQL in values (evaluate for your environment policies).
 - CronJobs render with `concurrencyPolicy: Forbid`; the backend also uses database leases so a manual trigger and a CronJob cannot run the same collection at the same time.
 
@@ -40,6 +40,7 @@ Cron values blocks:
 - `bucketUsageStatsCronJob`
 - `notificationRetentionCronJob`
 - `authSessionRetentionCronJob`
+- `historyRetentionCronJob`
 - `accessKeyExpirationCronJob`
 
 The CronJobs connect directly to the backend Service, but their HTTP requests
@@ -205,7 +206,7 @@ For `backend.replicas > 1`:
   legacy imports or files that are explicitly shared.
 - If backend persistence is enabled, use `ReadWriteMany`. The chart rejects
   `ReadWriteOnce` with multiple backend replicas.
-- Enable each cost, healthcheck, quota-monitor, usage-history, notification-retention, and authentication-session-retention CronJob
+- Enable each cost, healthcheck, quota-monitor, usage-history, notification-retention, authentication-session-retention, and history-retention CronJob
   once per release. The chart-level `concurrencyPolicy: Forbid` and backend DB
   leases protect against overlapping runs.
 

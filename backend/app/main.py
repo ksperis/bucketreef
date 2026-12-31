@@ -81,6 +81,7 @@ from app.routers.storage_ops import usage_stats as storage_ops_usage_stats
 from app.routers.internal import cost_collect as internal_cost
 from app.routers.internal import bucket_usage_stats as internal_bucket_usage_stats
 from app.routers.internal import healthchecks as internal_healthchecks
+from app.routers.internal import history_retention as internal_history_retention
 from app.routers.internal import quota_monitor as internal_quota_monitor
 from app.routers.internal import usage_history as internal_usage_history
 from app.routers.internal import user_notifications as internal_user_notifications
@@ -378,6 +379,7 @@ if settings.scheduled_jobs_enabled:
     app.include_router(internal_cost.router, prefix=API_PREFIX)
     app.include_router(internal_bucket_usage_stats.router, prefix=API_PREFIX)
     app.include_router(internal_healthchecks.router, prefix=API_PREFIX)
+    app.include_router(internal_history_retention.router, prefix=API_PREFIX)
     app.include_router(internal_quota_monitor.router, prefix=API_PREFIX)
     app.include_router(internal_usage_history.router, prefix=API_PREFIX)
     app.include_router(internal_user_notifications.router, prefix=API_PREFIX)

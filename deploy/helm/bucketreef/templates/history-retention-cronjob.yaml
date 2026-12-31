@@ -1,0 +1,57 @@
+{{- if and .Values.historyRetentionCronJob.enabled (eq (include "bucketreef.scheduledJobsEnabled" .) "true") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "bucketreef.fullname" . }}-history-retention
+  labels:
+    {{- include "bucketreef.labels" . | nindent 4 }}
+    app.kubernetes.io/component: history-retention-cron
+spec:
+  schedule: {{ .Values.historyRetentionCronJob.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.historyRetentionCronJob.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.historyRetentionCronJob.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.historyRetentionCronJob.backoffLimit }}
+      template:
+        metadata:
+          labels:
+            {{- include "bucketreef.labels" . | nindent 12 }}
+            app.kubernetes.io/component: history-retention-cron
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            {{- toYaml .Values.cronJobs.podSecurityContext | nindent 12 }}
+          containers:
+            - name: history-retention-runner
+              image: "{{ .Values.image.backend.repository }}:{{ default .Chart.AppVersion .Values.image.backend.tag }}"
+              imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+              securityContext:
+                {{- toYaml .Values.cronJobs.containerSecurityContext | nindent 16 }}
+              resources:
+                {{- toYaml .Values.cronJobs.resources | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              env:
+                - name: INTERNAL_CRON_API_BASE
+                  value: {{ printf "http://%s-backend:%d/api" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_HOST
+                  value: {{ .Values.ingress.host | quote }}
+                - name: INTERNAL_CRON_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.backend.existingSecret | quote }}
+                      key: {{ .Values.backend.secretKeys.internalCronToken | quote }}
+                {{- range .Values.historyRetentionCronJob.extraEnv }}
+                - name: {{ .name }}
+                  value: {{ .value | quote }}
+                {{- end }}
+              command: ["python", "-m", "app.internal_cron"]
+              args: ["history-retention"]
+          volumes:
+            - name: tmp
+              emptyDir: {}
+{{- end }}

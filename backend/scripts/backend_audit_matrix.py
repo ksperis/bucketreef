@@ -132,6 +132,7 @@ ALLOWLISTED_UNAUDITED_ROUTES: dict[tuple[str, str, str, str], str] = {
     ("POST", "app/routers/internal/auth_sessions.py", "purge_auth_sessions", "/purge"): "internal token-protected retention job",
     ("POST", "app/routers/internal/bucket_usage_stats.py", "collect_bucket_usage_stats", "/collect"): "internal token-protected operational collection",
     ("POST", "app/routers/internal/healthchecks.py", "run_healthchecks", "/run"): "internal token-protected job",
+    ("POST", "app/routers/internal/history_retention.py", "purge_history", "/purge"): "internal token-protected retention job",
     ("POST", "app/routers/internal/quota_monitor.py", "run_quota_monitor", "/run"): "internal token-protected job",
     ("POST", "app/routers/internal/usage_history.py", "collect_usage_history", "/collect"): "internal token-protected job",
     ("POST", "app/routers/internal/user_notifications.py", "purge_user_notifications", "/purge"): "internal token-protected retention job",

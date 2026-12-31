@@ -20,7 +20,6 @@ def test_quota_alert_run_result_exposes_alert_outcomes_only() -> None:
         "email_errors",
         "errors",
         "warnings",
-        "retention",
         "status",
         "reason",
     }
@@ -36,7 +35,6 @@ def test_usage_history_run_result_exposes_snapshot_outcomes_only() -> None:
         "history_daily_upserts",
         "errors",
         "warnings",
-        "retention",
         "status",
         "reason",
     }
