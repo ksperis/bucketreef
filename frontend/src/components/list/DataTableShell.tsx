@@ -39,6 +39,8 @@ export type DataTableColumn<Row, SortField extends string = string> = {
   mobileRender?: (row: Row) => ReactNode;
   mobileActions?: (row: Row) => MobileRowAction[];
   mobileActionAttributes?: (row: Row) => MobileRowTriggerAttributes;
+  /** Names the row in its mobile action labels; declare it on the identity column. */
+  rowLabel?: (row: Row) => string;
   /** Short, independent metadata may share a mobile card row. */
   mobileLayout?: "compact";
   render: (row: Row) => ReactNode;
@@ -112,6 +114,8 @@ export default function DataTableShell<Row, SortField extends string = string>({
   ) : new Set<string>();
   const hasMobileDetails = detailIds.size > 0;
   const mobileActionColumn = compactMobile ? columns.find((column) => column.mobileActions) : undefined;
+  // The identity column names its rows in the mobile action labels.
+  const identityColumn = columns.find((column) => column.primary || column.id === primaryColumnId);
   const resolveRowClassName = (row: Row) => (typeof rowClassName === "function" ? rowClassName(row) : rowClassName);
   const resolveExpandedRowClassName = (row: Row) =>
     typeof expandedRowClassName === "function" ? expandedRowClassName(row) : expandedRowClassName;
@@ -210,6 +214,7 @@ export default function DataTableShell<Row, SortField extends string = string>({
                 }),
               };
               const mobileActions = mobile ? mobileActionColumn?.mobileActions?.(row) : undefined;
+              const rowLabel = identityColumn?.rowLabel?.(row);
               const attributes = {
                 className: resolveRowClassName(row),
                 ...rowAttributes?.(row),
@@ -250,6 +255,7 @@ export default function DataTableShell<Row, SortField extends string = string>({
                             <MobileRowActions
                               actions={hasMobileDetails ? [...mobileActions, detailAction] : mobileActions}
                               triggerAttributes={column.mobileActionAttributes?.(row)}
+                              rowLabel={rowLabel}
                             />
                           ) : mobile && column.mobileRender ? column.mobileRender(row) : column.render(row)}
                         </td>
@@ -257,7 +263,7 @@ export default function DataTableShell<Row, SortField extends string = string>({
                     })}
                     {mobile && hasMobileDetails && !mobileActionColumn ? (
                       <td data-mobile-actions="true">
-                        <MobileRowActions actions={[detailAction]} />
+                        <MobileRowActions actions={[detailAction]} rowLabel={rowLabel} />
                       </td>
                     ) : null}
                 </>

@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 
 import DataTableShell, {
@@ -432,6 +433,183 @@ describe("DataTableShell", () => {
       expect(screen.queryByRole("dialog", { name: "More actions" })).not.toBeInTheDocument();
       expect(onDefaultAction).toHaveBeenCalledTimes(1);
       expect(onSecondaryAction).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("names each row's More trigger and bottom sheet after the identity column label", async () => {
+    const user = userEvent.setup();
+    const onDefaultAction = vi.fn();
+    const onSecondaryAction = vi.fn();
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      render(
+        <MemoryRouter>
+          <DataTableShell
+            columns={[
+              { ...columns[0], rowLabel: (row) => row.name },
+              columns[1],
+              {
+                id: "actions", label: "Actions", mobileRole: "actions",
+                mobileActions: () => [
+                  { id: "open", label: "Open", isDefault: true, onSelect: onDefaultAction },
+                  { id: "secondary", label: "Secondary", onSelect: onSecondaryAction },
+                ],
+                render: () => <button type="button" onClick={onDefaultAction} {...dataTableDefaultActionProps}>Open</button>,
+              },
+            ]}
+            rows={[
+              { id: "a", name: "Archive", count: 3 },
+              { id: "b", name: "Backup", count: 1 },
+            ]}
+            rowKey={(row) => row.id}
+            status="ready"
+            loadingMessage="Loading rows..."
+            errorMessage="Unable to load rows."
+            emptyMessage="No rows."
+            primaryColumnId="name"
+            responsiveCards
+            compactMobile
+          />
+        </MemoryRouter>,
+      );
+
+      // The two triggers that shared the generic name become distinguishable.
+      const archiveTrigger = screen.getByRole("button", { name: "More actions for Archive" });
+      screen.getByRole("button", { name: "More actions for Backup" });
+
+      await user.click(archiveTrigger);
+      const sheet = screen.getByRole("dialog", { name: "More actions for Archive" });
+      expect(sheet).toHaveClass("modal-dialog-bottom-sheet");
+
+      // The sheet action runs alone and focus returns to its own trigger.
+      await user.click(within(sheet).getByRole("button", { name: "Secondary" }));
+      expect(onSecondaryAction).toHaveBeenCalledTimes(1);
+      expect(onDefaultAction).not.toHaveBeenCalled();
+      expect(archiveTrigger).toHaveFocus();
+
+      // A neutral cell tap still runs the declared default action.
+      await user.click(screen.getByText("3"));
+      expect(onDefaultAction).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("names a single row navigation link with its action and the row label", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      render(
+        <MemoryRouter>
+          <DataTableShell
+            columns={[
+              { ...columns[0], primary: true, rowLabel: (row) => row.name },
+              {
+                id: "actions", label: "Actions", mobileRole: "actions",
+                mobileActions: (row) => [{ id: "open", label: "Open", to: `/rows/${row.id}` }],
+                render: () => <button type="button">Open</button>,
+              },
+            ]}
+            rows={rows}
+            rowKey={(row) => row.id}
+            status="ready"
+            loadingMessage="Loading rows..."
+            errorMessage="Unable to load rows."
+            emptyMessage="No rows."
+            primaryColumnId="name"
+            responsiveCards
+            compactMobile
+          />
+        </MemoryRouter>,
+      );
+
+      const link = screen.getByRole("link", { name: "Open Archive" });
+      expect(link).toHaveAttribute("href", "/rows/a");
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("keeps selection, the row action and a menu confirmation independent when rows are labeled", async () => {
+    const user = userEvent.setup();
+    const onDefaultAction = vi.fn();
+    const onDeleteConfirmed = vi.fn();
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      function LabeledRowsDemo() {
+        const [confirming, setConfirming] = useState(false);
+        return (
+          <>
+            <DataTableShell
+              columns={[
+                { ...columns[0], rowLabel: (row) => row.name },
+                { id: "select", label: "Select", render: () => <input type="checkbox" aria-label="Select Archive" /> },
+                {
+                  id: "actions", label: "Actions", mobileRole: "actions",
+                  mobileActions: () => [
+                    { id: "open", label: "Open", isDefault: true, onSelect: onDefaultAction },
+                    { id: "delete", label: "Delete", onSelect: () => setConfirming(true) },
+                  ],
+                  render: () => <button type="button" onClick={onDefaultAction} {...dataTableDefaultActionProps}>Open</button>,
+                },
+              ]}
+              rows={rows}
+              rowKey={(row) => row.id}
+              status="ready"
+              loadingMessage="Loading rows..."
+              errorMessage="Unable to load rows."
+              emptyMessage="No rows."
+              primaryColumnId="name"
+              responsiveCards
+              compactMobile
+            />
+            {confirming ? (
+              <div role="dialog" aria-label="Delete Archive">
+                <button type="button" onClick={() => { setConfirming(false); onDeleteConfirmed(); }}>
+                  Confirm deletion
+                </button>
+              </div>
+            ) : null}
+          </>
+        );
+      }
+      render(
+        <MemoryRouter>
+          <LabeledRowsDemo />
+        </MemoryRouter>,
+      );
+
+      await user.click(screen.getByRole("button", { name: "More actions for Archive" }));
+      await user.click(screen.getByRole("button", { name: "Delete" }));
+
+      // The confirmation comes from the menu without running the row action.
+      expect(screen.getByRole("dialog", { name: "Delete Archive" })).toBeInTheDocument();
+      expect(onDefaultAction).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Confirm deletion" }));
+      expect(onDeleteConfirmed).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog", { name: "Delete Archive" })).not.toBeInTheDocument();
+
+      // Selection and the row default action stay independent of the menu.
+      const checkbox = screen.getByRole("checkbox", { name: "Select Archive" });
+      await user.click(checkbox);
+      expect(checkbox).toBeChecked();
+      await user.click(screen.getByText("Archive"));
+      expect(onDefaultAction).toHaveBeenCalledTimes(1);
     } finally {
       window.matchMedia = original;
     }

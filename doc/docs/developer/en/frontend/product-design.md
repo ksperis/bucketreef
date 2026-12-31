@@ -290,7 +290,10 @@ Tapping a non-interactive part of the row runs that enabled action directly.
 Links, selection controls, the menu trigger and text selection retain their
 own behavior. The compact mobile More trigger opens the same scrollable bottom
 sheet presentation as Filters & sort, with full-width 44px action targets and
-focus restoration. Desktop retains its anchored action menu. Menu items use
+focus restoration. Declare `rowLabel` on the identity column so the trigger,
+its bottom sheet and a single navigation chevron name their row target,
+keeping rows distinguishable in screen-reader navigation. Desktop retains its
+anchored action menu. Menu items use
 the shared listing geometry regardless of their trigger's presentation. The
 shared menu owns viewport scrolling, Close, keyboard navigation and focus return;
 feature code supplies labels, availability reasons and callbacks. Destructive

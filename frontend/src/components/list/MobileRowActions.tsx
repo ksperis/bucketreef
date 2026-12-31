@@ -4,7 +4,7 @@
  */
 import type { ComponentPropsWithoutRef, MouseEvent } from "react";
 import { useNavigate, type NavigateFunction } from "react-router-dom";
-import { useI18n } from "../../i18n";
+import { interpolateText, useI18n } from "../../i18n";
 import UiActionMenu, { type UiActionMenuItem } from "../ui/UiActionMenu";
 import { ListActionLink } from "./ListControls";
 import { getDefaultActionRow } from "./defaultRowAction";
@@ -38,9 +38,11 @@ export function MobileDefaultActionRow({
   return <tr {...attributes} data-mobile-default-action={enabled || undefined} onClick={enabled ? handleClick : onClick} />;
 }
 
-export default function MobileRowActions({ actions, triggerAttributes }: {
+export default function MobileRowActions({ actions, triggerAttributes, rowLabel }: {
   actions: MobileRowAction[];
   triggerAttributes?: MobileRowTriggerAttributes;
+  /** Row identity, so the trigger and the sheet name their target. */
+  rowLabel?: string;
 }) {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -52,8 +54,8 @@ export default function MobileRowActions({ actions, triggerAttributes }: {
         to={single.to}
         iconOnly
         variant="ghost"
-        aria-label={single.label}
-        title={single.label}
+        aria-label={rowLabel ? `${single.label} ${rowLabel}` : single.label}
+        title={rowLabel ? `${single.label} ${rowLabel}` : single.label}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -64,7 +66,19 @@ export default function MobileRowActions({ actions, triggerAttributes }: {
   return (
     <UiActionMenu
       presentation="bottom-sheet"
-      ariaLabel={t({ en: "More actions", fr: "Plus d’actions", de: "Weitere Aktionen", zh: "更多操作" })}
+      ariaLabel={
+        rowLabel
+          ? interpolateText(
+              t({
+                en: "More actions for {target}",
+                fr: "Plus d’actions pour {target}",
+                de: "Weitere Aktionen für {target}",
+                zh: "{target} 的更多操作",
+              }),
+              { target: rowLabel },
+            )
+          : t({ en: "More actions", fr: "Plus d’actions", de: "Weitere Aktionen", zh: "更多操作" })
+      }
       trigger={<span aria-hidden="true">⋮</span>}
       triggerClassName="ui-list-action ui-list-action-icon ui-list-action-ghost"
       triggerAttributes={triggerAttributes}

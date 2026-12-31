@@ -131,6 +131,7 @@ export default function AdminUsersList({
       label: text("user"),
       field: "name",
       primary: true,
+      rowLabel: (user) => user.full_name?.trim() || user.email,
       render: (user) => {
         const fullName = user.full_name?.trim();
         return (

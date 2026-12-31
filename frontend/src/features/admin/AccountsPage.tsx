@@ -257,6 +257,7 @@ export default function S3AccountsPage() {
       label: "Name",
       field: "name",
       primary: true,
+      rowLabel: (account) => account.name,
       cellClassName: "min-w-[280px] max-w-[420px]",
       render: (account) => {
         const tagItems = buildUiTagItems(account.tags);
