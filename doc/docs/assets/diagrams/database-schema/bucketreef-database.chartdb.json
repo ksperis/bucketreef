@@ -23341,8 +23341,8 @@
           "id": "field:bucket_usage_stats_snapshots.object_version_count",
           "name": "object_version_count",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,
@@ -23362,8 +23362,8 @@
           "id": "field:bucket_usage_stats_snapshots.current_version_count",
           "name": "current_version_count",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,
@@ -23383,8 +23383,8 @@
           "id": "field:bucket_usage_stats_snapshots.noncurrent_version_count",
           "name": "noncurrent_version_count",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,
@@ -23404,8 +23404,8 @@
           "id": "field:bucket_usage_stats_snapshots.delete_marker_count",
           "name": "delete_marker_count",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,
@@ -23425,8 +23425,8 @@
           "id": "field:bucket_usage_stats_snapshots.total_bytes",
           "name": "total_bytes",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,
@@ -23446,8 +23446,8 @@
           "id": "field:bucket_usage_stats_snapshots.current_bytes",
           "name": "current_bytes",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,
@@ -23467,8 +23467,8 @@
           "id": "field:bucket_usage_stats_snapshots.noncurrent_bytes",
           "name": "noncurrent_bytes",
           "type": {
-            "id": "integer",
-            "name": "integer"
+            "id": "bigint",
+            "name": "bigint"
           },
           "primaryKey": false,
           "unique": false,

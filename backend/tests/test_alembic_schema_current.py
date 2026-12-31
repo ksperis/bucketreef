@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0312_bucket_usage_stats_64bit_volumes",
     "0311_drop_constraint_duplicate_indexes",
     "0310_ui_assets_owner_referential_integrity",
     "0309_bucket_migration_historical_archive",
@@ -288,6 +289,70 @@ def test_alembic_exposes_single_head_after_rejoined_merge():
         "0234_remove_first_admin_created_user_id",
         _LEGACY_GITLAB_HEAD,
     )
+
+
+def test_usage_snapshot_64bit_widening_preserves_snapshots(tmp_path):
+    # Scan volumes are raw byte counts: the 0312 widening must keep the
+    # pre-existing snapshots untouched, expose 64-bit columns, and never
+    # truncate out-of-range volumes when the revision is rolled back.
+    database_url = f"sqlite:///{tmp_path / 'usage-64bit.sqlite'}"
+    legacy_revision = "0311_drop_constraint_duplicate_indexes"
+    large_bytes = 3 * 1024**3  # 3 GiB, beyond the old 32-bit ceiling
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+    try:
+        command.upgrade(config, legacy_revision)
+        with engine.begin() as connection:
+            connection.execute(
+                sa.text(
+                    "INSERT INTO bucket_usage_stats_snapshots ("
+                    "scope_kind, scope_id, scope_name, bucket_tenant, bucket_name, scan_mode,"
+                    "object_version_count, current_version_count, noncurrent_version_count,"
+                    "delete_marker_count, total_bytes, current_bytes, noncurrent_bytes,"
+                    "data_type_distribution, storage_class_distribution, size_distribution,"
+                    "age_distribution, warnings, calculated_at, created_at, updated_at"
+                    ") VALUES ('manager', 'ctx-1', 'Context 1', '', 'legacy-bucket', 'versions',"
+                    "2, 1, 1, 0, 2147483647, 2147483647, 0,"
+                    "'[]', '[]', '[]', '[]', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
+                    "CURRENT_TIMESTAMP)"
+                )
+            )
+
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.execute(
+                sa.text(
+                    "SELECT total_bytes, current_bytes, noncurrent_bytes,"
+                    "object_version_count FROM bucket_usage_stats_snapshots"
+                )
+            ).one() == (2147483647, 2147483647, 0, 2)
+            column_types = {
+                column["name"]: str(column["type"])
+                for column in sa.inspect(connection).get_columns("bucket_usage_stats_snapshots")
+            }
+            assert column_types["total_bytes"] == "BIGINT"
+            assert column_types["object_version_count"] == "BIGINT"
+
+        with engine.begin() as connection:
+            connection.execute(
+                sa.text("UPDATE bucket_usage_stats_snapshots SET total_bytes = :large"),
+                {"large": large_bytes},
+            )
+
+        command.upgrade(config, legacy_revision)
+        with engine.connect() as connection:
+            assert connection.scalar(
+                sa.text("SELECT total_bytes FROM bucket_usage_stats_snapshots")
+            ) == large_bytes
+
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.scalar(
+                sa.text("SELECT total_bytes FROM bucket_usage_stats_snapshots")
+            ) == large_bytes
+    finally:
+        engine.dispose()
 
 
 def test_allocation_migrations_preserve_reservations_and_request_scope(tmp_path):

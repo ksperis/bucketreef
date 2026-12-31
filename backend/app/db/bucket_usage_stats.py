@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import Column, Index, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import BigInteger, Column, Index, Integer, JSON, String, UniqueConstraint
 
 from .base import Base
 
@@ -33,14 +33,17 @@ class BucketUsageStatsSnapshot(Base):
 
     scan_mode = Column(String, nullable=False, default="versions", server_default="versions")
 
-    object_version_count = Column(Integer, nullable=False, default=0, server_default="0")
-    current_version_count = Column(Integer, nullable=False, default=0, server_default="0")
-    noncurrent_version_count = Column(Integer, nullable=False, default=0, server_default="0")
-    delete_marker_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # Volumes are raw byte counts and version counters share the same 2**31
+    # overflow threshold as the volumes (a bucket of billions of tiny objects),
+    # so both stay 64 bits on every dialect.
+    object_version_count = Column(BigInteger, nullable=False, default=0, server_default="0")
+    current_version_count = Column(BigInteger, nullable=False, default=0, server_default="0")
+    noncurrent_version_count = Column(BigInteger, nullable=False, default=0, server_default="0")
+    delete_marker_count = Column(BigInteger, nullable=False, default=0, server_default="0")
 
-    total_bytes = Column(Integer, nullable=False, default=0, server_default="0")
-    current_bytes = Column(Integer, nullable=False, default=0, server_default="0")
-    noncurrent_bytes = Column(Integer, nullable=False, default=0, server_default="0")
+    total_bytes = Column(BigInteger, nullable=False, default=0, server_default="0")
+    current_bytes = Column(BigInteger, nullable=False, default=0, server_default="0")
+    noncurrent_bytes = Column(BigInteger, nullable=False, default=0, server_default="0")
 
     data_type_distribution = Column(JSON, nullable=False)
     storage_class_distribution = Column(JSON, nullable=False)
