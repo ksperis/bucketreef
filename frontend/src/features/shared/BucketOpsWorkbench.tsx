@@ -69,19 +69,10 @@ import ActionProgressCard from "./ActionProgressCard";
 import { useBucketOpsRowTags } from "./useBucketOpsRowTags";
 import { useBucketOpsTooltips } from "./useBucketOpsTooltips";
 import { buildBucketOpsTableColumns } from "./bucketOpsTableColumns";
-import {
-  buildBucketOpsBulkInput,
-  prepareBucketOpsBulkInput,
-  resolveBucketOpsBulkActionAvailability,
-} from "./bucketOpsBulkInput";
 import { prepareBucketOpsSelectionExport } from "./bucketOpsSelectionExport";
 import { resolveBucketOpsApi } from "./bucketOpsApi";
 import { resolveBucketOpsSurface, type BucketOpsMode } from "./bucketOpsSurface";
-import { useBucketOpsBulkApply } from "./useBucketOpsBulkApply";
-import { useBucketOpsBulkDialog } from "./useBucketOpsBulkDialog";
-import { useBucketOpsBulkForm } from "./useBucketOpsBulkForm";
-import { useBucketOpsBulkPreview } from "./useBucketOpsBulkPreview";
-import { useBucketOpsConfigCopy } from "./useBucketOpsConfigCopy";
+import { useBucketOpsBulkFlow } from "./useBucketOpsBulkFlow";
 import { useBucketOpsFilterController } from "./useBucketOpsFilterController";
 import { useBucketOpsListState } from "./useBucketOpsListState";
 import {
@@ -118,13 +109,6 @@ import {
 import {
   BUCKET_CONFIG_BACKUP_FEATURE_LABELS,
 } from "./bucketBulkOperationsModel";
-import {
-  buildBulkPreviewExportPayload,
-} from "./bucketBulkPreviewModel";
-import {
-  buildBulkPastePlan,
-  isBulkClipboardSameEndpoint,
-} from "./bucketBulkPasteModel";
 import {
   buildBucketUiTagKey,
   getStorageOpsBucketName,
@@ -403,20 +387,6 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     showPurgeModal,
     showUsageStatsModal,
   } = useBucketOpsWorkbenchModals();
-  const bulkFormController = useBucketOpsBulkForm();
-  const {
-    bulkCopyFeatures,
-    bulkCorsUpdateOnlyExisting,
-    bulkLifecycleUpdateOnlyExisting,
-    bulkOperation,
-    bulkPasteMapping,
-    bulkPolicyUpdateOnlyExisting,
-    bulkQuotaSkipConfigured,
-    formState: bulkFormState,
-    resetBulkForm,
-    setBulkOperation,
-    setBulkPasteMapping,
-  } = bulkFormController;
   const {
     activeFeatureTooltipKey,
     activeOwnerTooltipKey,
@@ -513,29 +483,73 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     visibleColumns,
   });
   const {
+    bulkFormController,
+    bulkOperation,
     bulkConfigClipboard,
+    bulkClipboardSameEndpoint,
     bulkCopyError,
     bulkCopyLoading,
     bulkCopyProgress,
     bulkCopySummary,
-    cancelBulkCopy,
     copyBulkConfigs,
-    fetchBucketQuota,
-    resetBulkCopy,
-  } = useBucketOpsConfigCopy({
+    bulkPastePlan,
+    applyBulkUpdate,
+    bulkApplyError,
+    bulkApplyLoading,
+    bulkApplyProgress,
+    bulkApplySummary,
+    bulkPreview,
+    bulkPreviewError,
+    bulkPreviewLoading,
+    bulkPreviewProgress,
+    bulkPreviewReady,
+    runBulkPreview,
+    closeBulkUpdateModal,
+    showBulkUpdateModal,
+    openBulkUpdateModal,
+    bulkApplyDisabled,
+    bulkPreviewDisabled,
+    hasSelectedCopyFeatures,
+    exportBulkPreviewChanges,
+    resetBulkFlow,
+  } = useBucketOpsBulkFlow({
+    api: {
+      deleteBucketCors,
+      deleteBucketLifecycle,
+      deleteBucketLogging,
+      deleteBucketNotifications,
+      deleteBucketPolicy,
+      getBucketCors,
+      getBucketLifecycle,
+      getBucketLogging,
+      getBucketNotifications,
+      getBucketPolicy,
+      getBucketProperties,
+      getBucketPublicAccessBlock,
+      listBuckets,
+      putBucketCors,
+      putBucketLifecycle,
+      putBucketLogging,
+      putBucketNotifications,
+      putBucketPolicy,
+      setBucketVersioning,
+      updateBucketObjectLock,
+      updateBucketPublicAccessBlock,
+      updateBucketQuota,
+    },
     bucketNames: selectedBucketList,
+    endpointId: selectedEndpointId,
+    endpointName: selectedEndpoint?.name ?? null,
+    exportPrefix,
+    exportScopeKey,
     extractError,
-    features: bulkCopyFeatures,
-    getBucketCors,
-    getBucketLifecycle,
-    getBucketLogging,
-    getBucketPolicy,
-    getBucketProperties,
-    getBucketPublicAccessBlock,
     isStorageOps,
-    listBuckets,
-    sourceEndpointId: selectedEndpointId,
-    sourceEndpointName: selectedEndpoint?.name ?? null,
+    missingScopeHint,
+    notificationsEnabled: snsFeatureEnabled,
+    quotaDisabledReason: quotaOperationDisabledReason,
+    refreshBuckets,
+    scopeDisplayName,
+    selection: selectedBuckets,
     storageKey: bulkClipboardStorageKey,
     usageFeatureEnabled,
   });
@@ -649,10 +663,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
 
   const clearSelection = () => {
     resetSelectedBuckets();
-    resetBulkForm();
-    resetBulkCopy();
-    resetBulkPreview();
-    resetBulkApply();
+    resetBulkFlow();
     resetSelectionActions();
     closeConfigBackupModal();
   };
@@ -712,109 +723,6 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     setError,
   });
 
-  const bulkClipboardSameEndpoint = isBulkClipboardSameEndpoint(
-    bulkConfigClipboard,
-    selectedEndpointId
-  );
-  const bulkPastePlan = useMemo(
-    () =>
-      buildBulkPastePlan({
-        clipboard: bulkConfigClipboard,
-        destinationBucketNames: selectedBucketList,
-        mapping: bulkPasteMapping,
-        missingScopeHint,
-        selectedEndpointId,
-      }),
-    [
-      bulkConfigClipboard,
-      bulkPasteMapping,
-      missingScopeHint,
-      selectedBucketList,
-      selectedEndpointId,
-    ]
-  );
-  const preparedBulkInput = useMemo(
-    () => prepareBucketOpsBulkInput(buildBucketOpsBulkInput(bulkFormState)),
-    [bulkFormState],
-  );
-  const {
-    applyBulkUpdate,
-    bulkApplyError,
-    bulkApplyLoading,
-    bulkApplyProgress,
-    bulkApplySummary,
-    resetBulkApply,
-  } = useBucketOpsBulkApply({
-    bucketNames: selectedBucketList,
-    clipboard: bulkConfigClipboard,
-    corsUpdateOnlyExisting: bulkCorsUpdateOnlyExisting,
-    deleteBucketCors,
-    deleteBucketLifecycle,
-    deleteBucketLogging,
-    deleteBucketNotifications,
-    deleteBucketPolicy,
-    endpointId: selectedEndpointId,
-    extractError,
-    fetchBucketQuota,
-    getBucketCors,
-    getBucketLifecycle,
-    getBucketLogging,
-    getBucketNotifications,
-    getBucketPolicy,
-    getBucketProperties,
-    getBucketPublicAccessBlock,
-    isStorageOps,
-    lifecycleUpdateOnlyExisting: bulkLifecycleUpdateOnlyExisting,
-    operation: bulkOperation,
-    pastePlan: bulkPastePlan,
-    policyUpdateOnlyExisting: bulkPolicyUpdateOnlyExisting,
-    prepared: preparedBulkInput,
-    putBucketCors,
-    putBucketLifecycle,
-    putBucketLogging,
-    putBucketNotifications,
-    putBucketPolicy,
-    quotaDisabledReason: quotaOperationDisabledReason,
-    quotaSkipConfigured: bulkQuotaSkipConfigured,
-    refreshBuckets,
-    setBucketVersioning,
-    updateBucketObjectLock,
-    updateBucketPublicAccessBlock,
-    updateBucketQuota,
-  });
-  const {
-    bulkPreview,
-    bulkPreviewError,
-    bulkPreviewLoading,
-    bulkPreviewProgress,
-    bulkPreviewReady,
-    resetBulkPreview,
-    runBulkPreview,
-  } = useBucketOpsBulkPreview({
-    bucketNames: selectedBucketList,
-    clipboard: bulkConfigClipboard,
-    corsUpdateOnlyExisting: bulkCorsUpdateOnlyExisting,
-    endpointId: selectedEndpointId,
-    extractError,
-    fetchBucketQuota,
-    getBucketCors,
-    getBucketLifecycle,
-    getBucketLogging,
-    getBucketNotifications,
-    getBucketPolicy,
-    getBucketProperties,
-    getBucketPublicAccessBlock,
-    isStorageOps,
-    lifecycleUpdateOnlyExisting: bulkLifecycleUpdateOnlyExisting,
-    onPreviewStart: resetBulkApply,
-    operation: bulkOperation,
-    pastePlan: bulkPastePlan,
-    policyUpdateOnlyExisting: bulkPolicyUpdateOnlyExisting,
-    prepared: preparedBulkInput,
-    quotaDisabledReason: quotaOperationDisabledReason,
-    quotaSkipConfigured: bulkQuotaSkipConfigured,
-  });
-
   const createConfigBackup = async (features: CephAdminBucketConfigBackupFeature[]) => {
     if (isStorageOps || !selectedEndpointId || selectedBucketList.length === 0) return;
     const generatedAt = new Date().toISOString();
@@ -834,29 +742,6 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
       backup,
     );
   };
-
-  const {
-    closeDialog: closeBulkUpdateModal,
-    open: showBulkUpdateModal,
-    openDialog: openBulkUpdateModal,
-  } = useBucketOpsBulkDialog({
-    cancelCopy: cancelBulkCopy,
-    clipboard: bulkConfigClipboard,
-    clipboardSameEndpoint: bulkClipboardSameEndpoint,
-    destinationBucketNames: selectedBucketList,
-    formState: bulkFormState,
-    notificationsEnabled: snsFeatureEnabled,
-    operation: bulkOperation,
-    quotaDisabledReason: quotaOperationDisabledReason,
-    resetApply: resetBulkApply,
-    resetCopy: resetBulkCopy,
-    resetForm: resetBulkForm,
-    resetPreview: resetBulkPreview,
-    selection: selectedBuckets,
-    setOperation: setBulkOperation,
-    setPasteMapping: setBulkPasteMapping,
-    usageEnabled: usageFeatureEnabled,
-  });
 
   const quickFilterActive = filterValue.trim().length > 0;
   const activeFilterSummaryItems = useMemo(
@@ -910,45 +795,6 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
       storageOpsContextLabelById,
     ],
   );
-  const {
-    applyDisabled: bulkApplyDisabled,
-    hasSelectedCopyFeatures,
-    previewDisabled: bulkPreviewDisabled,
-  } = resolveBucketOpsBulkActionAvailability({
-    applyLoading: bulkApplyLoading,
-    formState: bulkFormState,
-    pasteError: bulkPastePlan.error,
-    previewLoading: bulkPreviewLoading,
-    previewReady: bulkPreviewReady,
-    quotaDisabledReason: quotaOperationDisabledReason,
-  });
-  const exportBulkPreviewChanges = () => {
-    if (bulkPreview.length === 0) return;
-    const exportedAt = new Date().toISOString();
-    const timestamp = formatDownloadTimestamp(exportedAt);
-    const endpointPart = sanitizeExportFilenamePart(
-      selectedEndpoint?.name ??
-        (selectedEndpointId ? `${scopeDisplayName.toLowerCase()}-${selectedEndpointId}` : scopeDisplayName.toLowerCase())
-    );
-    const operationPart = sanitizeExportFilenamePart(bulkOperation || "operation");
-
-    const payload = buildBulkPreviewExportPayload({
-      generatedAt: exportedAt,
-      items: bulkPreview,
-      operation: bulkOperation,
-      scopeKey: exportScopeKey,
-      scope: {
-        id: selectedEndpointId ?? null,
-        name: selectedEndpoint?.name ?? null,
-      },
-    });
-
-    triggerJsonDownload(
-      `${exportPrefix}-bulk-preview-${endpointPart}-${operationPart}-${timestamp}.json`,
-      payload,
-    );
-  };
-
   const renderTagList = (bucket: CephAdminBucket) => {
     const tooltipKey = getBucketOpsS3TagsTooltipKey(bucket);
     return (

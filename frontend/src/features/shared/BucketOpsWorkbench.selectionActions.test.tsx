@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   patchStorageOpsBucketUiTags: vi.fn(),
   noopAsync: vi.fn(async () => ({})),
   navigate: vi.fn(),
+  selectedEndpointId: 7,
 }));
 
 vi.mock("react-router-dom", async () => {
@@ -100,10 +101,13 @@ vi.mock("../../api/bucketUiTags", () => ({
 
 vi.mock("../cephAdmin/CephAdminEndpointContext", () => ({
   useCephAdminEndpoint: () => ({
-    selectedEndpointId: 7,
+    selectedEndpointId: mocks.selectedEndpointId,
     selectedEndpoint: {
-      id: 7,
-      name: "Archive",
+      id: mocks.selectedEndpointId,
+      name:
+        mocks.selectedEndpointId === 7
+          ? "Archive"
+          : `Endpoint ${mocks.selectedEndpointId}`,
       capabilities: { metrics: false, static_website: true, sns: true, sse: true },
       tags: [],
     },
@@ -158,14 +162,17 @@ vi.mock("./BucketSelectionActionsBar", () => ({
     onShowIndexCheckModal,
     selectionActionProgress,
     openBulkUpdateModal,
+    selectedCount,
   }: {
     exportSelectedBuckets: (format: "text" | "csv" | "json") => Promise<void> | void;
     onShowConfigBackupModal?: () => void;
     onShowIndexCheckModal?: () => void;
     selectionActionProgress?: { label: string; completed: number; total: number } | null;
     openBulkUpdateModal: () => void;
+    selectedCount: number;
   }) => (
     <div>
+      <span>Selected buckets: {selectedCount}</span>
       <button type="button" onClick={() => void exportSelectedBuckets("csv")}>
         Trigger CSV export
       </button>
@@ -278,6 +285,7 @@ describe("BucketOpsWorkbench selection actions", () => {
     });
     mocks.noopAsync.mockClear();
     mocks.navigate.mockReset();
+    mocks.selectedEndpointId = 7;
     window.localStorage.clear();
     window.sessionStorage.clear();
     Object.defineProperty(window.URL, "createObjectURL", {
@@ -360,6 +368,39 @@ describe("BucketOpsWorkbench selection actions", () => {
     });
 
     await waitFor(() => expect(screen.queryByText("Selecting filtered buckets · 200 / 250")).not.toBeInTheDocument());
+  });
+
+  it("clears the active selection when switching to another endpoint", async () => {
+    mocks.listCephAdminBuckets.mockImplementation((endpointId: number) =>
+      Promise.resolve({
+        items: [{ name: `bucket-${endpointId}`, owner: "owner-a" }],
+        total: 1,
+        page: 1,
+        page_size: 25,
+        has_next: false,
+        stats_available: true,
+        stats_warning: null,
+      }),
+    );
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <BucketOpsWorkbench mode="ceph-admin" shell={{ pageDescription: "Ceph buckets" }} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select bucket bucket-7" }));
+    await waitFor(() => expect(screen.getByText("Selected buckets: 1")).toBeInTheDocument());
+
+    mocks.selectedEndpointId = 8;
+    rerender(
+      <MemoryRouter>
+        <BucketOpsWorkbench mode="ceph-admin" shell={{ pageDescription: "Ceph buckets" }} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText("Selected buckets: 0")).toBeInTheDocument());
+    expect(await screen.findByRole("checkbox", { name: "Select bucket bucket-8" })).not.toBeChecked();
   });
 
   it("ignores a late listing failure after unmount aborts the request", async () => {
