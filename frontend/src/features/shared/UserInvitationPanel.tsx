@@ -5,8 +5,6 @@ import { SettingsItem, SettingsSection } from "../../components/settings/Setting
 import UiBadge from "../../components/ui/UiBadge";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import { uiMutedTextClass } from "../../components/ui/styles";
-import { WorkflowSection } from "../../components/WorkflowPage";
 import { intlLocale } from "../../i18n";
 import { formatLocalDateTime } from "../../utils/dateTime";
 import { useSharedI18n } from "./sharedI18n";
@@ -36,22 +34,21 @@ export function UserInvitationBadge({ invitation }: { invitation: UserInvitation
 }
 
 export default function UserInvitationPanel({
-  invitation, busy, onChange, presentation = "workflow",
+  invitation, busy, onChange,
 }: {
-  invitation: UserInvitation;
+  invitation?: UserInvitation | null;
   busy: boolean;
   onChange: (action: InvitationAction) => Promise<void>;
-  presentation?: "workflow" | "compact";
 }) {
   const { locale, text } = useSharedI18n();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
-  const actionable = invitation.state === "pending" || invitation.state === "expired" || invitation.state === "needs_resend";
-  const deliveryTone = invitation.delivery === "sent" ? "success"
-    : invitation.delivery === "sending" ? "info" : "warning";
-  const closedDate = invitation.state === "accepted" ? invitation.accepted_at
-    : invitation.state === "revoked" ? invitation.revoked_at
+  const actionable = invitation?.state === "pending" || invitation?.state === "expired" || invitation?.state === "needs_resend";
+  const deliveryTone = invitation?.delivery === "sent" ? "success"
+    : invitation?.delivery === "sending" ? "info" : "warning";
+  const closedDate = invitation?.state === "accepted" ? invitation.accepted_at
+    : invitation?.state === "revoked" ? invitation.revoked_at
     : null;
-  const actions = invitation.can_revoke ? (
+  const actions = invitation?.can_revoke ? (
     <div className="ui-wrap-row">
       <UiButton variant="secondary" disabled={busy || !invitation.can_resend} onClick={() => void onChange("resend")}>
         {text("Resend invitation")}
@@ -67,9 +64,9 @@ export default function UserInvitationPanel({
       </UiButton>
     </div>
   ) : null;
-  if (presentation === "compact") {
-    return (
-      <SettingsSection presentation="compact" title={text("Email invitation")}>
+  return (
+    <SettingsSection presentation="compact" title={text("Email invitation")}>
+      {invitation ? (
         <SettingsItem
           compact
           title={text(stateLabels[invitation.state])}
@@ -94,32 +91,8 @@ export default function UserInvitationPanel({
           }
           action={actions}
         />
-        {confirmationDialog}
-      </SettingsSection>
-    );
-  }
-  return (
-    <WorkflowSection title={text("Email invitation")}>
-      <div className="space-y-2">
-        <UserInvitationBadge invitation={invitation} />
-        {closedDate && (
-          <p className={uiMutedTextClass}>
-            {text(invitation.state === "accepted" ? "Accepted on {date}" : "Revoked on {date}", {
-              date: formatLocalDateTime(closedDate, intlLocale(locale)),
-            })}
-          </p>
-        )}
-        {actionable && (
-          <>
-            <p className={uiMutedTextClass}>
-              {text("Link expiry: {date}", { date: formatLocalDateTime(invitation.expires_at, intlLocale(locale)) })}
-            </p>
-            <UiInlineMessage tone={deliveryTone} role="status">{text(deliveryLabels[invitation.delivery])}</UiInlineMessage>
-          </>
-        )}
-        {actions}
-      </div>
+      ) : <p className="settings-description">{text("No email invitation for this account.")}</p>}
       {confirmationDialog}
-    </WorkflowSection>
+    </SettingsSection>
   );
 }

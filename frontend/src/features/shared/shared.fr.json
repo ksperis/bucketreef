@@ -1,5 +1,6 @@
 {
   "Email invitation": "Invitation par e-mail",
+  "No email invitation for this account.": "Aucune invitation par e-mail pour ce compte.",
   "Account setup": "Configuration du compte",
   "The recipient chooses their password from a link valid for 48 hours.": "Le destinataire choisit son mot de passe via un lien valable 48 heures.",
   "Send invitation": "Envoyer l’invitation",

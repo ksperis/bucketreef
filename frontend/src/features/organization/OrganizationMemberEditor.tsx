@@ -164,8 +164,7 @@ export default function OrganizationMemberEditor({ organization, current, initia
               {text("Re-enable")}
             </UiButton>}
           </WorkflowSection>
-          {member.invitation && <UserInvitationPanel presentation="compact" invitation={member.invitation}
-            busy={busy} onChange={changeInvitation} />}
+          <UserInvitationPanel invitation={member.invitation} busy={busy} onChange={changeInvitation} />
         </>}
         {tab === "groups" && <MemberGroups organizationId={organization.id} userId={member.id} />}
         {tab === "access" && <OrganizationPrincipalGrants organization={organization} principalKind="user"

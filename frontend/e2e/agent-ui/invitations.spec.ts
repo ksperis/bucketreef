@@ -174,7 +174,9 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
       await expect(delegatePage.getByText(relayAccepted)).toBeVisible();
       expect(await delegatePage.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
       const first = await receivedInvitation(request, memberEmail, organizationName);
-      await delegatePage.getByRole("button", { name: "Resend invitation", exact: true }).click();
+      const invitation = delegatePage.getByRole("tabpanel", { name: "Security" })
+        .getByRole("region", { name: "Email invitation" });
+      await invitation.getByRole("button", { name: "Resend invitation", exact: true }).click();
       const replacement = await receivedInvitation(request, memberEmail, organizationName, first.id);
       expect(first.link !== replacement.link, "Resending issues a fresh link").toBe(true);
       await delegatePage.getByRole("tab", { name: "Profile", exact: true }).click();
@@ -213,6 +215,10 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
       await expect(delegatePage.getByRole("tab", { name: "Profil", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(delegatePage.getByLabel("Email", { exact: true })).toHaveAttribute("readonly");
       await delegatePage.getByRole("tab", { name: "Sécurité", exact: true }).click();
+      const accepted = delegatePage.getByRole("tabpanel", { name: "Sécurité" })
+        .getByRole("region", { name: "Invitation par e-mail" });
+      await expect(accepted.getByText("Invitation acceptée", { exact: true })).toBeVisible();
+      await expect(accepted.getByRole("button", { name: "Renvoyer l’invitation" })).toHaveCount(0);
       await delegatePage.getByRole("button", { name: "Désactiver", exact: true }).click();
       await delegatePage.getByRole("dialog").getByRole("button", { name: "Désactiver", exact: true }).click();
       await delegatePage.getByRole("button", { name: "Réactiver", exact: true }).click();
@@ -244,11 +250,16 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
         expect((await request.put(chaos, { data: {} })).status()).toBe(200);
       }
 
-      await page.getByRole("button", { name: "Resend invitation", exact: true }).click();
-      await expect(page.getByText(relayAccepted)).toBeVisible();
+      await page.getByRole("button", { name: "Back to users", exact: true }).click();
+      await page.getByRole("row").filter({ hasText: failureEmail }).getByRole("button", { name: "Edit", exact: true }).click();
+      await page.getByRole("tab", { name: "Security", exact: true }).click();
+      const invitation = page.getByRole("tabpanel", { name: "Security" })
+        .getByRole("region", { name: "Email invitation" });
+      await invitation.getByRole("button", { name: "Resend invitation", exact: true }).click();
+      await expect(invitation.getByText(relayAccepted)).toBeVisible();
       expect((await findUiUser(page, failureEmail)).id).toBe(failedUserId);
       const { link } = await receivedInvitation(request, failureEmail);
-      await page.getByRole("button", { name: "Revoke invitation", exact: true }).click();
+      await invitation.getByRole("button", { name: "Revoke invitation", exact: true }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Revoke invitation", exact: true }).click();
       await expect(page.getByText("Invitation revoked", { exact: true }).filter({ visible: true })).toBeVisible();
       const anonymous = await desktop.newPage();

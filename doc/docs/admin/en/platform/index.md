@@ -270,11 +270,12 @@ link within **48 hours**. They then sign in normally, with the passkey policy
 configured for their role. **Local account** and **LDAP directory** remain
 available for other provisioning flows.
 
-Open the user's record to see the invitation status. **Resend invitation**
-replaces the previous link and starts a new 48-hour window. **Revoke invitation**
-permanently invalidates that invitation and leaves the account inactive. To
-block access after acceptance, disable the account using the usual user editor.
-Changing a pending user's email, role, or organization invalidates the old link.
+The **Email invitation** section is shown in **Security** for every UI user.
+For an open invitation, **Resend invitation** replaces the previous link and
+starts a new 48-hour window. **Revoke invitation** permanently invalidates that
+invitation and leaves the account inactive. To block access after acceptance,
+disable the account using the usual user editor. Changing a pending user's
+email, role, or organization invalidates the old link.
 
 If delivery fails or is unconfirmed, check [Email delivery](../operations/quota-monitoring.md#smtp-configuration)
 and resend from the existing record. An accepted SMTP message only confirms

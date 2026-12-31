@@ -48,12 +48,12 @@ tabs:
 
 - **Profile** edits the display name for an ordinary local member. An established
   sign-in address stays read-only.
-- **Security** shows account and invitation status. Disabling an active member
-  revokes their sessions and workspace access. A delegate can re-enable a local
-  member only when the latest member audit event proves that this organization
-  disabled the current version of the account. Older deactivations, provider
-  deactivations, organization administrators and federated identities stay under
-  provider control.
+- **Security** shows the account status and the **Email invitation** section.
+  Disabling an active member revokes their sessions and workspace access. A
+  delegate can re-enable a local member only when the latest member audit
+  event proves that this organization disabled the current version of the
+  account. Older deactivations, provider deactivations, organization
+  administrators and federated identities stay under provider control.
 - **Groups** lists the member’s organization groups and links to their editors.
 - **Resource access** shows direct and inherited Manager, Portal and Browser
   grants. Edit a direct grant here, or follow its group link to edit an
@@ -68,9 +68,10 @@ provider stays read-only. Deleting a group also removes its workspace grants.
 For an invited member, the account stays inactive until the recipient chooses
 their password using a single-use link valid for **48 hours**. While the
 invitation is open, correct a mistyped email address in **Profile** to replace
-the old link and send a new one to the corrected address. In **Security**, check
-delivery, resend a fresh link, or revoke the invitation. An inactive invitee
-cannot be re-enabled manually. Organization suspension blocks acceptance.
+the old link and send a new one to the corrected address. The **Email invitation**
+section in **Security** is visible for every member. Use it to check delivery,
+resend a fresh link, or revoke an open invitation. An inactive invitee cannot
+be re-enabled manually. Organization suspension blocks acceptance.
 Invitations use the platform's [SMTP relay](../operations/quota-monitoring.md#smtp-configuration);
 after a delivery failure, retry from the same member record.
 

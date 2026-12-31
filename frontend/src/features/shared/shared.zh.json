@@ -1,5 +1,6 @@
 {
   "Email invitation": "电子邮件邀请",
+  "No email invitation for this account.": "此账户没有电子邮件邀请。",
   "Account setup": "账户设置方式",
   "The recipient chooses their password from a link valid for 48 hours.": "收件人通过 48 小时内有效的链接设置密码。",
   "Send invitation": "发送邀请",

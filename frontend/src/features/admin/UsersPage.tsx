@@ -1134,14 +1134,11 @@ export default function UsersPage() {
 
             {editModalTab === "authentication" && (
               <Fragment key={editingUser.id}>
-                {editingUser.invitation && (
-                  <UserInvitationPanel
-                    invitation={editingUser.invitation}
-                    busy={busyId === editingUser.id || avatarBusy || authenticationBusy || editDirty}
-                    onChange={(action) => handleInvitationAction(editingUser, action)}
-                    presentation="compact"
-                  />
-                )}
+                <UserInvitationPanel
+                  invitation={editingUser.invitation}
+                  busy={busyId === editingUser.id || avatarBusy || authenticationBusy || editDirty}
+                  onChange={(action) => handleInvitationAction(editingUser, action)}
+                />
                 <UserAuthenticationPanel
                   userId={editingUser.id}
                   onBusyChange={setAuthenticationBusy}

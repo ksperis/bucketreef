@@ -1619,8 +1619,13 @@ describe("UsersPage modal tabs", () => {
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("region", { name: "Email invitation" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Security" }));
 
+    const invitation = within(screen.getByRole("tabpanel", { name: "Security" }))
+      .getByRole("region", { name: "Email invitation" });
+    expect(invitation).toHaveTextContent("No email invitation for this account.");
+    expect(within(invitation).queryByRole("button", { name: "Resend invitation" })).not.toBeInTheDocument();
     expect(screen.getByText("Authentication actions are applied immediately.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();

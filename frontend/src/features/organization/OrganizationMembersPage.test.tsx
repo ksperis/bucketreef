@@ -444,6 +444,10 @@ describe("OrganizationMembersPage", () => {
     const user = await openDetail();
 
     await user.click(screen.getByRole("tab", { name: "Security" }));
+    const invitation = within(screen.getByRole("tabpanel", { name: "Security" }))
+      .getByRole("region", { name: "Email invitation" });
+    expect(invitation).toHaveTextContent("No email invitation for this account.");
+    expect(within(invitation).queryByRole("button", { name: "Resend invitation" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Disable" }));
     const dialog = await screen.findByRole("dialog", { name: "Disable member" });
     await user.click(within(dialog).getByRole("button", { name: "Disable" }));
@@ -464,13 +468,16 @@ describe("OrganizationMembersPage", () => {
     });
     renderMembers();
     const user = await openDetail();
+    expect(screen.queryByRole("region", { name: "Email invitation" })).not.toBeInTheDocument();
     const email = screen.getByLabelText("Email");
     await user.clear(email);
     await user.type(email, "fixed@example.com");
     await user.click(screen.getByRole("button", { name: "Save and resend invitation" }));
 
-    expect(await screen.findByRole("button", { name: "Resend invitation" })).toBeEnabled();
-    expect(screen.getByText(/invitation email could not be sent/)).toBeVisible();
+    const security = await screen.findByRole("tabpanel", { name: "Security" });
+    const invitation = within(security).getByRole("region", { name: "Email invitation" });
+    expect(await within(invitation).findByText(/invitation email could not be sent/)).toBeVisible();
+    expect(within(invitation).getByRole("button", { name: "Resend invitation" })).toBeEnabled();
     expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/users/7", { email: "fixed@example.com" });
   });
 
