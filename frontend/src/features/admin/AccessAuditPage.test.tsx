@@ -63,6 +63,81 @@ describe("AccessAuditPage", () => {
     downloadAccessAuditCsvMock.mockResolvedValue(new Blob(["csv"]));
   });
 
+  it("sorts from the wide-screen toolbar and returns to the first page", async () => {
+    listAccessAuditMock.mockResolvedValue({ items: [row], total: 60, page: 1, page_size: 25, has_next: true });
+    render(
+      <MemoryRouter initialEntries={["/admin/access-audit"]}>
+        <AccessAuditPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Example User")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(listAccessAuditMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+
+    const fieldSelect = screen.getByLabelText("Sort by");
+    expect(fieldSelect).toHaveValue("user");
+    fireEvent.change(fieldSelect, { target: { value: "scope" } });
+    await waitFor(() => expect(listAccessAuditMock).toHaveBeenLastCalledWith(expect.objectContaining({
+      sort_by: "scope",
+      sort_dir: "asc",
+      page: 1,
+    })));
+
+    fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "desc" } });
+    await waitFor(() => expect(listAccessAuditMock).toHaveBeenLastCalledWith(expect.objectContaining({
+      sort_by: "scope",
+      sort_dir: "desc",
+      page: 1,
+    })));
+
+    // The export follows the same sort parameters as the list.
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await waitFor(() => expect(downloadAccessAuditCsvMock).toHaveBeenCalledWith(expect.objectContaining({
+      sort_by: "scope",
+      sort_dir: "desc",
+    })));
+  });
+
+  it("sorts from the mobile options sheet while keeping the filters", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)", media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      render(
+        <MemoryRouter initialEntries={["/admin/access-audit?scope=platform"]}>
+          <AccessAuditPage />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText("Example User")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Filters & sort/ }));
+      const sheet = await screen.findByRole("dialog", { name: "Filters & sort" });
+      expect(within(sheet).getByLabelText("Sort by")).toHaveValue("user");
+
+      fireEvent.change(within(sheet).getByLabelText("Sort by"), { target: { value: "target" } });
+      await waitFor(() => expect(listAccessAuditMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        sort_by: "target",
+        sort_dir: "asc",
+        scope: "platform",
+        page: 1,
+      })));
+      // Sorting from the sheet keeps the active scope filter applied.
+      expect(within(sheet).getByLabelText("Filter by scope")).toHaveValue("platform");
+
+      fireEvent.change(within(sheet).getByLabelText("Direction"), { target: { value: "desc" } });
+      await waitFor(() => expect(listAccessAuditMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        sort_by: "target",
+        sort_dir: "desc",
+        scope: "platform",
+      })));
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it("keeps effective access audit consultative", () => {
     render(<AccessAuditTable rows={[row]} status="ready" emptyMessage="Empty" />);
     expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();

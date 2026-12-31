@@ -20,13 +20,14 @@ import {
 import ListPageSection from "../../components/list/ListPageSection";
 import { ListActionButton } from "../../components/list/ListControls";
 import { resolveListTableStatus } from "../../components/list/listTableStatus";
+import TableSortControls from "../../components/list/TableSortControls";
 import PageShell from "../../components/PageShell";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError } from "../../utils/apiError";
 import { triggerBlobDownload } from "../../utils/download";
 import { parsePositiveInteger } from "../../utils/numbers";
-import AccessAuditTable from "./AccessAuditTable";
+import AccessAuditTable, { ACCESS_AUDIT_SORT_FIELDS } from "./AccessAuditTable";
 import { useAccessAuditI18n } from "./accessAuditMessage";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
 import useAdminPaginationState from "./useAdminPaginationState";
@@ -133,6 +134,12 @@ export default function AccessAuditPage() {
   const hasContextFilter = userId != null || groupId != null || targetId != null;
   const status = resolveListTableStatus({ loading, error, rowCount: rows.length });
   const hasActiveFilters = Boolean(query.search || query.scope || query.right || query.source || hasContextFilter);
+  // The mobile presentation sorts through the same fields, labels and
+  // transition as the table headers.
+  const sortColumns = useMemo(
+    () => ACCESS_AUDIT_SORT_FIELDS.map(({ field, labelKey }) => ({ field, label: text(labelKey) })),
+    [text],
+  );
   const contextLabel = useMemo(() => {
     const parts: string[] = [];
     if (userId != null) {
@@ -169,6 +176,12 @@ export default function AccessAuditPage() {
         variant="page"
         title={text("title")}
         countLabel={text(total === 1 ? "entryCount" : "entriesCount", { count: total })}
+        mobileSort={
+          <TableSortControls
+            columns={sortColumns}
+            sort={{ field: sortBy, direction: sortDir, onSort: handleSort }}
+          />
+        }
         search={<UiInput aria-label={text("searchAccess")} type="search" value={search}
           onChange={(event) => handleFilterChange(event.target.value)}
           placeholder={text("searchPlaceholder")} size="compact" fieldClassName="min-w-[220px] flex-1" />}

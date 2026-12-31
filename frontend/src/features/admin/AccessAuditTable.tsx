@@ -45,6 +45,17 @@ const blockedLabels: Record<string, Parameters<AccessAuditText>[0]> = {
   shared_connections_disabled: "sharedConnectionsDisabled",
 };
 
+// The mobile sort offers the same fields as the table headers, so both
+// presentations drive the same server-side sort transition.
+export const ACCESS_AUDIT_SORT_FIELDS: ReadonlyArray<{
+  field: AccessAuditSortBy;
+  labelKey: Parameters<AccessAuditText>[0];
+}> = [
+  { field: "user", labelKey: "uiUser" },
+  { field: "scope", labelKey: "scope" },
+  { field: "target", labelKey: "target" },
+];
+
 function PrincipalCell({ row }: { row: AccessAuditRow }) {
   const { text } = useAccessAuditI18n();
   return (
