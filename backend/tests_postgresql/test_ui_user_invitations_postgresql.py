@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 import sqlalchemy as sa
 from alembic import command
+from alembic.script import ScriptDirectory
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
@@ -24,7 +25,6 @@ from app.services.user_provisioning_service import UserProvisioningService
 
 
 _PREVIOUS = "0305_app_settings_revision"
-_CURRENT = "0306_canonical_user_emails"
 _PASSWORD = "disposable postgres invitation password"
 
 
@@ -100,10 +100,14 @@ def _accept(session, token):
 
 def test_postgresql_invitation_migration_preserves_existing_users(invitation_db):
     session, actor_id, engine = invitation_db
+    config = _alembic_config(engine.url.render_as_string(hide_password=False))
+    expected_head = ScriptDirectory.from_config(config).get_current_head()
     with session() as db:
         assert db.get(User, actor_id).hashed_password == "kept"
         assert db.get(UiUserInvitation, actor_id) is None
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == _CURRENT
+        # Pin the dynamic head: a stale constant silently lags behind new
+        # migrations while the fixture upgrades all the way to head.
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == expected_head
     columns = {column["name"]: column["type"] for column in sa.inspect(engine).get_columns("ui_user_invitations")}
     assert columns["expires_at"].timezone is True
     assert columns["send_deadline"].timezone is True
