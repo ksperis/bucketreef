@@ -8,7 +8,7 @@ import type {
 } from "./AdminRgwUserAccessAssociationsPanel";
 import type { AdminRgwUserAccessLink } from "./adminRgwUserAccessAssociationModel";
 import AdminPrincipalIdentity from "./AdminPrincipalIdentity";
-import AdminUnifiedAssociations from "./AdminUnifiedAssociations";
+import WorkspaceAccessTable from "../shared/WorkspaceAccessTable";
 import { useAdminI18n } from "./adminI18n";
 import { buildRgwUserAssociationRows } from "./AdminRgwUserAssociationRows";
 
@@ -84,7 +84,7 @@ export default function AdminRgwUserUiAccess<
 
   const rows = [...userRows, ...groupRows];
   return (
-    <AdminUnifiedAssociations
+    <WorkspaceAccessTable
       title={text("User access")}
       rows={rows}
       resourceLabel={text("Principal")}

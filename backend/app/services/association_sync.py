@@ -65,15 +65,17 @@ def sync_simple_association_links(
     owner_id: int,
     target_column: InstrumentedAttribute[int],
     desired_ids: Iterable[int],
+    within_ids: set[int] | None = None,
 ) -> set[int]:
-    """Synchronize a plain many-to-many link table and return changed target IDs."""
+    """Synchronize a plain many-to-many link table, optionally restricted to particular targets."""
 
     desired_id_set = {int(target_id) for target_id in desired_ids}
+    statement = select(target_column).where(owner_column == owner_id)
+    if within_ids is not None:
+        desired_id_set &= within_ids
+        statement = statement.where(target_column.in_(within_ids))
     existing_ids = {
-        int(target_id)
-        for target_id in db.scalars(
-            select(target_column).where(owner_column == owner_id)
-        ).all()
+        int(target_id) for target_id in db.scalars(statement)
     }
     removed_ids = existing_ids - desired_id_set
     added_ids = desired_id_set - existing_ids

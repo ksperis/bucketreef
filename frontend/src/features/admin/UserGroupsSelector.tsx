@@ -4,8 +4,7 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 import type { UiGroupSummary } from "../../api/groups";
-import AdminSimpleIdAssociationsPanel from "./AdminSimpleIdAssociationsPanel";
-import { useUserI18n } from "./userMessage";
+import UiUserGroupsPanel from "../shared/UiUserGroupsPanel";
 
 type UserGroupsSelectorProps = {
   groups: UiGroupSummary[];
@@ -46,12 +45,11 @@ export default function UserGroupsSelector({
   setSelections,
   pagination,
 }: UserGroupsSelectorProps) {
-  const { text } = useUserI18n();
   const groupById = new Map(groups.map((group) => [group.id, group]));
   const available = visibleGroups.map((group) => ({ id: group.id, label: group.name }));
 
   return (
-    <AdminSimpleIdAssociationsPanel
+    <UiUserGroupsPanel
       state={{
         selected: selectedIds,
         setSelected: setSelectedIds,
@@ -76,22 +74,7 @@ export default function UserGroupsSelector({
         pagination,
       }}
       maxVisibleOptions={maxVisibleOptions}
-      primaryLabel={text("group")}
-      actionsLabel={text("actions")}
-      removeLabel={text("remove")}
-      loadingMessage={text("loadingGroups")}
-      emptyMessage={text("noLinkedGroups")}
-      pickerTitle={text("addUiGroups")}
-      searchHint={text("searchByName")}
-      fallbackLabel={(id) => text("groupById", { id })}
-      searchAriaLabel={text("searchUiGroups")}
-      pickerEmptyMessage={text(groupsLoaded ? "noUiGroupsAvailable" : "noResults")}
-      normalizeSelection={(ids) => [...new Set(ids)].sort((left, right) => left - right)}
-      section={{
-        title: text("linkedUiGroups"),
-        countLabel: text("linkedCount", { count: selectedIds.length }),
-        actionLabel: text(showPanel ? "close" : "addUiGroups"),
-      }}
+      groupsLoaded={groupsLoaded}
     />
   );
 }

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, null, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_enums import ALLOCATION_PENDING_STATES, UserRole
@@ -21,9 +21,10 @@ from app.db import (
 from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.organization import (
     DelegatedAccountGrant, DelegatedGroupListingRequest, DelegatedGroupWrite, DelegatedMemberCreate,
-    DelegatedMemberInvite, DelegatedMemberListingRequest, DelegatedMemberUpdate, DelegatedOrganizationDetail,
-    DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind, OrganizationGroup, OrganizationMember,
-    OrganizationMemberGrant, OrganizationPrincipal, OrganizationPrincipalKind, OrganizationResource,
+    DelegatedMemberGroupsUpdate, DelegatedMemberInvite, DelegatedMemberListingRequest, DelegatedMemberUpdate,
+    DelegatedOrganizationDetail, DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind,
+    OrganizationGroup, OrganizationMember, OrganizationMemberGrant, OrganizationMemberGroup,
+    OrganizationPrincipal, OrganizationPrincipalKind, OrganizationResource,
     OrganizationResourceGrant, OrganizationSummary, OrganizationWorkspaceGrant,
     PaginatedDelegatedGroupsResponse, PaginatedDelegatedMembersResponse, StorageAllocationSummary,
 )
@@ -46,6 +47,7 @@ from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_allocation_queries import allocation_resource_summary, get_allocation_summary, list_allocation_summaries
 from app.services.ui_groups_service import UiGroupsService
 from app.services.asset_service import AssetService
+from app.services.user_associations_service import UserAssociationsService
 from app.services.user_update_service import UserUpdateService
 from app.services.user_provisioning_service import UserProvisioningService
 from app.services.user_invitation_service import UserInvitationService
@@ -71,6 +73,26 @@ _MEMBER_ROLES = (UserRole.UI_USER, UserRole.UI_NONE)
 
 def _protected_grant(row) -> bool:
     return bool(row and (row.allow_manager_browser_data_access or row.browser_mode in _PROTECTED_BROWSERS))
+
+
+def _can_receive_workspace_grants(user: User) -> bool:
+    return user.is_active and user.role == UserRole.UI_USER
+
+
+def _protected_group_membership():
+    return or_(
+        select(UiGroupOrganizationAdminGrant.group_id).where(
+            UiGroupOrganizationAdminGrant.group_id == UiGroup.id,
+        ).exists(),
+        select(UiGroupS3Account.id).where(UiGroupS3Account.group_id == UiGroup.id, or_(
+            UiGroupS3Account.allow_manager_browser_data_access.is_(True),
+            UiGroupS3Account.browser_mode == "account_root",
+        )).exists(),
+        select(UiGroupS3User.id).where(UiGroupS3User.group_id == UiGroup.id, or_(
+            UiGroupS3User.allow_manager_browser_data_access.is_(True),
+            UiGroupS3User.browser_mode == "shared_key",
+        )).exists(),
+    )
 
 
 def _workspace_grant_fields(row) -> dict:
@@ -191,13 +213,13 @@ class OrganizationDelegationService:
         user = self._principal(organization_id, "user", user_id)
         return self._members_out(organization, [user])[0]
 
-    def member_groups(self, organization_id: int, user_id: int) -> list[OrganizationPrincipal]:
+    def member_groups(self, organization_id: int, user_id: int) -> list[OrganizationMemberGroup]:
         self.organization(organization_id)
         self._principal(organization_id, "user", user_id)
         return [
-            OrganizationPrincipal(id=group_id, name=name)
-            for group_id, name in self.db.execute(
-                select(UiGroup.id, UiGroup.name)
+            OrganizationMemberGroup(id=group_id, name=name, membership_editable=not protected)
+            for group_id, name, protected in self.db.execute(
+                select(UiGroup.id, UiGroup.name, _protected_group_membership().label("protected"))
                 .join(UserUiGroup, UserUiGroup.group_id == UiGroup.id)
                 .join(User, User.id == UserUiGroup.user_id)
                 .where(
@@ -208,6 +230,52 @@ class OrganizationDelegationService:
             )
         ]
 
+    def update_member_groups(
+        self, organization_id: int, user_id: int, payload: DelegatedMemberGroupsUpdate,
+    ) -> None:
+        """Apply a delta against one member; leave all other associations in place."""
+        acquire_portal_role_write_transaction(self.db)
+        self.organization(organization_id, locked=True)
+        user = self._principal(organization_id, "user", user_id, locked=True)
+        add_ids = set(payload.add_group_ids)
+        remove_ids = set(payload.remove_group_ids)
+        group_ids = add_ids | remove_ids
+        if not group_ids:
+            self.db.commit()
+            return
+        groups = self.db.scalars(
+            select(UiGroup.id)
+            .where(UiGroup.id.in_(group_ids), UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None))
+            .order_by(UiGroup.id)
+            .with_for_update(of=UiGroup)
+        ).all()
+        if len(groups) != len(group_ids):
+            raise ResourceNotFoundError("UI group not found.")
+        if self._protected_group_ids(groups):
+            raise ResourceConflictError("The provider manages membership of this group.")
+
+        associations = UserAssociationsService(self.db)
+        account_ids = associations.group_account_ids(group_ids)
+        before_roles = capture_effective_portal_roles(self.db, user_ids=[user_id], account_ids=account_ids)
+        before_keys = capture_personal_keys(self.db, owner_ids=[user_id])
+        changed = associations.set_group_links(user, sorted(add_ids), within_group_ids=group_ids)
+        if not changed:
+            self.db.commit()
+            return
+        self.db.flush()
+        retire = stage_personal_key_revocations(self.db, before_keys)
+        AuditService(self.db).record_action(
+            user=self._actor(), scope="organization", action="organization_member_groups_update",
+            entity_type="ui_user", entity_id=str(user_id), organization_id=organization_id,
+            metadata={
+                "organization_id": organization_id, "principal_kind": "user", "principal_id": user_id,
+                "added_group_ids": sorted(changed & add_ids), "removed_group_ids": sorted(changed & remove_ids),
+            },
+            commit=False,
+        )
+        commit_portal_role_changes(self.db, before=before_roles, user_ids=[user_id], account_ids=account_ids)
+        PersonalKeyService(self.db).finish(retire)
+
     def groups(
         self, organization_id: int, request: DelegatedGroupListingRequest,
     ) -> PaginatedDelegatedGroupsResponse:
@@ -216,6 +284,12 @@ class OrganizationDelegationService:
         statement = select(UiGroup).where(
             UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None),
         )
+        if request.available_for_member_id is not None:
+            self._principal(organization_id, "user", request.available_for_member_id)
+            existing = select(UserUiGroup.id).where(
+                UserUiGroup.user_id == request.available_for_member_id, UserUiGroup.group_id == UiGroup.id,
+            )
+            statement = statement.where(~_protected_group_membership(), ~existing.exists())
         search = (request.search or "").strip()
         if search:
             statement = statement.where(or_(
@@ -262,9 +336,12 @@ class OrganizationDelegationService:
             raise ResourceNotFoundError("Allocation operation not found.")
         return operation
 
-    def _principal(self, organization_id: int, kind: OrganizationPrincipalKind, principal_id: int):
+    def _principal(self, organization_id: int, kind: OrganizationPrincipalKind, principal_id: int, *, locked: bool = False):
         model = User if kind == "user" else UiGroup
-        row = self.db.get(model, principal_id, populate_existing=True)
+        row = self.db.get(
+            model, principal_id, populate_existing=True,
+            with_for_update={"key_share": True} if locked else None,
+        )
         if row is None or row.organization_id != organization_id or (kind == "group" and row.system_key is not None):
             raise ResourceNotFoundError("UI principal not found.")
         return row
@@ -319,20 +396,7 @@ class OrganizationDelegationService:
         """Batch form of the provider-protection check for one or more groups."""
         if not group_ids:
             return set()
-        admin_grant = select(UiGroupOrganizationAdminGrant.group_id).where(
-            UiGroupOrganizationAdminGrant.group_id == UiGroup.id,
-        )
-        return set(self.db.scalars(select(UiGroup.id).where(UiGroup.id.in_(group_ids)).where(or_(
-            admin_grant.exists(),
-            select(UiGroupS3Account.id).where(UiGroupS3Account.group_id == UiGroup.id, or_(
-                UiGroupS3Account.allow_manager_browser_data_access.is_(True),
-                UiGroupS3Account.browser_mode == "account_root",
-            )).exists(),
-            select(UiGroupS3User.id).where(UiGroupS3User.group_id == UiGroup.id, or_(
-                UiGroupS3User.allow_manager_browser_data_access.is_(True),
-                UiGroupS3User.browser_mode == "shared_key",
-            )).exists(),
-        ))).all())
+        return set(self.db.scalars(select(UiGroup.id).where(UiGroup.id.in_(group_ids), _protected_group_membership())))
 
     def _group_member_id_map(self, group_ids: Sequence[int], organization_id: int) -> dict[int, list[int]]:
         """Batch form of the per-group membership read, ordered by user id."""
@@ -541,7 +605,7 @@ class OrganizationDelegationService:
                 can_disable=user.is_active and user.id in manageable_ids,
                 can_update=user.id in editable_ids,
                 can_enable=user.id in enable_ids,
-                can_receive_grants=user.is_active and user.role == UserRole.UI_USER,
+                can_receive_grants=_can_receive_workspace_grants(user),
                 invitation=invitation,
             ))
         return members
@@ -669,21 +733,31 @@ class OrganizationDelegationService:
         )
         return self.member(organization_id, user_id)
 
-    def grants(self, organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int):
+    def grants(
+        self, organization_id: int, allocation_id: int, kind: NativeResourceKind, resource_id: int,
+    ) -> list[OrganizationWorkspaceGrant]:
         self.allocation(organization_id, allocation_id)
         self.resource(organization_id, allocation_id, kind, resource_id)
-        grants = []
+        grants: list[OrganizationWorkspaceGrant] = []
         for principal_kind, principal_model in (("user", User), ("group", UiGroup)):
             model, target_key, owner_key = _LINKS[(kind, principal_kind)]
             owner = getattr(model, owner_key)
-            statement = select(model).join(principal_model, principal_model.id == owner).where(
+            fields = (
+                (User.full_name, User.email, User.is_active, User.role)
+                if principal_kind == "user" else (UiGroup.name,)
+            )
+            statement = select(model, principal_model).options(load_only(*fields, raiseload=True)).join(
+                principal_model, principal_model.id == owner,
+            ).where(
                 getattr(model, target_key) == resource_id, principal_model.organization_id == organization_id,
             ).order_by(owner)
             if principal_kind == "group":
                 statement = statement.where(UiGroup.system_key.is_(None))
-            for row in self.db.scalars(statement):
+            for row, principal in self.db.execute(statement):
                 grants.append(OrganizationWorkspaceGrant(
                     principal_kind=principal_kind, principal_id=getattr(row, owner_key),
+                    principal_name=(principal.full_name or principal.email) if isinstance(principal, User) else principal.name,
+                    can_receive_grants=_can_receive_workspace_grants(principal) if isinstance(principal, User) else True,
                     **_workspace_grant_fields(row),
                 ))
         return grants
@@ -775,7 +849,7 @@ class OrganizationDelegationService:
         if payload.browser_mode == "portal" and not general.portal_enabled:
             raise ResourceConflictError("Portal is disabled.")
         access_present = any(payload.model_dump().values())
-        if isinstance(principal, User) and access_present and (principal.role != UserRole.UI_USER or not principal.is_active):
+        if isinstance(principal, User) and access_present and not _can_receive_workspace_grants(principal):
             raise ResourceConflictError("Only active UI users can receive delegated workspace access.")
         user_ids = (
             [principal_id]

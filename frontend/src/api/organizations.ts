@@ -73,6 +73,7 @@ export type OrganizationGroup = OrganizationPrincipal & {
   members: OrganizationPrincipal[];
   membership_editable: boolean;
 };
+export type OrganizationMemberGroup = OrganizationPrincipal & { membership_editable: boolean };
 export type DelegatedOrganization = OrganizationSummary & {
   allocations: StorageAllocation[];
   user_count: number;
@@ -93,6 +94,8 @@ export type OrganizationGrantAccess = {
 export type DelegatedWorkspaceGrant = OrganizationGrantAccess & {
   principal_kind: PrincipalKind;
   principal_id: number;
+  principal_name: string;
+  can_receive_grants: boolean;
 };
 
 export type OrganizationResourceGrant = OrganizationGrantAccess & {
@@ -221,8 +224,15 @@ export async function getDelegatedOrganizationMember(
 
 export async function listOrganizationMemberGroups(
   id: number, userId: number, signal: AbortSignal,
-): Promise<OrganizationPrincipal[]> {
-  return (await client.get<OrganizationPrincipal[]>(`${organizationPath(id)}/users/${userId}/groups`, { signal })).data;
+): Promise<OrganizationMemberGroup[]> {
+  return (await client.get<OrganizationMemberGroup[]>(`${organizationPath(id)}/users/${userId}/groups`, { signal })).data;
+}
+
+export async function updateOrganizationMemberGroups(
+  id: number, userId: number, changes: { add_group_ids: number[]; remove_group_ids: number[] },
+): Promise<OrganizationMemberGroup[]> {
+  const { data } = await client.patch<OrganizationMemberGroup[]>(`${organizationPath(id)}/users/${userId}/groups`, changes);
+  return data;
 }
 
 export async function getDelegatedOrganizationGroup(
@@ -233,7 +243,7 @@ export async function getDelegatedOrganizationGroup(
 
 export async function listDelegatedOrganizationGroups(
   id: number,
-  params?: { page?: number; page_size?: number; search?: string },
+  params?: { page?: number; page_size?: number; search?: string; available_for_member_id?: number },
   signal?: AbortSignal,
 ): Promise<PaginatedResponse<OrganizationGroup>> {
   return (await client.get<PaginatedResponse<OrganizationGroup>>(`${organizationPath(id)}/groups`, { params, signal })).data;
@@ -290,6 +300,12 @@ export async function listOrganizationGroupGrants(
   id: number, groupId: number, signal: AbortSignal,
 ): Promise<OrganizationResourceGrant[]> {
   return (await client.get<OrganizationResourceGrant[]>(`${organizationPath(id)}/groups/${groupId}/grants`, { signal })).data;
+}
+
+export async function listOrganizationResourceGrants(
+  resourcePath: string, signal: AbortSignal,
+): Promise<DelegatedWorkspaceGrant[]> {
+  return (await client.get<DelegatedWorkspaceGrant[]>(`${resourcePath}/grants`, { signal })).data;
 }
 
 export async function setOrganizationResourceGrant(

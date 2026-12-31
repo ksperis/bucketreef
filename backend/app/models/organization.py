@@ -170,6 +170,10 @@ class OrganizationGroup(OrganizationPrincipal):
     membership_editable: bool
 
 
+class OrganizationMemberGroup(OrganizationPrincipal):
+    membership_editable: bool
+
+
 class OrganizationActionConfirmation(ApiModel):
     confirmed: Literal[True]
 
@@ -193,6 +197,8 @@ class DelegatedMemberListingRequest(AdminSortableListingRequest):
 class DelegatedGroupListingRequest(AdminPaginatedListingRequest):
     """Pagination and search controls for the delegated group inventory."""
 
+    available_for_member_id: Annotated[int, Field(gt=0)] | None = None
+
 
 class PaginatedDelegatedMembersResponse(PaginatedResponse):
     items: list[OrganizationMember]
@@ -206,6 +212,17 @@ class DelegatedGroupWrite(ApiModel):
     name: OrganizationName
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
     user_ids: list[Annotated[int, Field(gt=0)]] | None = None
+
+
+class DelegatedMemberGroupsUpdate(ApiModel):
+    add_group_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=list)
+    remove_group_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> Self:
+        if set(self.add_group_ids).intersection(self.remove_group_ids):
+            raise ValueError("A group cannot be added and removed in the same update.")
+        return self
 
 
 class DelegatedMemberIdentity(ApiModel):
@@ -255,6 +272,8 @@ class OrganizationGrantAccess(ApiModel):
 class OrganizationWorkspaceGrant(OrganizationGrantAccess):
     principal_kind: OrganizationPrincipalKind
     principal_id: int
+    principal_name: str
+    can_receive_grants: bool
 
 
 class OrganizationResourceGrant(OrganizationGrantAccess):

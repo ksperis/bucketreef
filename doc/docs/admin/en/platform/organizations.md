@@ -54,7 +54,10 @@ tabs:
   event proves that this organization disabled the current version of the
   account. Older deactivations, provider deactivations, organization
   administrators and federated identities stay under provider control.
-- **Groups** lists the member’s organization groups and links to their editors.
+- **Groups** edits the member's organization membership: **Add UI groups**
+  offers the editable groups the member does not belong to yet, linked rows
+  open their editors, and **Save** applies one membership delta. Membership of
+  a group managed by the provider stays read-only.
 - **Resource access** shows direct and inherited Manager, Portal and Browser
   grants. Edit a direct grant here, or follow its group link to edit an
   inherited grant at the source. Provider-managed grants are read-only.
@@ -108,10 +111,12 @@ identities, modify the members of
 delegation groups, grant shared credentials, or delete RGW data.
 Reconciliation remains a provider operation. An explicit workspace grant is
 required to use storage.
-To grant one, open **User access** on an Account or User, select the
-organization member or group, and save the Manager, Portal or Browser grant
-appropriate to the resource. The recipient then opens that workspace and
-selects the native context there.
+To grant one, open **User access** on an Account or User, use **Add UI users**
+or **Add UI groups** to pick the recipient, then save the Manager, Portal or
+Browser grant appropriate to the resource on its row. The **Resource access**
+tab of a member or group shows the same table from the other side and edits
+the grants it receives on allocated RGW identities. The recipient then opens
+that workspace and selects the native context there.
 
 ## Reporting, alerts and activity
 

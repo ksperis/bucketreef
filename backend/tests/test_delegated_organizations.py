@@ -303,7 +303,7 @@ def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db
     assert user_inherited["provider_managed"] is True
     member_groups = f"/api/organizations/{a.id}/users/{member.id}/groups"
     assert client.get(member_groups, headers=headers).json() == [
-        {"id": protected_group.id, "name": protected_group.name},
+        {"id": protected_group.id, "name": protected_group.name, "membership_editable": False},
     ]
     # Forged or out-of-scope principals and non-delegated organizations are refused.
     assert client.get(f"/api/organizations/{a.id}/users/{other.id}/grants", headers=headers).status_code == 404
@@ -314,6 +314,72 @@ def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db
         and "rgw_secret_key" not in statement
         for statement in select_statements
     )
+
+
+def test_delegate_updates_member_group_membership_with_a_delta(client, db_session, orgs):
+    (a, b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user,
+     delegate, _provider, member, _other, admin_group, protected_group) = orgs
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    member_groups = f"{base}/users/{member.id}/groups"
+    analysts = UiGroup(name="Research analysts", organization_id=a.id)
+    readers = UiGroup(name="Research readers", organization_id=a.id)
+    archivists = UiGroup(name="Research archivists", organization_id=a.id)
+    foreign_group = UiGroup(name="Foreign group", organization_id=b.id)
+    db_session.add_all([analysts, readers, archivists, foreign_group])
+    db_session.flush()
+    # The member already belongs to one editable group; deltas must keep it.
+    db_session.add(UserUiGroup(user_id=member.id, group_id=readers.id))
+    db_session.commit()
+    # A sensitive mutation without the CSRF/origin headers is refused.
+    assert client.patch(member_groups, json={"add_group_ids": [analysts.id]}).status_code == 403
+    # An empty delta is a no-op that still answers with the current membership.
+    assert client.patch(member_groups, headers=headers, json={}).status_code == 200
+    assert client.patch(member_groups, headers=headers, json={
+        "add_group_ids": [analysts.id], "remove_group_ids": [analysts.id],
+    }).status_code == 422
+    # Foreign and protected groups can never receive the member.
+    assert client.patch(member_groups, headers=headers, json={"add_group_ids": [foreign_group.id]}).status_code == 404
+    for protected in (admin_group, protected_group):
+        assert client.patch(
+            member_groups, headers=headers, json={"add_group_ids": [protected.id]},
+        ).status_code == 409
+        assert client.patch(
+            member_groups, headers=headers, json={"remove_group_ids": [protected.id]},
+        ).status_code == 409
+    # The first delta adds a group and leaves the existing membership untouched.
+    response = client.patch(member_groups, headers=headers, json={"add_group_ids": [analysts.id]})
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        {"id": analysts.id, "name": "Research analysts", "membership_editable": True},
+        {"id": readers.id, "name": "Research readers", "membership_editable": True},
+    ]
+    logs = db_session.scalars(select(AuditLog).where(
+        AuditLog.action == "organization_member_groups_update")).all()
+    assert [log.user_id for log in logs] == [delegate.id]
+    assert logs[0].organization_id == a.id and logs[0].status == "success"
+    assert logs[0].audit_metadata["added_group_ids"] == [analysts.id]
+    assert logs[0].audit_metadata["removed_group_ids"] == []
+    # A second delta swaps the membership in one shot and audits both directions.
+    response = client.patch(member_groups, headers=headers, json={
+        "add_group_ids": [archivists.id], "remove_group_ids": [analysts.id],
+    })
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        {"id": archivists.id, "name": "Research archivists", "membership_editable": True},
+        {"id": readers.id, "name": "Research readers", "membership_editable": True},
+    ]
+    links = db_session.scalars(select(UserUiGroup).where(UserUiGroup.user_id == member.id)).all()
+    assert {link.group_id for link in links} == {readers.id, archivists.id}
+    logs = db_session.scalars(select(AuditLog).where(
+        AuditLog.action == "organization_member_groups_update")).all()
+    assert [log.audit_metadata["added_group_ids"] for log in logs] == [[analysts.id], [archivists.id]]
+    assert [log.audit_metadata["removed_group_ids"] for log in logs] == [[], [analysts.id]]
+    # The picker inventory exposes only editable groups the member does not belong to yet.
+    available = client.get(f"{base}/groups", headers=headers, params={
+        "available_for_member_id": member.id, "page_size": 50,
+    }).json()
+    assert {item["id"] for item in available["items"]} == {analysts.id}
 
 
 def test_delegate_creates_local_member_with_fixed_role(client, db_session, orgs):

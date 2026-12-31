@@ -91,16 +91,15 @@ class UserAssociationsService:
             affected_group_ids = existing_group_ids | {
                 int(group_id) for group_id in payload.group_ids
             }
-            if affected_group_ids:
-                account_ids.update(
-                    int(account_id)
-                    for account_id in self.db.scalars(
-                        select(UiGroupS3Account.account_id).where(
-                            UiGroupS3Account.group_id.in_(affected_group_ids)
-                        )
-                    ).all()
-                )
+            account_ids.update(self.group_account_ids(affected_group_ids))
         return sorted(account_ids)
+
+    def group_account_ids(self, group_ids: set[int]) -> set[int]:
+        if not group_ids:
+            return set()
+        return set(self.db.scalars(
+            select(UiGroupS3Account.account_id).where(UiGroupS3Account.group_id.in_(group_ids)).distinct()
+        ))
 
     def set_account_links(
         self,
@@ -263,7 +262,9 @@ class UserAssociationsService:
     ) -> None:
         sync_openstack_cloud_links(self.db, user, target_ids)
 
-    def set_group_links(self, user: User, target_ids: list[int]) -> None:
+    def set_group_links(
+        self, user: User, target_ids: list[int], *, within_group_ids: set[int] | None = None,
+    ) -> set[int]:
         cleaned_ids = {
             int(group_id)
             for group_id in target_ids
@@ -280,6 +281,7 @@ class UserAssociationsService:
             owner_id=user.id,
             target_column=UserUiGroup.group_id,
             desired_ids=cleaned_ids,
+            within_ids=within_group_ids,
         )
         affected_cloud_ids = {
             int(cloud_id)
@@ -296,6 +298,7 @@ class UserAssociationsService:
                 {int(user.id)},
                 affected_cloud_ids,
             )
+        return changed_group_ids
 
     def groups_grant_ceph_admin(
         self,

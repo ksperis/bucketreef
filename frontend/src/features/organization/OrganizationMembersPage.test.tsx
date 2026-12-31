@@ -15,10 +15,12 @@ const mocks = vi.hoisted(() => ({
   getDelegatedOrganization: vi.fn(),
   listDelegatedOrganizationMembers: vi.fn(),
   getDelegatedOrganizationMember: vi.fn(),
+  listDelegatedOrganizationGroups: vi.fn(),
   listOrganizationMemberGroups: vi.fn(),
   listOrganizationMemberGrants: vi.fn(),
   clientPost: vi.fn(),
   clientPut: vi.fn(),
+  clientPatch: vi.fn(),
   cancelStepUp: false,
   stepUpAttempts: 0,
 }));
@@ -30,12 +32,13 @@ vi.mock("../../api/organizations", async (importOriginal) => ({
   organizationPath: (id: number) => `/organizations/${id}`,
   listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
   getDelegatedOrganizationMember: mocks.getDelegatedOrganizationMember,
+  listDelegatedOrganizationGroups: mocks.listDelegatedOrganizationGroups,
   listOrganizationMemberGroups: mocks.listOrganizationMemberGroups,
   listOrganizationMemberGrants: mocks.listOrganizationMemberGrants,
 }));
 
 vi.mock("../../api/client", () => ({
-  default: { post: mocks.clientPost, put: mocks.clientPut },
+  default: { post: mocks.clientPost, put: mocks.clientPut, patch: mocks.clientPatch },
   isApiError: (error: unknown) => Boolean((error as { response?: { status?: number } })?.response),
 }));
 
@@ -163,9 +166,16 @@ describe("OrganizationMembersPage", () => {
     mocks.listDelegatedOrganizationMembers.mockImplementation((_id: number, params?: Record<string, unknown>) =>
       Promise.resolve(membersResponse(params)));
     mocks.getDelegatedOrganizationMember.mockImplementation((_id: number, userId: number) => memberResponse(userId));
-    mocks.listOrganizationMemberGroups.mockImplementation(() => Promise.resolve([{ id: 9, name: "Lab group" }]));
+    mocks.listOrganizationMemberGroups.mockImplementation(() => Promise.resolve([
+      { id: 9, name: "Lab group", membership_editable: true },
+    ]));
+    mocks.listDelegatedOrganizationGroups.mockImplementation(() => Promise.resolve({
+      items: [{ id: 9, name: "Lab group" }, { id: 11, name: "Lab analysts" }],
+      total: 2, page: 1, page_size: 25, has_next: false,
+    }));
     mocks.listOrganizationMemberGrants.mockImplementation(() => Promise.resolve([directGrant, inheritedGrant]));
     mocks.clientPost.mockImplementation(() => Promise.resolve({ data: member({ id: 8 }) }));
+    mocks.clientPatch.mockImplementation(() => Promise.resolve({ data: [] }));
   });
 
   afterEach(() => {
@@ -329,12 +339,12 @@ describe("OrganizationMembersPage", () => {
     expect(screen.getByLabelText("Email")).toHaveValue("lab.member@example.com");
     expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
     await user.click(screen.getByRole("tab", { name: "Resource access" }));
-    expect(screen.getByText("Received grants")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Received grants" })).toBeVisible();
     expect(await screen.findByText(/Lab account/)).toBeVisible();
     expect(screen.getByText(/Account administrator/)).toBeVisible();
     expect(screen.getByText(/Direct/)).toBeVisible();
     expect(screen.getByText(/Lab rgw user/)).toBeVisible();
-    expect(screen.getByText(/RGW user/)).toBeVisible();
+    expect(screen.getByText("RGW user")).toBeVisible();
     expect(screen.getByText(/Portal manager/)).toBeVisible();
     expect(screen.getByText(/Shared key access/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Via Lab group" })).toHaveAttribute(
@@ -502,5 +512,24 @@ describe("OrganizationMembersPage", () => {
     const user = await openDetail();
     await user.click(screen.getByRole("tab", { name: "Groups" }));
     expect(await screen.findByRole("link", { name: "Lab group" })).toHaveAttribute("href", "/organization/1/groups?group=9");
+  });
+
+  it("saves member group membership deltas through the delegated endpoint", async () => {
+    renderMembers();
+    const user = await openDetail();
+    await user.click(screen.getByRole("tab", { name: "Groups" }));
+    await user.click(await screen.findByRole("button", { name: "Add UI groups" }));
+    // Already-linked groups stay out of the picker; only the fresh one is offered.
+    expect(screen.getByRole("checkbox", { name: "Lab analysts" })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Lab group" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Lab analysts" }));
+    await user.click(screen.getByRole("button", { name: "Add selected" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(mocks.clientPatch).toHaveBeenCalledWith("/organizations/1/users/7/groups", {
+        add_group_ids: [11], remove_group_ids: [],
+      });
+    });
   });
 });

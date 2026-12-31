@@ -81,7 +81,8 @@ const organization: DelegatedOrganization = {
 
 function workspaceGrant(overrides: Partial<DelegatedWorkspaceGrant> = {}): DelegatedWorkspaceGrant {
   return {
-    principal_kind: "user", principal_id: 9, manager_role: null, manager_access: false,
+    principal_kind: "user", principal_id: 9, principal_name: "Lab user", can_receive_grants: true,
+    manager_role: null, manager_access: false,
     portal_role: null, browser_mode: null, provider_managed: false, ...overrides,
   };
 }
@@ -241,14 +242,21 @@ describe("OrganizationResourceEditor", () => {
     expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  /** Opens the delegated principal picker and stages one member as an unsaved grant row. */
+  async function addPrincipal(user: ReturnType<typeof userEvent.setup>, access: Awaited<ReturnType<typeof openTab>>, name: string) {
+    await user.click(access.getByRole("button", { name: "Add UI users" }));
+    await user.click(await access.findByRole("checkbox", { name }));
+    await user.click(access.getByRole("button", { name: "Add selected" }));
+  }
+
   it("grants manager access to a selected member", async () => {
     const user = userEvent.setup();
     renderEditor();
 
     const access = await openTab(user, "User access");
-    await user.click(await access.findByRole("button", { name: "Lab user" }));
+    await addPrincipal(user, access, "Lab user");
     await user.selectOptions(access.getByRole("combobox", { name: "Manager role for Lab user" }), "account_administrator");
-    await user.click(access.getByRole("button", { name: "Save" }));
+    await user.click(access.getByRole("button", { name: "Save grant for Lab user" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
@@ -268,10 +276,10 @@ describe("OrganizationResourceEditor", () => {
     expect(screen.queryByLabelText("Object quota")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Tags")).not.toBeInTheDocument();
     const access = await openTab(user, "User access");
-    await user.click(await access.findByRole("button", { name: "Lab user" }));
+    await addPrincipal(user, access, "Lab user");
     const browserMode = access.getByRole("combobox", { name: "Browser access · Lab user" }) as HTMLSelectElement;
     expect(Array.from(browserMode.options, ({ value }) => value)).toEqual(modes);
-    expect(access.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(access.getByRole("button", { name: "Save grant for Lab user" })).toBeDisabled();
   });
 
   it("removes an existing workspace grant", async () => {
@@ -280,8 +288,7 @@ describe("OrganizationResourceEditor", () => {
     renderEditor();
 
     const access = await openTab(user, "User access");
-    await user.click(await access.findByRole("button", { name: "Lab user" }));
-    await user.click(access.getByRole("button", { name: "Remove grant" }));
+    await user.click(await access.findByRole("button", { name: "Remove grant for Lab user" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
@@ -298,11 +305,10 @@ describe("OrganizationResourceEditor", () => {
     renderEditor();
 
     const access = await openTab(user, "User access");
-    await user.click(await access.findByRole("button", { name: "Lab user" }));
 
     expect(access.getByText("The provider manages this workspace grant.")).toBeVisible();
-    expect(access.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(access.queryByRole("button", { name: "Remove grant" })).toBeNull();
+    expect(access.queryByRole("button", { name: /Save grant/ })).toBeNull();
+    expect(access.queryByRole("button", { name: /Remove grant/ })).toBeNull();
   });
 
   it("deletes an empty native resource only after confirmation", async () => {

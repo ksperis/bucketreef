@@ -38,6 +38,8 @@ type AdminSimpleIdAssociationsPanelProps = {
   pickerEmptyMessage?: string;
   normalizeSelection?: (ids: number[]) => number[];
   readOnly?: boolean;
+  renderPrincipal?: (id: number, label: string) => ReactNode;
+  removalUnavailable?: (id: number) => string | undefined;
   section?: {
     title: string;
     countLabel: ReactNode;
@@ -60,6 +62,8 @@ export default function AdminSimpleIdAssociationsPanel({
   pickerEmptyMessage,
   normalizeSelection = (ids) => ids,
   readOnly = false,
+  renderPrincipal = (_id, label) => label,
+  removalUnavailable,
   section,
 }: AdminSimpleIdAssociationsPanelProps) {
   const columns: DataTableColumn<number>[] = [
@@ -67,14 +71,14 @@ export default function AdminSimpleIdAssociationsPanel({
       id: "principal",
       label: primaryLabel,
       primary: true,
-      render: (id) => state.labelById.get(id) ?? fallbackLabel(id),
+      render: (id) => renderPrincipal(id, state.labelById.get(id) ?? fallbackLabel(id)),
     },
     {
       id: "actions",
       label: actionsLabel,
       align: "right",
       mobileRole: "actions",
-      render: (id) => (
+      render: (id) => removalUnavailable?.(id) ?? (
         <ListActions>
           <ListActionButton
             type="button"

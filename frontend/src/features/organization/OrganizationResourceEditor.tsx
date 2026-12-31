@@ -1,15 +1,10 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useCallback, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import client from "../../api/client";
 import type {
-  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, NativeResourceKind, OrganizationGroup,
-  OrganizationMember, OrganizationResource, PrincipalKind, StorageAllocation,
+  AllocationOperation, DelegatedOrganization, OrganizationResource, StorageAllocation,
 } from "../../api/organizations";
-import {
-  listDelegatedOrganizationGroups, listDelegatedOrganizationMembers, organizationPath, setOrganizationResourceGrant,
-} from "../../api/organizations";
-import PaginationControls from "../../components/PaginationControls";
-import ToolbarSearchInput from "../../components/ToolbarSearchInput";
+import { organizationPath } from "../../api/organizations";
 import { WorkflowSection } from "../../components/WorkflowPage";
 import { useSettingsCloseGuard } from "../../components/settings/SettingsControls";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
@@ -18,9 +13,6 @@ import { useSettingsDraft } from "../../components/settings/useSettingsDraft";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import UiSelect from "../../components/ui/UiSelect";
-import { uiMutedTextClass } from "../../components/ui/styles";
-import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import { quotaBytesToUnitValue, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import { useI18n } from "../../i18n";
@@ -30,8 +22,7 @@ import RgwIdentityDetails from "../shared/RgwIdentityDetails";
 import RgwIdentityEditor, { type RgwEditorTab } from "../shared/RgwIdentityEditor";
 import RgwQuotaFields from "../shared/RgwQuotaFields";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
-import OrganizationGrantFields from "./OrganizationGrantFields";
-import useOrganizationRead from "./useOrganizationRead";
+import OrganizationResourceGrants from "./OrganizationResourceGrants";
 
 type Props = {
   path: string;
@@ -55,6 +46,7 @@ export default function OrganizationResourceEditor({
   const breadcrumbs = useOrganizationPageBreadcrumbs();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const [tab, setTab] = useState<RgwEditorTab>("general");
+  const [grantsDirty, setGrantsDirty] = useState(false);
   const details = useSettingsDraft(() => ({ name: resource.name, description: resource.description ?? "" }));
   // Exact decimal seeding: re-converting the input reproduces the stored quota.
   const quota = useSettingsDraft(() => ({ value: quotaBytesToUnitValue(resource.quota_bytes, "GiB"), unit: "GiB" as QuotaSizeUnit }));
@@ -70,13 +62,27 @@ export default function OrganizationResourceEditor({
   const quotaPending = quotaOperation !== null && allocationOperationPending(quotaOperation);
   const deletionPending = deletion !== null && allocationOperationPending(deletion);
   const quotaBytes = quotaValueToBytes(quota.draft.value, quota.draft.unit);
-  const dirty = details.dirty || (quota.dirty && !quotaPending);
+  const dirty = details.dirty || (quota.dirty && !quotaPending) || grantsDirty;
   const labels = settingsLabels(t);
   const discardLabels = {
     title: labels.discardTitle, description: labels.discardDescription, cancelLabel: labels.keepEditing,
     confirmLabel: labels.discard, closeLabel: labels.close,
   };
   const closeGuard = useSettingsCloseGuard({ hasUnsavedChanges: dirty, disabled: busy, onClose: onBack, ...discardLabels });
+  const changeTab = (next: RgwEditorTab) => {
+    if (next === tab) return;
+    if (!grantsDirty) {
+      setTab(next);
+      return;
+    }
+    requestConfirmation({
+      ...discardLabels,
+      onConfirm: () => {
+        setGrantsDirty(false);
+        setTab(next);
+      },
+    });
+  };
 
   const receiveQuota = (result: AllocationOperation) => {
     setQuotaOperation(result);
@@ -146,7 +152,7 @@ export default function OrganizationResourceEditor({
         backLabel={text("Back")} backDisabled={busy} onBack={closeGuard.requestClose}
         notice={error && <UiInlineMessage tone="error" role="alert">{error}</UiInlineMessage>}
         view={{
-          activeTab: tab, onTabChange: setTab, busy, keepMounted: true,
+          activeTab: tab, onTabChange: changeTab, busy, keepMounted: true,
           panels: {
             general: (
               <div className="settings-stack">
@@ -170,8 +176,8 @@ export default function OrganizationResourceEditor({
                 </form>
               </div>
             ),
-            ui_access: <GrantEditor kind={resource.kind} path={path} organizationId={organization.id}
-              busy={busy || deletionPending} perform={runInWorkflow} />,
+            ui_access: tab === "ui_access" && <OrganizationResourceGrants kind={resource.kind} path={path}
+              organizationId={organization.id} disabled={deletionPending} onDirtyChange={setGrantsDirty} />,
             deletion: (
               <WorkflowSection title={text("Delete native resource")}
                 description={text("Delete this RGW identity only if it is empty.")}>
@@ -188,92 +194,5 @@ export default function OrganizationResourceEditor({
       {closeGuard.confirmationDialog}
       {confirmationDialog}
     </>
-  );
-}
-
-/**
- * Principal picker for workspace grants. The organization inventories
- * paginate server side, so the picker searches and pages them instead of
- * embedding every member and group in the organization detail.
- */
-function GrantEditor({ kind: resourceKind, path, organizationId, busy, perform }: {
-  kind: NativeResourceKind;
-  path: string;
-  organizationId: number;
-  busy: boolean;
-  perform: OrganizationAction;
-}) {
-  const { text } = useAdminI18n();
-  const [kind, setKind] = useState<PrincipalKind>("user");
-  const [selected, setSelected] = useState<{ id: number; name: string; canGrant: boolean } | null>(null);
-  const loadGrants = useCallback(async (signal: AbortSignal) =>
-    (await client.get<DelegatedWorkspaceGrant[]>(`${path}/grants`, { signal })).data, [path]);
-  const { data: grants, error, retry } = useOrganizationRead(loadGrants, text("Could not load workspace grants."));
-  const loadUsers = useCallback(
-    (query: PaginatedOptionsQuery) => listDelegatedOrganizationMembers(organizationId, query),
-    [organizationId],
-  );
-  const loadGroups = useCallback(
-    (query: PaginatedOptionsQuery) => listDelegatedOrganizationGroups(organizationId, query),
-    [organizationId],
-  );
-  const userOptions = usePaginatedOptions<OrganizationMember>(loadUsers, { enabled: kind === "user" });
-  const groupOptions = usePaginatedOptions<OrganizationGroup>(loadGroups, { enabled: kind === "group" });
-  const options = kind === "user" ? userOptions : groupOptions;
-  if (error) return <UiInlineMessage tone="error" role="alert">{error}{" "}
-    <UiButton variant="secondary" onClick={retry}>{text("Retry")}</UiButton>
-  </UiInlineMessage>;
-  if (!grants) return <p role="status">{text("Loading…")}</p>;
-  const existing = grants.find((grant) => grant.principal_kind === kind && grant.principal_id === selected?.id);
-  return (
-    <div className="space-y-3">
-      <UiSelect label={text("Principal type")} value={kind} disabled={busy} onChange={(event) => {
-        setKind(event.target.value as PrincipalKind);
-        setSelected(null);
-      }}>
-        <option value="user">{text("UI Users")}</option>
-        <option value="group">{text("UI Groups")}</option>
-      </UiSelect>
-      <fieldset className="space-y-2">
-        <legend>{text("Principal")}</legend>
-        <ToolbarSearchInput value={options.search} onChange={options.setSearch}
-          placeholder={kind === "user" ? text("Search members") : text("Search groups")}
-          className="w-full sm:w-64 md:w-72" />
-        {options.loading && <p role="status">{text("Loading…")}</p>}
-        {options.error && <UiInlineMessage tone="error">{options.error}</UiInlineMessage>}
-        <ul className="max-h-44 space-y-1 overflow-y-auto">
-          {options.items.map((row) => (
-            <li key={row.id}>
-              <UiButton type="button" variant={row.id === selected?.id ? "primary" : "ghost"} disabled={busy}
-                className="w-full justify-start" onClick={() => setSelected({
-                  id: row.id, name: row.name,
-                  canGrant: kind === "group" || ("can_receive_grants" in row && row.can_receive_grants),
-                })}>
-                {row.name}
-              </UiButton>
-            </li>
-          ))}
-          {!options.items.length && !options.loading && (
-            <li className={uiMutedTextClass}>{options.search.trim() ? text("No matches") : text("No members")}</li>
-          )}
-        </ul>
-        <PaginationControls
-          page={options.page}
-          pageSize={options.pageSize}
-          total={options.total}
-          onPageChange={options.setPage}
-          onPageSizeChange={options.setPageSize}
-          disabled={busy}
-        />
-      </fieldset>
-      {existing?.provider_managed && <p>{text("The provider manages this workspace grant.")}</p>}
-      {selected && !existing?.provider_managed && <OrganizationGrantFields
-        key={`${kind}:${selected.id}:${JSON.stringify(existing ?? null)}`}
-        kind={resourceKind} label={selected.name} existing={existing} disabled={busy} allowGrant={selected.canGrant}
-        save={(payload) => void perform(async () => {
-          await setOrganizationResourceGrant(path, kind, selected.id, payload);
-          retry();
-        })} />}
-    </div>
   );
 }

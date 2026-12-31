@@ -16,9 +16,7 @@ import {
 import type { AdminRgwUserAccessAssociationsState } from "./AdminRgwUserAccessAssociationsPanel";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
 import type { AdminAccountAssociationsState } from "./AdminAccountAssociationsPanel";
-import AdminUnifiedAssociations, {
-  type AdminUnifiedAssociationRow,
-} from "./AdminUnifiedAssociations";
+import WorkspaceAccessTable, { type WorkspaceAccessRow } from "../shared/WorkspaceAccessTable";
 import { useUserI18n } from "./userMessage";
 import type { StorageAssociationKind } from "./useAdminStorageAssociationEditorState";
 import { buildRgwUserAssociationRows } from "./AdminRgwUserAssociationRows";
@@ -64,7 +62,7 @@ export default function UserAssociationsTabs({
   const showPortalRole =
     generalSettings.portal_enabled || accounts.selected.some((entry) => entry.portal_role);
 
-  const accountInheritedRows = (entry: AdminInheritedAssociation): AdminUnifiedAssociationRow[] =>
+  const accountInheritedRows = (entry: AdminInheritedAssociation): WorkspaceAccessRow[] =>
     entry.entries.map((groupEntry) => buildInheritedAssociationRow({
       key: `inherited-account-${entry.id}-${groupEntry.group.id}`,
       resourceKey: `account-${entry.id}`,
@@ -81,7 +79,7 @@ export default function UserAssociationsTabs({
       text,
     }));
 
-  const accountRows: AdminUnifiedAssociationRow[] = accountsEnabled
+  const accountRows: WorkspaceAccessRow[] = accountsEnabled
     ? accounts.selected.flatMap((entry) => {
         const label = accounts.optionsById.get(entry.id)?.name ?? text("accountById", { id: entry.id });
         const inheritedEntry = inherited?.accounts.get(entry.id);
@@ -108,13 +106,13 @@ export default function UserAssociationsTabs({
       })
     : [];
 
-  const inheritedAccountRows: AdminUnifiedAssociationRow[] = accountsEnabled && inherited
+  const inheritedAccountRows: WorkspaceAccessRow[] = accountsEnabled && inherited
     ? [...inherited.accounts.values()]
         .filter((entry) => !accounts.selected.some((item) => item.id === entry.id))
         .flatMap(accountInheritedRows)
     : [];
 
-  const s3UserInheritedRows = (entry: AdminInheritedAssociation): AdminUnifiedAssociationRow[] =>
+  const s3UserInheritedRows = (entry: AdminInheritedAssociation): WorkspaceAccessRow[] =>
     entry.entries.map((groupEntry) => buildInheritedAssociationRow({
       key: `inherited-rgw-user-${entry.id}-${groupEntry.group.id}`,
       resourceKey: `rgw-user-${entry.id}`,
@@ -147,13 +145,13 @@ export default function UserAssociationsTabs({
       })
     : [];
 
-  const inheritedS3UserRows: AdminUnifiedAssociationRow[] = s3UsersEnabled && inherited
+  const inheritedS3UserRows: WorkspaceAccessRow[] = s3UsersEnabled && inherited
     ? [...inherited.s3Users.values()]
         .filter((entry) => !directS3UserIds.includes(entry.id))
         .flatMap(s3UserInheritedRows)
     : [];
 
-  const connectionInheritedRows = (entry: AdminInheritedAssociation): AdminUnifiedAssociationRow[] =>
+  const connectionInheritedRows = (entry: AdminInheritedAssociation): WorkspaceAccessRow[] =>
     entry.entries.map((groupEntry) => buildInheritedAssociationRow({
       key: `inherited-connection-${entry.id}-${groupEntry.group.id}`,
       resourceKey: `connection-${entry.id}`,
@@ -168,7 +166,7 @@ export default function UserAssociationsTabs({
   const directConnectionIds = connectionsEnabled
     ? connectionAssociationIds(connections).filter((id) => showBrowser || connections.selected.includes(id))
     : [];
-  const connectionRows: AdminUnifiedAssociationRow[] = connectionsEnabled
+  const connectionRows: WorkspaceAccessRow[] = connectionsEnabled
     ? directConnectionIds.flatMap((id) => {
         const inheritedEntry = inherited?.connections.get(id);
         return [
@@ -194,13 +192,13 @@ export default function UserAssociationsTabs({
       })
     : [];
 
-  const inheritedConnectionRows: AdminUnifiedAssociationRow[] = connectionsEnabled && inherited
+  const inheritedConnectionRows: WorkspaceAccessRow[] = connectionsEnabled && inherited
     ? [...inherited.connections.values()]
         .filter((entry) => !directConnectionIds.includes(entry.id))
         .flatMap(connectionInheritedRows)
     : [];
 
-  const openStackRows: AdminUnifiedAssociationRow[] = openstack
+  const openStackRows: WorkspaceAccessRow[] = openstack
     ? openstack.selected.map((id) => {
         const label = openstack.labelById.get(id) ?? text("cloudById", { id });
         return {
@@ -333,7 +331,7 @@ export default function UserAssociationsTabs({
   // row plus one read-only row per group; the counter still counts it once.
   const linkedCount = new Set(rows.map((row) => row.resourceKey ?? row.key)).size;
   return (
-    <AdminUnifiedAssociations
+    <WorkspaceAccessTable
       title={text("resourceAccess")}
       rows={rows}
       resourceLabel={text("resource")}

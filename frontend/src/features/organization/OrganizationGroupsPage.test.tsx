@@ -292,12 +292,16 @@ describe("OrganizationGroupsPage", () => {
     await screen.findByText("Lab group");
     await user.click(within(row("Lab group")).getByRole("button", { name: "Edit" }));
     await user.click(screen.getByRole("tab", { name: "Resource access" }));
-    await user.selectOptions(await screen.findByLabelText("Add workspace grant"), "s3_user:3");
+    await user.click(await screen.findByRole("button", { name: "Add RGW Users" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Lab RGW user · Ceph" }));
+    await user.click(screen.getByRole("button", { name: "Add selected" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Manager · Lab RGW user" }), "access");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save grant for Lab RGW user" }));
 
-    expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/allocations/8/resources/s3_user/3/grants/group/9", {
-      manager_access: true, browser_mode: null,
+    await waitFor(() => {
+      expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/allocations/8/resources/s3_user/3/grants/group/9", {
+        manager_access: true, browser_mode: null,
+      });
     });
   });
 });

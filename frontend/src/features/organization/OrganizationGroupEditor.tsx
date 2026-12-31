@@ -4,19 +4,20 @@ import client from "../../api/client";
 import {
   listDelegatedOrganizationMembers, organizationPath, type DelegatedOrganization, type OrganizationGroup,
 } from "../../api/organizations";
-import { useSettingsDraft } from "../../components/settings/useSettingsDraft";
+import { equalSettings, useSettingsDraft } from "../../components/settings/useSettingsDraft";
 import { useSettingsFormController } from "../../components/settings/useSettingsFormController";
+import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
+import type { PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import type { AdminSimpleIdAssociationsState } from "../admin/AdminSimpleIdAssociationsPanel";
 import { useAdminI18n } from "../admin/adminI18n";
-import useAdminAssociationPickerState from "../admin/useAdminAssociationPickerState";
 import UiGroupEditor, { type UiGroupEditorTab } from "../shared/UiGroupEditor";
 import UiGroupIdentityFields from "../shared/UiGroupIdentityFields";
 import UiGroupMembersPanel from "../shared/UiGroupMembersPanel";
-import { useOrganizationInventoryRefresh, useOrganizationWorkspace } from "./OrganizationContext";
+import { useOrganizationWorkspace } from "./OrganizationContext";
 import OrganizationPrincipalGrants from "./OrganizationPrincipalGrants";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
+import useOrganizationAssociationPicker from "./useOrganizationAssociationPicker";
 
 type Props = {
   organization: DelegatedOrganization;
@@ -27,60 +28,38 @@ type Props = {
 
 export default function OrganizationGroupEditor({ organization, group, initialTab, onClose }: Props) {
   const { text } = useAdminI18n();
-  const { busy, perform, revision } = useOrganizationWorkspace();
+  const { busy, perform } = useOrganizationWorkspace();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
+  const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const [tab, setTab] = useState<UiGroupEditorTab>(initialTab);
+  const [grantsDirty, setGrantsDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [memberNames, setMemberNames] = useState(() => new Map(group?.members.map((member) => [member.id, member.name])));
   const form = useSettingsDraft(() => ({
     name: group?.name ?? "",
     description: group?.description ?? "",
     userIds: group?.members.map((member) => member.id) ?? [],
   }));
   const membershipEditable = group?.membership_editable ?? true;
-  const picker = useAdminAssociationPickerState();
   const loadCandidates = useCallback(
     (query: PaginatedOptionsQuery) => listDelegatedOrganizationMembers(organization.id, query),
     [organization.id],
   );
-  const candidates = usePaginatedOptions(loadCandidates, { enabled: membershipEditable && picker.open && tab === "members" });
-  useOrganizationInventoryRefresh(revision, candidates.refresh);
-
   const selectedIds = new Set(form.draft.userIds);
-  const options = candidates.items.filter(({ id }) => !selectedIds.has(id)).map(({ id, name }) => ({ id, label: name }));
+  const picker = useOrganizationAssociationPicker(loadCandidates, {
+    enabled: membershipEditable && tab === "members",
+    include: ({ id }) => !selectedIds.has(id),
+  });
   const members: AdminSimpleIdAssociationsState = {
+    ...picker.state,
     selected: form.draft.userIds,
     setSelected: (update) => form.setDraft((previous) => ({
       ...previous, userIds: typeof update === "function" ? update(previous.userIds) : update,
     })),
-    labelById: memberNames,
-    available: options,
-    visible: options,
-    search: candidates.search,
-    setSearch: candidates.setSearch,
-    loading: candidates.loading,
-    error: candidates.error,
-    onRetry: candidates.refresh,
-    showPanel: picker.open,
-    setShowPanel: (open) => {
-      const next = typeof open === "function" ? open(picker.open) : open;
-      picker.setOpen(next);
-      if (!next) picker.setSelections([]);
-    },
-    selections: picker.selections,
-    setSelections: picker.setSelections,
-    toggleSelection: (id) => {
-      const option = options.find((row) => row.id === id);
-      if (option) setMemberNames((previous) => new Map(previous).set(id, option.label));
-      picker.toggleSelection(id);
-    },
-    pagination: {
-      page: candidates.page, pageSize: candidates.pageSize, total: candidates.total,
-      onPageChange: candidates.setPage, onPageSizeChange: candidates.setPageSize,
-    },
+    labelById: new Map([...picker.picked.values(), ...(group?.members ?? [])].map(({ id, name }) => [id, name])),
   };
-  const dirty = form.dirty || picker.selections.length > 0;
-  const submitDisabled = !form.draft.name.trim() || Boolean(group && !form.dirty) || picker.selections.length > 0;
+  const selecting = members.selections.length > 0;
+  const dirty = form.dirty || selecting || grantsDirty;
+  const submitDisabled = !form.draft.name.trim() || Boolean(group && !form.dirty) || selecting;
   const controller = useSettingsFormController({
     dirty,
     busy,
@@ -90,10 +69,11 @@ export default function OrganizationGroupEditor({ organization, group, initialTa
       setError(null);
       return perform(async () => {
         const path = `${organizationPath(organization.id)}/groups`;
+        const membershipChanged = !equalSettings(form.draft.userIds, form.baseline.userIds);
         const payload = {
           name: form.draft.name,
           description: form.draft.description || null,
-          ...(membershipEditable ? { user_ids: form.draft.userIds } : {}),
+          ...(membershipEditable && (!group || membershipChanged) ? { user_ids: form.draft.userIds } : {}),
         };
         if (group) await client.put(`${path}/${group.id}`, payload);
         else await client.post(path, payload);
@@ -102,6 +82,21 @@ export default function OrganizationGroupEditor({ organization, group, initialTa
     },
   });
   const title = text(group ? "Edit group" : "New group");
+  const changeTab = (next: UiGroupEditorTab) => {
+    if (next === tab) return;
+    if (!grantsDirty) {
+      setTab(next);
+      return;
+    }
+    requestConfirmation({
+      title: controller.labels.discardTitle, description: controller.labels.discardDescription,
+      confirmLabel: controller.labels.discard, cancelLabel: controller.labels.keepEditing,
+      onConfirm: () => {
+        setGrantsDirty(false);
+        setTab(next);
+      },
+    });
+  };
 
   return (
     <>
@@ -109,7 +104,7 @@ export default function OrganizationGroupEditor({ organization, group, initialTa
       <UiGroupEditor title={title} organizationName={organization.name}
         breadcrumbs={breadcrumbs("groups", { label: group?.name ?? title })}
         backLabel={text("Back")} onClose={controller.requestClose}
-        activeTab={tab} onTabChange={setTab} busy={controller.locked}
+        activeTab={tab} onTabChange={changeTab} busy={controller.locked}
         editing={Boolean(group)} dirty={dirty}
         submitDisabled={submitDisabled} onSubmit={controller.submit}
         notice={error && <UiInlineMessage tone="error" role="alert">{error}</UiInlineMessage>}
@@ -119,16 +114,18 @@ export default function OrganizationGroupEditor({ organization, group, initialTa
           onDescriptionChange={(description) => form.setDraft((previous) => ({ ...previous, description }))} />}
         members={(
           <>
-            <UiGroupMembersPanel state={members} pageSize={candidates.pageSize} readOnly={!membershipEditable}
+            <UiGroupMembersPanel state={members} pageSize={picker.pageSize} readOnly={!membershipEditable}
               searchHint={text("Search by name or email")} />
             {!membershipEditable && <p>{text("The provider manages membership of this group.")}</p>}
           </>
         )}
         resourceAccess={group ? { standalone: true, content: (
-          <OrganizationPrincipalGrants organization={organization} principalKind="group" principalId={group.id} allowGrant />
+          <OrganizationPrincipalGrants organization={organization} principalKind="group" principalId={group.id}
+            allowGrant onDirtyChange={setGrantsDirty} />
         ) } : undefined}
       />
       {controller.confirmationDialog}
+      {confirmationDialog}
     </>
   );
 }

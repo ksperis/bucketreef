@@ -6,7 +6,7 @@ import {
 } from "./AdminAssociationPicker";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
 import AdminPrincipalIdentity from "./AdminPrincipalIdentity";
-import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
+import WorkspaceAccessTable, { type WorkspaceAccessRow } from "../shared/WorkspaceAccessTable";
 import { useAdminI18n } from "./adminI18n";
 import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
@@ -45,7 +45,7 @@ export default function AdminSimpleUiAccess({
   const makeRows = (
     state: AdminSimpleIdAssociationsState,
     kind: "users" | "groups",
-  ): AdminUnifiedAssociationRow[] => connectionAssociationIds(state)
+  ): WorkspaceAccessRow[] => connectionAssociationIds(state)
     .filter((id) => showBrowser || state.selected.includes(id))
     .map((id) => {
     const label = state.labelById.get(id) ?? text(kind === "users" ? "User #{id}" : "Group #{id}", { id });
@@ -82,7 +82,7 @@ export default function AdminSimpleUiAccess({
   );
   const rows = [...makeRows(users, "users"), ...makeRows(groups, "groups")];
   return (
-    <AdminUnifiedAssociations
+    <WorkspaceAccessTable
       title={text("User access")}
       rows={rows}
       resourceLabel={text("Principal")}

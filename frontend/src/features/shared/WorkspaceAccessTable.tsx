@@ -5,13 +5,14 @@
 import type { ReactNode } from "react";
 
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
-import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
+import type { ListTableStatus } from "../../components/list/listTableStatus";
+import { useShowBrowserRights } from "./BrowserAccessModeSelect";
 import {
   AdminAssociationSectionHeader,
   adminAssociationTableContainerClass,
-} from "./AdminAssociationPicker";
+} from "../admin/AdminAssociationPicker";
 
-export type AdminUnifiedAssociationRow = {
+export type WorkspaceAccessRow = {
   key: string;
   /**
    * Stable identity of the underlying resource, shared by the direct row and
@@ -31,16 +32,16 @@ export type AdminUnifiedAssociationRow = {
   actions: ReactNode;
 };
 
-type AdminUnifiedAssociationAddAction = {
+type WorkspaceAccessAddAction = {
   key: string;
   label: ReactNode;
   onAction: () => void;
   disabled?: boolean;
 };
 
-type AdminUnifiedAssociationsProps = {
+type WorkspaceAccessTableProps = {
   title: string;
-  rows: AdminUnifiedAssociationRow[];
+  rows: WorkspaceAccessRow[];
   resourceLabel: string;
   typeLabel: string;
   managerLabel: string;
@@ -48,12 +49,14 @@ type AdminUnifiedAssociationsProps = {
   showPortal?: boolean;
   actionsLabel: string;
   emptyMessage: string;
+  status?: ListTableStatus;
+  statusMessage?: string;
   countLabel: ReactNode;
-  addActions: AdminUnifiedAssociationAddAction[];
+  addActions: WorkspaceAccessAddAction[];
   picker?: ReactNode;
 };
 
-export default function AdminUnifiedAssociations({
+export default function WorkspaceAccessTable({
   title,
   rows,
   resourceLabel,
@@ -63,15 +66,17 @@ export default function AdminUnifiedAssociations({
   showPortal = true,
   actionsLabel,
   emptyMessage,
+  status = rows.length ? "ready" : "empty",
+  statusMessage = emptyMessage,
   countLabel,
   addActions,
   picker,
-}: AdminUnifiedAssociationsProps) {
+}: WorkspaceAccessTableProps) {
   const showBrowser = useShowBrowserRights();
   const hasBrowserContent = rows.some((row) => row.browser != null);
   const showBrowserColumn = hasBrowserContent
     && (showBrowser || rows.some((row) => row.browser != null && row.browserUngated));
-  const columns: DataTableColumn<AdminUnifiedAssociationRow>[] = [
+  const columns: DataTableColumn<WorkspaceAccessRow>[] = [
     {
       id: "resource",
       label: resourceLabel,
@@ -92,12 +97,12 @@ export default function AdminUnifiedAssociations({
     ...(showPortal ? [{
       id: "portal",
       label: portalLabel,
-      render: (row: AdminUnifiedAssociationRow) => row.portal,
+      render: (row: WorkspaceAccessRow) => row.portal,
     }] : []),
     ...(showBrowserColumn ? [{
       id: "browser",
       label: "Browser",
-      render: (row: AdminUnifiedAssociationRow) => row.browser,
+      render: (row: WorkspaceAccessRow) => row.browser,
     }] : []),
     {
       id: "actions",
@@ -120,9 +125,9 @@ export default function AdminUnifiedAssociations({
         columns={columns}
         rows={rows}
         rowKey={(row) => row.key}
-        status={rows.length ? "ready" : "empty"}
-        loadingMessage={emptyMessage}
-        errorMessage={emptyMessage}
+        status={status}
+        loadingMessage={statusMessage}
+        errorMessage={statusMessage}
         emptyMessage={emptyMessage}
         containerClassName={adminAssociationTableContainerClass}
         responsiveCards

@@ -4,9 +4,9 @@
  */
 import { useCallback, useState } from "react";
 
-export default function useAdminAssociationPickerState() {
+export default function useAdminAssociationPickerState(initiallyOpen = false) {
   const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [selections, setSelections] = useState<number[]>([]);
 
   const reset = useCallback(() => {

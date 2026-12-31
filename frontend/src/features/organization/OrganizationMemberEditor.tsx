@@ -1,20 +1,19 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import {
-  listOrganizationMemberGroups, organizationPath, setOrganizationMemberActive, updateOrganizationMember,
+  organizationPath, setOrganizationMemberActive, updateOrganizationMember,
   type DelegatedMemberUpdate, type DelegatedOrganization, type OrganizationMember,
 } from "../../api/organizations";
 import { changeUserInvitation, type InvitationAction } from "../../api/userInvitations";
 import { SettingsPersistentEditActions } from "../../components/settings/SettingsControls";
 import SettingsForm from "../../components/settings/SettingsForm";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
-import UiButton, { UiButtonLink } from "../../components/ui/UiButton";
+import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
 import WorkflowTabs from "../../components/WorkflowTabs";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import { uiMutedTextClass } from "../../components/ui/styles";
-import { organizationGroupEditorPath } from "../../navigation/workspacePages";
 import { extractApiErrorCode } from "../../utils/apiError";
 import { useAdminI18n } from "../admin/adminI18n";
 import { useSharedI18n } from "../shared/sharedI18n";
@@ -23,8 +22,8 @@ import UiUserIdentityFields from "../shared/UiUserIdentityFields";
 import { userInvitationError } from "../shared/userInvitationError";
 import { useOrganizationWorkspace } from "./OrganizationContext";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
+import OrganizationMemberGroups from "./OrganizationMemberGroups";
 import OrganizationPrincipalGrants from "./OrganizationPrincipalGrants";
-import useOrganizationRead from "./useOrganizationRead";
 
 type MemberTab = "profile" | "security" | "groups" | "access";
 
@@ -45,13 +44,15 @@ export default function OrganizationMemberEditor({ organization, current, initia
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ previous: OrganizationMember; member: OrganizationMember } | null>(null);
   const [draft, setDraft] = useState<{ fullName?: string; email?: string }>({});
+  const [associationsDirty, setAssociationsDirty] = useState(false);
   const member = saved?.previous === current ? saved.member : current;
   const name = draft.fullName ?? member.full_name ?? "";
   const canCorrectEmail = member.can_update && member.invitation?.can_resend === true;
   const email = canCorrectEmail ? draft.email ?? member.email : member.email;
   const emailChanged = canCorrectEmail && email.trim().toLowerCase() !== member.email;
   const nameChanged = member.can_update && name.trim() !== (member.full_name ?? "");
-  const dirty = nameChanged || emailChanged;
+  const profileDirty = nameChanged || emailChanged;
+  const dirty = profileDirty || associationsDirty;
   const discardChanges = {
     title: text("Discard changes?"),
     description: text("Your changes have not been saved."),
@@ -67,6 +68,7 @@ export default function OrganizationMemberEditor({ organization, current, initia
       ...discardChanges,
       onConfirm: () => {
         setDraft({});
+        setAssociationsDirty(false);
         next();
       },
     });
@@ -89,7 +91,7 @@ export default function OrganizationMemberEditor({ organization, current, initia
     }, setError);
   };
   const submitProfile = () => {
-    if (!dirty) return;
+    if (!profileDirty) return;
     const payload: DelegatedMemberUpdate = {
       ...(nameChanged ? { full_name: name.trim() || null } : {}),
       ...(emailChanged ? { email: email.trim() } : {}),
@@ -132,9 +134,9 @@ export default function OrganizationMemberEditor({ organization, current, initia
         {tab === "profile" && (
           <SettingsForm label={text("Profile")} busy={busy} onSubmit={submitProfile} onCancel={() => changeView(onBack)}
             noValidate={false} submitLabel={text("Save")} busyLabel={text("Saving...")}
-            actions={<SettingsPersistentEditActions dirty={dirty} busy={busy}
+             actions={<SettingsPersistentEditActions dirty={profileDirty} busy={busy}
               disabled={!member.can_update || !email.trim()}
-              onCancel={() => changeView(dirty ? () => setError(null) : onBack)}
+               onCancel={() => changeView(profileDirty ? () => setError(null) : onBack)}
               saveLabel={text(emailChanged ? "Save and resend invitation" : "Save")}
               savingLabel={text("Saving...")} cancelLabel={text("Cancel")} doneLabel={text("Done")} />}>
             <UiUserIdentityFields idPrefix="organization-member"
@@ -166,34 +168,12 @@ export default function OrganizationMemberEditor({ organization, current, initia
           </WorkflowSection>
           <UserInvitationPanel invitation={member.invitation} busy={busy} onChange={changeInvitation} />
         </>}
-        {tab === "groups" && <MemberGroups organizationId={organization.id} userId={member.id} />}
+        {tab === "groups" && <OrganizationMemberGroups organizationId={organization.id} userId={member.id}
+          onDirtyChange={setAssociationsDirty} />}
         {tab === "access" && <OrganizationPrincipalGrants organization={organization} principalKind="user"
-          principalId={member.id} allowGrant={member.can_receive_grants} />}
+          principalId={member.id} allowGrant={member.can_receive_grants} onDirtyChange={setAssociationsDirty} />}
       </WorkflowTabs>
       {confirmationDialog}
     </WorkflowPage>
-  );
-}
-
-function MemberGroups({ organizationId, userId }: { organizationId: number; userId: number }) {
-  const { text } = useAdminI18n();
-  const load = useCallback((signal: AbortSignal) => listOrganizationMemberGroups(organizationId, userId, signal),
-    [organizationId, userId]);
-  const { data: groups, error, retry } = useOrganizationRead(load, text("Could not load groups."));
-  if (error) return <UiInlineMessage tone="error" role="alert">{error}{" "}
-    <UiButton variant="secondary" onClick={retry}>{text("Retry")}</UiButton>
-  </UiInlineMessage>;
-  if (!groups) return <p role="status">{text("Loading…")}</p>;
-  if (!groups.length) return <p>{text("No groups")}</p>;
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {groups.map((group) => (
-        <li key={group.id}>
-          <UiButtonLink size="sm" variant="secondary" to={organizationGroupEditorPath(organizationId, group.id)}>
-            {group.name}
-          </UiButtonLink>
-        </li>
-      ))}
-    </ul>
   );
 }

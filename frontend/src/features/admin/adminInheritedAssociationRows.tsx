@@ -6,7 +6,7 @@ import { ListActionLink, ListActions, ListBadge } from "../../components/list/Li
 import UiSelect from "../../components/ui/UiSelect";
 import { buildAdminPrincipalEditHref } from "./adminPrincipalEditLink";
 import type { AdminInheritedGroupAssociation, AdminInheritedGroupSource } from "./adminInheritedAssociations";
-import type { AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
+import type { WorkspaceAccessRow } from "../shared/WorkspaceAccessTable";
 import type { UserText } from "./userMessage";
 
 function groupName(group: AdminInheritedGroupSource, text: UserText): string {
@@ -65,7 +65,7 @@ export function buildInheritedAssociationRow({
   portalLabel?: string | null;
   browserLabel: string | null;
   text: UserText;
-}): AdminUnifiedAssociationRow {
+}): WorkspaceAccessRow {
   const name = groupName(entry.group, text);
   const ariaLabel = text("editGroupAria", { name });
   return {

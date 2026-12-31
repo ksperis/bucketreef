@@ -1,22 +1,14 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useMemo } from "react";
 import {
   allocationResourcePath, listOrganizationGroupGrants, listOrganizationMemberGrants, organizationPath,
-  setOrganizationResourceGrant,
   type DelegatedOrganization, type NativeResourceKind, type OrganizationMemberGrant,
   type OrganizationResourceGrant, type PrincipalKind,
 } from "../../api/organizations";
-import UiButton from "../../components/ui/UiButton";
-import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import UiSelect from "../../components/ui/UiSelect";
-import { uiMutedTextClass } from "../../components/ui/styles";
-import { WorkflowSection } from "../../components/WorkflowPage";
 import { organizationGroupEditorPath } from "../../navigation/workspacePages";
 import { useAdminI18n } from "../admin/adminI18n";
-import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
 import { useOrganizationWorkspace } from "./OrganizationContext";
-import OrganizationGrantFields from "./OrganizationGrantFields";
+import OrganizationGrantTable, { type GrantEntry, type GrantPickerSource, type GrantTarget } from "./OrganizationGrantTable";
 import useOrganizationRead from "./useOrganizationRead";
 
 type PrincipalGrant = OrganizationResourceGrant & Partial<Pick<OrganizationMemberGrant,
@@ -29,113 +21,72 @@ type Props = {
   principalKind: PrincipalKind;
   principalId: number;
   allowGrant: boolean;
+  onDirtyChange: (dirty: boolean) => void;
 };
 
-export default function OrganizationPrincipalGrants({ organization, principalKind, principalId, allowGrant }: Props) {
-  const { text, locale } = useAdminI18n();
-  const { revision, busy, perform } = useOrganizationWorkspace();
-  const [selection, setSelection] = useState("");
-  const [mutationError, setMutationError] = useState<string | null>(null);
+export default function OrganizationPrincipalGrants({
+  organization, principalKind, principalId, allowGrant, onDirtyChange,
+}: Props) {
+  const { text } = useAdminI18n();
+  const { revision } = useOrganizationWorkspace();
   const organizationId = organization.id;
   const load = useCallback((signal: AbortSignal): Promise<PrincipalGrant[]> => (
     principalKind === "user" ? listOrganizationMemberGrants(organizationId, principalId, signal)
       : listOrganizationGroupGrants(organizationId, principalId, signal)
   ), [organizationId, principalKind, principalId]);
-  const { data: grants, error, retry } = useOrganizationRead(load, text("Could not load workspace grants."), revision);
-  if (error) return <UiInlineMessage tone="error" role="alert">{error}{" "}
-    <UiButton variant="secondary" onClick={retry}>{text("Retry")}</UiButton>
-  </UiInlineMessage>;
-  if (!grants) return <p role="status">{text("Loading…")}</p>;
+  const { data, error, retry } = useOrganizationRead(load, text("Could not load workspace grants."), revision);
 
-  const resources = organization.allocations.flatMap((allocation) => allocation.resources.map((resource) => ({
-    resource, allocation,
-  })));
-  const allocated = new Map(resources.map(({ resource, allocation }) => [
-    resourceKey(resource.kind, resource.id), { resource, allocation },
-  ]));
-  const direct = new Map(grants.filter((grant) => grant.granted_via !== "group").map((grant) => [
-    resourceKey(grant.resource_kind, grant.resource_id), grant,
-  ]));
-  const selected = allocated.get(selection);
-  const existing = direct.get(selection);
-  const available = resources.filter(({ resource }) => !direct.has(resourceKey(resource.kind, resource.id)));
-  const select = (key: string) => {
-    setSelection(key);
-    setMutationError(null);
-  };
-  const resourceType = (kind: NativeResourceKind) => text(kind === "account" ? "RGW account" : "RGW user");
+  const allocated = useMemo(() => new Map(organization.allocations.flatMap((allocation) =>
+    allocation.resources.map((resource): [string, GrantTarget] => [
+      resourceKey(resource.kind, resource.id),
+      {
+        id: resource.id, name: resource.name, detail: allocation.storage_endpoint_name,
+        typeLabel: text(resource.kind === "account" ? "RGW account" : "RGW user"),
+        resourceKind: resource.kind,
+        resourcePath: allocationResourcePath(
+          `${organizationPath(organizationId)}/allocations/${allocation.id}`, resource.kind, resource.id,
+        ),
+        principalKind, principalId, canReceive: allowGrant,
+      },
+    ]),
+  )), [organization.allocations, organizationId, principalKind, principalId, allowGrant, text]);
 
+  const grants = useMemo(() => data?.map((row): GrantEntry => ({
+    target: allocated.get(resourceKey(row.resource_kind, row.resource_id)) ?? {
+      id: row.resource_id, name: row.resource_name,
+      typeLabel: text(row.resource_kind === "account" ? "RGW account" : "RGW user"),
+      resourceKind: row.resource_kind, resourcePath: null,
+      principalKind, principalId, canReceive: allowGrant,
+    },
+    access: row,
+    viaGroup: row.granted_via === "group" && row.group_id != null ? {
+      name: row.group_name ?? "",
+      path: organizationGroupEditorPath(organizationId, row.group_id, true),
+    } : undefined,
+  })) ?? null, [allocated, data, text, principalKind, principalId, allowGrant, organizationId]);
+
+  const sources = useMemo((): GrantPickerSource[] => {
+    const direct = new Set(data?.filter((row) => row.granted_via !== "group")
+      .map((row) => resourceKey(row.resource_kind, row.resource_id)));
+    return (["account", "s3_user"] as const).map((kind) => {
+      const options = [...allocated.values()].filter((target) => target.resourceKind === kind);
+      let unavailable: string | undefined;
+      if (!allowGrant) {
+        unavailable = text("Only active UI users can receive delegated workspace access.");
+      } else if (!options.length) {
+        unavailable = text(kind === "account" ? "No RGW accounts are allocated." : "No RGW users are allocated.");
+      } else if (data && options.every(({ id }) => direct.has(resourceKey(kind, id)))) {
+        unavailable = text(kind === "account"
+          ? "Every allocated RGW account already has a direct grant."
+          : "Every allocated RGW user already has a direct grant.");
+      }
+      return { key: kind, title: text(kind === "account" ? "Add RGW Accounts" : "Add RGW Users"), options, unavailable };
+    });
+  }, [allocated, allowGrant, data, text]);
+
+  const title = text(principalKind === "user" ? "Received grants" : "Workspace grants");
   return (
-    <WorkflowSection title={text(principalKind === "user" ? "Received grants" : "Workspace grants")}>
-      {grants.length === 0 && <p>{text("No workspace grants")}</p>}
-      {grants.length > 0 && <ul className="space-y-2">
-        {grants.map((grant) => {
-          const key = resourceKey(grant.resource_kind, grant.resource_id);
-          const target = allocated.get(key);
-          const inherited = grant.granted_via === "group";
-          const labels = [
-            grant.manager_role && text("Account administrator"),
-            grant.manager_access && !grant.manager_role && text("Manager"),
-            grant.portal_role && text(grant.portal_role === "portal_manager" ? "Portal manager" : "Portal user"),
-            grant.browser_mode && BROWSER_ACCESS_LABELS[grant.browser_mode][locale],
-          ].filter(Boolean);
-          return (
-            <li key={`${key}:${grant.group_id ?? "direct"}`} className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <strong>{grant.resource_name}</strong> · {resourceType(grant.resource_kind)}
-                {target && ` · ${target.allocation.storage_endpoint_name}`}
-                <p className={uiMutedTextClass}>
-                  {labels.join(" · ")}
-                  {labels.length > 0 && " · "}
-                  {inherited && grant.group_id != null
-                    ? <Link className="underline" to={organizationGroupEditorPath(organizationId, grant.group_id, true)}>
-                        {text("Via {group}", { group: grant.group_name ?? "" })}
-                      </Link>
-                    : text("Direct")}
-                  {grant.provider_managed && ` · ${text("The provider manages this workspace grant.")}`}
-                </p>
-              </div>
-              {!inherited && !grant.provider_managed && target && (
-                <UiButton variant="secondary" size="sm" disabled={busy} onClick={() => select(key)}
-                  aria-label={text("Edit grant for {resource}", { resource: grant.resource_name })}>
-                  {text("Edit")}
-                </UiButton>
-              )}
-            </li>
-          );
-        })}
-      </ul>}
-      {available.length > 0 && allowGrant && (
-        <UiSelect label={text("Add workspace grant")} value={existing ? "" : selection}
-          disabled={busy} onChange={(event) => select(event.target.value)}>
-          <option value="">{text("Select a resource")}</option>
-          {available.map(({ resource, allocation }) => (
-            <option key={resourceKey(resource.kind, resource.id)} value={resourceKey(resource.kind, resource.id)}>
-              {resource.name} · {resourceType(resource.kind)} · {allocation.storage_endpoint_name}
-            </option>
-          ))}
-        </UiSelect>
-      )}
-      {mutationError && <UiInlineMessage tone="error" role="alert">{mutationError}</UiInlineMessage>}
-      {selected && !existing?.provider_managed && (existing || allowGrant) && (
-        <WorkflowSection title={selected.resource.name}>
-          <OrganizationGrantFields
-            key={`${selection}:${JSON.stringify(existing ?? null)}`}
-            kind={selected.resource.kind} label={selected.resource.name} existing={existing} disabled={busy} allowGrant={allowGrant}
-            save={(payload) => {
-              setMutationError(null);
-              void perform(async () => {
-                const path = allocationResourcePath(
-                  `${organizationPath(organizationId)}/allocations/${selected.allocation.id}`,
-                  selected.resource.kind, selected.resource.id,
-                );
-                await setOrganizationResourceGrant(path, principalKind, principalId, payload);
-                setSelection("");
-              }, setMutationError);
-            }}
-          />
-        </WorkflowSection>
-      )}
-    </WorkflowSection>
+    <OrganizationGrantTable title={title} targetLabel={text("Resource")} grants={grants} sources={sources}
+      error={error} retry={retry} onDirtyChange={onDirtyChange} />
   );
 }

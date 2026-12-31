@@ -2230,5 +2230,16 @@
   "Date": "日期",
   "References": "引用",
   "Quota change": "配额变更",
-  "Search audit events": "检索审计事件"
+  "Search audit events": "检索审计事件",
+  "Discard grant changes for {name}": "放弃对 {name} 的权限更改",
+  "Every allocated RGW account already has a direct grant.": "每个已分配的 RGW 账户都已有直接权限。",
+  "Every allocated RGW user already has a direct grant.": "每个已分配的 RGW 用户都已有直接权限。",
+  "No eligible entries on this page.": "此页没有符合条件的条目。",
+  "No RGW accounts are allocated.": "未分配任何 RGW 账户。",
+  "No RGW users are allocated.": "未分配任何 RGW 用户。",
+  "Only active UI users can receive delegated workspace access.": "只有活动 UI 用户才能接收委派的工作区访问权限。",
+  "Remove grant for {name}": "移除 {name} 的权限",
+  "Save grant for {name}": "保存 {name} 的权限",
+  "This resource is unavailable.": "此资源不可用。",
+  "Unsaved grant": "未保存的权限"
 }

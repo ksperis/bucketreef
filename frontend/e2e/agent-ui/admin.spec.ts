@@ -5,6 +5,13 @@ import { E2E_ADMIN_STORAGE_STATE_PATH } from "../helpers/config";
 
 import { collectApplicationErrors } from "../helpers/application-errors";
 
+// The isolated admin session rotates its refresh token on every 401 replay
+// guard, so persist the rotated cookies after each passing test; otherwise the
+// stored state replays a consumed token and the suite loses its session.
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === "passed") await page.context().storageState({ path: E2E_ADMIN_STORAGE_STATE_PATH });
+});
+
 test("creates an organization from the authenticated provider workspace", async ({ page }) => {
   const errors = collectApplicationErrors(page);
   const name = `Organization browser smoke ${Date.now()}`;
@@ -124,6 +131,25 @@ test("switches between explicitly delegated organizations without exposing an un
   await memberDialog.getByRole("button", { name: "Create member", exact: true }).click();
   await expect(main.locator("tbody tr", { hasText: `lab.member.${stamp}@example.com` })).toBeVisible();
 
+  // The member editor exposes group membership as a server-side delta and the
+  // allocated-resource grant table; the fresh organization has no allocation,
+  // so both sides start from their picker-driven empty states.
+  await main.locator("tbody tr", { hasText: `lab.member.${stamp}@example.com` })
+    .getByRole("button", { name: "View", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Lab member", exact: true })).toBeVisible();
+  await main.getByRole("tab", { name: "Groups", exact: true }).click();
+  await expect(main.getByRole("tabpanel").getByText("No linked groups yet.")).toBeVisible();
+  await main.getByRole("button", { name: "Add UI groups", exact: true }).click();
+  await main.getByRole("checkbox", { name: "Lab users updated" }).check();
+  await main.getByRole("button", { name: "Add selected" }).click();
+  await main.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(main.getByRole("tabpanel").getByRole("link", { name: "Lab users updated" })).toBeVisible();
+  await main.getByRole("tab", { name: "Resource access" }).click();
+  await expect(main.getByRole("tabpanel").getByText("No workspace grants")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Add RGW Accounts" })).toBeDisabled();
+  await main.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(main.locator("tbody tr", { hasText: `lab.member.${stamp}@example.com` })).toBeVisible();
+
   // The RGW accounts and users pages derive flat lists from the allocations;
   // a fresh organization has no allocation, so both show their empty state
   // without a creation action (there is no headroom to provision into).
@@ -202,7 +228,9 @@ test("switches between explicitly delegated organizations without exposing an un
     await expect(main.getByLabel("Storage quota", { exact: true })).toBeVisible();
     await expect(main.getByLabel("Object quota", { exact: true })).toHaveCount(0);
     await main.getByRole("tab", { name: "User access" }).click();
-    await expect(main.getByRole("tabpanel").getByLabel("Principal type")).toBeVisible();
+    await expect(main.getByRole("tabpanel").getByText("No workspace grants")).toBeVisible();
+    await expect(main.getByRole("tabpanel").getByRole("button", { name: "Add UI users" })).toBeVisible();
+    await expect(main.getByRole("tabpanel").getByRole("button", { name: "Add UI groups" })).toBeVisible();
   }
   await page.goto(`/admin/organizations?organization_id=${ids[0]}`);
   await page.getByRole("tab", { name: "Allocations", exact: true }).click();

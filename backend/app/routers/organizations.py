@@ -13,10 +13,10 @@ from app.db import StorageAllocationOperation, User
 from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAuditResponse
 from app.models.organization import (
     AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupListingRequest,
-    DelegatedGroupWrite, DelegatedMemberCreate, DelegatedMemberInvite, DelegatedMemberListingRequest,
-    DelegatedMemberUpdate, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite,
+    DelegatedGroupWrite, DelegatedMemberCreate, DelegatedMemberGroupsUpdate, DelegatedMemberInvite,
+    DelegatedMemberListingRequest, DelegatedMemberUpdate, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite,
     DelegatedUserGrant, NativeResourceKind, OrganizationActionConfirmation, OrganizationGroup, OrganizationMember,
-    OrganizationMemberGrant, OrganizationPrincipal, OrganizationPrincipalKind, OrganizationResource, OrganizationResourceGrant,
+    OrganizationMemberGrant, OrganizationMemberGroup, OrganizationPrincipalKind, OrganizationResource, OrganizationResourceGrant,
     OrganizationSummary, OrganizationWorkspaceGrant, PaginatedDelegatedGroupsResponse,
     PaginatedDelegatedMembersResponse,
 )
@@ -118,9 +118,18 @@ def get_member(organization_id: int, user_id: int, db: Db, actor: Actor) -> Orga
         return OrganizationDelegationService(db, actor.id).member(organization_id, user_id)
 
 
-@router.get("/{organization_id}/users/{user_id}/groups", response_model=list[OrganizationPrincipal])
+@router.get("/{organization_id}/users/{user_id}/groups", response_model=list[OrganizationMemberGroup])
 def list_member_groups(organization_id: int, user_id: int, db: Db, actor: Actor):
     with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).member_groups(organization_id, user_id)
+
+
+@router.patch("/{organization_id}/users/{user_id}/groups", response_model=list[OrganizationMemberGroup])
+def update_member_groups(
+    organization_id: int, user_id: int, payload: DelegatedMemberGroupsUpdate, db: Db, actor: SensitiveActor,
+):
+    with organization_route_errors():
+        OrganizationDelegationService(db, actor.id).update_member_groups(organization_id, user_id, payload)
         return OrganizationDelegationService(db, actor.id).member_groups(organization_id, user_id)
 
 

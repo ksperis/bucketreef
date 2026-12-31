@@ -9,7 +9,7 @@ import {
   PortalAccountRoleSelect,
 } from "../shared/AccountAccessRoleSelectors";
 import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings";
-import type { AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
+import type { WorkspaceAccessRow } from "../shared/WorkspaceAccessTable";
 
 type Options = {
   key: string;
@@ -30,7 +30,7 @@ type Options = {
 export function buildAccountAssociationRow({
   key, label, resource, typeLabel, errorId, grant, update, remove, removeLabel,
   showManagerRole = true, showPortalRole = true, disabled, onAdvancedDirtyChange,
-}: Options): AdminUnifiedAssociationRow {
+}: Options): WorkspaceAccessRow {
   const invalid = !hasAccountAccessRole(grant);
   const selectorProps = {
     label,

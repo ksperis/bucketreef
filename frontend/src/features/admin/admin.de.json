@@ -2261,5 +2261,16 @@
   "Date": "Datum",
   "References": "Referenzen",
   "Quota change": "Quota-Änderung",
-  "Search audit events": "Audit-Ereignisse durchsuchen"
+  "Search audit events": "Audit-Ereignisse durchsuchen",
+  "Discard grant changes for {name}": "Änderungen der Berechtigung für {name} verwerfen",
+  "Every allocated RGW account already has a direct grant.": "Jedes zugewiesene RGW-Konto hat bereits eine direkte Berechtigung.",
+  "Every allocated RGW user already has a direct grant.": "Jeder zugewiesene RGW-Benutzer hat bereits eine direkte Berechtigung.",
+  "No eligible entries on this page.": "Keine geeigneten Einträge auf dieser Seite.",
+  "No RGW accounts are allocated.": "Keine RGW-Konten zugewiesen.",
+  "No RGW users are allocated.": "Keine RGW-Benutzer zugewiesen.",
+  "Only active UI users can receive delegated workspace access.": "Nur aktive UI-Benutzer können delegierten Arbeitsbereichszugriff erhalten.",
+  "Remove grant for {name}": "Berechtigung für {name} entfernen",
+  "Save grant for {name}": "Berechtigung für {name} speichern",
+  "This resource is unavailable.": "Diese Ressource ist nicht verfügbar.",
+  "Unsaved grant": "Nicht gespeicherte Berechtigung"
 }

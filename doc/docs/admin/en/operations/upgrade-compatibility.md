@@ -31,6 +31,23 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## Delegated member group membership deltas
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The delegated member group listing
+(`GET /organizations/{id}/users/{user_id}/groups`) now flags each linked
+group with `membership_editable`, and a new sensitive route
+`PATCH /organizations/{id}/users/{user_id}/groups` applies one membership
+delta (`add_group_ids` / `remove_group_ids`): the same group can never be
+added and removed in one update, provider-managed groups are refused, and
+every applied delta is audited as `organization_member_groups_update`. The
+delegated group inventory accepts an optional `available_for_member_id`
+filter that returns only editable groups the member does not already belong
+to, and each allocated-resource grant row (`GET .../resources/{kind}/{id}/grants`)
+adds the principal display name and whether it can receive grants. The
+Organization workspace edits group membership and workspace grants through
+the same tables from both orientations.
+
 ## Bucket search shares one structured query between JSON reads and SSE
 
 Deploy the backend and the bundled frontend together; no migration is

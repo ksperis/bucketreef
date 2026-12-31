@@ -15,7 +15,7 @@ import {
   AdminAssociationAccessPickerTable,
   AdminAssociationPickerPanel,
 } from "./AdminAssociationPicker";
-import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
+import WorkspaceAccessTable, { type WorkspaceAccessRow } from "../shared/WorkspaceAccessTable";
 import AdminPrincipalIdentity, { type AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
 import { useAdminI18n } from "./adminI18n";
 
@@ -102,7 +102,7 @@ export default function AdminAccountUiAccess({
   };
   const access = (id: number) => choices[id] ?? defaultAccountAccessGrant();
 
-  const rows = useMemo<AdminUnifiedAssociationRow[]>(() => {
+  const rows = useMemo<WorkspaceAccessRow[]>(() => {
     return [
       ...userLinks.map((link) => {
         const label = link.user_email || `User #${link.user_id}`;
@@ -247,7 +247,7 @@ export default function AdminAccountUiAccess({
   return (
     <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
       <legend className="sr-only">{text("User access")}</legend>
-      <AdminUnifiedAssociations
+      <WorkspaceAccessTable
         title={text("User access")}
         rows={rows}
         resourceLabel={text("Principal")}

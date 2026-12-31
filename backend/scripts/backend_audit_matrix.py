@@ -271,7 +271,9 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
                 route_file == "organizations.py"
                 and (
                     any(_calls_named_function(node, helper) for helper in ("_audit", "_operation", "_provision"))
-                    or _calls_service_method(node, {"OrganizationDelegationService": {"set_member_active"}})
+                    or _calls_service_method(node, {
+                        "OrganizationDelegationService": {"set_member_active", "update_member_groups"},
+                    })
                 )
             )
             signals["delegated_user_invitation_audit"] = _calls_service_method(node, {
