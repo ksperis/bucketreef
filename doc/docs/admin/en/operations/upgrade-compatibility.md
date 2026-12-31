@@ -1,5 +1,21 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Canonical effective association projections
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The `effective_access` payload of the Admin user listings no longer
+publishes five parallel arrays (`s3_user_details`, `s3_connection_details`,
+`browser_account_links`, `browser_s3_user_details`,
+`browser_s3_connection_details`) that the UI had to rejoin by resource id. It
+now carries one canonical projection per resource type —
+`account_associations`, `s3_user_associations`, and
+`s3_connection_associations` — with one entry per type and id merging the
+Manager/Portal axes, the persisted Browser mode, and the server-resolved
+resource name, sorted by id for a stable listing. The effective memberships
+with their provenance (`account_links`) are unchanged and stay separate from
+the projection, and private connection identifiers remain excluded from Admin
+views. Write payloads, grants, and authorization decisions are unchanged.
+
 ## Fixed API route prefix
 
 The backend no longer reads `API_PREFIX` or `REFRESH_TOKEN_COOKIE_PATH` as

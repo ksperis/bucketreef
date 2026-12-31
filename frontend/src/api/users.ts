@@ -101,21 +101,28 @@ export type UserAvatarDescriptor = {
   updated_at: string | null;
 };
 
-export type EffectiveBrowserAccountLink = {
+export type EffectiveAccountAssociation = {
   account_id: number;
   name: string;
-  browser_mode: AccountBrowserMode;
+  manager_role: ManagerAccountRole | null;
+  portal_role: PortalAccountRole | null;
+  allow_manager_browser_data_access: boolean;
+  browser_mode: AccountBrowserMode | null;
 };
 
-export type EffectiveBrowserS3User = {
+export type EffectiveS3UserAssociation = {
   id: number;
   name: string;
-  browser_mode: S3UserBrowserMode;
+  manager_access: boolean;
+  allow_manager_browser_data_access: boolean;
+  browser_mode: S3UserBrowserMode | null;
 };
 
-export type EffectiveBrowserS3Connection = {
+export type EffectiveS3ConnectionAssociation = {
   id: number;
   name: string;
+  manager_access: boolean;
+  browser_access: boolean;
 };
 
 export type EffectiveUserAccess = PlatformAccessFields & {
@@ -127,11 +134,9 @@ export type EffectiveUserAccess = PlatformAccessFields & {
   has_owned_private_connections: boolean;
   group_manager_tool_access: ManagerToolAccess;
   account_links: EffectiveAccountMembership[];
-  s3_user_details: { id: number; name: string }[];
-  s3_connection_details: { id: number; name: string }[];
-  browser_account_links: EffectiveBrowserAccountLink[];
-  browser_s3_user_details: EffectiveBrowserS3User[];
-  browser_s3_connection_details: EffectiveBrowserS3Connection[];
+  account_associations: EffectiveAccountAssociation[];
+  s3_user_associations: EffectiveS3UserAssociation[];
+  s3_connection_associations: EffectiveS3ConnectionAssociation[];
 };
 
 export type User = PlatformAccessFields & UiPrincipalStorageAssociationsOut & {

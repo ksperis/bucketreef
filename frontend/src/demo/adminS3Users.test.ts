@@ -93,8 +93,10 @@ describe("demo RGW users", () => {
     ]);
     expect(state.users.find(user => user.full_name === "Sam Martin")?.s3_user_links)
       .not.toEqual(expect.arrayContaining([expect.objectContaining({ s3_user_id: target.id })]));
-    expect(demoUserView(state, jordan).effective_access.s3_user_details)
-      .toContainEqual({ id: target.id, name: "Helios Analytics Updated" });
+    expect(demoUserView(state, jordan).effective_access.s3_user_associations)
+      .toContainEqual(expect.objectContaining({
+        id: target.id, name: "Helios Analytics Updated", manager_access: true,
+      }));
     expect(buildDemoAccessAuditRows(state)).toEqual(expect.arrayContaining([
       expect.objectContaining({
         principal: expect.objectContaining({ id: jordan.id }),

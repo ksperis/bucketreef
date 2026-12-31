@@ -688,8 +688,20 @@ describe("UsersPage modal tabs", () => {
                 },
               },
             ],
-            s3_user_details: [{ id: 11, name: "s3-user-1" }],
-            s3_connection_details: [{ id: 21, name: "conn-1" }],
+            account_associations: [{
+              account_id: 1,
+              name: "acc-1",
+              manager_role: "account_administrator",
+              portal_role: "portal_user",
+              allow_manager_browser_data_access: false,
+              browser_mode: null,
+            }],
+            s3_user_associations: [
+              { id: 11, name: "s3-user-1", manager_access: true, allow_manager_browser_data_access: false, browser_mode: null },
+            ],
+            s3_connection_associations: [
+              { id: 21, name: "conn-1", manager_access: true, browser_access: false },
+            ],
           },
           s3_user_links: [{ s3_user_id: 11, name: "s3-user-1", manager_access: true, allow_manager_browser_data_access: false }],
           s3_connection_details: [{ id: 21, name: "conn-1", manager_access: true, browser_access: false }],
@@ -737,16 +749,14 @@ describe("UsersPage modal tabs", () => {
             },
             browser_advanced_features_enabled: false,
             account_links: [],
-            s3_user_details: [],
-            s3_connection_details: [],
-            browser_account_links: [
-              { account_id: 2, name: "browser-acc", browser_mode: "portal" },
+            account_associations: [
+              { account_id: 2, name: "browser-acc", manager_role: null, portal_role: null, allow_manager_browser_data_access: false, browser_mode: "portal" },
             ],
-            browser_s3_user_details: [
-              { id: 12, name: "browser-s3-user", browser_mode: "personal_key" },
+            s3_user_associations: [
+              { id: 12, name: "browser-s3-user", manager_access: false, allow_manager_browser_data_access: false, browser_mode: "personal_key" },
             ],
-            browser_s3_connection_details: [
-              { id: 22, name: "browser-conn" },
+            s3_connection_associations: [
+              { id: 22, name: "browser-conn", manager_access: false, browser_access: true },
             ],
           },
           s3_user_links: [],
@@ -1002,8 +1012,16 @@ describe("UsersPage modal tabs", () => {
                 groups: [],
               },
             }],
-            s3_user_details: [],
-            s3_connection_details: [],
+            account_associations: [{
+              account_id: 1,
+              name: "acc-1",
+              manager_role: null,
+              portal_role: "portal_manager",
+              allow_manager_browser_data_access: false,
+              browser_mode: null,
+            }],
+            s3_user_associations: [],
+            s3_connection_associations: [],
           },
         },
       ],

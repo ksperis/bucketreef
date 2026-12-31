@@ -82,7 +82,7 @@ describe("demo profile workspaces", () => {
       expect(state.accounts.flatMap(account => account.user_links).some(link => link.user_id === id)).toBe(false);
       expect(user.effective_access).toMatchObject({
         can_access_ceph_admin: cephAdmin,
-        account_links: [], s3_user_details: [], s3_connection_details: [],
+        account_links: [], s3_user_associations: [], s3_connection_associations: [],
         has_owned_private_connections: false,
       });
       const workspace = await readModels(request(state, persona, "/me/workspace-access"))!.json();
@@ -199,7 +199,7 @@ describe("demo profile workspaces", () => {
       return { account_id, name, rgw_account_id, manager_role: null, portal_role: "portal_user", allow_manager_browser_data_access: false, browser_mode: "portal" };
     }));
     expect(user.s3_user_links).toEqual([]);
-    expect(user.effective_access.s3_user_details).toEqual([]);
+    expect(user.effective_access.s3_user_associations).toEqual([]);
     expect(user.group_details).toEqual([{ id: 206, name: "Contractors" }]);
     expect(researchGroup.user_details).toEqual(otherMembers);
     expect(researchGroup.s3_user_links).toEqual(researchGrants);
@@ -222,7 +222,7 @@ describe("demo profile workspaces", () => {
       };
       const user = await governance(update)!.json();
       expect(user.effective_access.account_links).not.toEqual([]);
-      expect(user.effective_access.s3_user_details).not.toEqual([]);
+      expect(user.effective_access.s3_user_associations).not.toEqual([]);
     }
     state.users[1].full_name = "Saved local manager";
     const otherUsers = structuredClone(state.users.filter(user => user.id !== 1 && user.id !== 5));
@@ -236,7 +236,7 @@ describe("demo profile workspaces", () => {
       expect(user).toMatchObject({
         can_access_ceph_admin: cephAdmin,
         account_links: [], s3_user_links: [], group_details: [{ id: 206, name: "Contractors" }],
-        effective_access: { can_access_ceph_admin: cephAdmin, account_links: [], s3_user_details: [] },
+        effective_access: { can_access_ceph_admin: cephAdmin, account_links: [], s3_user_associations: [] },
       });
       const access = await readModels(request(state, persona, "/me/workspace-access"))!.json();
       expect(access).toMatchObject({ admin: { available: true }, ceph_admin: { available: cephAdmin }, manager: { available: false }, portal: { available: false }, browser: { available: false } });
@@ -310,11 +310,8 @@ describe("demo browser-only persona", () => {
     expect(projected.s3_connection_details).toContainEqual({
       id: connection.id, name: connection.name, manager_access: false, browser_access: true,
     });
-    expect(projected.effective_access.s3_connection_details).not.toContainEqual({
-      id: connection.id, name: connection.name,
-    });
-    expect(projected.effective_access.browser_s3_connection_details).toContainEqual({
-      id: connection.id, name: connection.name,
+    expect(projected.effective_access.s3_connection_associations).toContainEqual({
+      id: connection.id, name: connection.name, manager_access: false, browser_access: true,
     });
 
     update.body = { group_ids: [group.id] };
@@ -322,8 +319,8 @@ describe("demo browser-only persona", () => {
     expect(inherited.group_details).toMatchObject([{ id: group.id, manager_access: true, browser_access: true }]);
     expect(inherited.user_details).toMatchObject([{ id: user.id, manager_access: false, browser_access: true }]);
     projected = await governance(readUser)!.json();
-    expect(projected.effective_access.s3_connection_details).toContainEqual({
-      id: connection.id, name: connection.name,
+    expect(projected.effective_access.s3_connection_associations).toContainEqual({
+      id: connection.id, name: connection.name, manager_access: true, browser_access: true,
     });
   });
 

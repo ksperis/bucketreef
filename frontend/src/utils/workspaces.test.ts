@@ -159,8 +159,8 @@ describe("resolveAvailableWorkspacesWithFlags", () => {
         effective_access: effectiveAccess({
           ...adminUser.effective_access,
           account_links: [],
-          s3_user_details: [],
-          s3_connection_details: [],
+          s3_user_associations: [],
+          s3_connection_associations: [],
         }),
       },
       {
@@ -278,7 +278,9 @@ describe("resolveAvailableWorkspacesWithFlags", () => {
       email: "grouped-browser@example.com",
       role: "ui_user",
       effective_access: effectiveAccess({
-        s3_connection_details: [{ id: 55, name: "shared-browser" }],
+        s3_connection_associations: [
+          { id: 55, name: "shared-browser", manager_access: true, browser_access: false },
+        ],
       }),
     };
 

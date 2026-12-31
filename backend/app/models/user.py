@@ -36,11 +36,6 @@ def validate_password_policy(password: str) -> None:
         raise ValueError(PASSWORD_POLICY_ERROR)
 
 
-class LinkedS3User(ApiModel):
-    id: int
-    name: str
-
-
 class LinkedS3Connection(ApiModel):
     id: int
     name: str
@@ -149,21 +144,43 @@ class EffectiveAccountMembership(AccountRoleGrant):
         return self
 
 
-class EffectiveBrowserAccountLink(ApiModel):
+class EffectiveAccountAssociation(ApiModel):
+    """Canonical read projection of one effective account association.
+
+    One entry per account ID merging the Manager/Portal membership axes and
+    the persisted Browser grants, with the resource name resolved server-side.
+    Authorization decisions and provenance stay in :class:`EffectiveAccountMembership`.
+    """
+
     account_id: int
     name: str
-    browser_mode: AccountBrowserMode
+    manager_role: Optional[ManagerAccountRoleValue] = None
+    portal_role: Optional[PortalAccountRoleValue] = None
+    allow_manager_browser_data_access: bool = False
+    browser_mode: Optional[AccountBrowserMode] = None
 
 
-class EffectiveBrowserS3User(ApiModel):
+class EffectiveS3UserAssociation(ApiModel):
+    """Canonical read projection of one effective S3 user association."""
+
     id: int
     name: str
-    browser_mode: S3UserBrowserMode
+    manager_access: bool = False
+    allow_manager_browser_data_access: bool = False
+    browser_mode: Optional[S3UserBrowserMode] = None
 
 
-class EffectiveBrowserS3Connection(ApiModel):
+class EffectiveS3ConnectionAssociation(ApiModel):
+    """Canonical read projection of one effective S3 connection association.
+
+    Only shared connections are projected: private connection identifiers
+    never appear in Admin listing views.
+    """
+
     id: int
     name: str
+    manager_access: bool = False
+    browser_access: bool = False
 
 
 class UserCreateAccessPayload(UiPrincipalAccessFields, UserCreateAssociationsPayload):
@@ -297,11 +314,9 @@ class EffectiveUserAccess(UiPrincipalAccessFields, ApiModel):
     has_owned_private_connections: bool
     group_manager_tool_access: ManagerToolAccess
     account_links: list[EffectiveAccountMembership]
-    s3_user_details: list[LinkedS3User]
-    s3_connection_details: list[LinkedS3Connection]
-    browser_account_links: list[EffectiveBrowserAccountLink]
-    browser_s3_user_details: list[EffectiveBrowserS3User]
-    browser_s3_connection_details: list[EffectiveBrowserS3Connection]
+    account_associations: list[EffectiveAccountAssociation]
+    s3_user_associations: list[EffectiveS3UserAssociation]
+    s3_connection_associations: list[EffectiveS3ConnectionAssociation]
 
 
 class UserOut(UiPrincipalAccessFields, UiPrincipalStorageAssociationsOut):

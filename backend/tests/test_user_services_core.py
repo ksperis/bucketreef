@@ -1137,10 +1137,10 @@ def test_paginate_users_batches_effective_access_without_mixing_grants(db_sessio
     assert [link.account_id for link in bob_access.account_links] == [account_b.id]
     assert alice_access.account_links[0].provenance.groups[0].group_id == group.id
     assert alice_access.account_links[0].provenance.direct_manager_role == "account_administrator"
-    assert [item.name for item in alice_access.s3_user_details] == [s3_user_a.name]
-    assert [item.name for item in bob_access.s3_user_details] == [s3_user_b.name]
-    assert [item.name for item in alice_access.s3_connection_details] == [connection_a.name]
-    assert [item.name for item in bob_access.s3_connection_details] == [connection_b.name]
+    assert [item.name for item in alice_access.s3_user_associations] == [s3_user_a.name]
+    assert [item.name for item in bob_access.s3_user_associations] == [s3_user_b.name]
+    assert [item.name for item in alice_access.s3_connection_associations] == [connection_a.name]
+    assert [item.name for item in bob_access.s3_connection_associations] == [connection_b.name]
 
 
 def test_user_projection_exposes_browser_axis_grants_without_mixing_manager_axis(db_session):
@@ -1186,22 +1186,26 @@ def test_user_projection_exposes_browser_axis_grants_without_mixing_manager_axis
     db_session.commit()
 
     access = UserOutputService(db_session).to_out(user).effective_access
-    # The Manager axis keeps its manager-access-only projection.
+    # The effective membership stays empty: no Manager/Portal role was granted.
     assert access.account_links == []
-    assert access.s3_user_details == []
-    assert [item.name for item in access.s3_connection_details] == [combined_connection.name]
-    # The Browser axis projects persisted grants from direct and group links,
-    # selecting the highest-priority mode and resolving resource names.
+    # The canonical projections merge both axes per resource ID: the Manager
+    # access flags stay false while the persisted Browser grants (direct and
+    # group) select the highest-priority mode with resolved names.
     assert [
-        (link.account_id, link.name, link.browser_mode) for link in access.browser_account_links
-    ] == [(account.id, account.name, "personal_iam")]
+        (item.account_id, item.name, item.manager_role, item.portal_role, item.browser_mode)
+        for item in access.account_associations
+    ] == [(account.id, account.name, None, None, "personal_iam")]
     assert [
-        (item.id, item.name, item.browser_mode) for item in access.browser_s3_user_details
-    ] == [(s3_user.id, s3_user.name, "personal_key")]
-    assert [(item.id, item.name) for item in access.browser_s3_connection_details] == [
-        (browser_only_connection.id, browser_only_connection.name),
-        (combined_connection.id, combined_connection.name),
-        (inherited_connection.id, inherited_connection.name),
+        (item.id, item.name, item.manager_access, item.browser_mode)
+        for item in access.s3_user_associations
+    ] == [(s3_user.id, s3_user.name, False, "personal_key")]
+    assert [
+        (item.id, item.name, item.manager_access, item.browser_access)
+        for item in access.s3_connection_associations
+    ] == [
+        (browser_only_connection.id, browser_only_connection.name, False, True),
+        (combined_connection.id, combined_connection.name, True, True),
+        (inherited_connection.id, inherited_connection.name, False, True),
     ]
 
 
@@ -1280,6 +1284,10 @@ def test_admin_user_projection_and_search_hide_private_connection_links(db_sessi
 
     projected = UserOutputService(db_session).to_out(user)
     assert projected.s3_connection_details == []
+    # The effective projection never exposes private connection identifiers.
+    assert [
+        item.id for item in projected.effective_access.s3_connection_associations
+    ] == []
 
     page = UserQueryService(db_session).list_users_page(
         AdminUserListingRequest(

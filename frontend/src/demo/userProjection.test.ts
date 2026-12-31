@@ -195,20 +195,31 @@ describe("demo user projection", () => {
 
     const projected = demoUserView(state, user);
 
-    // The Manager axis stays manager-grant-only.
+    // Effective membership stays empty: no Manager/Portal role was granted.
     expect(projected.effective_access.account_links).toEqual([]);
-    expect(projected.effective_access.s3_user_details).toEqual([]);
-    expect(projected.effective_access.s3_connection_details).toEqual([]);
-    // The Browser axis projects persisted direct and group grants,
-    // resolving names and keeping the highest-priority mode.
-    expect(projected.effective_access.browser_account_links).toEqual([
-      { account_id: account.id, name: account.name, browser_mode: "personal_iam" },
+    // The canonical projections merge both axes per resource ID, keeping the
+    // highest-priority mode from the persisted direct and group grants.
+    expect(projected.effective_access.account_associations).toEqual([
+      {
+        account_id: account.id,
+        name: account.name,
+        manager_role: null,
+        portal_role: null,
+        allow_manager_browser_data_access: false,
+        browser_mode: "personal_iam",
+      },
     ]);
-    expect(projected.effective_access.browser_s3_user_details).toEqual([
-      { id: rgwUser.id, name: rgwUser.name, browser_mode: "shared_key" },
+    expect(projected.effective_access.s3_user_associations).toEqual([
+      {
+        id: rgwUser.id,
+        name: rgwUser.name,
+        manager_access: false,
+        allow_manager_browser_data_access: false,
+        browser_mode: "shared_key",
+      },
     ]);
-    expect(projected.effective_access.browser_s3_connection_details).toContainEqual({
-      id: connection.id, name: connection.name,
+    expect(projected.effective_access.s3_connection_associations).toContainEqual({
+      id: connection.id, name: connection.name, manager_access: false, browser_access: true,
     });
   });
 

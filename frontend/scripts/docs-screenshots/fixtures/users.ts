@@ -1,5 +1,6 @@
 import type { AuthUser } from "../../../src/api/auth";
-import type { AccountMembership, EffectiveBrowserAccountLink, EffectiveBrowserS3Connection, EffectiveBrowserS3User, EffectiveUserAccess, ManagerToolAccess } from "../../../src/api/users";
+import type { AccountBrowserMode, S3UserBrowserMode } from "../../../src/api/accountAccess";
+import type { AccountMembership, EffectiveUserAccess, ManagerToolAccess } from "../../../src/api/users";
 
 const managerTools: ManagerToolAccess = {
   bucket_compare: true,
@@ -33,13 +34,59 @@ function effectiveAccess({
   canAccessStorageOps?: boolean;
   managerToolAccess?: ManagerToolAccess;
   browserAdvancedFeaturesEnabled?: boolean;
-  accountLinks?: AccountMembership[];
+  accountLinks?: (AccountMembership & { name?: string })[];
   s3UserDetails?: { id: number; name: string }[];
   s3ConnectionDetails?: { id: number; name: string }[];
-  browserAccountLinks?: EffectiveBrowserAccountLink[];
-  browserS3UserDetails?: EffectiveBrowserS3User[];
-  browserS3ConnectionDetails?: EffectiveBrowserS3Connection[];
+  browserAccountLinks?: { account_id: number; name: string; browser_mode: AccountBrowserMode }[];
+  browserS3UserDetails?: { id: number; name: string; browser_mode: S3UserBrowserMode }[];
+  browserS3ConnectionDetails?: { id: number; name: string }[];
 } = {}): EffectiveUserAccess {
+  // Merge the fixture inputs into the canonical per-ID association projections.
+  const accountIds = [...new Set([
+    ...accountLinks.map((link) => link.account_id),
+    ...browserAccountLinks.map((link) => link.account_id),
+  ])].sort((left, right) => left - right);
+  const accountAssociations = accountIds.map((accountId) => {
+    const membership = accountLinks.find((link) => link.account_id === accountId);
+    const browserLink = browserAccountLinks.find((link) => link.account_id === accountId);
+    return {
+      account_id: accountId,
+      name: membership?.name ?? browserLink?.name ?? `Account #${accountId}`,
+      manager_role: membership?.manager_role ?? null,
+      portal_role: membership?.portal_role ?? null,
+      allow_manager_browser_data_access: membership?.allow_manager_browser_data_access ?? false,
+      browser_mode: browserLink?.browser_mode ?? null,
+    };
+  });
+  const s3UserIds = [...new Set([
+    ...s3UserDetails.map((entry) => entry.id),
+    ...browserS3UserDetails.map((entry) => entry.id),
+  ])].sort((left, right) => left - right);
+  const s3UserNames = new Map([
+    ...s3UserDetails.map((entry) => [entry.id, entry.name] as const),
+    ...browserS3UserDetails.map((entry) => [entry.id, entry.name] as const),
+  ]);
+  const s3UserAssociations = s3UserIds.map((s3UserId) => ({
+    id: s3UserId,
+    name: s3UserNames.get(s3UserId) ?? `S3 User #${s3UserId}`,
+    manager_access: s3UserDetails.some((entry) => entry.id === s3UserId),
+    allow_manager_browser_data_access: false,
+    browser_mode: browserS3UserDetails.find((entry) => entry.id === s3UserId)?.browser_mode ?? null,
+  }));
+  const connectionIds = [...new Set([
+    ...s3ConnectionDetails.map((entry) => entry.id),
+    ...browserS3ConnectionDetails.map((entry) => entry.id),
+  ])].sort((left, right) => left - right);
+  const connectionNames = new Map([
+    ...s3ConnectionDetails.map((entry) => [entry.id, entry.name] as const),
+    ...browserS3ConnectionDetails.map((entry) => [entry.id, entry.name] as const),
+  ]);
+  const s3ConnectionAssociations = connectionIds.map((connectionId) => ({
+    id: connectionId,
+    name: connectionNames.get(connectionId) ?? `Connection #${connectionId}`,
+    manager_access: s3ConnectionDetails.some((entry) => entry.id === connectionId),
+    browser_access: browserS3ConnectionDetails.some((entry) => entry.id === connectionId),
+  }));
   return {
     can_access_ceph_admin: canAccessCephAdmin,
     can_access_storage_ops: canAccessStorageOps,
@@ -68,11 +115,9 @@ function effectiveAccess({
         groups: [],
       },
     })),
-    s3_user_details: s3UserDetails,
-    s3_connection_details: s3ConnectionDetails,
-    browser_account_links: browserAccountLinks,
-    browser_s3_user_details: browserS3UserDetails,
-    browser_s3_connection_details: browserS3ConnectionDetails,
+    account_associations: accountAssociations,
+    s3_user_associations: s3UserAssociations,
+    s3_connection_associations: s3ConnectionAssociations,
   };
 }
 

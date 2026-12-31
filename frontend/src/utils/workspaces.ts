@@ -159,12 +159,16 @@ function getAccountLinks(user: SessionUser | null): EffectiveUserAccess["account
   return getEffectiveAccess(user)?.account_links ?? [];
 }
 
-function getS3UserDetails(user: SessionUser | null): EffectiveUserAccess["s3_user_details"] {
-  return getEffectiveAccess(user)?.s3_user_details ?? [];
+function hasManagerS3UserAccess(user: SessionUser | null): boolean {
+  return (getEffectiveAccess(user)?.s3_user_associations ?? []).some(
+    (entry) => entry.manager_access,
+  );
 }
 
-function getConnectionDetails(user: SessionUser | null): EffectiveUserAccess["s3_connection_details"] {
-  return getEffectiveAccess(user)?.s3_connection_details ?? [];
+function hasManagerConnectionAccessForUser(user: SessionUser | null): boolean {
+  return (getEffectiveAccess(user)?.s3_connection_associations ?? []).some(
+    (entry) => entry.manager_access,
+  );
 }
 
 function canAccessCephAdmin(user: SessionUser | null): boolean {
@@ -192,13 +196,11 @@ function resolveAvailableWorkspaces(
       return false;
     });
   }
-  const s3UserDetails = getS3UserDetails(user);
-  const connectionDetails = getConnectionDetails(user);
   const hasAccountAdmin = links.some(
     (link) => link.manager_role === "account_administrator",
   );
-  const hasS3UserAccess = s3UserDetails.length > 0;
-  const hasManagerConnectionAccess = connectionDetails.length > 0;
+  const hasS3UserAccess = hasManagerS3UserAccess(user);
+  const hasManagerConnectionAccess = hasManagerConnectionAccessForUser(user);
   const hasManagerAccess =
     contextAvailability?.manager ??
     (hasAccountAdmin || hasManagerConnectionAccess || hasS3UserAccess);
@@ -286,14 +288,12 @@ function resolveRoleHomePath(
   }
   const links = getAccountLinks(user);
   const hasPortalAccess = hasPortalWorkspaceAccess(user);
-  const s3UserDetails = getS3UserDetails(user);
-  const connectionDetails = getConnectionDetails(user);
   const hasAccountAdmin = links.some(
     (link) => link.manager_role === "account_administrator",
   );
-  const hasS3UserAccess = s3UserDetails.length > 0;
+  const hasS3UserAccess = hasManagerS3UserAccess(user);
   const hasBrowserAccess = false;
-  const hasManagerConnectionAccess = connectionDetails.length > 0;
+  const hasManagerConnectionAccess = hasManagerConnectionAccessForUser(user);
   const hasManagerAccess =
     hasAccountAdmin ||
     hasManagerConnectionAccess ||

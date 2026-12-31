@@ -84,61 +84,34 @@ export default function AdminUsersList({
 
   const renderAssociationSummary = (user: User) => {
     const access = user.effective_access;
-    const browserAccountsById = new Map(
-      access.browser_account_links.map((link) => [link.account_id, link]),
-    );
-    const accountIds = new Set<number>([
-      ...access.account_links.map((link) => Number(link.account_id)),
-      ...access.browser_account_links.map((link) => link.account_id),
-    ]);
-    const accountItems = [...accountIds].sort((left, right) => left - right).map((id) => {
-      const link = access.account_links.find((item) => Number(item.account_id) === id);
-      const browserLink = browserAccountsById.get(id);
-      const label = accountOptionsById.get(id)?.name ?? browserLink?.name ?? text("accountFallback", { id });
+    const accountItems = access.account_associations.map((association) => {
+      const label =
+        accountOptionsById.get(association.account_id)?.name ?? association.name;
       return {
-        id,
+        id: association.account_id,
         label,
-        role_labels: accountAssociationRoleLabels({
-          id,
-          label,
-          manager_role: link?.manager_role ?? null,
-          portal_role: link?.portal_role ?? null,
-          browser_mode: browserLink?.browser_mode ?? null,
-        }, locale),
+        role_labels: accountAssociationRoleLabels(
+          {
+            id: association.account_id,
+            label,
+            manager_role: association.manager_role,
+            portal_role: association.portal_role,
+            browser_mode: association.browser_mode,
+          },
+          locale,
+        ),
       };
     });
-    const browserS3UsersById = new Map(
-      access.browser_s3_user_details.map((entry) => [entry.id, entry]),
-    );
-    const s3UserIds = new Set<number>([
-      ...access.s3_user_details.map((entry) => entry.id),
-      ...access.browser_s3_user_details.map((entry) => entry.id),
-    ]);
-    const s3UserItems = [...s3UserIds].sort((left, right) => left - right).map((id) => {
-      const managerEntry = access.s3_user_details.find((entry) => entry.id === id);
-      const browserEntry = browserS3UsersById.get(id);
-      return {
-        id,
-        label: managerEntry?.name || browserEntry?.name || text("userFallback", { id }),
-        role_labels: s3UserBrowserRoleLabels(browserEntry?.browser_mode, locale),
-      };
-    });
-    const browserConnectionsById = new Map(
-      access.browser_s3_connection_details.map((entry) => [entry.id, entry]),
-    );
-    const connectionIds = new Set<number>([
-      ...access.s3_connection_details.map((entry) => entry.id),
-      ...access.browser_s3_connection_details.map((entry) => entry.id),
-    ]);
-    const connectionItems = [...connectionIds].sort((left, right) => left - right).map((id) => {
-      const managerEntry = access.s3_connection_details.find((entry) => entry.id === id);
-      const browserEntry = browserConnectionsById.get(id);
-      return {
-        id,
-        label: managerEntry?.name || browserEntry?.name || text("connectionFallback", { id }),
-        role_labels: connectionBrowserRoleLabels(browserEntry != null, locale),
-      };
-    });
+    const s3UserItems = access.s3_user_associations.map((association) => ({
+      id: association.id,
+      label: association.name,
+      role_labels: s3UserBrowserRoleLabels(association.browser_mode, locale),
+    }));
+    const connectionItems = access.s3_connection_associations.map((association) => ({
+      id: association.id,
+      label: association.name,
+      role_labels: connectionBrowserRoleLabels(association.browser_access, locale),
+    }));
     const categories: CompactAssociationCategory[] = [
       {
         id: "accounts",

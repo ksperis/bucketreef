@@ -1,8 +1,8 @@
 import type {
+  EffectiveAccountAssociation,
   EffectiveAccountMembership,
-  EffectiveBrowserAccountLink,
-  EffectiveBrowserS3Connection,
-  EffectiveBrowserS3User,
+  EffectiveS3ConnectionAssociation,
+  EffectiveS3UserAssociation,
   EffectiveUserAccess,
   ManagerToolAccess,
   User,
@@ -120,31 +120,13 @@ function effectiveAccountLinks(state: DemoState, user: DemoUser): EffectiveAccou
   });
 }
 
-function effectiveS3UserDetails(state: DemoState, user: DemoUser) {
-  const groups = demoGroupsForUser(state, user.id);
-  const ids = new Set([
-    ...(user.s3_user_links ?? []).filter(link => link.manager_access).map(link => link.s3_user_id),
-    ...groups.flatMap(group => group.s3_user_links.filter(link => link.manager_access).map(link => link.s3_user_id)),
-  ]);
-  const names = new Map(demoS3UserResources(state).map(rgwUser => [rgwUser.id, rgwUser.name]));
-  return [...ids]
-    .sort((left, right) => left - right)
-    .map(id => ({ id, name: names.get(id) ?? `S3 User #${id}` }));
-}
-
-function effectiveConnectionDetails(state: DemoState, user: DemoUser) {
-  const groupIds = new Set(demoGroupsForUser(state, user.id).map(group => group.id));
-  return state.connections
-    .filter(connection => connection.is_shared)
-    .flatMap(connection => {
-      const links = [...connection.user_details.filter(member => member.id === user.id),
-        ...connection.group_details.filter(group => groupIds.has(group.id))];
-      return links.some(link => link.manager_access) ? [{ id: connection.id, name: connection.name }] : [];
-    })
-    .sort((left, right) => left.id - right.id);
-}
-
-function effectiveBrowserAccountLinks(state: DemoState, user: DemoUser): EffectiveBrowserAccountLink[] {
+function effectiveAccountAssociations(
+  state: DemoState,
+  user: DemoUser,
+): EffectiveAccountAssociation[] {
+  const membershipById = new Map(
+    effectiveAccountLinks(state, user).map((link) => [link.account_id, link]),
+  );
   const modesByAccount = new Map<number, AccountBrowserMode>();
   const consider = (accountId: number, mode: AccountBrowserMode | null | undefined) => {
     if (!mode) return;
@@ -157,46 +139,72 @@ function effectiveBrowserAccountLinks(state: DemoState, user: DemoUser): Effecti
   for (const group of demoGroupsForUser(state, user.id)) {
     for (const link of group.account_links ?? []) consider(link.account_id, link.browser_mode);
   }
-  return [...modesByAccount.entries()]
-    .sort((left, right) => left[0] - right[0])
-    .map(([accountId, browserMode]) => ({
+  const accountIds = [...new Set([
+    ...membershipById.keys(),
+    ...modesByAccount.keys(),
+  ])].sort((left, right) => left - right);
+  return accountIds.map((accountId) => {
+    const membership = membershipById.get(accountId);
+    return {
       account_id: accountId,
       name: state.accounts.find(account => account.id === accountId)?.name ?? `Account #${accountId}`,
-      browser_mode: browserMode,
-    }));
+      manager_role: membership?.manager_role ?? null,
+      portal_role: membership?.portal_role ?? null,
+      allow_manager_browser_data_access: membership?.allow_manager_browser_data_access ?? false,
+      browser_mode: modesByAccount.get(accountId) ?? null,
+    };
+  });
 }
 
-function effectiveBrowserS3UserDetails(state: DemoState, user: DemoUser): EffectiveBrowserS3User[] {
-  const modesByUser = new Map<number, S3UserBrowserMode>();
+function effectiveS3UserAssociations(
+  state: DemoState,
+  user: DemoUser,
+): EffectiveS3UserAssociation[] {
+  const links = [
+    ...(user.s3_user_links ?? []),
+    ...demoGroupsForUser(state, user.id).flatMap(group => group.s3_user_links ?? []),
+  ];
+  const modesById = new Map<number, S3UserBrowserMode>();
   const consider = (s3UserId: number, mode: S3UserBrowserMode | null | undefined) => {
     if (!mode) return;
-    const current = modesByUser.get(s3UserId);
+    const current = modesById.get(s3UserId);
     if (!current || S3_USER_BROWSER_MODE_PRIORITY[mode] > S3_USER_BROWSER_MODE_PRIORITY[current]) {
-      modesByUser.set(s3UserId, mode);
+      modesById.set(s3UserId, mode);
     }
   };
-  for (const link of user.s3_user_links ?? []) consider(link.s3_user_id, link.browser_mode);
-  for (const group of demoGroupsForUser(state, user.id)) {
-    for (const link of group.s3_user_links ?? []) consider(link.s3_user_id, link.browser_mode);
-  }
+  for (const link of links) consider(link.s3_user_id, link.browser_mode);
+  const s3UserIds = [...new Set(links.map(link => link.s3_user_id))].sort((left, right) => left - right);
   const names = new Map(demoS3UserResources(state).map(rgwUser => [rgwUser.id, rgwUser.name]));
-  return [...modesByUser.entries()]
-    .sort((left, right) => left[0] - right[0])
-    .map(([s3UserId, browserMode]) => ({
-      id: s3UserId,
-      name: names.get(s3UserId) ?? `S3 User #${s3UserId}`,
-      browser_mode: browserMode,
-    }));
+  return s3UserIds.map(s3UserId => ({
+    id: s3UserId,
+    name: names.get(s3UserId) ?? `S3 User #${s3UserId}`,
+    manager_access: links.some(
+      link => link.s3_user_id === s3UserId && link.manager_access,
+    ),
+    allow_manager_browser_data_access: links.some(
+      link => link.s3_user_id === s3UserId && link.allow_manager_browser_data_access,
+    ),
+    browser_mode: modesById.get(s3UserId) ?? null,
+  }));
 }
 
-function effectiveBrowserConnectionDetails(state: DemoState, user: DemoUser): EffectiveBrowserS3Connection[] {
+function effectiveS3ConnectionAssociations(
+  state: DemoState,
+  user: DemoUser,
+): EffectiveS3ConnectionAssociation[] {
   const groupIds = new Set(demoGroupsForUser(state, user.id).map(group => group.id));
   return state.connections
     .filter(connection => connection.is_shared)
     .flatMap(connection => {
       const links = [...connection.user_details.filter(member => member.id === user.id),
         ...connection.group_details.filter(group => groupIds.has(group.id))];
-      return links.some(link => link.browser_access) ? [{ id: connection.id, name: connection.name }] : [];
+      if (links.length === 0) return [];
+      return [{
+        id: connection.id,
+        name: connection.name,
+        manager_access: links.some(link => link.manager_access),
+        browser_access: links.some(link => link.browser_access),
+      }];
     })
     .sort((left, right) => left.id - right.id);
 }
@@ -231,11 +239,9 @@ function demoEffectiveAccess(state: DemoState, user: DemoUser): EffectiveUserAcc
     group_manager_tool_access: tools.inherited,
     browser_advanced_features_enabled: hasFeatureGrant(user, groups, "browser_advanced_features_enabled"),
     account_links: effectiveAccountLinks(state, user),
-    s3_user_details: effectiveS3UserDetails(state, user),
-    s3_connection_details: effectiveConnectionDetails(state, user),
-    browser_account_links: effectiveBrowserAccountLinks(state, user),
-    browser_s3_user_details: effectiveBrowserS3UserDetails(state, user),
-    browser_s3_connection_details: effectiveBrowserConnectionDetails(state, user),
+    account_associations: effectiveAccountAssociations(state, user),
+    s3_user_associations: effectiveS3UserAssociations(state, user),
+    s3_connection_associations: effectiveS3ConnectionAssociations(state, user),
   };
 }
 

@@ -4,15 +4,13 @@
 from __future__ import annotations
 
 from app.models.user import (
+    EffectiveAccountAssociation,
     EffectiveAccountGroupSource,
     EffectiveAccountMembership,
-    EffectiveBrowserAccountLink,
-    EffectiveBrowserS3Connection,
-    EffectiveBrowserS3User,
     EffectiveAccountRoleProvenance,
+    EffectiveS3ConnectionAssociation,
+    EffectiveS3UserAssociation,
     EffectiveUserAccess,
-    LinkedS3Connection,
-    LinkedS3User,
     ManagerToolAccess,
 )
 from app.services.manager_tool_access import MANAGER_TOOL_COLUMNS
@@ -70,10 +68,7 @@ def _effective_account_membership(link: EffectiveAccountLink) -> EffectiveAccoun
     )
 
 
-def _effective_browser_resource_ids(
-    resolved: ResolvedUserAccess,
-    kind: str,
-) -> list[int]:
+def _browser_resource_ids(resolved: ResolvedUserAccess, kind: str) -> list[int]:
     return sorted(
         resource_id
         for (resource_kind, resource_id) in resolved.browser_access
@@ -81,54 +76,84 @@ def _effective_browser_resource_ids(
     )
 
 
-def _browser_grant_mode(resolved: ResolvedUserAccess, resource: tuple[str, int]) -> str:
-    decision = resolved.browser_access[resource]
+def _browser_grant_mode(resolved: ResolvedUserAccess, resource: tuple[str, int]) -> str | None:
+    decision = resolved.browser_access.get(resource)
+    if decision is None or not decision.grants:
+        return None
     return max(
         (grant.mode for grant in decision.grants),
         key=BROWSER_MODE_PRIORITY.__getitem__,
     )
 
 
-def _effective_browser_access(
+def _effective_account_associations(
     resolved: ResolvedUserAccess,
     *,
     account_names: dict[int, str],
-    s3_user_names: dict[int, str],
-    shared_connection_names: dict[int, str],
-) -> tuple[
-    list[EffectiveBrowserAccountLink],
-    list[EffectiveBrowserS3User],
-    list[EffectiveBrowserS3Connection],
-]:
-    """Summarize persisted Browser grants (direct and group) for listing projections.
-
-    Feature gates never hide these persisted grants: listing visibility stays
-    independent from the standalone Browser workspace toggles.
-    """
-    account_links = [
-        EffectiveBrowserAccountLink(
-            account_id=account_id,
-            name=account_names.get(account_id) or f"Account #{account_id}",
-            browser_mode=_browser_grant_mode(resolved, ("account", account_id)),
+) -> list[EffectiveAccountAssociation]:
+    """One canonical entry per account ID: membership axes merged with the
+    persisted Browser grants, name resolved server-side."""
+    membership_by_account = {link.account_id: link for link in resolved.account_links}
+    account_ids = sorted(
+        set(membership_by_account) | set(_browser_resource_ids(resolved, "account"))
+    )
+    associations = []
+    for account_id in account_ids:
+        membership = membership_by_account.get(account_id)
+        associations.append(
+            EffectiveAccountAssociation(
+                account_id=account_id,
+                name=account_names.get(account_id) or f"Account #{account_id}",
+                manager_role=membership.manager_role if membership else None,
+                portal_role=membership.portal_role if membership else None,
+                allow_manager_browser_data_access=membership.manager_browser_allowed
+                if membership
+                else False,
+                browser_mode=_browser_grant_mode(resolved, ("account", account_id)),
+            )
         )
-        for account_id in _effective_browser_resource_ids(resolved, "account")
-    ]
-    s3_user_details = [
-        EffectiveBrowserS3User(
+    return associations
+
+
+def _effective_s3_user_associations(
+    resolved: ResolvedUserAccess,
+    *,
+    s3_user_names: dict[int, str],
+) -> list[EffectiveS3UserAssociation]:
+    manager_access_ids = set(resolved.s3_user_ids)
+    s3_user_ids = sorted(
+        manager_access_ids | set(_browser_resource_ids(resolved, "s3_user"))
+    )
+    return [
+        EffectiveS3UserAssociation(
             id=s3_user_id,
             name=s3_user_names.get(s3_user_id) or f"S3 User #{s3_user_id}",
+            manager_access=s3_user_id in manager_access_ids,
+            allow_manager_browser_data_access=s3_user_id in resolved.s3_user_browser_sources,
             browser_mode=_browser_grant_mode(resolved, ("s3_user", s3_user_id)),
         )
-        for s3_user_id in _effective_browser_resource_ids(resolved, "s3_user")
+        for s3_user_id in s3_user_ids
     ]
-    s3_connection_details = [
-        EffectiveBrowserS3Connection(
+
+
+def _effective_s3_connection_associations(
+    resolved: ResolvedUserAccess,
+    *,
+    shared_connection_names: dict[int, str],
+) -> list[EffectiveS3ConnectionAssociation]:
+    manager_access_ids = set(resolved.s3_connection_ids)
+    connection_ids = sorted(
+        manager_access_ids | set(_browser_resource_ids(resolved, "connection"))
+    )
+    return [
+        EffectiveS3ConnectionAssociation(
             id=connection_id,
             name=shared_connection_names.get(connection_id) or f"Connection #{connection_id}",
+            manager_access=connection_id in manager_access_ids,
+            browser_access=("connection", connection_id) in resolved.browser_access,
         )
-        for connection_id in _effective_browser_resource_ids(resolved, "connection")
+        for connection_id in connection_ids
     ]
-    return account_links, s3_user_details, s3_connection_details
 
 
 def effective_user_access_from_resolved(
@@ -138,14 +163,12 @@ def effective_user_access_from_resolved(
     shared_connection_names: dict[int, str],
     account_names: dict[int, str],
 ) -> EffectiveUserAccess:
-    browser_account_links, browser_s3_user_details, browser_s3_connection_details = (
-        _effective_browser_access(
-            resolved,
-            account_names=account_names,
-            s3_user_names=s3_user_names,
-            shared_connection_names=shared_connection_names,
-        )
-    )
+    """Project the canonical association read model for listing views.
+
+    Feature gates never hide the persisted Browser grants summarized here:
+    listing visibility stays independent from the standalone Browser workspace
+    toggles, while authorization decisions stay in EffectiveAccessService.
+    """
     return EffectiveUserAccess(
         can_access_ceph_admin=resolved.can_access_ceph_admin,
         can_access_storage_ops=resolved.can_access_storage_ops,
@@ -179,22 +202,16 @@ def effective_user_access_from_resolved(
             _effective_account_membership(link)
             for link in resolved.account_links
         ],
-        s3_user_details=[
-            LinkedS3User(
-                id=s3_id,
-                name=s3_user_names.get(s3_id) or f"S3 User #{s3_id}",
-            )
-            for s3_id in resolved.s3_user_ids
-        ],
-        s3_connection_details=[
-            LinkedS3Connection(
-                id=connection_id,
-                name=shared_connection_names.get(connection_id)
-                or f"Connection #{connection_id}",
-            )
-            for connection_id in resolved.s3_connection_ids
-        ],
-        browser_account_links=browser_account_links,
-        browser_s3_user_details=browser_s3_user_details,
-        browser_s3_connection_details=browser_s3_connection_details,
+        account_associations=_effective_account_associations(
+            resolved,
+            account_names=account_names,
+        ),
+        s3_user_associations=_effective_s3_user_associations(
+            resolved,
+            s3_user_names=s3_user_names,
+        ),
+        s3_connection_associations=_effective_s3_connection_associations(
+            resolved,
+            shared_connection_names=shared_connection_names,
+        ),
     )

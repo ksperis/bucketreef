@@ -132,13 +132,35 @@ def test_effective_access_mapper_preserves_group_provenance_and_name_fallbacks()
             ],
         },
     }
-    assert [item.model_dump() for item in mapped.s3_user_details] == [
-        {"id": 7, "name": "billing"},
-        {"id": 8, "name": "S3 User #8"},
+    assert [item.model_dump() for item in mapped.account_associations] == [
+        {
+            "account_id": 42,
+            "name": "main-account",
+            "manager_role": "account_administrator",
+            "portal_role": "portal_user",
+            "allow_manager_browser_data_access": True,
+            "browser_mode": None,
+        },
     ]
-    assert [item.model_dump() for item in mapped.s3_connection_details] == [
-        {"id": 11, "name": "shared"},
-        {"id": 12, "name": "Connection #12"},
+    assert [item.model_dump() for item in mapped.s3_user_associations] == [
+        {
+            "id": 7,
+            "name": "billing",
+            "manager_access": True,
+            "allow_manager_browser_data_access": True,
+            "browser_mode": None,
+        },
+        {
+            "id": 8,
+            "name": "S3 User #8",
+            "manager_access": True,
+            "allow_manager_browser_data_access": False,
+            "browser_mode": None,
+        },
+    ]
+    assert [item.model_dump() for item in mapped.s3_connection_associations] == [
+        {"id": 11, "name": "shared", "manager_access": True, "browser_access": False},
+        {"id": 12, "name": "Connection #12", "manager_access": True, "browser_access": False},
     ]
 
 
@@ -180,18 +202,30 @@ def test_effective_access_mapper_projects_browser_axis_without_manager_grants() 
         account_names={42: "browser-account", 43: ""},
     )
 
-    # Manager-axis lists stay empty: no manager grants were resolved.
+    # The canonical projections merge both axes: Manager grants stay empty and
+    # every entry carries its Browser mode with the resolved name.
     assert mapped.account_links == []
-    assert mapped.s3_user_details == []
-    assert mapped.s3_connection_details == []
-    assert [item.model_dump() for item in mapped.browser_account_links] == [
-        {"account_id": 42, "name": "browser-account", "browser_mode": "personal_iam"},
+    assert [item.model_dump() for item in mapped.account_associations] == [
+        {
+            "account_id": 42,
+            "name": "browser-account",
+            "manager_role": None,
+            "portal_role": None,
+            "allow_manager_browser_data_access": False,
+            "browser_mode": "personal_iam",
+        },
     ]
-    assert [item.model_dump() for item in mapped.browser_s3_user_details] == [
-        {"id": 8, "name": "billing", "browser_mode": "shared_key"},
+    assert [item.model_dump() for item in mapped.s3_user_associations] == [
+        {
+            "id": 8,
+            "name": "billing",
+            "manager_access": False,
+            "allow_manager_browser_data_access": False,
+            "browser_mode": "shared_key",
+        },
     ]
-    assert [item.model_dump() for item in mapped.browser_s3_connection_details] == [
-        {"id": 12, "name": "Connection #12"},
+    assert [item.model_dump() for item in mapped.s3_connection_associations] == [
+        {"id": 12, "name": "Connection #12", "manager_access": False, "browser_access": True},
     ]
 
 
@@ -232,6 +266,78 @@ def test_effective_access_mapper_browser_mode_uses_highest_persisted_priority() 
 
     # The projection summarizes every persisted grant and keeps the highest
     # priority mode even when workspace gates blocked the effective selection.
-    assert [item.model_dump() for item in mapped.browser_account_links] == [
-        {"account_id": 42, "name": "browser-account", "browser_mode": "account_root"},
+    assert [item.model_dump() for item in mapped.account_associations] == [
+        {
+            "account_id": 42,
+            "name": "browser-account",
+            "manager_role": None,
+            "portal_role": None,
+            "allow_manager_browser_data_access": False,
+            "browser_mode": "account_root",
+        },
+    ]
+
+
+def test_effective_access_mapper_merges_membership_and_browser_axes_per_account() -> None:
+    direct = (EffectiveAccessSource(kind="direct"),)
+    resolved = ResolvedUserAccess(
+        group_ids=[],
+        account_links=[
+            EffectiveAccountLink(
+                account_id=42,
+                manager_role="account_administrator",
+                portal_role="portal_user",
+                direct_manager_role="account_administrator",
+                direct_allow_manager_browser_data_access=True,
+            )
+        ],
+        s3_user_sources={},
+        s3_user_browser_sources={},
+        s3_connection_sources={},
+        can_access_ceph_admin=False,
+        can_access_storage_ops=False,
+        can_create_manual_private_connections=False,
+        allow_multisite_endpoint_switching=False,
+        has_owned_private_connections=False,
+        manager_tool_access=ManagerToolAccess(),
+        browser_advanced_features_enabled=False,
+        browser_access={
+            ("account", 42): BrowserAccessDecision(
+                grants=(BrowserGrant("personal_iam", direct),),
+                mode=None,
+            ),
+            ("account", 43): BrowserAccessDecision(
+                grants=(BrowserGrant("portal", direct),),
+                mode=None,
+            ),
+        },
+    )
+
+    mapped = effective_user_access_from_resolved(
+        resolved,
+        s3_user_names={},
+        shared_connection_names={},
+        account_names={42: "main-account", 43: "browser-only-account"},
+    )
+
+    # One entry per account ID: the membership axes merge with the persisted
+    # Browser mode, and a Browser-only account keeps null membership axes.
+    # Entries stay sorted by account ID for a stable listing.
+    assert [item.model_dump() for item in mapped.account_associations] == [
+        {
+            "account_id": 42,
+            "name": "main-account",
+            "manager_role": "account_administrator",
+            "portal_role": "portal_user",
+            "allow_manager_browser_data_access": True,
+            "browser_mode": "personal_iam",
+        },
+        {
+            "account_id": 43,
+            "name": "browser-only-account",
+            "manager_role": None,
+            "portal_role": None,
+            "allow_manager_browser_data_access": False,
+            "browser_mode": "portal",
+        },
     ]

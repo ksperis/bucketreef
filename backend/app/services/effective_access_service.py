@@ -626,7 +626,17 @@ class EffectiveAccessService:
                 *browser_resource_ids("connection"),
             ],
         )
-        account_names = load_s3_account_names(self.db, browser_resource_ids("account"))
+        account_names = load_s3_account_names(
+            self.db,
+            [
+                *(
+                    link.account_id
+                    for resolved in resolved_by_user.values()
+                    for link in resolved.account_links
+                ),
+                *browser_resource_ids("account"),
+            ],
+        )
         return {
             user_id: effective_user_access_from_resolved(
                 resolved,

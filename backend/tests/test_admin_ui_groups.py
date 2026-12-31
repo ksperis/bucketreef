@@ -893,8 +893,14 @@ def test_ui_group_effective_access_is_inherited_without_overwriting_direct_user_
     assert effective_account.provenance.groups[0].portal_role is None
     assert effective_account.provenance.groups[0].determines_effective_manager_role is True
     assert effective_account.provenance.groups[0].determines_effective_portal_role is False
-    assert [details.id for details in out.effective_access.s3_user_details] == [s3_user.id]
-    assert [details.id for details in out.effective_access.s3_connection_details] == [connection.id]
+    assert [details.id for details in out.effective_access.s3_user_associations] == [s3_user.id]
+    assert [details.id for details in out.effective_access.s3_connection_associations] == [connection.id]
+    # The canonical account projection merges the direct and inherited axes:
+    # the group grants the Manager role, the direct link the Portal role.
+    assert [
+        (item.account_id, item.name, item.manager_role, item.portal_role)
+        for item in out.effective_access.account_associations
+    ] == [(account.id, account.name, ManagerAccountRole.ACCOUNT_ADMINISTRATOR.value, PortalAccountRole.PORTAL_USER.value)]
 
     account_ctx = dependencies.get_s3_execution_context(
         request=SimpleNamespace(

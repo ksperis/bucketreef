@@ -142,7 +142,9 @@ export function demoWorkspaceAccess({ state, user }: Pick<DemoRequest, "state" |
   const managerAccountCount = projected.account_links.filter(link =>
     link.manager_role === "account_administrator").length;
   const managerCount = managerAccountCount
-    + (general.managed_rgw_users_enabled ? projected.s3_user_details.length : 0)
+    + (general.managed_rgw_users_enabled
+      ? projected.s3_user_associations.filter((entry) => entry.manager_access).length
+      : 0)
     + demoWorkspaceConnections(state, user, "manager").length;
   const portalCount = projected.account_links.filter(link => link.portal_role !== null).length;
   const browserCount = state.accounts.filter((account) => demoBrowserAccountMode(state, user, account)).length
@@ -281,7 +283,11 @@ export function readModels(c: DemoRequest): Response | undefined {
       browser_mode: browser ? demoBrowserAccountMode(state, user, a) : null,
     }));
     if (settings.general.managed_rgw_users_enabled) {
-      const allowedS3UserIds = new Set(currentUser.effective_access.s3_user_details.map(item => item.id));
+      const allowedS3UserIds = new Set(
+        currentUser.effective_access.s3_user_associations
+          .filter((entry) => entry.manager_access)
+          .map((entry) => entry.id),
+      );
       contexts.push(...demoS3UserResources(state)
         .filter(rgwUser => browser ? demoBrowserS3UserMode(state, user, rgwUser.id) : allowedS3UserIds.has(rgwUser.id))
         .map(rgwUser => ({
@@ -318,7 +324,9 @@ export function readModels(c: DemoRequest): Response | undefined {
       ? demoS3UserResources(state).find(candidate => candidate.id === Number(contextId.slice(4)))
       : undefined;
     if (selectedS3User) {
-      if (!currentUser.effective_access.s3_user_details.some(candidate => candidate.id === selectedS3User.id)) {
+      if (!currentUser.effective_access.s3_user_associations.some(
+        (candidate) => candidate.id === selectedS3User.id && candidate.manager_access,
+      )) {
         throw new DemoError(403, "This RGW user is not linked to the demo manager");
       }
       const browserAccess = resolveDemoS3UserManagerBrowserAccess(state, selectedS3User, user);
