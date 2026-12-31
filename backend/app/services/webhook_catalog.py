@@ -226,6 +226,7 @@ AUDIT_EVENT_TYPES = (
     'audit.manager.update_s3_user_access_key_status',
     'audit.manager.update_topic_configuration',
     'audit.manager.update_topic_policy',
+    'audit.organization.organization_member_groups_update',
     'audit.portal.archive_storage_space',
     'audit.portal.cancel_restore_deleted_prefix',
     'audit.portal.cancel_storage_space_history_cleanup',

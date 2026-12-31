@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0319_ui_user_password_resets",
     "0318_healthcheck_segment_latency_total",
     "0317_portal_public_links_storage_space_anchor",
     "0316_storage_allocation_operation_lease",

@@ -2,10 +2,11 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.domain_enums import is_admin_ui_role
 from app.db import User
 from app.models.auth import LinkDecisionRequest
 from app.models.identity_security import (
@@ -18,15 +19,18 @@ from app.models.identity_security import (
     ExternalIdentityLinkRequestInfo,
 )
 from app.models.user import UserUpdate, validate_password_policy
+from app.models.user_invitation import InvitationRevocation
 from app.routers.dependencies import (
     get_audit_service,
     get_current_ui_admin,
 )
 from app.routers.identity_security_policy import (
+    ensure_actor_can_manage_user,
     identity_security_http_errors,
     require_admin_interactive_session,
     require_admin_sensitive_action,
 )
+from app.routers.user_password_reset_errors import password_reset_route_errors
 from app.services.admin_identity_security_service import AdminIdentitySecurityService
 from app.services.audit_service import AuditService
 from app.services.auth_session_service import AuthSessionService
@@ -34,6 +38,7 @@ from app.services.external_identity_link_request_service import ExternalIdentity
 from app.services.external_identity_user_service import ExternalIdentityUserService
 from app.services.identity_security_requirements import passkey_required_for_role
 from app.services.mfa_reset_service import MfaResetService
+from app.services.user_password_reset_service import UserPasswordResetService
 from app.services.user_update_service import UserUpdateService
 from app.utils.http_errors import (
     raise_bad_request_from_value_error,
@@ -126,6 +131,53 @@ def set_user_password(
         entity_id=str(target.id),
         metadata={"sessions_revoked": True},
     )
+
+
+def _password_reset_authorize(actor_id: int):
+    """Re-validate the administrator inside the write transaction, as invitations do."""
+
+    def authorize(write_db: Session, user: User) -> None:
+        actor = write_db.get(User, actor_id, populate_existing=True)
+        if actor is None or not actor.is_active or not is_admin_ui_role(actor.role):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+        ensure_actor_can_manage_user(actor, user, allow_self=False)
+
+    return authorize
+
+
+@router.post("/users/{user_id}/password-reset", status_code=status.HTTP_204_NO_CONTENT)
+def request_user_password_reset(
+    request: Request,
+    user_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_ui_admin),
+) -> None:
+    require_admin_sensitive_action(request, db, actor)
+    actor_id = actor.id
+    with identity_security_http_errors():
+        target = AdminIdentitySecurityService(db).managed_user(actor, user_id, allow_self=False)
+    with password_reset_route_errors():
+        UserPasswordResetService(db).request(
+            target.id, actor_id=actor_id, authorize=_password_reset_authorize(actor_id),
+        )
+
+
+@router.post("/users/{user_id}/password-reset/revoke", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_user_password_reset(
+    request: Request,
+    user_id: int,
+    payload: InvitationRevocation,
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_ui_admin),
+) -> None:
+    require_admin_sensitive_action(request, db, actor)
+    actor_id = actor.id
+    with identity_security_http_errors():
+        target = AdminIdentitySecurityService(db).managed_user(actor, user_id, allow_self=False)
+    with password_reset_route_errors():
+        UserPasswordResetService(db).revoke(
+            target.id, actor_id=actor_id, authorize=_password_reset_authorize(actor_id),
+        )
 
 
 @router.post(

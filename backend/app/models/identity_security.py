@@ -11,6 +11,7 @@ from app.core.domain_enums import ExternalIdentityProviderType
 from app.models.base import ApiModel
 from app.models.auth import ExternalIdentityInfo, SessionInfo, WebAuthnCredentialInfo
 from app.models.user import UiRole
+from app.models.user_password_reset import PasswordResetDetails
 from app.utils.identity_provider_ids import normalize_identity_provider_id, normalize_oidc_issuer
 
 
@@ -39,6 +40,7 @@ class AdminUserSecurity(ApiModel):
     passkeys: list[AdminPasskeyInfo]
     external_identities: list[AdminExternalIdentityInfo]
     sessions: list[SessionInfo]
+    password_reset: Optional[PasswordResetDetails] = None
 
 
 class AdminSetPasswordRequest(ApiModel):

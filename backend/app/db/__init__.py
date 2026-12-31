@@ -81,6 +81,7 @@ from .portal_request import PortalAdminRequest, PortalAdminRequestMessage
 from .backend_coordination import AppSetting, BackendOperationLease, DeploymentConfiguration
 from .first_admin_bootstrap import FirstAdminBootstrap
 from .ui_user_invitation import UiUserInvitation
+from .ui_user_password_reset import UiUserPasswordReset
 from .onboarding import OnboardingJourney, OnboardingPreference
 from .webhook import WebhookDelivery, WebhookEndpoint, WebhookEndpointSubscription
 
@@ -98,6 +99,7 @@ __all__ = [
     "UserS3Account",
     "User",
     "UiUserInvitation",
+    "UiUserPasswordReset",
     "BrowserFavorite",
     "AuditLog",
     "S3Session",

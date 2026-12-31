@@ -32,6 +32,7 @@ from app.services.asset_service import AssetService
 from app.services.user_provisioning_service import is_ui_user_email_uniqueness_conflict
 from app.services.user_query_service import UserQueryService
 from app.services.user_invitation_state import close_invitation_for_local_credentials
+from app.services.user_password_reset_state import close_password_reset_for_account
 from app.utils.normalize import normalize_optional_email
 
 logger = logging.getLogger(__name__)
@@ -124,6 +125,9 @@ class UserUpdateService:
                 # Keep the invitation and user lock order consistent with acceptance.
                 self.db.flush()
                 close_invitation_for_local_credentials(self.db, user.id)
+            if payload.is_active is False or payload.password:
+                # A deactivated or re-set password retires any pending reset link.
+                close_password_reset_for_account(self.db, user.id)
         return security_changed, stage_personal_key_revocations(self.db, before)
 
     @staticmethod
@@ -326,6 +330,8 @@ class UserUpdateService:
                 payload,
                 password_hash=staged_password_hash,
             )
+            if password_changed:
+                close_password_reset_for_account(write_db, user_id)
             return int(current.id), password_changed
 
         persisted_user_id, password_changed = run_replayable_db_unit(

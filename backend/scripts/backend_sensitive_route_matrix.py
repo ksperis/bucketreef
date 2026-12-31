@@ -53,6 +53,8 @@ EXPECTED_GUARDS: dict[tuple[str, str], str] = {
         RECENT_WEBAUTHN,
         "reset_user_mfa",
         "set_user_password",
+        "request_user_password_reset",
+        "revoke_user_password_reset",
         "add_user_external_identity",
         "revoke_user_external_identity",
         "restore_user_external_identity",

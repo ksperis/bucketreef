@@ -34,6 +34,7 @@ from app.services.identity_security_requirements import (
     passkey_required_for_role,
 )
 from app.services.mappers.auth_session import auth_session_info
+from app.services.user_password_reset_state import password_reset_details
 from app.services.user_query_service import UserQueryService
 
 
@@ -106,6 +107,7 @@ class AdminIdentitySecurityService:
             target.id,
             include_inactive=include_inactive_sessions,
         )
+        password_resets = password_reset_details(self.db, [target])
         return AdminUserSecurity(
             user_id=target.id,
             email=target.email,
@@ -124,6 +126,7 @@ class AdminIdentitySecurityService:
             ],
             external_identities=[self.external_identity_info(row) for row in identities],
             sessions=[auth_session_info(row) for row in sessions],
+            password_reset=password_resets.get(target.id),
         )
 
     def managed_identity(

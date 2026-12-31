@@ -267,6 +267,11 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
             status_code=422, content={"detail": {"code": "invitation_invalid_request"}},
             headers={"Cache-Control": "no-store"},
         )
+    if route_path.endswith(("/password-reset", "/password-reset/request", "/password-reset/accept", "/password-reset/revoke")):
+        return JSONResponse(
+            status_code=422, content={"detail": {"code": "password_reset_invalid_request"}},
+            headers={"Cache-Control": "no-store"},
+        )
     if request.url.path.startswith(f"{API_PREFIX}/me/openstack") or request.url.path.startswith(f"{API_PREFIX}/admin/openstack-clouds"):
         errors = [{key: error[key] for key in ("loc", "msg", "type") if key in error} for error in exc.errors()]
         return JSONResponse(status_code=422, content={"detail": errors}, headers={"Cache-Control": "no-store"})

@@ -4183,7 +4183,7 @@
       "name": "audit_logs",
       "schema": null,
       "x": 900,
-      "y": 7276,
+      "y": 7832,
       "fields": [
         {
           "id": "field:audit_logs.id",
@@ -7166,7 +7166,7 @@
       "id": "table:webauthn_credentials",
       "name": "webauthn_credentials",
       "schema": null,
-      "x": 480,
+      "x": 900,
       "y": 3362,
       "fields": [
         {
@@ -7887,7 +7887,7 @@
       "id": "table:auth_rate_limits",
       "name": "auth_rate_limits",
       "schema": null,
-      "x": 900,
+      "x": 1320,
       "y": 3362,
       "fields": [
         {
@@ -14472,7 +14472,7 @@
       "name": "tag_definitions",
       "schema": null,
       "x": 60,
-      "y": 5266,
+      "y": 5822,
       "fields": [
         {
           "id": "field:tag_definitions.id",
@@ -14747,7 +14747,7 @@
       "name": "bucket_ui_tag_assignments",
       "schema": null,
       "x": 480,
-      "y": 5266,
+      "y": 5822,
       "fields": [
         {
           "id": "field:bucket_ui_tag_assignments.id",
@@ -14986,7 +14986,7 @@
       "name": "storage_endpoint_tags",
       "schema": null,
       "x": 480,
-      "y": 5988,
+      "y": 6544,
       "fields": [
         {
           "id": "field:storage_endpoint_tags.id",
@@ -15179,7 +15179,7 @@
       "name": "s3_account_tags",
       "schema": null,
       "x": 60,
-      "y": 5672,
+      "y": 6228,
       "fields": [
         {
           "id": "field:s3_account_tags.id",
@@ -15372,7 +15372,7 @@
       "name": "s3_user_tags",
       "schema": null,
       "x": 60,
-      "y": 5988,
+      "y": 6544,
       "fields": [
         {
           "id": "field:s3_user_tags.id",
@@ -15565,7 +15565,7 @@
       "name": "s3_connection_tags",
       "schema": null,
       "x": 480,
-      "y": 5672,
+      "y": 6228,
       "fields": [
         {
           "id": "field:s3_connection_tags.id",
@@ -15757,8 +15757,8 @@
       "id": "table:ldap_providers",
       "name": "ldap_providers",
       "schema": null,
-      "x": 60,
-      "y": 3918,
+      "x": 480,
+      "y": 3948,
       "fields": [
         {
           "id": "field:ldap_providers.id",
@@ -16579,8 +16579,8 @@
       "id": "table:oidc_authorization_codes",
       "name": "oidc_authorization_codes",
       "schema": null,
-      "x": 480,
-      "y": 3918,
+      "x": 900,
+      "y": 3948,
       "fields": [
         {
           "id": "field:oidc_authorization_codes.id",
@@ -16749,8 +16749,8 @@
       "id": "table:oidc_providers",
       "name": "oidc_providers",
       "schema": null,
-      "x": 1320,
-      "y": 3918,
+      "x": 60,
+      "y": 4744,
       "fields": [
         {
           "id": "field:oidc_providers.id",
@@ -17149,8 +17149,8 @@
       "id": "table:oidc_provider_issuer_pins",
       "name": "oidc_provider_issuer_pins",
       "schema": null,
-      "x": 900,
-      "y": 3918,
+      "x": 1320,
+      "y": 3948,
       "fields": [
         {
           "id": "field:oidc_provider_issuer_pins.provider_id",
@@ -17235,7 +17235,7 @@
       "name": "cost_usage_daily",
       "schema": null,
       "x": 2520,
-      "y": 7276,
+      "y": 7832,
       "fields": [
         {
           "id": "field:cost_usage_daily.id",
@@ -17600,7 +17600,7 @@
       "name": "cost_storage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7276,
+      "y": 7832,
       "fields": [
         {
           "id": "field:cost_storage_daily.id",
@@ -17923,7 +17923,7 @@
       "name": "cost_models",
       "schema": null,
       "x": 2520,
-      "y": 8734,
+      "y": 9290,
       "fields": [
         {
           "id": "field:cost_models.id",
@@ -18149,7 +18149,7 @@
       "name": "cost_endpoint_overrides",
       "schema": null,
       "x": 2940,
-      "y": 7742,
+      "y": 8298,
       "fields": [
         {
           "id": "field:cost_endpoint_overrides.id",
@@ -18381,7 +18381,7 @@
       "name": "quota_usage_hourly",
       "schema": null,
       "x": 2520,
-      "y": 7742,
+      "y": 8298,
       "fields": [
         {
           "id": "field:quota_usage_hourly.id",
@@ -18767,7 +18767,7 @@
       "name": "quota_usage_daily",
       "schema": null,
       "x": 2100,
-      "y": 7742,
+      "y": 8298,
       "fields": [
         {
           "id": "field:quota_usage_daily.id",
@@ -19132,7 +19132,7 @@
       "name": "quota_alert_states",
       "schema": null,
       "x": 2940,
-      "y": 7276,
+      "y": 7832,
       "fields": [
         {
           "id": "field:quota_alert_states.id",
@@ -19365,7 +19365,7 @@
       "name": "user_notifications",
       "schema": null,
       "x": 480,
-      "y": 7276,
+      "y": 7832,
       "fields": [
         {
           "id": "field:user_notifications.id",
@@ -20132,7 +20132,7 @@
       "name": "endpoint_health_checks",
       "schema": null,
       "x": 2100,
-      "y": 8238,
+      "y": 8794,
       "fields": [
         {
           "id": "field:endpoint_health_checks.id",
@@ -20378,7 +20378,7 @@
       "name": "endpoint_health_latest",
       "schema": null,
       "x": 2520,
-      "y": 8238,
+      "y": 8794,
       "fields": [
         {
           "id": "field:endpoint_health_latest.id",
@@ -20730,7 +20730,7 @@
       "name": "endpoint_health_status_segments",
       "schema": null,
       "x": 2100,
-      "y": 8734,
+      "y": 9290,
       "fields": [
         {
           "id": "field:endpoint_health_status_segments.id",
@@ -21104,7 +21104,7 @@
       "name": "endpoint_health_rollups",
       "schema": null,
       "x": 2940,
-      "y": 8238,
+      "y": 8794,
       "fields": [
         {
           "id": "field:endpoint_health_rollups.id",
@@ -21452,7 +21452,7 @@
       "name": "bucket_migrations",
       "schema": null,
       "x": 60,
-      "y": 7276,
+      "y": 7832,
       "fields": [
         {
           "id": "field:bucket_migrations.execution_auth_session_id",
@@ -22228,7 +22228,7 @@
       "name": "bucket_migration_items",
       "schema": null,
       "x": 480,
-      "y": 8282,
+      "y": 8838,
       "fields": [
         {
           "id": "field:bucket_migration_items.id",
@@ -23021,7 +23021,7 @@
       "name": "bucket_migration_events",
       "schema": null,
       "x": 60,
-      "y": 8282,
+      "y": 8838,
       "fields": [
         {
           "id": "field:bucket_migration_events.id",
@@ -23257,7 +23257,7 @@
       "name": "bucket_usage_stats_snapshots",
       "schema": null,
       "x": 480,
-      "y": 10054,
+      "y": 10610,
       "fields": [
         {
           "id": "field:bucket_usage_stats_snapshots.id",
@@ -23788,7 +23788,7 @@
       "name": "portal_storage_space_metadata",
       "schema": null,
       "x": 2100,
-      "y": 5266,
+      "y": 5822,
       "fields": [
         {
           "id": "field:portal_storage_space_metadata.id",
@@ -24206,7 +24206,7 @@
       "name": "portal_storage_space_grants",
       "schema": null,
       "x": 2520,
-      "y": 5882,
+      "y": 6438,
       "fields": [
         {
           "id": "field:portal_storage_space_grants.id",
@@ -24425,7 +24425,7 @@
       "name": "portal_storage_space_creation_intents",
       "schema": null,
       "x": 2940,
-      "y": 6378,
+      "y": 6934,
       "fields": [
         {
           "id": "field:portal_storage_space_creation_intents.id",
@@ -24658,7 +24658,7 @@
       "name": "portal_public_links",
       "schema": null,
       "x": 2100,
-      "y": 5882,
+      "y": 6438,
       "fields": [
         {
           "id": "field:portal_public_links.id",
@@ -24987,7 +24987,7 @@
       "name": "portal_external_access_credentials",
       "schema": null,
       "x": 2940,
-      "y": 5266,
+      "y": 5822,
       "fields": [
         {
           "id": "field:portal_external_access_credentials.id",
@@ -25390,7 +25390,7 @@
       "name": "portal_external_access_credential_intents",
       "schema": null,
       "x": 2100,
-      "y": 6378,
+      "y": 6934,
       "fields": [
         {
           "id": "field:portal_external_access_credential_intents.id",
@@ -25664,7 +25664,7 @@
       "name": "portal_iam_revocations",
       "schema": null,
       "x": 2520,
-      "y": 6378,
+      "y": 6934,
       "fields": [
         {
           "id": "field:portal_iam_revocations.id",
@@ -25856,7 +25856,7 @@
       "name": "portal_admin_requests",
       "schema": null,
       "x": 2520,
-      "y": 5266,
+      "y": 5822,
       "fields": [
         {
           "id": "field:portal_admin_requests.id",
@@ -26230,7 +26230,7 @@
       "name": "portal_admin_request_messages",
       "schema": null,
       "x": 2940,
-      "y": 5882,
+      "y": 6438,
       "fields": [
         {
           "id": "field:portal_admin_request_messages.id",
@@ -26433,7 +26433,7 @@
       "name": "backend_operation_leases",
       "schema": null,
       "x": 60,
-      "y": 10054,
+      "y": 10610,
       "fields": [
         {
           "id": "field:backend_operation_leases.operation_name",
@@ -26581,7 +26581,7 @@
       "name": "app_settings",
       "schema": null,
       "x": 900,
-      "y": 9408,
+      "y": 9964,
       "fields": [
         {
           "id": "field:app_settings.key",
@@ -26718,7 +26718,7 @@
       "name": "deployment_configuration",
       "schema": null,
       "x": 900,
-      "y": 10054,
+      "y": 10610,
       "fields": [
         {
           "id": "field:deployment_configuration.key",
@@ -26854,8 +26854,8 @@
       "id": "table:first_admin_bootstrap",
       "name": "first_admin_bootstrap",
       "schema": null,
-      "x": 1320,
-      "y": 3362,
+      "x": 60,
+      "y": 3948,
       "fields": [
         {
           "id": "field:first_admin_bootstrap.id",
@@ -27038,6 +27038,27 @@
           "precision": null,
           "scale": null,
           "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_invitations.identity_source",
+          "name": "identity_source",
+          "type": {
+            "id": "varchar(8)",
+            "name": "varchar(8)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "8",
+          "precision": null,
+          "scale": null,
+          "default": "local",
           "collation": null,
           "comments": null,
           "check": null
@@ -27310,6 +27331,343 @@
       "parentAreaId": "area:identity-ui-access"
     },
     {
+      "id": "table:ui_user_password_resets",
+      "name": "ui_user_password_resets",
+      "schema": null,
+      "x": 480,
+      "y": 3362,
+      "fields": [
+        {
+          "id": "field:ui_user_password_resets.user_id",
+          "name": "user_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": true,
+          "unique": true,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.email",
+          "name": "email",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.role",
+          "name": "role",
+          "type": {
+            "id": "varchar",
+            "name": "varchar"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.organization_id",
+          "name": "organization_id",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.auth_version",
+          "name": "auth_version",
+          "type": {
+            "id": "integer",
+            "name": "integer"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.language",
+          "name": "language",
+          "type": {
+            "id": "varchar(2)",
+            "name": "varchar(2)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "2",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.token_digest",
+          "name": "token_digest",
+          "type": {
+            "id": "varchar(64)",
+            "name": "varchar(64)"
+          },
+          "primaryKey": false,
+          "unique": true,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "64",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.attempt_id",
+          "name": "attempt_id",
+          "type": {
+            "id": "varchar(36)",
+            "name": "varchar(36)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "36",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.issued_at",
+          "name": "issued_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.expires_at",
+          "name": "expires_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.send_deadline",
+          "name": "send_deadline",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.delivery",
+          "name": "delivery",
+          "type": {
+            "id": "varchar(12)",
+            "name": "varchar(12)"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": false,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": "12",
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.consumed_at",
+          "name": "consumed_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
+          "id": "field:ui_user_password_resets.revoked_at",
+          "name": "revoked_at",
+          "type": {
+            "id": "datetime",
+            "name": "datetime"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        }
+      ],
+      "indexes": [
+        {
+          "id": "index:ui_user_password_resets:primary-key",
+          "name": "",
+          "unique": true,
+          "fieldIds": [
+            "field:ui_user_password_resets.user_id"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": true,
+          "comments": null
+        },
+        {
+          "id": "unique:ui_user_password_resets:uq_ui_user_password_resets_token_digest",
+          "name": "uq_ui_user_password_resets_token_digest",
+          "unique": true,
+          "fieldIds": [
+            "field:ui_user_password_resets.token_digest"
+          ],
+          "createdAt": 0,
+          "isPrimaryKey": false,
+          "comments": "SQLAlchemy UniqueConstraint"
+        }
+      ],
+      "checkConstraints": [],
+      "color": "#4F46E5",
+      "isView": false,
+      "isMaterializedView": false,
+      "createdAt": 0,
+      "width": 360,
+      "comments": null,
+      "order": 89,
+      "expanded": true,
+      "parentAreaId": "area:identity-ui-access"
+    },
+    {
       "id": "table:onboarding_preferences",
       "name": "onboarding_preferences",
       "schema": null,
@@ -27400,7 +27758,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 89,
+      "order": 90,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27632,7 +27990,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 90,
+      "order": 91,
       "expanded": true,
       "parentAreaId": "area:identity-ui-access"
     },
@@ -27641,7 +27999,7 @@
       "name": "webhook_endpoints",
       "schema": null,
       "x": 900,
-      "y": 8282,
+      "y": 8838,
       "fields": [
         {
           "id": "field:webhook_endpoints.id",
@@ -27834,7 +28192,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 91,
+      "order": 92,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27843,7 +28201,7 @@
       "name": "webhook_endpoint_subscriptions",
       "schema": null,
       "x": 480,
-      "y": 9408,
+      "y": 9964,
       "fields": [
         {
           "id": "field:webhook_endpoint_subscriptions.id",
@@ -27964,7 +28322,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 92,
+      "order": 93,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     },
@@ -27973,7 +28331,7 @@
       "name": "webhook_deliveries",
       "schema": null,
       "x": 60,
-      "y": 9408,
+      "y": 9964,
       "fields": [
         {
           "id": "field:webhook_deliveries.id",
@@ -28390,7 +28748,7 @@
       "createdAt": 0,
       "width": 360,
       "comments": null,
-      "order": 93,
+      "order": 94,
       "expanded": true,
       "parentAreaId": "area:operations-audit"
     }
@@ -30204,6 +30562,19 @@
       "createdAt": 0
     },
     {
+      "id": "relationship:ui_user_password_resets.user_id->users.id",
+      "name": "fk_ui_user_password_resets_user_id_users_id [ON DELETE CASCADE]",
+      "sourceSchema": null,
+      "sourceTableId": "table:ui_user_password_resets",
+      "targetSchema": null,
+      "targetTableId": "table:users",
+      "sourceFieldId": "field:ui_user_password_resets.user_id",
+      "targetFieldId": "field:users.id",
+      "sourceCardinality": "one",
+      "targetCardinality": "one",
+      "createdAt": 0
+    },
+    {
       "id": "relationship:onboarding_preferences.user_id->users.id",
       "name": "fk_onboarding_preferences_user_id_users_id [ON DELETE CASCADE]",
       "sourceSchema": null,
@@ -30264,7 +30635,7 @@
       "x": 0,
       "y": 0,
       "width": 1740,
-      "height": 4714,
+      "height": 5390,
       "color": "#4F46E5",
       "order": 0
     },
@@ -30282,7 +30653,7 @@
       "id": "area:tags-classification",
       "name": "Tags and classification",
       "x": 0,
-      "y": 5134,
+      "y": 5690,
       "width": 900,
       "height": 1170,
       "color": "#7C3AED",
@@ -30292,7 +30663,7 @@
       "id": "area:portal",
       "name": "Portal",
       "x": 2040,
-      "y": 5134,
+      "y": 5690,
       "width": 1320,
       "height": 1710,
       "color": "#2563EB",
@@ -30302,7 +30673,7 @@
       "id": "area:operations-audit",
       "name": "Operations and audit",
       "x": 0,
-      "y": 7144,
+      "y": 7700,
       "width": 1320,
       "height": 3706,
       "color": "#D97706",
@@ -30312,7 +30683,7 @@
       "id": "area:observability-quota-cost",
       "name": "Observability quota and cost",
       "x": 2040,
-      "y": 7144,
+      "y": 7700,
       "width": 1320,
       "height": 2086,
       "color": "#059669",

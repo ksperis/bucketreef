@@ -13,6 +13,9 @@ class UiUserInvitation(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     email = Column(String, nullable=False)
     role = Column(String, nullable=False)
+    # "local" issues a single-use activation link; "ldap"/"oidc" only track the
+    # delivery of a welcome message for an already-provisioned federated account.
+    identity_source = Column(String(8), nullable=False, default="local", server_default="local")
     # Snapshot at issuance, retained even if the user later leaves this organization.
     organization_id = Column(Integer, nullable=True)
     auth_version = Column(Integer, nullable=False)

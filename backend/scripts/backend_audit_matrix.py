@@ -46,6 +46,7 @@ SIGNAL_FIELDS = {
     "delegated_bucket_migration_action_audit": "_run_migration_action(",
     "delegated_organization_audit": "_audit(",
     "delegated_user_invitation_audit": "UserInvitationService(",
+    "delegated_user_password_reset_audit": "UserPasswordResetService(",
 }
 DELEGATED_AUDIT_SIGNALS = frozenset(
     {
@@ -77,6 +78,7 @@ DELEGATED_AUDIT_SIGNALS = frozenset(
         "delegated_bucket_migration_action_audit",
         "delegated_organization_audit",
         "delegated_user_invitation_audit",
+        "delegated_user_password_reset_audit",
     }
 )
 
@@ -279,6 +281,9 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
             signals["delegated_user_invitation_audit"] = _calls_service_method(node, {
                 "UserInvitationService": {"create", "resend", "revoke", "accept"},
                 "OrganizationDelegationService": {"invite_member", "change_member_invitation"},
+            })
+            signals["delegated_user_password_reset_audit"] = _calls_service_method(node, {
+                "UserPasswordResetService": {"request", "revoke", "accept"},
             })
             signals["delegated_purge_stream"] = any(
                 _calls_named_function(node, helper_name)

@@ -102,8 +102,46 @@ def send_invitation_email(
     if organization_name:
         paragraphs.append(organization_label.format(organization=normalize_whitespace(organization_name)))
     paragraphs.append(f"{instruction}\n{origin}/accept-invitation#token={token}")
+    return _send_plain_text(
+        mailer, subject=subject, body="\n\n".join(paragraphs), recipient=recipient,
+    )
+
+
+_RESET_EMAIL_TEXT = {
+    "en": (
+        "Your BucketReef password reset",
+        "An administrator requested a password reset for your BucketReef account.",
+        "Choose your new password using this single-use link, valid for 30 minutes:",
+    ),
+    "fr": (
+        "Votre réinitialisation de mot de passe BucketReef",
+        "Un administrateur a demandé la réinitialisation de votre mot de passe BucketReef.",
+        "Choisissez votre nouveau mot de passe avec ce lien à usage unique, valable 30 minutes :",
+    ),
+    "de": (
+        "Ihre BucketReef-Passwort-Zurücksetzung",
+        "Ein Administrator hat die Zurücksetzung Ihres BucketReef-Passworts angefordert.",
+        "Wählen Sie über diesen einmaligen Link, 30 Minuten gültig, ein neues Passwort:",
+    ),
+    "zh": (
+        "您的 BucketReef 密码重置",
+        "管理员请求重置您的 BucketReef 账户密码。",
+        "请使用此一次性链接设置新密码，有效期 30 分钟：",
+    ),
+}
+
+
+def send_password_reset_email(
+    mailer: SMTPMailer, *, recipient: str, origin: str, token: str, language: str,
+) -> InvitationDelivery:
+    subject, intro, instruction = _RESET_EMAIL_TEXT[language]
+    body = "\n\n".join([intro, f"{instruction}\n{origin}/reset-password#token={token}"])
+    return _send_plain_text(mailer, subject=subject, body=body, recipient=recipient)
+
+
+def _send_plain_text(mailer: SMTPMailer, *, subject: str, body: str, recipient: str) -> InvitationDelivery:
     try:
-        mailer.send(recipients=[recipient], subject=subject, body="\n\n".join(paragraphs))
+        mailer.send(recipients=[recipient], subject=subject, body=body)
     except (
         smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError,
         ConnectionRefusedError, ssl.SSLCertVerificationError, ValueError,
