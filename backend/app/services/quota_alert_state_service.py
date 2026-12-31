@@ -137,6 +137,10 @@ class QuotaAlertStateService:
         ratio_pct: Optional[float],
         threshold_percent: int,
     ) -> str:
+        # A None ratio here means the quota is confirmed absent (no limit
+        # set), which maps to the normal level. A failed quota read must
+        # never reach this method: the caller keeps the last reliable level
+        # instead of demoting the state.
         if ratio_pct is None:
             return QUOTA_ALERT_NORMAL
         if ratio_pct >= 100.0:

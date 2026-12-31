@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -837,6 +837,216 @@ def test_alert_crossing_first_run_no_duplicate_and_reset(db_session, monkeypatch
     ).all()
     assert len(deliveries) == 3
     assert {delivery.event_type for delivery in deliveries} == {QUOTA_THRESHOLD_EVENT_TYPE}
+
+
+def test_quota_read_failure_preserves_last_reliable_alert_level(db_session, monkeypatch):
+    # A transient quota read failure is not a business measurement: it must
+    # keep the last reliable level instead of demoting it to normal, so the
+    # next successful measurement at the same ratio does not re-alert.
+    endpoint = _seed_endpoint(db_session)
+    account = _seed_account(db_session, endpoint)
+    recipient = _seed_user(db_session, email="quota-flaky-admin@example.test")
+    db_session.add(
+        UserS3Account(
+            user_id=recipient.id,
+            account_id=account.id,
+            manager_role=None,
+            portal_role=PortalAccountRole.PORTAL_MANAGER.value,
+        )
+    )
+    db_session.commit()
+
+    class FlakyQuotaClient(_FakeAdminClient):
+        quota_error: RGWAdminError | None = None
+
+        def get_account_quota(self, account_id: str):
+            if self.quota_error is not None:
+                raise self.quota_error
+            return super().get_account_quota(account_id)
+
+    fake_admin = FlakyQuotaClient(
+        usage_bytes=90,
+        usage_objects=90,
+        quota_bytes=100,
+        quota_objects=100,
+    )
+    fake_mailer = _FakeMailer()
+    base = datetime(2026, 1, 11, 9, 0, 0, tzinfo=UTC)
+    clock = {"calls": 0}
+
+    def fake_utcnow():
+        value = base + timedelta(minutes=clock["calls"])
+        clock["calls"] += 1
+        return value
+
+    monkeypatch.setattr(quota_monitoring_service, "utcnow", fake_utcnow)
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "load_app_settings_for_db",
+        lambda _db: _settings(quota_alerts_enabled=True, usage_history_enabled=False),
+    )
+    monkeypatch.setattr(quota_monitoring_service.DataRetentionService, "purge_all", lambda self: {})
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "get_supervision_rgw_client",
+        lambda endpoint: fake_admin,
+    )
+    monkeypatch.setattr(
+        QuotaMonitoringService,
+        "_resolve_runtime_client",
+        lambda self, endpoint, cache: fake_admin,
+    )
+    monkeypatch.setattr(
+        QuotaAlertEmailService,
+        "build_mailer",
+        lambda self, notification_settings: (fake_mailer, None),
+    )
+
+    service = QuotaMonitoringService(db_session)
+
+    first = service.run_quota_alerts()
+    assert first["alerts_triggered"] == 1
+    state = db_session.scalar(sa.select(QuotaAlertState))
+    assert state.last_level == "threshold"
+    updated_after_first = state.updated_at
+
+    fake_admin.quota_error = RGWAdminError("quota endpoint unreadable")
+    second = service.run_quota_alerts()
+    assert second["alerts_triggered"] == 0
+    assert second["warnings"] == [
+        {
+            "subject_type": "account",
+            "subject_id": account.id,
+            "warning": "Quota collection failed: quota endpoint unreadable",
+        }
+    ]
+    # The failed read left the alert state row untouched.
+    assert state.last_level == "threshold"
+    assert state.updated_at == updated_after_first
+
+    fake_admin.quota_error = None
+    third = service.run_quota_alerts()
+    # The bug would re-alert here: previous_level demoted to normal by the
+    # failed read, then the same 90 % ratio re-escalating.
+    assert third["alerts_triggered"] == 0
+    assert third["notifications_created"] == 0
+    assert state.last_level == "threshold"
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(UserNotification)) == 1
+
+
+def test_quota_confirmed_absent_then_restored_drives_real_transitions(db_session, monkeypatch):
+    # A quota confirmed absent by RGW is a real measurement: it moves the
+    # level to normal, and restoring an over-threshold quota alerts again.
+    endpoint = _seed_endpoint(db_session)
+    account = _seed_account(db_session, endpoint)
+    recipient = _seed_user(db_session, email="quota-absent-admin@example.test")
+    db_session.add(
+        UserS3Account(
+            user_id=recipient.id,
+            account_id=account.id,
+            manager_role=None,
+            portal_role=PortalAccountRole.PORTAL_MANAGER.value,
+        )
+    )
+    db_session.commit()
+
+    fake_admin = _FakeAdminClient(
+        usage_bytes=90,
+        usage_objects=90,
+        quota_bytes=100,
+        quota_objects=100,
+    )
+    fake_mailer = _FakeMailer()
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "utcnow",
+        lambda: datetime(2026, 1, 11, 9, 0, 0, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "load_app_settings_for_db",
+        lambda _db: _settings(quota_alerts_enabled=True, usage_history_enabled=False),
+    )
+    monkeypatch.setattr(quota_monitoring_service.DataRetentionService, "purge_all", lambda self: {})
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "get_supervision_rgw_client",
+        lambda endpoint: fake_admin,
+    )
+    monkeypatch.setattr(
+        QuotaMonitoringService,
+        "_resolve_runtime_client",
+        lambda self, endpoint, cache: fake_admin,
+    )
+    monkeypatch.setattr(
+        QuotaAlertEmailService,
+        "build_mailer",
+        lambda self, notification_settings: (fake_mailer, None),
+    )
+
+    service = QuotaMonitoringService(db_session)
+
+    first = service.run_quota_alerts()
+    assert first["alerts_triggered"] == 1
+
+    fake_admin.quota_bytes = None
+    fake_admin.quota_objects = None
+    second = service.run_quota_alerts()
+    assert second["alerts_triggered"] == 0
+    assert second["warnings"] == []
+    state = db_session.scalar(sa.select(QuotaAlertState))
+    assert state.last_level == "normal"
+
+    fake_admin.quota_bytes = 100
+    fake_admin.quota_objects = 100
+    third = service.run_quota_alerts()
+    assert third["alerts_triggered"] == 1
+    assert state.last_level == "threshold"
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(UserNotification)) == 2
+
+
+def test_quota_objects_only_limit_crosses_threshold(db_session, monkeypatch):
+    endpoint = _seed_endpoint(db_session)
+    _seed_account(db_session, endpoint)
+    fake_admin = _FakeAdminClient(
+        usage_bytes=0,
+        usage_objects=9,
+        quota_bytes=0,
+        quota_objects=10,
+    )
+    fake_mailer = _FakeMailer()
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "utcnow",
+        lambda: datetime(2026, 1, 11, 9, 0, 0, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "load_app_settings_for_db",
+        lambda _db: _settings(quota_alerts_enabled=True, usage_history_enabled=False),
+    )
+    monkeypatch.setattr(quota_monitoring_service.DataRetentionService, "purge_all", lambda self: {})
+    monkeypatch.setattr(
+        quota_monitoring_service,
+        "get_supervision_rgw_client",
+        lambda endpoint: fake_admin,
+    )
+    monkeypatch.setattr(
+        QuotaMonitoringService,
+        "_resolve_runtime_client",
+        lambda self, endpoint, cache: fake_admin,
+    )
+    monkeypatch.setattr(
+        QuotaAlertEmailService,
+        "build_mailer",
+        lambda self, notification_settings: (fake_mailer, None),
+    )
+
+    result = QuotaMonitoringService(db_session).run_quota_alerts()
+
+    assert result["alerts_triggered"] == 1
+    state = db_session.scalar(sa.select(QuotaAlertState))
+    assert state.last_level == "threshold"
 
 
 def test_recipient_resolution_for_account_s3_user_and_global_watch(db_session):

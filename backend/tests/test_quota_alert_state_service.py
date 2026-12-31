@@ -110,3 +110,38 @@ def test_quota_alert_state_tracks_escalation_reset_and_reentry(db_session):
     assert state.s3_account_id == subject.subject_id
     assert state.s3_user_id is None
     assert state.last_level == QUOTA_ALERT_THRESHOLD
+
+
+def test_quota_alert_state_confirmed_absent_quota_holds_normal_without_alert(db_session):
+    # A None ratio reaching the state service means the quota is confirmed
+    # absent (no limit set), never a failed read: the level really moves to
+    # normal, but a demotion never notifies.
+    _seed_subject_parents(db_session)
+    service = QuotaAlertStateService(db_session)
+    states = service.load_states()
+    subject = _subject()
+    now = datetime(2026, 8, 14, 12, 0, tzinfo=UTC)
+
+    alerting = service.update(
+        subject=subject,
+        states=states,
+        ratio_pct=90.0,
+        threshold_percent=85,
+        now=now,
+    )
+    absent = service.update(
+        subject=subject,
+        states=states,
+        ratio_pct=None,
+        threshold_percent=85,
+        now=now + timedelta(minutes=1),
+    )
+
+    assert alerting.should_alert is True
+    assert alerting.next_level == QUOTA_ALERT_THRESHOLD
+    assert absent.should_alert is False
+    assert absent.next_level == QUOTA_ALERT_NORMAL
+    assert absent.previous_level == QUOTA_ALERT_THRESHOLD
+
+    state = db_session.scalars(sa.select(QuotaAlertState)).one()
+    assert state.last_level == QUOTA_ALERT_NORMAL

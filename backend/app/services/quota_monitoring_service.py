@@ -57,6 +57,10 @@ class _QuotaUsageSnapshot:
     quota_size_bytes: int | None
     quota_objects: int | None
     ratio_pct: float | None
+    # False when the quota read itself failed: the quota values above are
+    # unknown, not confirmed absent. Alert processing must keep the last
+    # reliable level instead of treating the failure as "no quota".
+    quota_read_available: bool
 
 
 @dataclass(frozen=True)
@@ -278,7 +282,7 @@ class QuotaMonitoringService:
             return None
         used_bytes, used_objects, bucket_count = usage
 
-        quota_size_bytes, quota_objects = self._collect_subject_quota(
+        quota_size_bytes, quota_objects, quota_read_available = self._collect_subject_quota(
             subject,
             run,
         )
@@ -295,6 +299,7 @@ class QuotaMonitoringService:
             quota_size_bytes=quota_size_bytes,
             quota_objects=quota_objects,
             ratio_pct=ratio_pct,
+            quota_read_available=quota_read_available,
         )
 
     def _collect_subject_usage(
@@ -342,7 +347,13 @@ class QuotaMonitoringService:
         self,
         subject: SubjectContext,
         run: _QuotaMonitorRun,
-    ) -> tuple[int | None, int | None]:
+    ) -> tuple[int | None, int | None, bool]:
+        """Return the quota limits and whether the quota read was available.
+
+        A False availability means the read failed or the client is missing:
+        the limits are unknown, not confirmed absent. A successful read
+        returning no limits is a confirmed "no quota" measurement.
+        """
         runtime_client = run.runtime_clients.get(subject.endpoint_id)
         if runtime_client is None:
             run.summary["warnings"].append(
@@ -352,9 +363,9 @@ class QuotaMonitoringService:
                     f"Quota client unavailable for endpoint '{subject.endpoint_name}'.",
                 )
             )
-            return None, None
+            return None, None, False
         try:
-            return self._collect_quota(runtime_client, subject)
+            quota_size_bytes, quota_objects = self._collect_quota(runtime_client, subject)
         except RGWAdminError as exc:
             logger.warning(
                 "Quota monitor quota collection failed for %s:%s: %s",
@@ -369,7 +380,8 @@ class QuotaMonitoringService:
                     f"Quota collection failed: {exc}",
                 )
             )
-            return None, None
+            return None, None, False
+        return quota_size_bytes, quota_objects, True
 
     @staticmethod
     def _subject_issue(
@@ -419,6 +431,12 @@ class QuotaMonitoringService:
         write_db: Session,
     ) -> _QuotaEmailRequest | None:
         threshold_percent = run.settings.quota_notifications.threshold_percent
+        if not snapshot.quota_read_available:
+            # A transient quota read failure is not a business measurement:
+            # keep the last reliable alert level untouched. The collector
+            # warnings already publish the unavailability in the run summary,
+            # and usage history collection stays independent of it.
+            return None
         transition = run.alert_states.update(
             subject=subject,
             states=run.states,
