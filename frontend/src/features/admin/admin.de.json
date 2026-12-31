@@ -2139,6 +2139,8 @@
   "Cost dashboards.": "Kosten-Dashboards.",
   "Endpoint healthchecks.": "Zustandsprüfungen der Endpoints.",
   "SMTP is not configured.": "SMTP ist nicht konfiguriert.",
+  "SMTP relay used for UI account invitations and quota notifications.": "SMTP-Relay für Einladungen von UI-Konten und Quoten-Benachrichtigungen.",
+  "SMTP server": "SMTP-Server",
   "Use preset color {color}": "Voreingestellte Farbe {color} verwenden",
   "Targeted activation": "Gezielte Aktivierung",
   "Enabled by default": "Standardmäßig aktiviert",

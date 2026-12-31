@@ -406,6 +406,18 @@ describe("GeneralSettingsPage branding", () => {
     expect(await screen.findByText(/test email sent to superadmin@example.com/i)).toBeInTheDocument();
   });
 
+  it("keeps SMTP configuration in its own email delivery section", async () => {
+    renderPage();
+    await screen.findByLabelText("Primary color picker");
+
+    const emailSection = screen.getByRole("region", { name: "Email delivery" });
+    const quotaSection = screen.getByRole("region", { name: "Quota alerts" });
+
+    expect(within(emailSection).getByRole("button", { name: "Configure SMTP" })).toBeInTheDocument();
+    expect(within(emailSection).getByText("SMTP is not configured.")).toBeInTheDocument();
+    expect(within(quotaSection).queryByRole("button", { name: "Configure SMTP" })).toBeNull();
+  });
+
   it("preserves authentication fields when resetting general settings", async () => {
     const user = userEvent.setup();
     const initialSettings = buildSettings();

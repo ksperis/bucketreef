@@ -631,6 +631,33 @@ export default function GeneralSettingsPage() {
       </SettingsSection>
       <SettingsSection
         presentation="compact"
+        title={adminText("Email delivery")}
+        description={adminText("SMTP relay used for UI account invitations and quota notifications.")}
+      >
+        <SettingsItem
+          compact
+          title={adminText("SMTP server")}
+          description={
+            form.draft["quota_notifications.smtp_host"]
+              ? `${form.draft["quota_notifications.smtp_host"]}:${form.draft["quota_notifications.smtp_port"]}`
+              : adminText("SMTP is not configured.")
+          }
+          action={
+            <SettingsButton
+              variant="secondary"
+              onClick={() => {
+                setTestError(null);
+                setTestMessage(null);
+                setSmtpOpen(true);
+              }}
+            >
+              {adminText("Configure SMTP")}
+            </SettingsButton>
+          }
+        />
+      </SettingsSection>
+      <SettingsSection
+        presentation="compact"
         title={adminText("Quota alerts")}
         description={adminText("Email notifications for S3 Accounts and S3 Users.")}
       >
@@ -653,26 +680,6 @@ export default function GeneralSettingsPage() {
           field="quota_notifications.include_subject_contact_email"
           title={adminText("Include subject contact email")}
           description={adminText("Also notify the account or S3 user's contact address when defined.")}
-        />
-        <SettingsItem
-          compact
-          title={adminText("Email delivery")}
-          description={
-            form.draft["quota_notifications.smtp_host"]
-              ? `${form.draft["quota_notifications.smtp_host"]}:${form.draft["quota_notifications.smtp_port"]}`
-              : adminText("SMTP is not configured.")
-          }
-          action={
-            <SettingsButton
-              variant="secondary"
-              onClick={() => {
-                setTestError(null);
-                setTestMessage(null);
-                setSmtpOpen(true);
-              }}
-            >
-              {adminText("Configure SMTP")}</SettingsButton>
-          }
         />
       </SettingsSection>
       <SettingsSection

@@ -46,18 +46,18 @@ class QuotaAlertEmailService:
         mailer, reason = self.build_mailer(notification_settings)
         if mailer is None:
             raise ValueError(
-                reason or "SMTP not configured for quota notifications."
+                reason or "SMTP not configured."
             )
 
         checked_at = utcnow()
-        subject = "[Quota TEST] SMTP configuration"
+        subject = "[BucketReef TEST] SMTP configuration"
         body = (
-            "This is a test email for quota notifications SMTP "
-            "configuration.\n\n"
-            f"Threshold percent: "
-            f"{notification_settings.threshold_percent}\n"
-            f"SMTP host: "
-            f"{notification_settings.smtp_host or 'n/a'}\n"
+            "This is a test email for the BucketReef SMTP "
+            "configuration.\n"
+            "It verifies email delivery for UI account invitations "
+            "and quota notifications.\n"
+            "\n"
+            f"SMTP host: {notification_settings.smtp_host or 'n/a'}\n"
             f"SMTP port: {notification_settings.smtp_port}\n"
             f"STARTTLS: "
             f"{'enabled' if notification_settings.smtp_starttls else 'disabled'}\n"

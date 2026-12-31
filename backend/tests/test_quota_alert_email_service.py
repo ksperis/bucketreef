@@ -111,7 +111,8 @@ def test_send_test_email_normalizes_recipient_and_timestamps_message(
     assert fake_mailer.calls[0]["recipients"] == [
         "admin@example.test"
     ]
-    assert "SMTP configuration" in str(fake_mailer.calls[0]["subject"])
+    assert fake_mailer.calls[0]["subject"] == "[BucketReef TEST] SMTP configuration"
+    assert "UI account invitations" in str(fake_mailer.calls[0]["body"])
     assert "Sent at (UTC): 2026-08-14T17:00:00+00:00" in str(
         fake_mailer.calls[0]["body"]
     )

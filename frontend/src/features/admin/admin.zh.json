@@ -2108,6 +2108,8 @@
   "Cost dashboards.": "成本仪表板。",
   "Endpoint healthchecks.": "端点健康检查。",
   "SMTP is not configured.": "尚未配置 SMTP。",
+  "SMTP relay used for UI account invitations and quota notifications.": "用于 UI 账户邀请和配额通知的 SMTP 中继。",
+  "SMTP server": "SMTP 服务器",
   "Use preset color {color}": "使用预设颜色 {color}",
   "Targeted activation": "定向启用",
   "Enabled by default": "默认启用",
