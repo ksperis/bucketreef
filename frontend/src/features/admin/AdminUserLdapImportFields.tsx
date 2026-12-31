@@ -75,19 +75,34 @@ export default function AdminUserLdapImportFields({
             name="user-creation-source"
             title={text("localAccount")}
             description={text("localAccountDescription")}
-            checked={source === "local"}
+            checked={source === "local" || source === "invitation"}
             disabled={busy}
             onChange={() => onSourceChange("local")}
           />
-          <SettingsChoiceRow
-            type="radio"
-            name="user-creation-source"
-            title={sharedText("Email invitation")}
-            description={sharedText("The recipient chooses their password from a link valid for 48 hours.")}
-            checked={source === "invitation"}
-            disabled={busy}
-            onChange={() => onSourceChange("invitation")}
-          />
+          {(source === "local" || source === "invitation") && (
+            <div className="ml-4 mt-1 border-l pl-3">
+              <p className="settings-description">{text("localPasswordProvisioning")}</p>
+              <fieldset aria-label={text("localPasswordProvisioning")}>
+                <SettingsChoiceRow
+                  type="radio"
+                  name="local-password-mode"
+                  title={text("localPasswordAdministrator")}
+                  checked={source === "local"}
+                  disabled={busy}
+                  onChange={() => onSourceChange("local")}
+                />
+                <SettingsChoiceRow
+                  type="radio"
+                  name="local-password-mode"
+                  title={sharedText("Email invitation")}
+                  description={sharedText("The recipient chooses their password from a link valid for 48 hours.")}
+                  checked={source === "invitation"}
+                  disabled={busy}
+                  onChange={() => onSourceChange("invitation")}
+                />
+              </fieldset>
+            </div>
+          )}
           <SettingsChoiceRow
             type="radio"
             name="user-creation-source"
