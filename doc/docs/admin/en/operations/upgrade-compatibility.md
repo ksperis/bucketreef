@@ -1,5 +1,36 @@
 # Operations: Upgrade and Compatibility Notes
 
+## How to use these notes
+
+Notes are ordered newest first. `YYYY-MM` headings mark the month a change
+landed; the undated headings above them are the most recent cycles. Dated
+notes keep their stable anchors because other pages link directly to specific
+boundaries.
+
+A fresh installation runs the complete Alembic chain at its first startup, so
+no note here applies to it. These notes qualify upgrades of an existing
+database:
+
+1. Identify the installed release from its image tag and read that release's
+   upgrade notes in the [release catalog](/releases/). The `alembic_version`
+   table of the application database records the exact installed revision.
+2. Cross the notes whose boundary is newer than the installed revision, in
+   ascending order. A note that names a migration revision describes a
+   database migration the matching backend applies at startup; it lists the
+   operator actions the migration requires, including the rows or state that
+   block the upgrade until they are resolved.
+3. The remaining notes say "Deploy the backend and the bundled frontend
+   together; no migration is involved": they qualify the bundled application
+   API contract, and the matching frontend and backend must ship together
+   when crossing them.
+
+Before any upgrade, follow the operator prerequisites:
+
+- [Backup and restore](backup-restore.md): back up the database, keep the
+  credential encryption key, and honor any migration-specific backup gate.
+- [Production readiness](production-readiness.md#before-every-upgrade): the
+  pre-upgrade checklist and the post-upgrade rerun.
+
 ## Canonical effective association projections
 
 Deploy the backend and the bundled frontend together; no migration is

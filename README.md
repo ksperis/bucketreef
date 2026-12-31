@@ -73,8 +73,9 @@ It can also be used solely through the integrated S3 browser for direct object a
 ### Organization
 
 - Delegate administration for organizations with an explicit grant.
-- Manage scoped local members, UI groups, and workspace grants.
-- Report allocation capacity read-only; the organization selector never changes the S3 execution context.
+- Manage scoped local members, invitations, UI groups, and workspace grants.
+- Provision native RGW accounts and users within allocation capacity, adjust their finite byte quotas, and delete allocated identities once they are empty.
+- Report allocation capacity read-only; capacity changes, reconciliation, and key management stay provider operations, and the organization selector never changes the S3 execution context.
 
 ## QuickStart
 
