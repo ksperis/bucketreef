@@ -66,10 +66,8 @@ import BucketOpsRunModals from "./BucketOpsRunModals";
 import BucketSelectionActionsBar from "./BucketSelectionActionsBar";
 import BucketOpsUiTagsCell from "./BucketOpsUiTagsCell";
 import ActionProgressCard from "./ActionProgressCard";
-import { useBucketOpsListing } from "./useBucketOpsListing";
 import { useBucketOpsRowTags } from "./useBucketOpsRowTags";
 import { useBucketOpsTooltips } from "./useBucketOpsTooltips";
-import { buildBucketOpsListingProjection } from "./bucketOpsListingProjection";
 import { buildBucketOpsTableColumns } from "./bucketOpsTableColumns";
 import {
   buildBucketOpsBulkInput,
@@ -83,7 +81,6 @@ import { useBucketOpsBulkApply } from "./useBucketOpsBulkApply";
 import { useBucketOpsBulkDialog } from "./useBucketOpsBulkDialog";
 import { useBucketOpsBulkForm } from "./useBucketOpsBulkForm";
 import { useBucketOpsBulkPreview } from "./useBucketOpsBulkPreview";
-import { useBucketOpsCacheRefresh } from "./useBucketOpsCacheRefresh";
 import { useBucketOpsConfigCopy } from "./useBucketOpsConfigCopy";
 import { useBucketOpsFilterController } from "./useBucketOpsFilterController";
 import { useBucketOpsListState } from "./useBucketOpsListState";
@@ -91,7 +88,7 @@ import {
   getBucketOpsConfigurationRowKey,
   useBucketOpsNavigation,
 } from "./useBucketOpsNavigation";
-import { useBucketOpsSelection } from "./useBucketOpsSelection";
+import { useBucketOpsScopedListing } from "./useBucketOpsScopedListing";
 import { getBucketOpsSelectionKey } from "./bucketOpsSelectionModel";
 import { useBucketOpsSelectionActions } from "./useBucketOpsSelectionActions";
 import { useBucketOpsStorageScopeFilters } from "./useBucketOpsStorageScopeFilters";
@@ -456,33 +453,14 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     () => featureStateOptions.filter((option) => option.supported).map((option) => ({ ...option, key: option.id })),
     [featureStateOptions]
   );
+  const featureColumnIds = useMemo(
+    () => featureColumnOptions.map(({ id }) => id),
+    [featureColumnOptions]
+  );
   const {
-    baseRequiresStats,
     detailLoadingColumnIds,
     exportWithStats,
     includeParams,
-    requiresStats,
-  } = useMemo(
-    () =>
-      buildBucketOpsListingProjection({
-        advancedApplied,
-        featureColumnIds: featureColumnOptions.map(({ id }) => id),
-        isStorageOps,
-        sortField: sort.field,
-        usageFeatureEnabled,
-        visibleColumns,
-      }),
-    [
-      advancedApplied,
-      featureColumnOptions,
-      isStorageOps,
-      sort.field,
-      usageFeatureEnabled,
-      visibleColumns,
-    ],
-  );
-
-  const {
     items,
     total,
     loading,
@@ -493,29 +471,10 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     statsScopeId,
     statsWarning,
     setError,
-    refresh: refreshBuckets,
-  } = useBucketOpsListing({
-    selectedScopeId: selectedEndpointId,
-    page,
-    pageSize,
-    filterValue: effectiveQuickSearchValue,
-    advancedFilterParam,
-    advancedSearchEnabled: Boolean(advancedFilterParam),
-    sort,
-    includeParams,
-    requiresStats,
-    baseRequiresStats,
-    uiTagIds: tagFilters,
-    uiTagMatch: tagFilterMode,
-    extractError,
-    listBuckets,
-    streamBuckets,
-  });
-  const {
+    refreshBuckets,
     fullyResolvedFilteredSelection,
     headerChecked,
     hiddenSelectedCount,
-    invalidateSelectionCache,
     resetSelectedBuckets,
     selectAllLoading,
     selectAllProgress,
@@ -527,36 +486,31 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     selectionHeaderRef,
     setSelectionForFilteredResults,
     toggleSelection,
-  } = useBucketOpsSelection({
-    advancedFilterParam,
-    extractError,
-    filterValue: effectiveQuickSearchValue,
-    isStorageOps,
-    items,
-    listBuckets,
-    quickFilterMode: effectiveQuickFilterMode,
-    scopeId: selectedEndpointId,
-    setError,
-    sort,
-    tagFilters,
-    tagFilterMode,
-    total,
-    withStats: baseRequiresStats,
-  });
-  const {
     cacheRefreshLoading,
     clearBucketListingUiCaches,
     refreshBucketListing,
-  } = useBucketOpsCacheRefresh({
+  } = useBucketOpsScopedListing({
+    advancedApplied,
+    advancedFilterParam,
+    api: { listBuckets, refreshBucketListingCache, streamBuckets },
+    bucketsStateStorageKey,
     clearTagTooltip: clearTagsTooltip,
+    effectiveQuickFilterMode,
+    effectiveQuickSearchValue,
     extractError,
-    invalidateSelectionCache,
-    refreshBucketListingCache,
-    refreshBuckets,
+    featureColumnIds,
+    isStorageOps,
+    ownerQueryFilter,
+    page,
+    pageSize,
     reloadUiTags,
     resetBucketTooltipState,
     scopeId: selectedEndpointId,
-    setError,
+    sort,
+    tagFilters,
+    tagFilterMode,
+    usageFeatureEnabled,
+    visibleColumns,
   });
   const {
     bulkConfigClipboard,
@@ -585,15 +539,6 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     storageKey: bulkClipboardStorageKey,
     usageFeatureEnabled,
   });
-
-  useEffect(() => {
-    resetSelectedBuckets();
-  }, [
-    bucketsStateStorageKey,
-    ownerQueryFilter,
-    resetSelectedBuckets,
-    selectedEndpointId,
-  ]);
 
   const rowTagsController = useBucketOpsRowTags({
     availableUiTags,
