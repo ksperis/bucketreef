@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccountAccessGrant } from "../../api/accountAccess";
-import AccountAccessRoleSelectors from "./AccountAccessRoleSelectors";
+import AccountAccessRoleSelectors from "../shared/AccountAccessRoleSelectors";
 
 const { portal } = vi.hoisted(() => ({ portal: { enabled: true } }));
 vi.mock("../../components/GeneralSettingsContext", () => ({

@@ -47,7 +47,7 @@ vi.mock("../../components/GeneralSettingsContext", () => ({
   useGeneralSettings: () => ({
     generalSettings: {
       manager_enabled: true, portal_enabled: true, browser_enabled: true,
-      browser_root_enabled: true, browser_portal_enabled: true,
+      browser_root_enabled: true, browser_portal_enabled: true, allow_shared_identity_access: true,
     },
   }),
 }));
@@ -100,14 +100,14 @@ function deletionOperation(state: AllocationOperation["state"]): AllocationOpera
   };
 }
 
-function renderEditor(reconciliationRequired = false) {
+function renderEditor(reconciliationRequired = false, kind: OrganizationResource["kind"] = "account") {
   return render(
     <LanguageProvider>
       <MemoryRouter initialEntries={["/organization/1/accounts"]}>
         <Routes>
           <Route path="/organization/:organizationId/accounts" element={(
             <OrganizationWorkspaceProvider>
-              <OrganizationResourceEditor path={RESOURCE_PATH} resource={resource}
+              <OrganizationResourceEditor path={RESOURCE_PATH.replace("/account/", `/${kind}/`)} resource={{ ...resource, kind }}
                 allocation={{ ...allocation, reconciliation_required: reconciliationRequired }}
                 organization={organization} busy={false} onBack={mocks.onBack}
                 perform={async (mutation) => { await mutation(); }} />
@@ -126,12 +126,9 @@ function mockClientGet(operationData: AllocationOperation) {
   }));
 }
 
-/** Each editor section is a <section> headed by its workflow heading. */
-function section(title: string): HTMLElement {
-  const heading = screen.getByRole("heading", { name: title });
-  const element = heading.closest("section");
-  expect(element).not.toBeNull();
-  return element!;
+async function openTab(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("tab", { name }));
+  return within(screen.getByRole("tabpanel"));
 }
 
 describe("OrganizationResourceEditor", () => {
@@ -158,10 +155,11 @@ describe("OrganizationResourceEditor", () => {
   });
 
   it("saves the resource name and description", async () => {
+    mocks.clientPut.mockResolvedValue({ data: { ...resource, name: "Renamed account", description: "Renamed description" } });
     const user = userEvent.setup();
     renderEditor();
 
-    const details = section("Account details");
+    const details = screen.getByRole("form", { name: "Account details" });
     expect(within(details).getByText("contact@example.com")).toBeVisible();
     await user.clear(within(details).getByLabelText("Name"));
     await user.type(within(details).getByLabelText("Name"), "Renamed account");
@@ -173,6 +171,7 @@ describe("OrganizationResourceEditor", () => {
         name: "Renamed account", description: "Renamed description",
       });
     });
+    expect(await screen.findByRole("heading", { name: "Edit Renamed account" })).toBeVisible();
   });
 
   it("saves a quota change within the available capacity and follows the operation", async () => {
@@ -181,7 +180,7 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    const quota = section("Storage quota");
+    const quota = screen.getByRole("form", { name: "Quotas" });
     expect(within(quota).getByLabelText("Storage quota")).toHaveValue(2);
     await user.clear(within(quota).getByLabelText("Storage quota"));
     await user.type(within(quota).getByLabelText("Storage quota"), "3");
@@ -193,7 +192,12 @@ describe("OrganizationResourceEditor", () => {
       });
     });
     expect(await within(quota).findByText("reserved (op-1)")).toBeVisible();
+    expect(within(quota).getByLabelText("Storage quota")).toBeDisabled();
+    await user.click(within(quota).getByRole("button", { name: "Retry" }));
+    expect(mocks.clientPut).toHaveBeenNthCalledWith(2, ...mocks.clientPut.mock.calls[0]);
 
+    await openTab(user, "User access");
+    await openTab(user, "General");
     await user.click(within(quota).getByRole("button", { name: "Refresh status" }));
     expect(await within(quota).findByText("confirmed (op-1)")).toBeVisible();
     expect(mocks.clientGet).toHaveBeenCalledWith("/organizations/1/allocations/5/operations/op-1");
@@ -203,7 +207,7 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    const quota = section("Storage quota");
+    const quota = screen.getByRole("form", { name: "Quotas" });
     await user.clear(within(quota).getByLabelText("Storage quota"));
     await user.type(within(quota).getByLabelText("Storage quota"), "4");
     expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
@@ -217,7 +221,7 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor(true);
 
-    const quota = section("Storage quota");
+    const quota = screen.getByRole("form", { name: "Quotas" });
     await user.clear(within(quota).getByLabelText("Storage quota"));
     await user.type(within(quota).getByLabelText("Storage quota"), "3");
     expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
@@ -231,7 +235,7 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    const quota = section("Storage quota");
+    const quota = screen.getByRole("form", { name: "Quotas" });
     await user.clear(within(quota).getByLabelText("Storage quota"));
     await user.type(within(quota).getByLabelText("Storage quota"), "0");
     expect(within(quota).getByRole("button", { name: "Save" })).toBeDisabled();
@@ -241,10 +245,10 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    const access = section("Workspace access");
-    await user.click(await within(access).findByRole("button", { name: "Lab user" }));
-    await user.click(within(access).getByRole("checkbox", { name: "Manager" }));
-    await user.click(within(access).getByRole("button", { name: "Save" }));
+    const access = await openTab(user, "User access");
+    await user.click(await access.findByRole("button", { name: "Lab user" }));
+    await user.selectOptions(access.getByRole("combobox", { name: "Manager role for Lab user" }), "account_administrator");
+    await user.click(access.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
@@ -253,14 +257,31 @@ describe("OrganizationResourceEditor", () => {
     });
   });
 
+  it.each([
+    ["account", ["", "portal", "personal_iam"]],
+    ["s3_user", ["", "personal_key"]],
+  ] as const)("shows only the delegated sections and Browser modes for %s", async (kind, modes) => {
+    const user = userEvent.setup();
+    renderEditor(false, kind);
+
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["General", "User access", "Delete"]);
+    expect(screen.queryByLabelText("Object quota")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Tags")).not.toBeInTheDocument();
+    const access = await openTab(user, "User access");
+    await user.click(await access.findByRole("button", { name: "Lab user" }));
+    const browserMode = access.getByRole("combobox", { name: "Browser access · Lab user" }) as HTMLSelectElement;
+    expect(Array.from(browserMode.options, ({ value }) => value)).toEqual(modes);
+    expect(access.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   it("removes an existing workspace grant", async () => {
     mocks.clientGet.mockResolvedValue({ data: [workspaceGrant({ manager_role: "account_administrator" })] });
     const user = userEvent.setup();
     renderEditor();
 
-    const access = section("Workspace access");
-    await user.click(await within(access).findByRole("button", { name: "Lab user" }));
-    await user.click(within(access).getByRole("button", { name: "Remove grant" }));
+    const access = await openTab(user, "User access");
+    await user.click(await access.findByRole("button", { name: "Lab user" }));
+    await user.click(access.getByRole("button", { name: "Remove grant" }));
 
     await waitFor(() => {
       expect(mocks.clientPut).toHaveBeenCalledWith(`${RESOURCE_PATH}/grants/user/9`, {
@@ -276,12 +297,12 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    const access = section("Workspace access");
-    await user.click(await within(access).findByRole("button", { name: "Lab user" }));
+    const access = await openTab(user, "User access");
+    await user.click(await access.findByRole("button", { name: "Lab user" }));
 
-    expect(within(access).getByText("The provider manages this workspace grant.")).toBeVisible();
-    expect(within(access).queryByRole("button", { name: "Save" })).toBeNull();
-    expect(within(access).queryByRole("button", { name: "Remove grant" })).toBeNull();
+    expect(access.getByText("The provider manages this workspace grant.")).toBeVisible();
+    expect(access.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(access.queryByRole("button", { name: "Remove grant" })).toBeNull();
   });
 
   it("deletes an empty native resource only after confirmation", async () => {
@@ -289,7 +310,7 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click((await openTab(user, "Delete")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
     expect(within(dialog).getByText("Delete this RGW identity only if it is empty.")).toBeVisible();
     expect(mocks.clientPost).not.toHaveBeenCalled();
@@ -310,7 +331,7 @@ describe("OrganizationResourceEditor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click((await openTab(user, "Delete")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
@@ -347,7 +368,7 @@ describe("OrganizationResourceEditor", () => {
       </LanguageProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click((await openTab(user, "Delete")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete native resource" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 

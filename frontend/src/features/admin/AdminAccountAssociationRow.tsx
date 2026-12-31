@@ -7,7 +7,7 @@ import {
   BrowserAccountRoleSelect,
   ManagerAccountRoleSelect,
   PortalAccountRoleSelect,
-} from "./AccountAccessRoleSelectors";
+} from "../shared/AccountAccessRoleSelectors";
 import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings";
 import type { AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
 

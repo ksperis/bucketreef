@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import {
   AdminAssociationSectionHeader,
   adminAssociationTableContainerClass,

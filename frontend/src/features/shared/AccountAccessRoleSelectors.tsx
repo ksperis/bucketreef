@@ -6,11 +6,12 @@ import {
   parseManagerAccountRole,
   parsePortalAccountRole,
   type AccountAccessGrant,
+  type AccountBrowserMode,
 } from "../../api/accountAccess";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiSelect from "../../components/ui/UiSelect";
 import BrowserAccessModeSelect, { ACCOUNT_BROWSER_MODES } from "./BrowserAccessModeSelect";
-import { useAdminI18n } from "./adminI18n";
+import { useAdminI18n } from "../admin/adminI18n";
 
 const privilegedAccessClass =
   "border-amber-300 bg-amber-50 font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100";
@@ -155,6 +156,10 @@ type AccountAccessRoleSelectorsProps = {
   onChange: (value: AccountAccessGrant) => void;
   label: string;
   showValidation?: boolean;
+  showManager?: boolean;
+  browserModes?: readonly AccountBrowserMode[];
+  showBrowserLabel?: boolean;
+  showExistingBrowser?: boolean;
 };
 
 export function BrowserAccountRoleSelect({
@@ -163,13 +168,22 @@ export function BrowserAccountRoleSelect({
   label,
   invalid,
   describedBy,
-}: Pick<AccountRoleSelectProps, "value" | "onChange" | "label" | "invalid" | "describedBy">) {
+  modes = ACCOUNT_BROWSER_MODES,
+  fieldLabel,
+  showExisting,
+}: Pick<AccountRoleSelectProps, "value" | "onChange" | "label" | "invalid" | "describedBy"> & {
+  modes?: readonly AccountBrowserMode[];
+  fieldLabel?: string;
+  showExisting?: boolean;
+}) {
   return (
     <BrowserAccessModeSelect
       label={label}
-      modes={ACCOUNT_BROWSER_MODES}
+      modes={modes}
       invalid={invalid}
       describedBy={describedBy}
+      fieldLabel={fieldLabel}
+      showExisting={showExisting}
       value={value.browser_mode}
       className={value.browser_mode === "account_root" ? rootAccessClass : value.browser_mode ? standardAccessClass : undefined}
       onChange={(browser_mode) => onChange({ ...copyAccountAccessGrant(value), browser_mode })}
@@ -182,24 +196,29 @@ export default function AccountAccessRoleSelectors({
   onChange,
   label,
   showValidation = false,
+  showManager = true,
+  browserModes,
+  showBrowserLabel = false,
+  showExistingBrowser = false,
 }: AccountAccessRoleSelectorsProps) {
   const { text } = useAdminI18n();
   const missingRole = showValidation && !hasAccountAccessRole(value);
 
   return (
     <div className="flex flex-wrap items-start gap-3">
-      <ManagerAccountRoleSelect
+      {showManager && <ManagerAccountRoleSelect
         label={label}
         value={value}
         onChange={onChange}
         error={missingRole ? text("Choose at least one role for this association.") : undefined}
-      />
+      />}
       <PortalAccountRoleSelect
         label={label}
         value={value}
         onChange={onChange}
       />
-      <BrowserAccountRoleSelect label={label} value={value} onChange={onChange} />
+      <BrowserAccountRoleSelect label={label} value={value} onChange={onChange} modes={browserModes}
+        fieldLabel={showBrowserLabel ? text("Browser mode") : undefined} showExisting={showExistingBrowser} />
     </div>
   );
 }

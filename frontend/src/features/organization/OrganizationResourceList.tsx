@@ -46,7 +46,7 @@ type CreationSubmission = { allocationId: number; operation: AllocationOperation
  */
 export default function OrganizationResourceList({ kind }: Props) {
   const { text, intlLocale } = useAdminI18n();
-  const { organization, busy, perform, revision, refreshDetail } = useOrganizationWorkspace();
+  const { organization, organizationId, busy, perform, revision, refreshDetail } = useOrganizationWorkspace();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
   const { report, error: reportError } = useOrganizationReport(organization?.id ?? 0, "", revision);
   const [filter, setFilter] = useState("");
@@ -63,7 +63,7 @@ export default function OrganizationResourceList({ kind }: Props) {
   const [submission, setSubmission] = useState<CreationSubmission | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const requests = useAllocationRequests();
-  if (!organization) return null;
+  if (!organization || organization.id !== organizationId) return null;
   const isAccount = kind === "account";
   const base = organizationPath(organization.id);
   const canProvision = isAccount ? organization.can_provision_accounts : organization.can_provision_s3_users;
@@ -216,7 +216,8 @@ export default function OrganizationResourceList({ kind }: Props) {
 
   if (editing && editingAllocation && editingResource) {
     return (
-      <OrganizationResourceEditor resource={editingResource} allocation={editingAllocation} organization={organization}
+      <OrganizationResourceEditor key={`${organization.id}:${editing.allocationId}:${editing.kind}:${editing.resourceId}`}
+        resource={editingResource} allocation={editingAllocation} organization={organization}
         path={allocationResourcePath(`${base}/allocations/${editingAllocation.id}`, editingResource.kind, editingResource.id)}
         busy={busy} perform={perform} onBack={() => setEditing(null)} />
     );

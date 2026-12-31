@@ -177,7 +177,13 @@ describe("OrganizationGroupsPage", () => {
     expect(screen.getByRole("button", { name: "New group" })).toBeVisible();
   });
 
-  it("creates a group from the editor", async () => {
+  it("creates a group with members picked across inventory pages", async () => {
+    inventoryMembers = [
+      labMember,
+      ...Array.from({ length: 25 }, (_, index) => ({
+        ...labMember, id: 100 + index, name: `Member ${index + 1}`, email: `member.${index + 1}@example.com`,
+      })),
+    ];
     const user = userEvent.setup();
     renderGroups();
 
@@ -185,12 +191,19 @@ describe("OrganizationGroupsPage", () => {
     expect(await screen.findByRole("heading", { name: "New group" })).toBeVisible();
     await user.type(screen.getByLabelText("Group name"), "Fresh group");
     await user.type(screen.getByLabelText("Description"), "Fresh access");
+    await user.click(screen.getByRole("tab", { name: "Members" }));
+    await user.click(screen.getByRole("button", { name: "Add UI users" }));
     await user.click(await screen.findByRole("checkbox", { name: "Lab member" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Member 25" }));
+    await user.click(screen.getByRole("button", { name: "Add selected" }));
+    expect(screen.getByRole("cell", { name: "Lab member" })).toBeVisible();
+    expect(screen.getByRole("cell", { name: "Member 25" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/groups", {
-        name: "Fresh group", description: "Fresh access", user_ids: [7],
+        name: "Fresh group", description: "Fresh access", user_ids: [7, 124],
       });
     });
     expect(screen.queryByRole("heading", { name: "New group" })).toBeNull();
@@ -205,9 +218,11 @@ describe("OrganizationGroupsPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Edit group" })).toBeVisible();
     expect(screen.getByLabelText("Group name")).toHaveValue("Protected group");
-    expect(screen.getByRole("group", { name: "Members" })).toBeDisabled();
+    await user.click(screen.getByRole("tab", { name: "Members" }));
+    expect(screen.queryByRole("button", { name: "Add UI users" })).not.toBeInTheDocument();
     expect(screen.getByText("The provider manages membership of this group.")).toBeVisible();
 
+    await user.click(screen.getByRole("tab", { name: "General" }));
     await user.clear(screen.getByLabelText("Group name"));
     await user.type(screen.getByLabelText("Group name"), "Renamed group");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -278,7 +293,7 @@ describe("OrganizationGroupsPage", () => {
     await user.click(within(row("Lab group")).getByRole("button", { name: "Edit" }));
     await user.click(screen.getByRole("tab", { name: "Resource access" }));
     await user.selectOptions(await screen.findByLabelText("Add workspace grant"), "s3_user:3");
-    await user.click(screen.getByRole("checkbox", { name: "Manager" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Manager · Lab RGW user" }), "access");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/allocations/8/resources/s3_user/3/grants/group/9", {

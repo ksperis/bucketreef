@@ -30,6 +30,14 @@ execution identity.
   the allocation ledger for verified provisioning, quota updates, and deletion.
   The organization selector never changes the S3 execution context.
 
+Admin and Organization use the same RGW identity and UI group editors. Each
+workspace supplies its own visible panels, scoped catalogues, and save
+handlers. For UI users, the editors share identity fields, invitations, and
+grant controls; Admin and Organization retain their own profile and security
+flows. Delegated reads and writes go through the organization-scoped API and
+use its capabilities, including read-only provider grants and memberships.
+Allocation-backed actions retain their operation receipts and status refresh.
+
 ## Browser Disablement Matrix
 
 The Browser is shared across several surfaces, but feature disablement must not

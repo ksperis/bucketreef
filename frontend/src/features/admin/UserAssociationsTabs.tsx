@@ -22,7 +22,7 @@ import AdminUnifiedAssociations, {
 import { useUserI18n } from "./userMessage";
 import type { StorageAssociationKind } from "./useAdminStorageAssociationEditorState";
 import { buildRgwUserAssociationRows } from "./AdminRgwUserAssociationRows";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
 import { associationSummaryText } from "./associationSummaryMessage";
 import { browserAccessModeLabel } from "./AssociationSummary";

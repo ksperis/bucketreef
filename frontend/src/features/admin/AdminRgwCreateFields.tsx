@@ -10,7 +10,7 @@ import { rgwUserNameErrorText } from "../../utils/rgwUserNameMessages";
 import { rgwUserUidFormatError, rgwTenantFormatError } from "../../utils/resourceNames";
 import { rgwAccountNameFormatError } from "../../utils/rgwAccountName";
 import AdminRgwEndpointField from "./AdminRgwEndpointField";
-import AdminQuotaFields from "./AdminQuotaFields";
+import RgwQuotaFields from "../shared/RgwQuotaFields";
 import type { AdminRgwCreateForm } from "./adminRgwCreateForm";
 import { useAdminI18n } from "./adminI18n";
 
@@ -50,10 +50,9 @@ export default function AdminRgwCreateFields({kind, value, onChange, errors, bus
           hint={tags.loading ? "Loading existing tag catalog..." : undefined} />
       </div>
     </SettingsSection>
-    <AdminQuotaFields compact errors={errors} storageValue={value.quota_max_size_value} storageUnit={value.quota_max_size_unit}
-      objectValue={value.quota_max_objects} disabled={busy}
+    <RgwQuotaFields errors={errors} storageValue={value.quota_max_size_value} storageUnit={value.quota_max_size_unit}
+      objects={{ value: value.quota_max_objects, onChange: (quota_max_objects) => onChange({quota_max_objects}) }} disabled={busy}
       onStorageValueChange={quota_max_size_value => onChange({quota_max_size_value})}
-      onStorageUnitChange={quota_max_size_unit => onChange({quota_max_size_unit})}
-      onObjectValueChange={quota_max_objects => onChange({quota_max_objects})} />
+      onStorageUnitChange={quota_max_size_unit => onChange({quota_max_size_unit})} />
   </>;
 }

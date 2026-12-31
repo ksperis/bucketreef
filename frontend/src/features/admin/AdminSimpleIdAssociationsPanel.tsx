@@ -37,6 +37,7 @@ type AdminSimpleIdAssociationsPanelProps = {
   searchAriaLabel?: string;
   pickerEmptyMessage?: string;
   normalizeSelection?: (ids: number[]) => number[];
+  readOnly?: boolean;
   section?: {
     title: string;
     countLabel: ReactNode;
@@ -58,6 +59,7 @@ export default function AdminSimpleIdAssociationsPanel({
   searchAriaLabel,
   pickerEmptyMessage,
   normalizeSelection = (ids) => ids,
+  readOnly = false,
   section,
 }: AdminSimpleIdAssociationsPanelProps) {
   const columns: DataTableColumn<number>[] = [
@@ -87,6 +89,7 @@ export default function AdminSimpleIdAssociationsPanel({
       ),
     },
   ];
+  const visibleColumns = readOnly ? columns.slice(0, 1) : columns;
 
   return (
     <div className="space-y-3">
@@ -94,11 +97,11 @@ export default function AdminSimpleIdAssociationsPanel({
         <AdminAssociationSectionHeader
           title={section.title}
           countLabel={section.countLabel}
-          actionLabel={section.actionLabel}
+          actionLabel={readOnly ? undefined : section.actionLabel}
           onAction={() => state.setShowPanel((current) => !current)}
         />
       ) : null}
-      {state.showPanel ? (
+      {!readOnly && state.showPanel ? (
         <AdminAssociationCheckboxPicker
           state={state}
           title={pickerTitle}
@@ -111,7 +114,7 @@ export default function AdminSimpleIdAssociationsPanel({
         />
       ) : null}
       <DataTableShell
-        columns={columns}
+        columns={visibleColumns}
         rows={state.selected}
         rowKey={(id) => id}
         status={state.selected.length ? "ready" : "empty"}

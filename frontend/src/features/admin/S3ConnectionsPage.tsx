@@ -33,7 +33,7 @@ import { normalizeUiTags } from "../../utils/uiTags";
 import { adminAssociationPanelClass } from "./AdminAssociationPicker";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
 import AdminSimpleUiAccess from "./AdminSimpleUiAccess";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import type { AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
 import SettingsForm from "../../components/settings/SettingsForm";
 import { SettingsPersistentEditActions } from "../../components/settings/SettingsControls";

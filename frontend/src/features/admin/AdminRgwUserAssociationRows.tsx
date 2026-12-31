@@ -5,7 +5,7 @@ import AdminAssociationAdvancedSettings from "./AdminAssociationAdvancedSettings
 import type { AdminRgwUserAccessAssociationsState } from "./AdminRgwUserAccessAssociationsPanel";
 import type { AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
 import type { AdminRgwUserAccessLink } from "./adminRgwUserAccessAssociationModel";
-import { RgwUserBrowserAccess, RgwUserManagerAccess } from "./RgwUserWorkspaceAccess";
+import { RgwUserBrowserAccess, RgwUserManagerAccess } from "../shared/RgwUserWorkspaceAccess";
 
 type Presentation = {
   keyPrefix: string;

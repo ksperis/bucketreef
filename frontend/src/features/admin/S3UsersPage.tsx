@@ -28,11 +28,7 @@ import AdminRgwCreateFields from "./AdminRgwCreateFields";
 import { adminLimitErrors, adminQuotaErrors, useAdminRgwFormValidation, rgwCreateErrors, rgwImportEntries } from "./useAdminRgwFormValidation";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 import UiCheckboxField from "../../components/ui/UiCheckboxField";
-import WorkflowPage, {
-  WorkflowMetadata,
-  workflowPageHostClass,
-} from "../../components/WorkflowPage";
-import WorkflowTabs from "../../components/WorkflowTabs";
+import { workflowPageHostClass } from "../../components/WorkflowPage";
 import PageBanner from "../../components/PageBanner";
 import InlineSummary from "../../components/InlineSummary";
 import UiTagEditor from "../../components/UiTagEditor";
@@ -57,7 +53,9 @@ import { adminAssociationPanelClass } from "./AdminAssociationPicker";
 import type { AdminRgwUserAccessAssociationsState } from "./AdminRgwUserAccessAssociationsPanel";
 import AdminRgwUserUiAccess from "./AdminRgwUserUiAccess";
 import type { AdminPrincipalPresentation } from "./AdminPrincipalIdentity";
-import AdminQuotaFields from "./AdminQuotaFields";
+import RgwIdentityDetails from "../shared/RgwIdentityDetails";
+import RgwIdentityEditor, { type RgwEditorTab } from "../shared/RgwIdentityEditor";
+import RgwQuotaFields from "../shared/RgwQuotaFields";
 import AdminManagerFeatureOverrides from "./AdminManagerFeatureOverrides";
 import { useAdminS3UserStats } from "./useAdminS3UserStats";
 import { useAdminI18n } from "./adminI18n";
@@ -78,7 +76,7 @@ import {
   emptyAdminS3UserForm,
 } from "./adminS3UserForm";
 import { adminRgwUserCreatePayload, emptyAdminRgwUserCreateForm } from "./adminRgwCreateForm";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import {
   s3UserGroupLinkAdapter,
   s3UserUserLinkAdapter,
@@ -87,8 +85,6 @@ import {
   deriveAdminAssociationOptions,
   MAX_VISIBLE_ASSOCIATION_OPTIONS,
 } from "./adminAssociationOptions";
-
-type EditTab = "general" | "ui_access" | "keys" | "settings" | "manager";
 
 export default function S3UsersPage() {
   const showBrowserRights = useShowBrowserRights();
@@ -160,7 +156,7 @@ export default function S3UsersPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editDetailLoading, setEditDetailLoading] = useState(false);
   const [editAttempted, setEditAttempted] = useState(false);
-  const [editTab, setEditTab] = useState<EditTab>("general");
+  const [editTab, setEditTab] = useState<RgwEditorTab>("general");
   const editFormRef = useRef<HTMLFormElement>(null);
   const editingUserIdRef = useRef<number | null>(null);
   const portalUserPicker = useAdminAssociationPickerState();
@@ -181,13 +177,8 @@ export default function S3UsersPage() {
     error: editingUsageError,
     reload: editingUsageReload,
   } = useAdminS3UserStats(editingUserId, Boolean(editingUserId));
-  const showEditGeneralTab = editTab === "general";
-  const showEditUiAccessTab = editTab === "ui_access";
-  const showEditKeysTab = editTab === "keys";
-  const showEditSettingsTab = editTab === "settings";
   const currentUser = useMemo(() => readStoredUser(), []);
   const canManageManagerFeatures = isAdminLikeRole(currentUser?.role);
-  const showEditManagerTab = canManageManagerFeatures && editTab === "manager";
   const {
     catalog: adminTagCatalog,
     loading: adminTagCatalogLoading,
@@ -831,56 +822,18 @@ export default function S3UsersPage() {
       )}
 
       {editingUser && (
-        <WorkflowPage
-          title={adminText("Edit {name}", { name: editingUser.name })}
-          description={adminText("Manage quotas, usage, UI associations, and Manager features for this RGW user.")}
-          breadcrumbs={adminBreadcrumbs("rgw-users", { label: adminText("Edit") })}
-          backLabel={adminText("Back to RGW users")}
-          onBack={editCloseGuard.requestClose}
-          contentVariant="plain"
-          width="wide"
-          contentClassName="settings-compact settings-form"
-          metaContent={
-            <WorkflowMetadata
-              items={[
-                {
-                  label: adminText("UID"),
-                  value: editingUser.rgw_user_uid,
-                },
-                { label: adminText("Ceph tenant"), value: editingUser.rgw_tenant || adminText("Default") },
-                {
-                  label: adminText("Endpoint"),
-                  value: editingUser.storage_endpoint_name,
-                  title: editingUser.storage_endpoint_url,
-                },
-                ...(editingUser.organization_name
-                  ? [{ label: adminText("Organization"), value: editingUser.organization_name }]
-                  : []),
-              ]}
-            />
-          }
-        >
-          {actionMessage && <PageBanner tone="success" className="mb-3">{actionMessage}</PageBanner>}
-          <WorkflowTabs<EditTab>
-              panelClassName="mt-3 min-w-0"
-              activeTab={editTab}
-              onTabChange={(tab) => {
-                if (editBusy || editDetailLoading) return;
-                setEditTab(tab);
-              }}
-              ariaLabel={adminText("RGW user configuration sections")}
-              idPrefix="admin-rgw-user-edit"
-              tabs={[
-                { id: "general", label: adminText("General") },
-                { id: "ui_access", label: adminText("User access") },
-                { id: "keys", label: adminText("Keys") },
-                { id: "settings", label: adminText("Settings") },
-                { id: "manager", label: adminText("Manager features"), visible: canManageManagerFeatures },
-              ].map((item) => ({ ...item, id: item.id as EditTab, disabled: editBusy || editDetailLoading }))}
-            >
-              {showEditKeysTab ? (
-                <AdminS3UserKeysPanel user={editingUser} />
-              ) : (
+        <>
+          <RgwIdentityEditor
+            identity={{ kind: "s3_user", name: editingUser.name, identifier: editingUser.rgw_user_uid,
+              tenant: editingUser.rgw_tenant, endpointName: editingUser.storage_endpoint_name,
+              endpointUrl: editingUser.storage_endpoint_url, organizationName: editingUser.organization_name }}
+            description={adminText("Manage quotas, usage, UI associations, and Manager features for this RGW user.")}
+            breadcrumbs={adminBreadcrumbs("rgw-users", { label: adminText("Edit") })}
+            backLabel={adminText("Back to RGW users")} onBack={editCloseGuard.requestClose}
+            notice={actionMessage && <PageBanner tone="success" className="mb-3">{actionMessage}</PageBanner>}
+            view={{
+              activeTab: editTab, onTabChange: setEditTab, busy: editBusy || editDetailLoading,
+              renderForm: (panels) => (
                 <SettingsForm
                   label={adminText("Edit RGW user")}
                   formRef={editFormRef}
@@ -893,48 +846,25 @@ export default function S3UsersPage() {
                   actions={<SettingsPersistentEditActions dirty={editDirty} busy={editBusy} disabled={editDetailLoading}
                     onCancel={editCloseGuard.requestClose} saveLabel={adminText("Save changes")} savingLabel={adminText("Saving...")} />}
                 >
-                {editError && <UiInlineMessage tone="error" role="alert">{editError}</UiInlineMessage>}
-                {showEditGeneralTab && (
+                  {editError && <UiInlineMessage tone="error" role="alert">{editError}</UiInlineMessage>}
+                  {panels}
+                </SettingsForm>
+              ),
+              panels: {
+                general: (
                   <div className="settings-stack">
-                    <SettingsSection
-                      title={adminText("User details")}
-                      description={adminText("Update the display information, description, and administrative tags for this RGW user.")}
-                      presentation="compact"
-                    >
-                      <div className="settings-fields sm:grid-cols-2">
-                    <UiInput
-                      label={adminText("Display name")}
-                      value={editForm.name}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
-                    />
-                    <UiInput
-                      label={adminText("Email")}
-                      type="email"
-                      value={editForm.email}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
-                    />
-                    <div className="sm:col-span-2">
-                      <UiTextarea
-                        label={adminText("Description")}
-                        rows={3}
-                        maxLength={2000}
-                        value={editForm.description}
-                        onChange={(e) => setEditForm((prev) => ({ ...prev, description: e.target.value }))}
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
+                    <RgwIdentityDetails kind="s3_user"
+                      help={adminText("Update the display information, description, and administrative tags for this RGW user.")}
+                      name={{ value: editForm.name, onChange: (name) => setEditForm((prev) => ({ ...prev, name })) }}
+                      email={{ value: editForm.email, onChange: (email) => setEditForm((prev) => ({ ...prev, email })) }}
+                      description={{ value: editForm.description,
+                        onChange: (description) => setEditForm((prev) => ({ ...prev, description })) }}>
                       {adminTagCatalogError && <UiInlineMessage tone="warning">{adminTagCatalogError}</UiInlineMessage>}
-                      <UiTagEditor
-                        label={adminText("Tags")}
-                        tags={editForm.tags}
-                        catalog={adminTagCatalog}
+                      <UiTagEditor label={adminText("Tags")} tags={editForm.tags} catalog={adminTagCatalog}
                         onChange={(tags) => setEditForm((prev) => ({ ...prev, tags }))}
                         placeholder={adminText("Add a tag for this RGW user")}
-                        hint={adminTagCatalogLoading ? adminText("Loading existing tag catalog...") : undefined}
-                      />
-                    </div>
-                      </div>
-                    </SettingsSection>
+                        hint={adminTagCatalogLoading ? adminText("Loading existing tag catalog...") : undefined} />
+                    </RgwIdentityDetails>
                     <SettingsSection title={adminText("Usage")} description={adminText("Observed storage use and the currently saved limits.")} presentation="compact">
                       {editingUsageLoading ? <p role="status">{adminText("Loading storage usage...")}</p>
                         : editingUsageError ? <UiInlineMessage tone="error">{editingUsageError} <SettingsButton variant="secondary" onClick={() => void editingUsageReload()}>{adminText("Retry usage")}</SettingsButton></UiInlineMessage>
@@ -966,89 +896,66 @@ export default function S3UsersPage() {
                             ]} />}
                           </>}
                     </SettingsSection>
-                <div data-rgw-quotas>
-                  <AdminQuotaFields
-                    compact
-                    storageValue={editForm.quota_max_size_value}
-                    storageUnit={editForm.quota_max_size_unit}
-                    objectValue={editForm.quota_max_objects}
-                    disabled={!allowUserQuotaUpdates}
-                    errors={editAttempted ? editQuotaErrors : {}}
-                    onStorageValueChange={(value) =>
-                      setEditForm((prev) => ({ ...prev, quota_max_size_value: value }))
-                    }
-                    onStorageUnitChange={(value) =>
-                      setEditForm((prev) => ({ ...prev, quota_max_size_unit: value }))
-                    }
-                    onObjectValueChange={(value) =>
-                      setEditForm((prev) => ({ ...prev, quota_max_objects: value }))
-                    }
-                  />
-                </div>
+                    <div data-rgw-quotas>
+                      <RgwQuotaFields storageValue={editForm.quota_max_size_value} storageUnit={editForm.quota_max_size_unit}
+                        objects={{ value: editForm.quota_max_objects,
+                          onChange: (quota_max_objects) => setEditForm((prev) => ({ ...prev, quota_max_objects })) }}
+                        disabled={!allowUserQuotaUpdates} errors={editAttempted ? editQuotaErrors : {}}
+                        onStorageValueChange={(quota_max_size_value) => setEditForm((prev) => ({ ...prev, quota_max_size_value }))}
+                        onStorageUnitChange={(quota_max_size_unit) => setEditForm((prev) => ({ ...prev, quota_max_size_unit }))} />
+                    </div>
                     {editPermissionLoading ? <p role="status">{adminText("Checking endpoint permissions...")}</p>
                       : editPermissionError ? <UiInlineMessage tone="error" role="alert">
                         {editPermissionError} <SettingsButton variant="secondary" onClick={() => editingEndpointId && void loadEndpointPermissions(editingEndpointId)}>{adminText("Retry permissions")}</SettingsButton>
                       </UiInlineMessage>
                         : !allowUserQuotaUpdates && <UiInlineMessage tone="info">{adminText("Quota editing requires Admin Ops support and users=write on the endpoint.")}</UiInlineMessage>}
                   </div>
-                )}
-
-            {showEditUiAccessTab && (
-              <div className={adminAssociationPanelClass}>
-                <AdminRgwUserUiAccess
-                  users={editUserAssociationState}
-                  groups={editGroupAssociationState}
-                  maxVisibleOptions={MAX_VISIBLE_ASSOCIATION_OPTIONS}
-                  ensureUsers={() => void loadPortalUsersIfNeeded()}
-                  ensureGroups={() => void loadGroupsIfNeeded()}
-                />
-              </div>
-            )}
-
-            {showEditSettingsTab && (
-              <div className="settings-stack">
-                <SettingsSection title={adminText("Services and monitoring")} description={adminText("RGW User-specific overrides for shared Manager services.")} presentation="compact">
-                  <FeatureOverrideField title={adminText("Bucket composition statistics")} value={editForm.feature_overrides.bucket_usage_stats}
-                    policy={generalSettings.project_feature_policies.bucket_usage_stats} disabled={editBusy}
-                    triState
-                    description={adminText("Controls bucket composition statistics for this RGW User in Manager.")}
-                    onChange={value => updateEditFeature("bucket_usage_stats", value)} />
-                  <FeatureOverrideField title={adminText("Automatic bucket composition collection")} value={editForm.feature_overrides.bucket_usage_stats_collection}
-                    policy={generalSettings.project_collection_policies.bucket_usage_stats} disabled={editBusy}
-                    triState
-                    description={adminText("Controls scheduled refreshes for this RGW User. Bucket composition statistics must also be enabled.")}
-                    onChange={value => updateEditFeature("bucket_usage_stats_collection", value)} />
-                </SettingsSection>
-                <SettingsSection title={adminText("Limits")} description={adminText("Leave empty to clear a limit.")} presentation="compact">
-                  <div className="settings-fields" data-rgw-limits>
-                    <UiInput name="max_buckets" label={adminText("Max buckets")} type="number" min={0} step={1}
-                      value={editForm.max_buckets} disabled={editBusy || editDetailLoading || !allowUserLimitUpdates}
-                      error={editAttempted ? editLimitErrors.max_buckets : undefined}
-                      onChange={event => setEditForm(prev => ({ ...prev, max_buckets: event.target.value }))} />
+                ),
+                ui_access: (
+                  <div className={adminAssociationPanelClass}>
+                    <AdminRgwUserUiAccess users={editUserAssociationState} groups={editGroupAssociationState}
+                      maxVisibleOptions={MAX_VISIBLE_ASSOCIATION_OPTIONS}
+                      ensureUsers={() => void loadPortalUsersIfNeeded()}
+                      ensureGroups={() => void loadGroupsIfNeeded()} />
                   </div>
-                </SettingsSection>
-                {editPermissionLoading ? <p role="status">{adminText("Checking endpoint permissions...")}</p>
-                  : editPermissionError ? <UiInlineMessage tone="error" role="alert">
-                    {editPermissionError} <SettingsButton variant="secondary" onClick={() => editingEndpointId && void loadEndpointPermissions(editingEndpointId)}>{adminText("Retry permissions")}</SettingsButton>
-                  </UiInlineMessage>
-                    : !allowUserLimitUpdates && <UiInlineMessage tone="info">{adminText("Limit editing requires Admin Ops support and users=write on the endpoint.")}</UiInlineMessage>}
-              </div>
-            )}
-
-            {showEditManagerTab && (
-              <AdminManagerFeatureOverrides
-                resource="user"
-                value={editForm.feature_overrides}
-                disabled={editBusy}
-                bucketQuotaAvailable={editingEndpointCanWriteBuckets}
-                onChange={updateEditFeature}
-              />
-            )}
-                </SettingsForm>
-              )}
-          </WorkflowTabs>
+                ),
+                keys: <AdminS3UserKeysPanel user={editingUser} />,
+                settings: (
+                  <div className="settings-stack">
+                    <SettingsSection title={adminText("Services and monitoring")} description={adminText("RGW User-specific overrides for shared Manager services.")} presentation="compact">
+                      <FeatureOverrideField title={adminText("Bucket composition statistics")} value={editForm.feature_overrides.bucket_usage_stats}
+                        policy={generalSettings.project_feature_policies.bucket_usage_stats} disabled={editBusy}
+                        triState
+                        description={adminText("Controls bucket composition statistics for this RGW User in Manager.")}
+                        onChange={value => updateEditFeature("bucket_usage_stats", value)} />
+                      <FeatureOverrideField title={adminText("Automatic bucket composition collection")} value={editForm.feature_overrides.bucket_usage_stats_collection}
+                        policy={generalSettings.project_collection_policies.bucket_usage_stats} disabled={editBusy}
+                        triState
+                        description={adminText("Controls scheduled refreshes for this RGW User. Bucket composition statistics must also be enabled.")}
+                        onChange={value => updateEditFeature("bucket_usage_stats_collection", value)} />
+                    </SettingsSection>
+                    <SettingsSection title={adminText("Limits")} description={adminText("Leave empty to clear a limit.")} presentation="compact">
+                      <div className="settings-fields" data-rgw-limits>
+                        <UiInput name="max_buckets" label={adminText("Max buckets")} type="number" min={0} step={1}
+                          value={editForm.max_buckets} disabled={editBusy || editDetailLoading || !allowUserLimitUpdates}
+                          error={editAttempted ? editLimitErrors.max_buckets : undefined}
+                          onChange={event => setEditForm(prev => ({ ...prev, max_buckets: event.target.value }))} />
+                      </div>
+                    </SettingsSection>
+                    {editPermissionLoading ? <p role="status">{adminText("Checking endpoint permissions...")}</p>
+                      : editPermissionError ? <UiInlineMessage tone="error" role="alert">
+                        {editPermissionError} <SettingsButton variant="secondary" onClick={() => editingEndpointId && void loadEndpointPermissions(editingEndpointId)}>{adminText("Retry permissions")}</SettingsButton>
+                      </UiInlineMessage>
+                        : !allowUserLimitUpdates && <UiInlineMessage tone="info">{adminText("Limit editing requires Admin Ops support and users=write on the endpoint.")}</UiInlineMessage>}
+                  </div>
+                ),
+                manager: canManageManagerFeatures ? <AdminManagerFeatureOverrides resource="user" value={editForm.feature_overrides}
+                  disabled={editBusy} bucketQuotaAvailable={editingEndpointCanWriteBuckets} onChange={updateEditFeature} /> : undefined,
+              },
+            }}
+          />
           {editCloseGuard.confirmationDialog}
-        </WorkflowPage>
+        </>
       )}
 
       {userToDelete && (

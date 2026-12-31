@@ -10,7 +10,6 @@ import SettingsForm from "../../components/settings/SettingsForm";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import UiButton, { UiButtonLink } from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import UiInput from "../../components/ui/UiInput";
 import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
 import WorkflowTabs from "../../components/WorkflowTabs";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
@@ -20,6 +19,7 @@ import { extractApiErrorCode } from "../../utils/apiError";
 import { useAdminI18n } from "../admin/adminI18n";
 import { useSharedI18n } from "../shared/sharedI18n";
 import UserInvitationPanel from "../shared/UserInvitationPanel";
+import UiUserIdentityFields from "../shared/UiUserIdentityFields";
 import { userInvitationError } from "../shared/userInvitationError";
 import { useOrganizationWorkspace } from "./OrganizationContext";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
@@ -137,19 +137,18 @@ export default function OrganizationMemberEditor({ organization, current, initia
               onCancel={() => changeView(dirty ? () => setError(null) : onBack)}
               saveLabel={text(emailChanged ? "Save and resend invitation" : "Save")}
               savingLabel={text("Saving...")} cancelLabel={text("Cancel")} doneLabel={text("Done")} />}>
-            <div className="space-y-3">
-              <UiInput label={text("Full name")} value={name} maxLength={255} readOnly={!member.can_update}
-                onChange={(event) => setDraft({ ...draft, fullName: event.target.value })} />
-              <UiInput label={text("Email")} type={canCorrectEmail ? "email" : "text"} value={email}
-                readOnly={!canCorrectEmail} required={canCorrectEmail}
-                onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
+            <UiUserIdentityFields idPrefix="organization-member"
+              email={{ value: email, required: canCorrectEmail,
+                onChange: canCorrectEmail ? (value) => setDraft((previous) => ({ ...previous, email: value })) : undefined }}
+              fullName={{ value: name, maxLength: 255,
+                onChange: member.can_update ? (fullName) => setDraft((previous) => ({ ...previous, fullName })) : undefined }}>
               {canCorrectEmail && <p className={uiMutedTextClass}>
                 {text("Changing the email address replaces the invitation link and sends it to the new address.")}
               </p>}
               {!member.can_update && <p className={uiMutedTextClass}>
                 {text("The provider manages this member’s profile.")}
               </p>}
-            </div>
+            </UiUserIdentityFields>
           </SettingsForm>
         )}
         {tab === "security" && <>

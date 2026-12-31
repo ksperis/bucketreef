@@ -354,7 +354,7 @@ describe("OrganizationResourceList", () => {
     await screen.findByText("Lab account");
     await user.click(within(row("Lab account")).getByRole("button", { name: "Edit" }));
     expect(await screen.findByRole("heading", { name: "Account details" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Lab account" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Edit Lab account" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByText("Lab account")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Account details" })).toBeNull();

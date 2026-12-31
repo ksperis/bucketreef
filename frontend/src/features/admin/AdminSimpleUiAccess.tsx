@@ -8,7 +8,7 @@ import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociations
 import AdminPrincipalIdentity from "./AdminPrincipalIdentity";
 import AdminUnifiedAssociations, { type AdminUnifiedAssociationRow } from "./AdminUnifiedAssociations";
 import { useAdminI18n } from "./adminI18n";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import { ConnectionBrowserAccess, ConnectionManagerAccess, connectionAssociationIds, removeConnectionAssociation } from "./ConnectionWorkspaceAccess";
 
 type Props = {

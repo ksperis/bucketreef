@@ -101,6 +101,7 @@ test("switches between explicitly delegated organizations without exposing an un
   // The groups list opens the full editor; a rename persists through the list.
   await main.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Edit group", exact: true })).toBeVisible();
+  await expect(main.getByRole("tab")).toHaveText(["General", "Members", "Resource access"]);
   await page.getByLabel("Group name", { exact: true }).fill("Lab users updated");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(main.getByText("Lab users updated")).toBeVisible();
@@ -161,11 +162,14 @@ test("switches between explicitly delegated organizations without exposing an un
   // allocation while preserving both routes' real session and access checks.
   const allocation = {
     id: 501, storage_endpoint_id: 501, storage_endpoint_name: "Ceph capacity fixture",
-    capacity_bytes: 4096, scope_kind: "zone", scope_key: "fixture-zone",
-    assigned_bytes: 1024, reserved_bytes: 0, available_bytes: 3072,
+    capacity_bytes: "4096", scope_kind: "zone", scope_key: "fixture-zone",
+    assigned_bytes: "2048", reserved_bytes: "0", available_bytes: "2048",
     reconciliation_required: false, resources: [{
       kind: "account", id: 501, name: "Allocated RGW account", description: null,
-      rgw_identifier: "RGW501", rgw_tenant: "", quota_bytes: 1024,
+      rgw_identifier: "RGW501", rgw_tenant: "", email: "account@example.com", quota_bytes: "1024",
+    }, {
+      kind: "s3_user", id: 502, name: "Allocated RGW user", description: null,
+      rgw_identifier: "rgw-user", rgw_tenant: "", email: "rgw-user@example.com", quota_bytes: "1024",
     }],
   };
   await page.route(new RegExp(`/api/(?:admin/)?organizations/${ids[0]}$`), async (route) => {
@@ -187,6 +191,19 @@ test("switches between explicitly delegated organizations without exposing an un
   expect(await createAccount.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36);
   await expect(main.getByPlaceholder("Search by name, description, or RGW ID")).toBeVisible();
   await page.setViewportSize({ width: 1728, height: 972 });
+  await page.route(`**/api/organizations/${ids[0]}/allocations/501/resources/*/*/grants`, (route) =>
+    route.fulfill({ json: [] }));
+  for (const resource of allocation.resources) {
+    await page.goto(`/organization/${ids[0]}/${resource.kind === "account" ? "accounts" : "users"}`);
+    await main.getByRole("row").filter({ hasText: resource.name }).getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(main.getByRole("heading", { name: `Edit ${resource.name}` })).toBeVisible();
+    await expect(main.getByRole("tab")).toHaveText(["General", "User access", "Delete"]);
+    await expect(main.getByText(resource.email, { exact: true })).toBeVisible();
+    await expect(main.getByLabel("Storage quota", { exact: true })).toBeVisible();
+    await expect(main.getByLabel("Object quota", { exact: true })).toHaveCount(0);
+    await main.getByRole("tab", { name: "User access" }).click();
+    await expect(main.getByRole("tabpanel").getByLabel("Principal type")).toBeVisible();
+  }
   await page.goto(`/admin/organizations?organization_id=${ids[0]}`);
   await page.getByRole("tab", { name: "Allocations", exact: true }).click();
   await expect(capacity.getByRole("button", { name: "Resize allocation" })).toBeVisible();

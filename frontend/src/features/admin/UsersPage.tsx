@@ -103,7 +103,7 @@ import {
 } from "./adminUserAssociationModel";
 import { editableAccountLinks } from "./adminAccountAssociationModel";
 import { editableRgwUserLinks } from "./adminRgwUserAccessAssociationModel";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 
 type UserModalTab = "general" | "authentication" | "associations" | "groups" | "access";
 

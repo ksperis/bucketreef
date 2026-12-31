@@ -121,7 +121,7 @@ export default function OrganizationPrincipalGrants({ organization, principalKin
         <WorkflowSection title={selected.resource.name}>
           <OrganizationGrantFields
             key={`${selection}:${JSON.stringify(existing ?? null)}`}
-            kind={selected.resource.kind} existing={existing} disabled={busy} allowGrant={allowGrant}
+            kind={selected.resource.kind} label={selected.resource.name} existing={existing} disabled={busy} allowGrant={allowGrant}
             save={(payload) => {
               setMutationError(null);
               void perform(async () => {

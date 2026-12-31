@@ -3,12 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import client from "../../api/client";
 import {
-  getDelegatedOrganizationGroup, listDelegatedOrganizationGroups, listDelegatedOrganizationMembers, organizationPath,
-  type DelegatedOrganization, type OrganizationGroup, type OrganizationMember,
+  getDelegatedOrganizationGroup, listDelegatedOrganizationGroups, organizationPath,
+  type DelegatedOrganization, type OrganizationGroup,
 } from "../../api/organizations";
 import GroupAvatar from "../../components/GroupAvatar";
 import PageHeader from "../../components/PageHeader";
-import PaginationControls from "../../components/PaginationControls";
 import ToolbarSearchInput from "../../components/ToolbarSearchInput";
 import DataTableShell, {
   dataTableDefaultActionProps, type DataTableColumn,
@@ -16,36 +15,24 @@ import DataTableShell, {
 import ListPageSection from "../../components/list/ListPageSection";
 import { ListActionButton, ListActions } from "../../components/list/ListControls";
 import { resolveListTableStatus } from "../../components/list/listTableStatus";
-import SettingsForm from "../../components/settings/SettingsForm";
-import { SettingsButton, SettingsPersistentEditActions } from "../../components/settings/SettingsControls";
-import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import WorkflowPage from "../../components/WorkflowPage";
-import WorkflowTabs from "../../components/WorkflowTabs";
 import { uiMutedTextClass } from "../../components/ui/styles";
-import UiCheckboxField from "../../components/ui/UiCheckboxField";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
-import UiInput from "../../components/ui/UiInput";
-import UiTextarea from "../../components/ui/UiTextarea";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import { useAdminI18n } from "../admin/adminI18n";
+import type { UiGroupEditorTab } from "../shared/UiGroupEditor";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { parseOrganizationIdParam, useOrganizationInventoryRefresh, useOrganizationWorkspace } from "./OrganizationContext";
-import OrganizationPrincipalGrants from "./OrganizationPrincipalGrants";
+import OrganizationGroupEditor from "./OrganizationGroupEditor";
 import useOrganizationRead from "./useOrganizationRead";
-
-type GroupDraft = Omit<OrganizationGroup, "id"> & { id?: number };
-type GroupEditor = { draft: GroupDraft; initial: GroupDraft };
-type GroupTab = "details" | "access";
-
-const emptyDraft = (): GroupDraft => ({ name: "", description: null, members: [], membership_editable: true });
 
 export default function OrganizationGroupsPage() {
   const { organization, organizationId } = useOrganizationWorkspace();
   const [params, setParams] = useSearchParams();
   const groupId = parseOrganizationIdParam(params.get("group") ?? undefined);
-  const initialTab = params.get("tab") === "access" ? "access" : "details";
+  const initialTab = groupId !== null && params.get("tab") === "access" ? "associations" : "general";
   const closeLink = useCallback(() => {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
@@ -62,22 +49,21 @@ export default function OrganizationGroupsPage() {
 function OrganizationGroups({ organization, linkedGroupId, initialTab, closeLink }: {
   organization: DelegatedOrganization;
   linkedGroupId: number | null;
-  initialTab: GroupTab;
+  initialTab: UiGroupEditorTab;
   closeLink: () => void;
 }) {
   const { text } = useAdminI18n();
   const { busy, perform, revision } = useOrganizationWorkspace();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
-  const [localEditor, setEditor] = useState<GroupEditor | null>(null);
-  const [tab, setTab] = useState<GroupTab>(initialTab);
+  const [localEditor, setEditor] = useState<{ group?: OrganizationGroup } | null>(null);
   const [leavingLink, setLeavingLink] = useState(false);
   const organizationId = organization.id;
   const loadLinkedGroup = useCallback((signal: AbortSignal) =>
     linkedGroupId === null ? Promise.resolve(null) : getDelegatedOrganizationGroup(organizationId, linkedGroupId, signal),
   [linkedGroupId, organizationId]);
   const linked = useOrganizationRead(loadLinkedGroup, text("Could not load group."));
-  const editor = localEditor ?? (linked.data && { draft: linked.data, initial: linked.data });
+  const editor = localEditor ?? (linked.data && { group: linked.data });
   const close = () => {
     setEditor(null);
     if (linkedGroupId !== null) setLeavingLink(true);
@@ -93,16 +79,6 @@ function OrganizationGroups({ organization, linkedGroupId, initialTab, closeLink
   );
   const inventory = usePaginatedOptions<OrganizationGroup>(loadGroups, { enabled: linkedGroupId === null });
   useOrganizationInventoryRefresh(revision, inventory.refresh);
-  // The membership editor picks members through the same paginated inventory;
-  // selected members stay visible above the searchable page of candidates.
-  const loadCandidates = useCallback(
-    (query: PaginatedOptionsQuery) => listDelegatedOrganizationMembers(organizationId, query),
-    [organizationId],
-  );
-  const candidates = usePaginatedOptions<OrganizationMember>(loadCandidates, {
-    enabled: editor !== null && editor.draft.membership_editable && tab === "details",
-  });
-  useOrganizationInventoryRefresh(revision, candidates.refresh);
   const base = organizationPath(organizationId);
   const remove = (group: OrganizationGroup) => requestConfirmation({
     title: text("Delete group"),
@@ -113,126 +89,11 @@ function OrganizationGroups({ organization, linkedGroupId, initialTab, closeLink
       close();
     }),
   });
-  const dirty = !leavingLink && editor !== null && JSON.stringify(editor.draft) !== JSON.stringify(editor.initial);
-  const updateDraft = (draft: GroupDraft) => {
-    if (editor) setEditor({ ...editor, draft });
-  };
-  const closeEditor = () => {
-    if (!dirty) {
-      close();
-      return;
-    }
-    requestConfirmation({
-      title: text("Discard changes?"),
-      description: text("Your changes have not been saved."),
-      confirmLabel: text("Discard changes"),
-      onConfirm: close,
-    });
-  };
+  if (leavingLink) return null;
   if (editor) {
-    const { draft } = editor;
-    const selectedIds = new Set(draft.members.map((member) => member.id));
-    const form = <SettingsForm label={draft.id ? text("Edit group") : text("New group")} busy={busy}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void perform(async () => {
-                const payload = {
-                  name: draft.name, description: draft.description,
-                  ...(draft.membership_editable
-                    ? { user_ids: draft.members.map((member) => member.id) }
-                    : {}),
-                };
-                if (draft.id) await client.put(`${base}/groups/${draft.id}`, payload);
-                else await client.post(`${base}/groups`, payload);
-                close();
-              });
-            }}
-            onCancel={closeEditor} submitLabel={text("Save")} busyLabel={text("Saving...")}
-            actions={draft.id ? (
-              <SettingsPersistentEditActions dirty={dirty} busy={busy} disabled={!draft.name.trim()}
-                onCancel={closeEditor} saveLabel={text("Save")} savingLabel={text("Saving...")}
-                cancelLabel={text("Cancel")} doneLabel={text("Done")} />
-            ) : <>
-              <SettingsButton variant="secondary" disabled={busy} onClick={closeEditor}>{text("Cancel")}</SettingsButton>
-              <SettingsButton type="submit" disabled={busy || !draft.name.trim()}>{busy ? text("Saving...") : text("Save")}</SettingsButton>
-            </>}>
-            <div className="space-y-3">
-              <UiInput label={text("Group name")} value={draft.name} maxLength={255} required
-                onChange={(event) => updateDraft({ ...draft, name: event.target.value })} />
-              <UiTextarea label={text("Description")} value={draft.description ?? ""} maxLength={2000}
-                onChange={(event) => updateDraft({ ...draft, description: event.target.value || null })} />
-              <fieldset disabled={!draft.membership_editable}>
-                <legend>{text("Members")}</legend>
-                <div className="flex flex-wrap gap-4">
-                  {draft.members.map((member) => <UiCheckboxField key={member.id} checked
-                    onChange={(event) => updateDraft({
-                      ...draft,
-                      members: event.target.checked
-                        ? draft.members
-                        : draft.members.filter((row) => row.id !== member.id),
-                    })}>{member.name}</UiCheckboxField>)}
-                </div>
-                <div className="mt-3 space-y-2">
-                  <ToolbarSearchInput value={candidates.search} onChange={candidates.setSearch}
-                    placeholder={text("Search members")}
-                    className="w-full sm:w-64 md:w-72" />
-                  {candidates.loading && <p role="status">{text("Loading…")}</p>}
-                  {candidates.error && <UiInlineMessage tone="error">{candidates.error}</UiInlineMessage>}
-                  <div className="flex flex-wrap gap-4">
-                    {candidates.items.filter((row) => !selectedIds.has(row.id)).map((row) => (
-                      <UiCheckboxField key={row.id} checked={false}
-                        onChange={(event) => updateDraft({
-                          ...draft,
-                          members: event.target.checked
-                            ? [...draft.members, { id: row.id, name: row.name }]
-                            : draft.members,
-                        })}>{row.name}</UiCheckboxField>
-                    ))}
-                    {!candidates.items.length && !candidates.loading && (
-                      <p className={uiMutedTextClass}>
-                        {candidates.search.trim() ? text("No matches") : text("No members")}
-                      </p>
-                    )}
-                  </div>
-                  <PaginationControls
-                    page={candidates.page}
-                    pageSize={candidates.pageSize}
-                    total={candidates.total}
-                    onPageChange={candidates.setPage}
-                    onPageSizeChange={candidates.setPageSize}
-                    disabled={busy}
-                  />
-                </div>
-              </fieldset>
-              {!draft.membership_editable && <p>{text("The provider manages membership of this group.")}</p>}
-            </div>
-          </SettingsForm>;
     return (
-      <>
-        <SettingsNavigationGuard dirty={dirty} discardDisabled={busy}
-          title={text("Discard changes?")} description={text("Your changes have not been saved.")}
-          confirmLabel={text("Discard changes")} cancelLabel={text("Keep editing")} />
-        <WorkflowPage
-          title={draft.id ? text("Edit group") : text("New group")}
-          breadcrumbs={breadcrumbs("groups", { label: draft.id ? editor.initial.name : text("New group") })}
-          backLabel={text("Back")} backDisabled={busy} onBack={closeEditor}
-          contentClassName="settings-compact settings-form"
-          contentVariant="plain"
-          width="wide"
-        >
-          {draft.id ? (
-            <WorkflowTabs<GroupTab> activeTab={tab} onTabChange={setTab} ariaLabel={text("Group settings")}
-              tabs={[
-                { id: "details", label: text("Group details"), disabled: busy },
-                { id: "access", label: text("Resource access"), disabled: busy },
-              ]}>
-              {tab === "details" ? form : <OrganizationPrincipalGrants organization={organization}
-                principalKind="group" principalId={draft.id} allowGrant />}
-            </WorkflowTabs>
-          ) : form}
-          {confirmationDialog}
-        </WorkflowPage>
-      </>
+      <OrganizationGroupEditor key={editor.group?.id ?? "new"} organization={organization}
+        group={editor.group} initialTab={initialTab} onClose={close} />
     );
   }
   if (linkedGroupId !== null) {
@@ -292,7 +153,7 @@ function OrganizationGroups({ organization, linkedGroupId, initialTab, closeLink
           id: "edit",
           isDefault: true,
           label: text("Edit"),
-          onSelect: () => { setTab("details"); setEditor({ draft: { ...group }, initial: group }); },
+          onSelect: () => setEditor({ group }),
         },
         ...(group.membership_editable
           ? [{ id: "delete", label: text("Delete"), onSelect: () => remove(group) }]
@@ -302,7 +163,7 @@ function OrganizationGroups({ organization, linkedGroupId, initialTab, closeLink
       render: (group) => (
         <ListActions>
           <ListActionButton type="button" disabled={busy} {...dataTableDefaultActionProps}
-            onClick={() => { setTab("details"); setEditor({ draft: { ...group }, initial: group }); }}>
+            onClick={() => setEditor({ group })}>
             {text("Edit")}
           </ListActionButton>
           {group.membership_editable && <ListActionButton type="button" variant="danger" disabled={busy} onClick={() => remove(group)}>
@@ -319,7 +180,7 @@ function OrganizationGroups({ organization, linkedGroupId, initialTab, closeLink
   return (
     <div className="space-y-4">
       <PageHeader actionPresentation="listing" title={text("Groups")} breadcrumbs={breadcrumbs("groups")}
-        actions={[{ label: text("New group"), disabled: busy, onClick: () => setEditor({ draft: emptyDraft(), initial: emptyDraft() }) }]} />
+        actions={[{ label: text("New group"), disabled: busy, onClick: () => setEditor({}) }]} />
       <ListPageSection
         variant="page"
         title={text("Groups")}

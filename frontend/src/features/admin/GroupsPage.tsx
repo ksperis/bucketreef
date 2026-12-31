@@ -33,19 +33,15 @@ import {
 } from "../../api/accountAccess";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 import GroupAvatar from "../../components/GroupAvatar";
-import WorkflowPage, { WorkflowMetadata, workflowPageHostClass } from "../../components/WorkflowPage";
-import WorkflowTabs from "../../components/WorkflowTabs";
+import { workflowPageHostClass } from "../../components/WorkflowPage";
 import PageBanner from "../../components/PageBanner";
 import PageHeader, { type PageBreadcrumb } from "../../components/PageHeader";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
-import { adminAssociationPanelClass } from "./AdminAssociationPicker";
-import SettingsForm from "../../components/settings/SettingsForm";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
-import { SettingsButton, SettingsPersistentEditActions, useSettingsCloseGuard } from "../../components/settings/SettingsControls";
+import { SettingsButton, useSettingsCloseGuard } from "../../components/settings/SettingsControls";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import { useSettingsDraft } from "../../components/settings/useSettingsDraft";
 import UiInput from "../../components/ui/UiInput";
-import UiTextarea from "../../components/ui/UiTextarea";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import { extractApiError } from "../../utils/apiError";
 import {
@@ -69,9 +65,7 @@ import {
   deriveAdminAssociationOptions,
   MAX_VISIBLE_ASSOCIATION_OPTIONS,
 } from "./adminAssociationOptions";
-import AdminSimpleIdAssociationsPanel, {
-  type AdminSimpleIdAssociationsState,
-} from "./AdminSimpleIdAssociationsPanel";
+import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
 import type { AdminRgwUserAccessAssociationsState } from "./AdminRgwUserAccessAssociationsPanel";
 import type { AdminAccountAssociationsState } from "./AdminAccountAssociationsPanel";
 import {
@@ -87,9 +81,11 @@ import {
 } from "./adminGroupForm";
 import { editableRgwUserLinks, s3UserMembershipAdapter } from "./adminRgwUserAccessAssociationModel";
 import UserAssociationsTabs from "./UserAssociationsTabs";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
+import UiGroupEditor, { type UiGroupEditorTab } from "../shared/UiGroupEditor";
+import UiGroupIdentityFields from "../shared/UiGroupIdentityFields";
+import UiGroupMembersPanel from "../shared/UiGroupMembersPanel";
 
-type GroupModalTab = "general" | "members" | "associations" | "access";
 const groupAvatarIconOptions: Array<{ value: UiGroupAvatarIcon; label: GroupsMessageKey }> = [
   { value: "users", label: "team" },
   { value: "building", label: "organization" },
@@ -194,7 +190,7 @@ export default function GroupsPage() {
   });
   const [showModal, setShowModal] = useState(false);
   const [editingGroup, setEditingGroup] = useState<UiGroup | null>(null);
-  const [modalTab, setModalTab] = useState<GroupModalTab>("general");
+  const [modalTab, setModalTab] = useState<UiGroupEditorTab>("general");
   const [pendingDeleteGroup, setPendingDeleteGroup] = useState<UiGroup | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const {
@@ -666,29 +662,6 @@ export default function GroupsPage() {
     },
   };
 
-  const renderMembersTab = () => (
-    <AdminSimpleIdAssociationsPanel
-      state={memberAssociationState}
-      maxVisibleOptions={MAX_VISIBLE_ASSOCIATION_OPTIONS}
-      primaryLabel={text("user")}
-      actionsLabel={text("actions")}
-      removeLabel={text("remove")}
-      loadingMessage={text("loadingUsers")}
-      emptyMessage={text("noLinkedUsers")}
-      pickerTitle={text("addUiUsers")}
-      searchHint={text("filterByEmail")}
-      fallbackLabel={(id) => text("userNumber", { id })}
-      searchAriaLabel={text("searchGroupMembers")}
-      pickerEmptyMessage={text("noUsersAvailable")}
-      normalizeSelection={(ids) => [...new Set(ids)].sort((left, right) => left - right)}
-      section={{
-        title: text("members"),
-        countLabel: text("linkedCount", { count: selectedUserIds.size }),
-        actionLabel: memberPicker.open ? text("close") : text("addUiUsers"),
-      }}
-    />
-  );
-
   const renderAssociationsTab = () => (
     <UserAssociationsTabs
       maxVisibleOptions={MAX_VISIBLE_ASSOCIATION_OPTIONS}
@@ -740,64 +713,26 @@ export default function GroupsPage() {
       />
 
       {showModal && (
-        <WorkflowPage
-          title={editingGroup ? text("editUiGroup") : text("createUiGroup")}
-          description={text("editorDescription")}
-          breadcrumbs={groupBreadcrumbs({ label: editingGroup ? text("edit") : text("create") })}
-          backLabel={text("backToGroups")}
-          onBack={closeGuard.requestClose}
-          backDisabled={saving}
-          contentClassName="settings-compact settings-form"
-          contentVariant="plain"
-          width="wide"
-          metaContent={editingGroup?.organization_name
-            ? <WorkflowMetadata items={[{ label: text("organization"), value: editingGroup.organization_name }]} />
-            : undefined}
-        >
-          {actionError && (
-            <PageBanner tone="error" className="mb-3">
-              {actionError}
-            </PageBanner>
-          )}
-          <SettingsForm label={editingGroup ? text("editUiGroup") : text("createUiGroup")} busy={saving}
-            onSubmit={submitGroup} onCancel={closeGuard.requestClose} submitLabel={text("save")} busyLabel={text("saving")}
-            actions={editingGroup ? (
-              <SettingsPersistentEditActions dirty={hasUnsavedChanges} busy={saving} onCancel={closeGuard.requestClose}
-                saveLabel={text("save")} savingLabel={text("saving")} cancelLabel={text("cancel")} doneLabel={text("done")} />
-            ) : <>
-              <SettingsButton variant="secondary" disabled={saving} onClick={closeGuard.requestClose}>{text("cancel")}</SettingsButton>
-              <SettingsButton type="submit" disabled={saving}>{saving ? text("saving") : text("save")}</SettingsButton>
-            </>}>
-            <WorkflowTabs<GroupModalTab>
-              panelClassName={modalTab === "members" || modalTab === "associations" ? adminAssociationPanelClass : undefined}
-              activeTab={modalTab}
-              onTabChange={setModalTab}
-              ariaLabel={text("configurationSections")}
-              idPrefix="admin-ui-group-editor"
-              tabs={[
-                { id: "general", label: text("general") },
-                ...(!editingGroup?.system_key ? [{ id: "members" as const, label: text("members") }] : []),
-                { id: "associations", label: text("resourceAccess") },
-                { id: "access", label: text("platformAccess") },
-              ]}
-            >
-
-            {modalTab === "general" && (
+        <>
+          <UiGroupEditor
+            title={editingGroup ? text("editUiGroup") : text("createUiGroup")} description={text("editorDescription")}
+            breadcrumbs={groupBreadcrumbs({ label: editingGroup ? text("edit") : text("create") })}
+            organizationName={editingGroup?.organization_name}
+            backLabel={text("backToGroups")} onClose={closeGuard.requestClose}
+            activeTab={modalTab} onTabChange={setModalTab} onSubmit={submitGroup}
+            busy={saving} editing={Boolean(editingGroup)} dirty={hasUnsavedChanges}
+            notice={actionError && <PageBanner tone="error" className="mb-3">{actionError}</PageBanner>}
+            general={(
               <>
-                <SettingsSection title={text("identity")} presentation="compact">
-                  <div className="settings-fields">
-                    <UiInput id="admin-ui-group-name" label={text("name")} required disabled={Boolean(editingGroup?.system_key)}
-                      value={form.name ?? ""} placeholder={text("namePlaceholder")}
-                      error={attempted && !String(form.name || "").trim() ? text("nameRequired") : undefined}
-                      onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
-                    <UiTextarea label={text("description")} rows={3} value={form.description ?? ""}
-                      placeholder={text("descriptionPlaceholder")}
-                      onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} />
-                    {editingGroup?.system_key === "all_users" && (
-                      <p className="settings-readonly">{text("allUsersImplicitMembership")}</p>
-                    )}
-                  </div>
-                </SettingsSection>
+                <UiGroupIdentityFields nameId="admin-ui-group-name" name={form.name ?? ""} description={form.description ?? ""}
+                  nameDisabled={Boolean(editingGroup?.system_key)}
+                  nameError={attempted && !String(form.name || "").trim() ? text("nameRequired") : undefined}
+                  onNameChange={(name) => setForm((current) => ({ ...current, name }))}
+                  onDescriptionChange={(description) => setForm((current) => ({ ...current, description }))}>
+                  {editingGroup?.system_key === "all_users" && (
+                    <p className="settings-readonly">{text("allUsersImplicitMembership")}</p>
+                  )}
+                </UiGroupIdentityFields>
                 <SettingsSection title={text("groupPictogram")} presentation="compact"
                   description={text("pictogramDescription")}>
                   <div className="settings-fields">
@@ -842,22 +777,13 @@ export default function GroupsPage() {
                 </SettingsSection>
               </>
             )}
-
-            {modalTab === "members" && renderMembersTab()}
-
-            {modalTab === "associations" && (
-              renderAssociationsTab()
-            )}
-
-            {modalTab === "access" && (
-              <AdminGroupAccessTab form={form} setForm={setForm} />
-            )}
-
-            </WorkflowTabs>
-
-          </SettingsForm>
+            members={editingGroup?.system_key ? undefined
+              : <UiGroupMembersPanel state={memberAssociationState} pageSize={MAX_VISIBLE_ASSOCIATION_OPTIONS} />}
+            resourceAccess={{ content: renderAssociationsTab() }}
+            platformAccess={<AdminGroupAccessTab form={form} setForm={setForm} />}
+          />
           {closeGuard.confirmationDialog}
-        </WorkflowPage>
+        </>
       )}
 
       {pendingDeleteGroup && (

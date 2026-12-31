@@ -60,10 +60,10 @@ tabs:
   inherited grant at the source. Provider-managed grants are read-only.
 
 The **Groups** page lists organization groups with their members. **New group**
-and **Edit** open the full editor for the name, description and members. The
-**Resource access** tab on a saved group edits its grants. Membership of a group
-managed by the provider stays read-only. Deleting a group also removes its
-workspace grants.
+and **Edit** open the group editor: use **General** for the name and description
+and **Members** to select people from the organization. The **Resource access**
+tab on a saved group edits its grants. Membership of a group managed by the
+provider stays read-only. Deleting a group also removes its workspace grants.
 
 For an invited member, the account stays inactive until the recipient chooses
 their password using a single-use link valid for **48 hours**. While the
@@ -81,12 +81,12 @@ search and a filter when several allocations carry the kind. **Create RGW
 account** and **Create RGW user** open a creation dialog with the allocation,
 name, description, email contact, storage quota and object quota; creation
 reserves capacity in the allocation ledger and confirms the quota in RGW
-before publishing the local resource. Each row's **Edit** opens the full
-resource editor: identity details including the stored email contact, storage
-quota changes applied as tracked operations within the available capacity,
-workspace access grants, and a
-confirmed native deletion that only succeeds while the RGW identity is
-empty. Key management stays a provider operation.
+before publishing the local resource. Each row's **Edit** opens the same
+editor layout as Admin, with **General** for identity details, the stored email
+contact and storage quota, **User access** for workspace grants, and **Delete**
+for confirmed native deletion. Quota changes are tracked within the available
+capacity and deletion succeeds only while the RGW identity is empty. Key
+management stays a provider operation.
 
 An Organization Admin needs an active browser session and an explicit
 organization grant. Mutations require recent authentication through the
@@ -107,7 +107,7 @@ identities, modify the members of
 delegation groups, grant shared credentials, or delete RGW data.
 Reconciliation remains a provider operation. An explicit workspace grant is
 required to use storage.
-To grant one, open **Workspace access** on an Account or User, select the
+To grant one, open **User access** on an Account or User, select the
 organization member or group, and save the Manager, Portal or Browser grant
 appropriate to the resource. The recipient then opens that workspace and
 selects the native context there.

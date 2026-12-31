@@ -2,7 +2,7 @@
 import UiSelect from "../../components/ui/UiSelect";
 import { useI18n } from "../../i18n";
 import type { AdminSimpleIdAssociationsState } from "./AdminSimpleIdAssociationsPanel";
-import BrowserAccessModeSelect from "./BrowserAccessModeSelect";
+import BrowserAccessModeSelect from "../shared/BrowserAccessModeSelect";
 
 type Props = { state: AdminSimpleIdAssociationsState; id: number; label: string };
 const modes = ["connection"] as const;

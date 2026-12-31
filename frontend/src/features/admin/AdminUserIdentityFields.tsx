@@ -2,10 +2,10 @@
 import type { UiRole, UpdateUserPayload } from "../../api/users";
 import type { ReactNode } from "react";
 import { SettingsButton } from "../../components/settings/SettingsControls";
-import { SettingsSection } from "../../components/settings/SettingsLayout";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import { adminUserMessage, useAdminUserI18n, type AdminUserText } from "./adminUserMessage";
+import UiUserIdentityFields from "../shared/UiUserIdentityFields";
 
 type IdentityValues = Pick<UpdateUserPayload, "email" | "full_name" | "role"> & { password?: string };
 export type UserIdentityErrors = Partial<Record<"email" | "password", string>>;
@@ -46,16 +46,16 @@ export default function AdminUserIdentityFields({
   const { text } = useAdminUserI18n();
   const helpId = `${idPrefix}-role-access-help`;
   return (
-    <SettingsSection title={text("identity")} presentation="compact">
-      <div className="settings-fields">
-        <UiInput id={`${idPrefix}-email`} label={text("email")} type="email" required={creating}
-          value={values.email ?? ""} onChange={(event) => onChange({ email: event.target.value })}
-          autoComplete="off" placeholder={creating ? text("emailPlaceholder") : undefined} error={errors.email} />
-        {creating && requiresPassword && <UiInput id={`${idPrefix}-password`} label={text("password")} type="password" required
-          value={values.password ?? ""} onChange={(event) => onChange({ password: event.target.value })}
-          autoComplete="new-password" error={errors.password} />}
-        <UiInput label={text("fullName")} value={values.full_name ?? ""}
-          onChange={(event) => onChange({ full_name: event.target.value })} placeholder={text("namePlaceholder")} />
+    <UiUserIdentityFields idPrefix={idPrefix}
+      email={{
+        value: values.email ?? "", onChange: (email) => onChange({ email }),
+        required: creating, placeholder: creating ? text("emailPlaceholder") : undefined, error: errors.email,
+      }}
+      fullName={{ value: values.full_name ?? "", onChange: (full_name) => onChange({ full_name }), placeholder: text("namePlaceholder") }}
+      afterEmail={creating && requiresPassword && <UiInput id={`${idPrefix}-password`} label={text("password")} type="password" required
+        value={values.password ?? ""} onChange={(event) => onChange({ password: event.target.value })}
+        autoComplete="new-password" error={errors.password} />}
+      accountFields={<>
         <UiSelect label={text("role")} value={values.role ?? "ui_user"} onChange={(event) => onRoleChange(event.target.value as UiRole)}>
           <option value="ui_none">{text("noAccess")}</option>
           <option value="ui_user">{text("user")}</option>
@@ -82,8 +82,8 @@ export default function AdminUserIdentityFields({
             <p className="settings-description">{text("dedicatedFlags")}</p>
           </div>}
         </div>
-      </div>
+      </>}>
       {children}
-    </SettingsSection>
+    </UiUserIdentityFields>
   );
 }

@@ -220,8 +220,11 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
       await expect(delegatePage.getByRole("tabpanel").getByText("Actif", { exact: true })).toBeVisible();
       await delegatePage.getByRole("tab", { name: "Groupes", exact: true }).click();
       await delegatePage.getByRole("link", { name: "Groupe recherche", exact: true }).click();
-      await delegatePage.getByRole("tab", { name: "Accès aux ressources", exact: true }).click();
-      await expect(delegatePage.getByText("Aucun droit d’accès.", { exact: true })).toBeVisible();
+      await expect(delegatePage.getByRole("tab", { name: "Général", exact: true })).toHaveAttribute("aria-selected", "true");
+      const groupAccess = delegatePage.getByRole("tab", { name: "Accès aux ressources", exact: true });
+      await groupAccess.click();
+      await expect(groupAccess).toHaveAttribute("aria-selected", "true");
+      await expect(delegatePage.getByRole("tabpanel", { name: "Accès aux ressources" })).toContainText("Aucun droit d’accès.");
       expect(delegateErrors.length, "No application errors in the Organization workspace").toBe(0);
     });
 

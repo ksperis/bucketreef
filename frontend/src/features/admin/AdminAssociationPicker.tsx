@@ -28,8 +28,8 @@ import {
   ManagerAccountRoleSelect,
   BrowserAccountRoleSelect,
   PortalAccountRoleSelect,
-} from "./AccountAccessRoleSelectors";
-import { useShowBrowserRights } from "./BrowserAccessModeSelect";
+} from "../shared/AccountAccessRoleSelectors";
+import { useShowBrowserRights } from "../shared/BrowserAccessModeSelect";
 import type { AdminAssociationOption } from "./adminAssociationOptions";
 import { useAdminAssociationI18n } from "./adminAssociationMessages";
 import "./adminAssociations.css";
@@ -44,6 +44,8 @@ export type AdminAssociationPickerState = {
   search: string;
   setSearch: (value: string) => void;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   showPanel: boolean;
   setShowPanel: Dispatch<SetStateAction<boolean>>;
   selections: number[];
@@ -444,13 +446,15 @@ export function AdminAssociationCheckboxPicker({
       search={state.search}
       onSearchChange={state.setSearch}
       loading={state.loading}
+      error={state.error}
+      onRetry={state.onRetry}
       availableCount={state.available.length}
       selectedCount={state.selections.length}
       pagination={state.pagination}
-      addDisabled={state.selections.length === 0}
+      addDisabled={state.selections.length === 0 || Boolean(state.error)}
       onCancel={() => resetAdminAssociationPicker(state)}
       onAdd={() => {
-        if (!state.selections.length) return;
+        if (!state.selections.length || state.error) return;
         onAdd(state.selections);
         resetAdminAssociationPicker(state);
       }}
