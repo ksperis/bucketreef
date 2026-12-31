@@ -5,7 +5,16 @@ from __future__ import annotations
 from app.db.utc_datetime import UTCDateTime
 from app.utils.time import utcnow
 
-from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
 from .base import Base
@@ -129,6 +138,13 @@ class EndpointHealthStatusSegment(Base):
     avg_latency_ms = Column(Integer, nullable=True)
     max_latency_ms = Column(Integer, nullable=True)
     latency_sample_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # Exact running sum of the segment's latency samples. The average is derived
+    # from this total with a single rounding at derivation time, so a long
+    # segment never accumulates the rounding error of repeatedly re-averaging a
+    # stored mean. NULL marks a segment whose exact total is unknowable (its raw
+    # samples were partly purged), so it must not be back-filled with an
+    # invented sum.
+    latency_total_ms = Column(BigInteger, nullable=True)
     updated_at = Column(UTCDateTime(), nullable=False, default=utcnow, index=True)
 
     storage_endpoint = relationship("StorageEndpoint")

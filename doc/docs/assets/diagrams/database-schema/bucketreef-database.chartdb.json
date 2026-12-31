@@ -20943,6 +20943,27 @@
           "check": null
         },
         {
+          "id": "field:endpoint_health_status_segments.latency_total_ms",
+          "name": "latency_total_ms",
+          "type": {
+            "id": "bigint",
+            "name": "bigint"
+          },
+          "primaryKey": false,
+          "unique": false,
+          "nullable": true,
+          "increment": null,
+          "isArray": false,
+          "createdAt": 0,
+          "characterMaximumLength": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "collation": null,
+          "comments": null,
+          "check": null
+        },
+        {
           "id": "field:endpoint_health_status_segments.updated_at",
           "name": "updated_at",
           "type": {
@@ -30293,7 +30314,7 @@
       "x": 2040,
       "y": 7144,
       "width": 1320,
-      "height": 2056,
+      "height": 2086,
       "color": "#059669",
       "order": 5
     }

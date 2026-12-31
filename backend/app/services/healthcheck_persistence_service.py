@@ -138,8 +138,19 @@ class HealthCheckPersistenceService:
         if active and active.status == result.status.value:
             if latency_value is not None:
                 sample_count = int(active.latency_sample_count)
-                avg = int(active.avg_latency_ms) if active.avg_latency_ms is not None else latency_value
-                total = (avg * sample_count) + latency_value
+                if active.latency_total_ms is not None:
+                    # Complete segment: accumulate the exact total so the derived
+                    # average is rounded once from the precise sum instead of
+                    # drifting from repeatedly re-averaging a stored mean.
+                    total = int(active.latency_total_ms) + latency_value
+                    active.latency_total_ms = total
+                else:
+                    # Incomplete segment whose raw samples were partly purged:
+                    # the exact cumulative is unknowable, so continue the previous
+                    # running average rather than inventing a precise total for a
+                    # partial history. The total stays NULL to mark it incomplete.
+                    avg = int(active.avg_latency_ms) if active.avg_latency_ms is not None else latency_value
+                    total = (avg * sample_count) + latency_value
                 sample_count += 1
                 active.latency_sample_count = sample_count
                 active.avg_latency_ms = int(round(total / sample_count))
@@ -169,6 +180,7 @@ class HealthCheckPersistenceService:
                 avg_latency_ms=latency_value,
                 max_latency_ms=latency_value,
                 latency_sample_count=(1 if latency_value is not None else 0),
+                latency_total_ms=(latency_value if latency_value is not None else 0),
                 updated_at=utcnow(),
             )
         )

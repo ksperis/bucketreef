@@ -30,6 +30,7 @@ from tests.recent_data_migrations import (
 
 
 _RECENT_LINEAR_REVISIONS = (
+    "0318_healthcheck_segment_latency_total",
     "0317_portal_public_links_storage_space_anchor",
     "0316_storage_allocation_operation_lease",
     "0315_portal_external_credential_intents",
@@ -420,6 +421,107 @@ def test_public_link_storage_space_anchor_backfill(tmp_path):
             assert connection.execute(sa.text(
                 "SELECT storage_space_metadata_id FROM portal_public_links WHERE id = 62"
             )).scalar() is None
+    finally:
+        engine.dispose()
+
+
+def test_healthcheck_segment_latency_total_backfill(tmp_path):
+    # The 0318 revision stores the exact latency cumulative of a status segment.
+    # A segment whose raw samples are still fully retained gains its precise sum
+    # and a recomputed average; a segment whose samples were partly purged keeps
+    # NULL so its exact total is never invented; a boundary probe that closed a
+    # segment belongs to the next segment; and a down segment stays empty even
+    # when its failed probes measured a duration.
+    database_url = f"sqlite:///{tmp_path / 'segment-latency-total.sqlite'}"
+    previous_revision = "0317_portal_public_links_storage_space_anchor"
+    config = _alembic_config()
+    config.attributes["database_url_override"] = database_url
+    engine = sa.create_engine(database_url)
+    try:
+        command.upgrade(config, previous_revision)
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                "INSERT INTO endpoint_health_status_segments "
+                "(id, storage_endpoint_id, check_mode, status, started_at, ended_at, "
+                "min_latency_ms, avg_latency_ms, max_latency_ms, latency_sample_count, updated_at) "
+                "VALUES (71, 7, 'http', 'up', '2026-01-01 00:00:00', '2026-01-01 01:00:00', "
+                "1, 1, 2, 5, '2026-01-01 01:00:00'), "
+                "(81, 8, 'http', 'up', '2026-01-01 00:00:00', '2026-01-01 01:00:00', "
+                "3, 3, 3, 5, '2026-01-01 01:00:00'), "
+                "(91, 9, 'http', 'up', '2026-01-01 00:00:00', '2026-01-01 00:30:00', "
+                "5, 6, 7, 2, '2026-01-01 00:30:00'), "
+                "(92, 10, 'http', 'down', '2026-01-01 00:00:00', '2026-01-01 01:00:00', "
+                "NULL, NULL, NULL, 0, '2026-01-01 01:00:00')"
+            ))
+            # Endpoint 7 is fully retained (five latency samples), endpoint 8 lost
+            # two of its five samples, endpoint 9 is an up segment closed by a
+            # boundary down probe that measured 9000 ms, endpoint 10 is a down
+            # segment whose failed probes measured durations.
+            connection.execute(sa.text(
+                "INSERT INTO endpoint_health_checks "
+                "(id, storage_endpoint_id, checked_at, http_status, latency_ms, check_mode, status, error_message) "
+                "VALUES (701, 7, '2026-01-01 00:10:00', 200, 1, 'http', 'up', NULL), "
+                "(702, 7, '2026-01-01 00:20:00', 200, 1, 'http', 'up', NULL), "
+                "(703, 7, '2026-01-01 00:30:00', 200, 2, 'http', 'up', NULL), "
+                "(704, 7, '2026-01-01 00:40:00', 200, 2, 'http', 'up', NULL), "
+                "(705, 7, '2026-01-01 00:50:00', 200, 2, 'http', 'up', NULL), "
+                "(801, 8, '2026-01-01 00:10:00', 200, 3, 'http', 'up', NULL), "
+                "(802, 8, '2026-01-01 00:20:00', 200, 3, 'http', 'up', NULL), "
+                "(803, 8, '2026-01-01 00:30:00', 200, 3, 'http', 'up', NULL), "
+                "(901, 9, '2026-01-01 00:10:00', 200, 5, 'http', 'up', NULL), "
+                "(902, 9, '2026-01-01 00:20:00', 200, 7, 'http', 'up', NULL), "
+                "(903, 9, '2026-01-01 00:30:00', 503, 9000, 'http', 'down', 'probe failed'), "
+                "(1001, 10, '2026-01-01 00:10:00', 503, 3000, 'http', 'down', 'probe failed'), "
+                "(1002, 10, '2026-01-01 00:20:00', 503, 4000, 'http', 'down', 'probe failed')"
+            ))
+
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            column = next(
+                item
+                for item in sa.inspect(connection).get_columns("endpoint_health_status_segments")
+                if item["name"] == "latency_total_ms"
+            )
+            assert isinstance(column["type"], sa.BigInteger)
+            rows = {
+                int(row["id"]): (row["latency_total_ms"], row["avg_latency_ms"])
+                for row in connection.execute(sa.text(
+                    "SELECT id, latency_total_ms, avg_latency_ms FROM endpoint_health_status_segments"
+                )).mappings()
+            }
+            # Fully retained: exact sum 1+1+2+2+2 = 8 and the average recomputed
+            # from it (2) replaces the drifted historical mean (1).
+            assert rows[71] == (8, 2)
+            # Partly purged: the exact total is unknowable, so it stays NULL and
+            # the historical average is left untouched rather than invented.
+            assert rows[81] == (None, 3)
+            # Boundary probe: the down check at the segment end belongs to the
+            # next segment, so the exact sum stays 5+7 = 12 (not 9012).
+            assert rows[91] == (12, 6)
+            # Down segment: failed probes never contribute, an empty (zero)
+            # exact cumulative even though the raw down checks carry durations.
+            assert rows[92] == (0, None)
+
+        # The downgrade drops the cumulative; the next upgrade re-derives it from
+        # the retained raw samples and again leaves the purged segment NULL.
+        command.downgrade(config, previous_revision)
+        with engine.connect() as connection:
+            columns = {
+                item["name"]
+                for item in sa.inspect(connection).get_columns("endpoint_health_status_segments")
+            }
+            assert "latency_total_ms" not in columns
+        command.upgrade(config, _EXPECTED_ALEMBIC_HEAD)
+        with engine.connect() as connection:
+            assert connection.execute(sa.text(
+                "SELECT latency_total_ms FROM endpoint_health_status_segments WHERE id = 71"
+            )).scalar() == 8
+            assert connection.execute(sa.text(
+                "SELECT latency_total_ms FROM endpoint_health_status_segments WHERE id = 81"
+            )).scalar() is None
+            assert connection.execute(sa.text(
+                "SELECT latency_total_ms FROM endpoint_health_status_segments WHERE id = 91"
+            )).scalar() == 12
     finally:
         engine.dispose()
 

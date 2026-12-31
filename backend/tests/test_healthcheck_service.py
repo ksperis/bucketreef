@@ -617,3 +617,159 @@ def test_healthcheck_history_pruning_keeps_recent_and_active_rows(db_session, mo
     assert [row.bucket_start for row in rollup_rows] == [recent]
     assert sorted(row.ended_at for row in segment_rows if row.ended_at is not None) == [recent]
     assert sum(row.ended_at is None for row in segment_rows) == 1
+
+
+def _seed_endpoint_id(db_session, *, name: str) -> int:
+    _seed_endpoint(db_session, name=name, endpoint_url=f"https://{name}.example.test", is_default=False)
+    db_session.commit()
+    return int(
+        db_session.scalars(select(StorageEndpoint).where(StorageEndpoint.name == name)).one().id
+    )
+
+
+def _stage_segment_series(db_session, endpoint_id, series, *, status=HealthCheckStatus.UP, check_mode="http"):
+    """Stage a same-status latency series and return the single active segment."""
+    is_down = status is HealthCheckStatus.DOWN
+    service = HealthCheckPersistenceService(db_session)
+    base = utcnow()
+    service.stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint_id,
+                status=status,
+                checked_at=base + timedelta(seconds=index),
+                latency_ms=latency,
+                http_status=503 if is_down else 200,
+                error_message="probe failed" if is_down else None,
+                check_mode=check_mode,
+            )
+            for index, latency in enumerate(series)
+        ]
+    )
+    db_session.flush()
+    return db_session.scalars(
+        select(EndpointHealthStatusSegment).where(
+            EndpointHealthStatusSegment.storage_endpoint_id == endpoint_id,
+            EndpointHealthStatusSegment.check_mode == check_mode,
+            EndpointHealthStatusSegment.ended_at.is_(None),
+        )
+    ).one()
+
+
+def test_status_segment_average_uses_exact_cumulative(db_session):
+    # The reference series from the backlog: rebuilding the total from the
+    # already rounded average reported 1 ms; the exact cumulative reports 2 ms.
+    endpoint_id = _seed_endpoint_id(db_session, name="Exact average segment")
+    segment = _stage_segment_series(db_session, endpoint_id, [1, 1, 2, 2, 2])
+    assert segment.latency_total_ms == 8
+    assert segment.latency_sample_count == 5
+    assert segment.avg_latency_ms == 2
+    assert segment.min_latency_ms == 1
+    assert segment.max_latency_ms == 2
+
+
+def test_status_segment_long_series_keeps_exact_cumulative(db_session):
+    endpoint_id = _seed_endpoint_id(db_session, name="Long exact segment")
+    series = [1, 2, 3] * 20
+    segment = _stage_segment_series(db_session, endpoint_id, series)
+    assert segment.latency_sample_count == len(series)
+    assert segment.latency_total_ms == sum(series)
+    assert segment.avg_latency_ms == int(round(sum(series) / len(series)))
+
+
+def test_status_segment_without_latency_samples_stays_empty(db_session):
+    endpoint_id = _seed_endpoint_id(db_session, name="Empty latency segment")
+    segment = _stage_segment_series(
+        db_session, endpoint_id, [None, None], status=HealthCheckStatus.DOWN
+    )
+    assert segment.status == HealthCheckStatus.DOWN.value
+    assert segment.latency_sample_count == 0
+    assert segment.latency_total_ms == 0
+    assert segment.avg_latency_ms is None
+    assert segment.min_latency_ms is None
+    assert segment.max_latency_ms is None
+
+
+def test_status_segment_state_transition_starts_fresh_segment(db_session):
+    endpoint_id = _seed_endpoint_id(db_session, name="Transition segment")
+    service = HealthCheckPersistenceService(db_session)
+    base = utcnow()
+    service.stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.UP, checked_at=base,
+                latency_ms=4, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.UP, checked_at=base + timedelta(seconds=1),
+                latency_ms=6, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.DOWN, checked_at=base + timedelta(seconds=2),
+                latency_ms=5000, http_status=503, error_message="probe failed", check_mode="http",
+            ),
+        ]
+    )
+    db_session.flush()
+    segments = db_session.scalars(
+        select(EndpointHealthStatusSegment)
+        .where(EndpointHealthStatusSegment.storage_endpoint_id == endpoint_id)
+        .order_by(EndpointHealthStatusSegment.started_at)
+    ).all()
+    assert len(segments) == 2
+    up_segment, down_segment = segments
+    assert up_segment.status == HealthCheckStatus.UP.value
+    assert up_segment.ended_at is not None
+    assert up_segment.latency_total_ms == 10
+    assert up_segment.latency_sample_count == 2
+    assert up_segment.avg_latency_ms == 5
+    assert down_segment.status == HealthCheckStatus.DOWN.value
+    assert down_segment.ended_at is None
+    # A failed probe may carry the duration of the failure, but down results are
+    # deliberately excluded from the segment latency statistics (the same guard
+    # as the latest window), so the down segment starts empty.
+    assert down_segment.latency_total_ms == 0
+    assert down_segment.latency_sample_count == 0
+    assert down_segment.avg_latency_ms is None
+
+
+def test_status_segment_incomplete_cumulative_is_not_given_an_exact_total(db_session):
+    endpoint_id = _seed_endpoint_id(db_session, name="Incomplete segment")
+    db_session.add(
+        EndpointHealthStatusSegment(
+            storage_endpoint_id=endpoint_id,
+            check_mode="http",
+            status=HealthCheckStatus.UP.value,
+            started_at=utcnow() - timedelta(minutes=5),
+            ended_at=None,
+            min_latency_ms=2,
+            avg_latency_ms=2,
+            max_latency_ms=2,
+            latency_sample_count=3,
+            latency_total_ms=None,
+            updated_at=utcnow(),
+        )
+    )
+    db_session.commit()
+
+    service = HealthCheckPersistenceService(db_session)
+    service.stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.UP, checked_at=utcnow(),
+                latency_ms=4, http_status=200, error_message=None, check_mode="http",
+            ),
+        ]
+    )
+    db_session.flush()
+    segment = db_session.scalars(
+        select(EndpointHealthStatusSegment).where(
+            EndpointHealthStatusSegment.storage_endpoint_id == endpoint_id,
+            EndpointHealthStatusSegment.ended_at.is_(None),
+        )
+    ).one()
+    # The exact total is unknowable for a purged segment, so it stays NULL while
+    # the average continues approximately: round((2 * 3 + 4) / 4) = round(2.5) = 2.
+    assert segment.latency_total_ms is None
+    assert segment.latency_sample_count == 4
+    assert segment.avg_latency_ms == 2
