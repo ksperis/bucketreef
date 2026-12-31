@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { ListBadge } from "../../components/list/ListControls";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   streamManagerBucketDeleteWithPurge,
@@ -18,13 +18,14 @@ import {
 import PageBanner from "../../components/PageBanner";
 import BucketOperationResult, { BucketOperationFailures } from "./BucketOperationResult";
 import WorkflowPage from "../../components/WorkflowPage";
+import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import UiButton from "../../components/ui/UiButton";
 import UiInput from "../../components/ui/UiInput";
 import { cx, uiMutedTextClass } from "../../components/ui/styles";
 import { extractApiError, isCancelledError } from "../../utils/apiError";
 import { formatCompactNumber, formatNumber } from "../../utils/format";
 import { roundedClampedPercentageOf } from "../../utils/numbers";
-import { BucketOperationSetup, BucketOperationProgress, BucketOperationSummaryStat } from "./bucketOperationRunUi";
+import { BucketOperationSetup, BucketOperationProgress, BucketOperationStopBar, BucketOperationSummaryStat } from "./bucketOperationRunUi";
 import {
   buildCephAdminRgwBucketTargets,
   buildStorageOpsBucketTargets,
@@ -145,6 +146,9 @@ export default function BucketPurgeRunModal(props: BucketPurgeRunModalProps) {
   const targetCount = props.targets.length;
   const isDeleteMode = props.mode === "manager-delete";
   const deleteTarget = isDeleteMode ? props.targets[0]?.bucketName ?? "" : "";
+  // The mounted page owns its stream: an unmount without an explicit stop
+  // still releases the running request.
+  useEffect(() => () => abortRef.current?.abort(), []);
   const expectedConfirmation = isDeleteMode ? `DELETE BUCKET ${deleteTarget}` : `PURGE ${targetCount} BUCKETS`;
   const confirmationValid = confirmation === expectedConfirmation;
   const targetLabel = isDeleteMode
@@ -225,7 +229,7 @@ export default function BucketPurgeRunModal(props: BucketPurgeRunModalProps) {
       ));
     } catch (err) {
       if (isCancelledError(err)) {
-        setMessage(surfaceText(isDeleteMode ? "Bucket deletion canceled." : "Purge canceled."));
+        setMessage(surfaceText(isDeleteMode ? "Bucket deletion stopped." : "Purge stopped."));
       } else {
         setError(extractApiError(
           err,
@@ -238,7 +242,7 @@ export default function BucketPurgeRunModal(props: BucketPurgeRunModalProps) {
     }
   };
 
-  const cancelPurge = () => {
+  const stopPurge = () => {
     abortRef.current?.abort();
   };
 
@@ -257,169 +261,181 @@ export default function BucketPurgeRunModal(props: BucketPurgeRunModalProps) {
         : buildWorkspacePageBreadcrumbs("storage-ops", STORAGE_OPS_PAGE_CONTRACTS.buckets, { label: workflowLabel });
 
   return (
-    <WorkflowPage
-      title={surfaceText(isDeleteMode ? "Purge and delete bucket" : "Purge buckets")}
-      description={
-        isDeleteMode
-          ? surfaceText("Review the target, confirm the destructive operation and follow deletion through completion.")
-          : surfaceText("Review the selected buckets, confirm the destructive operation and keep progress visible through completion.")
-      }
-      breadcrumbs={breadcrumbs}
-      onBack={closeModal}
-      backLabel={running ? surfaceText("Stop and return") : surfaceText("Back to buckets")}
-      contentClassName="min-w-0"
-    >
-      <div className="space-y-4">
-        {error && <PageBanner tone="error">{error}</PageBanner>}
-        {message && (
-          <PageBanner tone={result?.status === "completed" ? "success" : result?.status === "failed" ? "error" : "warning"}>
-            {message}
-          </PageBanner>
-        )}
-
-        <BucketOperationSetup
-          targetLabel={targetLabel}
-          contextLabel={`${surfaceLabel(props)} - ${
-            resolvedContextLabel === "All selected contexts"
-              ? surfaceText(resolvedContextLabel)
-              : resolvedContextLabel
-          }`}
-          actions={running ? (
-            <UiButton type="button" onClick={cancelPurge} variant="danger" size="sm">
-              {surfaceText("Cancel")}</UiButton>
-          ) : (
-            <UiButton
-              type="button"
-              onClick={runPurge}
-              disabled={targetCount === 0 || !confirmationValid}
-              variant="danger"
-              size="sm"
-            >
-              {surfaceText(isDeleteMode ? "Delete bucket" : "Start purge")}
-            </UiButton>
-          )}
-        >
-          {isDeleteMode ? (
-            <PageBanner tone="warning">
-              {surfaceText("This deletes current objects, historical versions, and delete markers, then removes the bucket and its S3 configuration.")}</PageBanner>
-          ) : (
-            <PageBanner tone="warning">
-              {surfaceText("This empties the selected buckets by deleting current objects, historical versions, and delete markers. Buckets and bucket configuration are kept.")}</PageBanner>
+    <>
+      <WorkflowPage
+        title={surfaceText(isDeleteMode ? "Purge and delete bucket" : "Purge buckets")}
+        description={
+          isDeleteMode
+            ? surfaceText("Review the target, confirm the destructive operation and follow deletion through completion.")
+            : surfaceText("Review the selected buckets, confirm the destructive operation and keep progress visible through completion.")
+        }
+        breadcrumbs={breadcrumbs}
+        onBack={closeModal}
+        backLabel={surfaceText("Back to buckets")}
+        backDisabled={running}
+        contentClassName="min-w-0"
+      >
+        <div className="space-y-4">
+          {error && <PageBanner tone="error">{error}</PageBanner>}
+          {message && (
+            <PageBanner tone={result?.status === "completed" ? "success" : result?.status === "failed" ? "error" : "warning"}>
+              {message}
+            </PageBanner>
           )}
 
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_120px_minmax(0,360px)]">
-            <div className="min-w-0 rounded-md border border-[color:var(--ui-border-soft)] md:col-span-2 xl:col-span-1">
-              <div className="border-b border-slate-200 px-3 py-2 dark:border-slate-800">
-                <p className="ui-caption font-semibold uppercase text-slate-500 dark:text-slate-400">{surfaceText("Targets")}</p>
+          <BucketOperationSetup
+            targetLabel={targetLabel}
+            contextLabel={`${surfaceLabel(props)} - ${
+              resolvedContextLabel === "All selected contexts"
+                ? surfaceText(resolvedContextLabel)
+                : resolvedContextLabel
+            }`}
+            actions={running ? null : (
+              <UiButton
+                type="button"
+                onClick={runPurge}
+                disabled={targetCount === 0 || !confirmationValid}
+                variant="danger"
+                size="sm"
+              >
+                {surfaceText(isDeleteMode ? "Delete bucket" : "Start purge")}
+              </UiButton>
+            )}
+          >
+            {isDeleteMode ? (
+              <PageBanner tone="warning">
+                {surfaceText("This deletes current objects, historical versions, and delete markers, then removes the bucket and its S3 configuration.")}</PageBanner>
+            ) : (
+              <PageBanner tone="warning">
+                {surfaceText("This empties the selected buckets by deleting current objects, historical versions, and delete markers. Buckets and bucket configuration are kept.")}</PageBanner>
+            )}
+
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_120px_minmax(0,360px)]">
+              <div className="min-w-0 rounded-md border border-[color:var(--ui-border-soft)] md:col-span-2 xl:col-span-1">
+                <div className="border-b border-slate-200 px-3 py-2 dark:border-slate-800">
+                  <p className="ui-caption font-semibold uppercase text-slate-500 dark:text-slate-400">{surfaceText("Targets")}</p>
+                </div>
+                <div className="max-h-48 overflow-auto divide-y divide-slate-200 dark:divide-slate-800">
+                  {props.targets.map((target) => (
+                    <div key={`${target.contextId ?? ""}:${target.bucketName}`} className="px-3 py-2">
+                      <p className="break-all ui-body font-semibold text-slate-900 dark:text-slate-100">{target.bucketName}</p>
+                      {(target.contextName || target.contextId) && (
+                        <p className={cx("ui-caption", uiMutedTextClass)}>{target.contextName || target.contextId}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="max-h-48 overflow-auto divide-y divide-slate-200 dark:divide-slate-800">
-                {props.targets.map((target) => (
-                  <div key={`${target.contextId ?? ""}:${target.bucketName}`} className="px-3 py-2">
-                    <p className="break-all ui-body font-semibold text-slate-900 dark:text-slate-100">{target.bucketName}</p>
-                    {(target.contextName || target.contextId) && (
-                      <p className={cx("ui-caption", uiMutedTextClass)}>{target.contextName || target.contextId}</p>
-                    )}
-                  </div>
+
+              <UiInput
+                size="compact"
+                label={surfaceText("Parallelism")}
+                type="number"
+                min={1}
+                max={64}
+                value={parallelism}
+                disabled={running}
+                onChange={(event) => setParallelism(Number(event.target.value))}
+              />
+
+              <UiInput
+                size="compact"
+                label={surfaceText("Type {confirmation}", { confirmation: expectedConfirmation })}
+                type="text"
+                value={confirmation}
+                disabled={running}
+                onChange={(event) => setConfirmation(event.target.value)}
+                className="font-mono"
+              />
+            </div>
+          </BucketOperationSetup>
+
+          {progress && (
+            <BucketOperationProgress
+              label={surfaceText("Bucket purge progress")}
+              value={progressPercent}
+              stage={progress.bucket_name ? `${progress.bucket_name} - ${progress.stage}` : progress.stage}
+              metrics={<>{progressEntriesLabel(progress, surfaceText)}</>}
+              destructive
+            >
+              {formatCompactNumber(progress.completed_buckets)} / {formatCompactNumber(progress.total_buckets)} {surfaceText("buckets completed")}{" - "}
+              {formatCompactNumber(progress.deleted_objects)} {surfaceText("current object(s),")}{" "}
+              {formatCompactNumber(progress.deleted_versions)} {surfaceText("version/delete marker entries")}
+              {!progress.total_entries_final ? ` - ${surfaceText("Total still being discovered")}` : ""}
+              {progress.failed_count > 0
+                ? ` - ${surfaceText("{count} error(s)", { count: formatCompactNumber(progress.failed_count) })}`
+                : ""}
+            </BucketOperationProgress>
+          )}
+
+          {result && (
+            <div className="space-y-3">
+              <div className={`grid gap-2 ${isDeleteMode ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
+                <BucketOperationSummaryStat label={surfaceText("Objects deleted")} value={formatNumber(result.deleted_objects)} />
+                <BucketOperationSummaryStat label={surfaceText("Versions/delete markers deleted")} value={formatNumber(result.deleted_versions)} />
+                <BucketOperationSummaryStat
+                  label={surfaceText("Buckets completed")}
+                  value={`${formatNumber(result.completed_buckets)} / ${formatNumber(result.total_buckets)}`}
+                />
+                <BucketOperationSummaryStat label={surfaceText("Errors")} value={formatNumber(result.failed_count)} />
+                {isDeleteMode && (
+                  <BucketOperationSummaryStat
+                    label={surfaceText("Bucket")}
+                    value={surfaceText(result.bucket_deleted ? "Deleted" : "Not deleted")}
+                  />
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {result.buckets.map((bucket) => (
+                  <BucketOperationResult
+                    key={`${bucket.context_id ?? ""}:${bucket.bucket_name}`}
+                    bucketName={bucket.bucket_name}
+                    contextLabel={bucket.context_name || bucket.context_id}
+                    status={<ListBadge tone={bucketStatusTone(bucket.status)}>{surfaceText(statusLabel(bucket.status))}</ListBadge>}
+                    durationSeconds={bucket.duration_seconds}
+                    metrics={[
+                      { label: surfaceText("Objects"), value: formatNumber(bucket.deleted_objects) },
+                      { label: surfaceText("Versions"), value: formatNumber(bucket.deleted_versions) },
+                      { label: surfaceText("Errors"), value: formatNumber(bucket.failed_count) },
+                    ]}
+                  >
+                    <BucketOperationFailures
+                      bucketName={bucket.bucket_name}
+                      title={surfaceText("Purge errors")}
+                      targetLabel={surfaceText("Target")}
+                      total={bucket.failed_count}
+                      showCount
+                      failures={bucket.failures_sample.map((failure) => ({
+                        stage: failure.stage,
+                        target: failure.key
+                          ? failure.key
+                          : surfaceText(failureTarget(failure)),
+                        version: failure.version_id,
+                        count: failure.count,
+                        message: failure.message,
+                      }))}
+                      emptyMessage={surfaceText("No purge error reported for this bucket.")}
+                    />
+                  </BucketOperationResult>
                 ))}
               </div>
             </div>
-
-            <UiInput
-              size="compact"
-              label={surfaceText("Parallelism")}
-              type="number"
-              min={1}
-              max={64}
-              value={parallelism}
-              disabled={running}
-              onChange={(event) => setParallelism(Number(event.target.value))}
-            />
-
-            <UiInput
-              size="compact"
-              label={surfaceText("Type {confirmation}", { confirmation: expectedConfirmation })}
-              type="text"
-              value={confirmation}
-              disabled={running}
-              onChange={(event) => setConfirmation(event.target.value)}
-              className="font-mono"
-            />
-          </div>
-        </BucketOperationSetup>
-
-        {progress && (
-          <BucketOperationProgress
-            label={surfaceText("Bucket purge progress")}
-            value={progressPercent}
-            stage={progress.bucket_name ? `${progress.bucket_name} - ${progress.stage}` : progress.stage}
-            metrics={<>{progressEntriesLabel(progress, surfaceText)}</>}
-            destructive
-          >
-            {formatCompactNumber(progress.completed_buckets)} / {formatCompactNumber(progress.total_buckets)} {surfaceText("buckets completed")}{" - "}
-            {formatCompactNumber(progress.deleted_objects)} {surfaceText("current object(s),")}{" "}
-            {formatCompactNumber(progress.deleted_versions)} {surfaceText("version/delete marker entries")}
-            {!progress.total_entries_final ? ` - ${surfaceText("Total still being discovered")}` : ""}
-            {progress.failed_count > 0
-              ? ` - ${surfaceText("{count} error(s)", { count: formatCompactNumber(progress.failed_count) })}`
-              : ""}
-          </BucketOperationProgress>
-        )}
-
-        {result && (
-          <div className="space-y-3">
-            <div className={`grid gap-2 ${isDeleteMode ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
-              <BucketOperationSummaryStat label={surfaceText("Objects deleted")} value={formatNumber(result.deleted_objects)} />
-              <BucketOperationSummaryStat label={surfaceText("Versions/delete markers deleted")} value={formatNumber(result.deleted_versions)} />
-              <BucketOperationSummaryStat
-                label={surfaceText("Buckets completed")}
-                value={`${formatNumber(result.completed_buckets)} / ${formatNumber(result.total_buckets)}`}
-              />
-              <BucketOperationSummaryStat label={surfaceText("Errors")} value={formatNumber(result.failed_count)} />
-              {isDeleteMode && (
-                <BucketOperationSummaryStat
-                  label={surfaceText("Bucket")}
-                  value={surfaceText(result.bucket_deleted ? "Deleted" : "Not deleted")}
-                />
-              )}
-            </div>
-
-            <div className="space-y-2">
-              {result.buckets.map((bucket) => (
-                <BucketOperationResult
-                  key={`${bucket.context_id ?? ""}:${bucket.bucket_name}`}
-                  bucketName={bucket.bucket_name}
-                  contextLabel={bucket.context_name || bucket.context_id}
-                  status={<ListBadge tone={bucketStatusTone(bucket.status)}>{surfaceText(statusLabel(bucket.status))}</ListBadge>}
-                  durationSeconds={bucket.duration_seconds}
-                  metrics={[
-                    { label: surfaceText("Objects"), value: formatNumber(bucket.deleted_objects) },
-                    { label: surfaceText("Versions"), value: formatNumber(bucket.deleted_versions) },
-                    { label: surfaceText("Errors"), value: formatNumber(bucket.failed_count) },
-                  ]}
-                >
-                  <BucketOperationFailures
-                    bucketName={bucket.bucket_name}
-                    title={surfaceText("Purge errors")}
-                    targetLabel={surfaceText("Target")}
-                    total={bucket.failed_count}
-                    showCount
-                    failures={bucket.failures_sample.map((failure) => ({
-                      stage: failure.stage,
-                      target: failure.key
-                        ? failure.key
-                        : surfaceText(failureTarget(failure)),
-                      version: failure.version_id,
-                      count: failure.count,
-                      message: failure.message,
-                    }))}
-                    emptyMessage={surfaceText("No purge error reported for this bucket.")}
-                  />
-                </BucketOperationResult>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </WorkflowPage>
+          )}
+          {running && (
+            <BucketOperationStopBar stopLabel={surfaceText("Stop")} onStop={stopPurge} />
+          )}
+        </div>
+      </WorkflowPage>
+      <SettingsNavigationGuard
+        dirty={running}
+        discardDisabled={running}
+        title={surfaceText("Operation in progress")}
+        description={surfaceText("Wait for the operation to finish, or stop it before leaving this page.")}
+        confirmLabel={surfaceText("Leave page")}
+        cancelLabel={surfaceText("Stay here")}
+        closeLabel={surfaceText("Close")}
+      />
+    </>
   );
 }

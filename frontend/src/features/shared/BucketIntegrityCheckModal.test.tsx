@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, RouterProvider, useNavigate } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BucketIntegrityPayload, BucketIntegrityProgress, BucketIntegrityResult } from "../../api/bucketIntegrity";
+import { setSessionUserCache } from "../../utils/workspaces";
 import BucketIntegrityCheckModal from "./BucketIntegrityCheckModal";
 
 const streamManagerBucketIntegrityCheckMock = vi.fn();
@@ -250,5 +252,147 @@ describe("BucketIntegrityCheckModal results", () => {
     expect(screen.getByText("Showing 1 / 2 bucket results.")).toBeInTheDocument();
     expect(screen.getByText("bucket-a")).toBeInTheDocument();
     expect(screen.queryByText("bucket-b")).not.toBeInTheDocument();
+  });
+});
+
+describe("BucketIntegrityCheckModal running operation", () => {
+  function mockPendingCheck() {
+    streamManagerBucketIntegrityCheckMock.mockImplementationOnce((_contextId, _payload, options) =>
+      new Promise((_resolve, reject) => {
+        const progressEvent: BucketIntegrityProgress = {
+          request_id: "progress-1",
+          stage: "verify",
+          bucket_name: "bucket-a",
+          context_id: "ctx-1",
+          context_name: "Context 1",
+          total_buckets: 2,
+          completed_buckets: 1,
+          listed_count: 10,
+          checked_count: 5,
+          failed_count: 0,
+          bytes_read: 2048,
+          message: "Checking bucket-a",
+        };
+        options?.onProgress?.(progressEvent);
+        options.signal.addEventListener("abort", () => {
+          reject(new DOMException("This operation was aborted.", "AbortError"));
+        });
+      }),
+    );
+  }
+
+  function NavigationProbe() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate("/buckets?ctx=2")}>
+        Switch context
+      </button>
+    );
+  }
+
+  function renderGuardedWorkspace() {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          element: (
+            <>
+              <BucketIntegrityCheckModal
+                mode="manager"
+                contextId="ctx-1"
+                contextName="Context 1"
+                targets={[{ bucketName: "bucket-a" }]}
+                onClose={() => undefined}
+              />
+              <NavigationProbe />
+            </>
+          ),
+        },
+        { path: "/buckets", element: <div>Bucket list</div> },
+      ],
+      { initialEntries: ["/"] },
+    );
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSessionUserCache({ role: "ui_user", authType: "password" });
+  });
+
+  afterEach(() => {
+    setSessionUserCache(null);
+  });
+
+  it("closes the flow before the check starts", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <BucketIntegrityCheckModal
+        mode="manager"
+        contextId="ctx-1"
+        contextName="Context 1"
+        targets={[{ bucketName: "bucket-a" }]}
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Back to bucket selection" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Back to bucket selection" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(streamManagerBucketIntegrityCheckMock).not.toHaveBeenCalled();
+  });
+
+  it("stops a running check in place, keeps the last state and never relaunches", async () => {
+    const user = userEvent.setup();
+    mockPendingCheck();
+    render(
+      <BucketIntegrityCheckModal
+        mode="manager"
+        contextId="ctx-1"
+        contextName="Context 1"
+        targets={[{ bucketName: "bucket-a" }]}
+        onClose={() => undefined}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Run check" }));
+    await screen.findByText("Objects: 5 / 10 · Read: 2.0 KB");
+
+    // Returning is locked while the check runs; stopping is the dedicated control.
+    expect(screen.getByRole("button", { name: "Back to bucket selection" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(await screen.findByText("Check stopped.")).toBeInTheDocument();
+    // The last reported progress stays visible after the stop.
+    expect(screen.getByText("Objects: 5 / 10 · Read: 2.0 KB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to bucket selection" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Run check" })).toBeInTheDocument();
+    expect(streamManagerBucketIntegrityCheckMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("guards page and context navigation while the check runs", async () => {
+    const user = userEvent.setup();
+    mockPendingCheck();
+    renderGuardedWorkspace();
+
+    await user.click(screen.getByRole("button", { name: "Run check" }));
+    await screen.findByText("Objects: 5 / 10 · Read: 2.0 KB");
+
+    await user.click(screen.getByRole("button", { name: "Switch context" }));
+    const dialog = await screen.findByRole("dialog", { name: "Operation in progress" });
+    expect(within(dialog).getByRole("button", { name: "Leave page" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Stay here" }));
+
+    // The refused navigation left the running operation untouched.
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(streamManagerBucketIntegrityCheckMock).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await screen.findByText("Check stopped.");
+    await user.click(screen.getByRole("button", { name: "Switch context" }));
+    expect(await screen.findByText("Bucket list")).toBeInTheDocument();
   });
 });

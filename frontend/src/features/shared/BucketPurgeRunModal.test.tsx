@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, RouterProvider, useNavigate } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { BucketPurgePayload, BucketPurgeResult } from "../../api/bucketPurge";
+import type { BucketPurgePayload, BucketPurgeProgress, BucketPurgeResult } from "../../api/bucketPurge";
+import { setSessionUserCache } from "../../utils/workspaces";
 import BucketPurgeRunModal from "./BucketPurgeRunModal";
 
 const streamManagerBucketPurgeMock = vi.fn();
@@ -293,5 +295,156 @@ describe("BucketPurgeRunModal", () => {
       parallelism: 10,
       confirmation: "DELETE BUCKET bucket-a",
     });
+  });
+});
+
+describe("BucketPurgeRunModal running operation", () => {
+  function pendingProgress(): BucketPurgeProgress {
+    return {
+      request_id: "progress-1",
+      stage: "delete",
+      bucket_name: "bucket-a",
+      context_id: "ctx-1",
+      context_name: "Context 1",
+      total_buckets: 1,
+      completed_buckets: 0,
+      listed_objects: 4,
+      listed_versions: 2,
+      deleted_objects: 3,
+      deleted_versions: 1,
+      total_entries_estimate: 7,
+      total_entries_final: false,
+      failed_count: 0,
+      bucket_deleted: false,
+      message: null,
+    };
+  }
+
+  function mockPendingPurge() {
+    streamManagerBucketPurgeMock.mockImplementationOnce((_contextId, _payload, options) =>
+      new Promise((_resolve, reject) => {
+        options?.onProgress?.(pendingProgress());
+        options.signal.addEventListener("abort", () => {
+          reject(new DOMException("This operation was aborted.", "AbortError"));
+        });
+      }),
+    );
+  }
+
+  function NavigationProbe() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate("/buckets?ctx=2")}>
+        Switch context
+      </button>
+    );
+  }
+
+  function renderGuardedWorkspace(onClose: () => void) {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          element: (
+            <>
+              <BucketPurgeRunModal
+                mode="manager"
+                contextId="ctx-1"
+                contextName="Context 1"
+                targets={[{ bucketName: "bucket-a" }]}
+                onClose={onClose}
+              />
+              <NavigationProbe />
+            </>
+          ),
+        },
+        { path: "/buckets", element: <div>Bucket list</div> },
+      ],
+      { initialEntries: ["/"] },
+    );
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSessionUserCache({ role: "ui_user", authType: "password" });
+  });
+
+  afterEach(() => {
+    setSessionUserCache(null);
+  });
+
+  it("closes the flow before the purge starts", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <BucketPurgeRunModal
+        mode="manager"
+        contextId="ctx-1"
+        contextName="Context 1"
+        targets={[{ bucketName: "bucket-a" }]}
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Back to buckets" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Back to buckets" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(streamManagerBucketPurgeMock).not.toHaveBeenCalled();
+  });
+
+  it("stops a running purge in place, keeps the last state and never relaunches", async () => {
+    const user = userEvent.setup();
+    mockPendingPurge();
+    render(
+      <BucketPurgeRunModal
+        mode="manager"
+        contextId="ctx-1"
+        contextName="Context 1"
+        targets={[{ bucketName: "bucket-a" }]}
+        onClose={() => undefined}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Type PURGE 1 BUCKETS"), "PURGE 1 BUCKETS");
+    await user.click(screen.getByRole("button", { name: "Start purge" }));
+    await screen.findByText("4 / at least 7 entries deleted");
+
+    // Returning is locked while the purge runs; stopping is the dedicated control.
+    expect(screen.getByRole("button", { name: "Back to buckets" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(await screen.findByText("Purge stopped.")).toBeInTheDocument();
+    // The last reported progress stays visible after the stop.
+    expect(screen.getByText("4 / at least 7 entries deleted")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to buckets" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Start purge" })).toBeInTheDocument();
+    expect(streamManagerBucketPurgeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("guards page and context navigation while the purge runs", async () => {
+    const user = userEvent.setup();
+    mockPendingPurge();
+    renderGuardedWorkspace(() => undefined);
+
+    await user.type(screen.getByLabelText("Type PURGE 1 BUCKETS"), "PURGE 1 BUCKETS");
+    await user.click(screen.getByRole("button", { name: "Start purge" }));
+    await screen.findByText("4 / at least 7 entries deleted");
+
+    await user.click(screen.getByRole("button", { name: "Switch context" }));
+    const dialog = await screen.findByRole("dialog", { name: "Operation in progress" });
+    expect(within(dialog).getByRole("button", { name: "Leave page" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Stay here" }));
+
+    // The refused navigation left the running operation untouched.
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(streamManagerBucketPurgeMock).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await screen.findByText("Purge stopped.");
+    await user.click(screen.getByRole("button", { name: "Switch context" }));
+    expect(await screen.findByText("Bucket list")).toBeInTheDocument();
   });
 });

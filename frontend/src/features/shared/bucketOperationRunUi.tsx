@@ -3,6 +3,8 @@
  * Licensed under the Apache License, Version 2.0
  */
 import type { ReactNode } from "react";
+import { SettingsActionBar } from "../../components/settings/SettingsControls";
+import UiButton from "../../components/ui/UiButton";
 import UiProgressBar from "../../components/ui/UiProgressBar";
 import { cx, uiDividerClass, uiMutedTextClass, uiTitleTextClass } from "../../components/ui/styles";
 import "./bucketOperationRun.css";
@@ -44,6 +46,21 @@ export function BucketOperationSetup({
       </header>
       {children}
     </div>
+  );
+}
+
+/**
+ * Sticky stop control for a running bucket operation: stopping stays a first-
+ * class, visible action while the page scrolls, and leaving the workflow is a
+ * separate explicit decision (the back action stays disabled until the stop).
+ */
+export function BucketOperationStopBar({ stopLabel, onStop }: { stopLabel: string; onStop: () => void }) {
+  return (
+    <SettingsActionBar>
+      <UiButton type="button" onClick={onStop} variant="secondary" size="sm">
+        {stopLabel}
+      </UiButton>
+    </SettingsActionBar>
   );
 }
 

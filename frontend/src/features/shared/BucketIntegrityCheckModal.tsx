@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { ListActionButton, ListBadge } from "../../components/list/ListControls";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   streamCephAdminBucketIntegrityCheck,
@@ -19,6 +19,7 @@ import {
 import PageBanner from "../../components/PageBanner";
 import BucketOperationResult, { BucketOperationFailures } from "./BucketOperationResult";
 import WorkflowPage from "../../components/WorkflowPage";
+import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
 import ListToolbar from "../../components/ListToolbar";
 import ToolbarSearchInput from "../../components/ToolbarSearchInput";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
@@ -30,7 +31,7 @@ import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError, isCancelledError } from "../../utils/apiError";
 import { formatBytes, formatNumber } from "../../utils/format";
 import { roundedClampedPercentageOf } from "../../utils/numbers";
-import { BucketOperationSetup, BucketOperationProgress, BucketOperationSummaryStat } from "./bucketOperationRunUi";
+import { BucketOperationSetup, BucketOperationProgress, BucketOperationStopBar, BucketOperationSummaryStat } from "./bucketOperationRunUi";
 import {
   buildCephAdminRgwBucketTargets,
   buildStorageOpsBucketTargets,
@@ -149,6 +150,9 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
     targetCount === 1 ? "{count} bucket" : "{count} buckets",
     { count: targetCount },
   );
+  // The mounted page owns its stream: an unmount without an explicit stop
+  // still releases the running request.
+  useEffect(() => () => abortRef.current?.abort(), []);
   const progressPercent = useMemo(() => {
     if (!progress) return null;
     return roundedClampedPercentageOf(progress.checked_count, progress.listed_count);
@@ -227,7 +231,7 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
       ));
     } catch (err) {
       if (isCancelledError(err)) {
-        setMessage(surfaceText("Check canceled."));
+        setMessage(surfaceText("Check stopped."));
       } else {
         setError(extractApiError(err, surfaceText("Bucket integrity check failed.")));
       }
@@ -237,7 +241,7 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
     }
   };
 
-  const cancelCheck = () => {
+  const stopCheck = () => {
     abortRef.current?.abort();
   };
 
@@ -254,219 +258,231 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
         : buildWorkspacePageBreadcrumbs("storage-ops", STORAGE_OPS_PAGE_CONTRACTS.buckets, { label: surfaceText("Integrity check") });
 
   return (
-    <WorkflowPage
-      title={surfaceText("Check bucket integrity")}
-      description={surfaceText("Configure the read strategy, follow progress and review every affected bucket without blocking the bucket list.")}
-      breadcrumbs={breadcrumbs}
-      onBack={closeModal}
-      backLabel={running ? surfaceText("Stop and return") : surfaceText("Back to bucket selection")}
-      contentClassName="min-w-0"
-    >
-      <div className="space-y-4">
-        {error && <PageBanner tone="error">{error}</PageBanner>}
-        {message && <PageBanner tone={result?.status === "passed" ? "success" : result?.status === "failed" ? "error" : "warning"}>{message}</PageBanner>}
+    <>
+      <WorkflowPage
+        title={surfaceText("Check bucket integrity")}
+        description={surfaceText("Configure the read strategy, follow progress and review every affected bucket without blocking the bucket list.")}
+        breadcrumbs={breadcrumbs}
+        onBack={closeModal}
+        backLabel={surfaceText("Back to bucket selection")}
+        backDisabled={running}
+        contentClassName="min-w-0"
+      >
+        <div className="space-y-4">
+          {error && <PageBanner tone="error">{error}</PageBanner>}
+          {message && <PageBanner tone={result?.status === "passed" ? "success" : result?.status === "failed" ? "error" : "warning"}>{message}</PageBanner>}
 
-        <BucketOperationSetup
-          targetLabel={targetLabel}
-          contextLabel={props.mode === "manager" ? props.contextName || props.contextId : props.mode === "ceph-admin" ? props.endpointName || `Endpoint ${props.endpointId}` : "Storage Ops"}
-          actions={running ? (
-            <UiButton type="button" onClick={cancelCheck} variant="danger" size="sm">
-              {surfaceText("Cancel")}</UiButton>
-          ) : (
-            <UiButton
-              type="button"
-              onClick={runCheck}
-              disabled={targetCount === 0}
-              variant="primary"
-              size="sm"
-            >
-              {surfaceText("Run check")}</UiButton>
-          )}
-        >
-          <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[auto_minmax(80px,0.6fr)_minmax(0,1fr)_minmax(120px,0.8fr)_auto]">
-            <fieldset className="bucket-operation-mode min-w-0">
-              <legend>{surfaceText("Mode")}</legend>
-              <UiSegmentedControl
-                ariaLabel={surfaceText("Bucket integrity check mode")}
-                options={CHECK_MODE_OPTIONS.map((option) => ({
-                  ...option,
-                  label: surfaceText(option.value === "head" ? "HEAD only" : "GET body"),
-                  disabled: running,
-                }))}
-                value={checkMode}
-                onChange={setCheckMode}
-              />
-            </fieldset>
-            <UiInput
-              size="compact"
-              label={surfaceText("Parallelism")}
-              type="number"
-              min={1}
-              max={64}
-              value={parallelism}
-              disabled={running}
-              onChange={(event) => setParallelism(Number(event.target.value))}
-            />
-            <UiInput
-              size="compact"
-              label={surfaceText("Since")}
-              type="datetime-local"
-              value={since}
-              disabled={running}
-              onChange={(event) => setSince(event.target.value)}
-            />
-            <UiInput
-              size="compact"
-              label={surfaceText("Max MB per object")}
-              type="number"
-              min={0}
-              step="0.1"
-              value={maxMb}
-              disabled={running || checkMode === "head"}
-              onChange={(event) => setMaxMb(event.target.value)}
-            />
-            <UiCheckboxField
-              checked={allVersions}
-              disabled={running}
-              onChange={(event) => setAllVersions(event.target.checked)}
-              className="bucket-operation-checkbox"
-            >
-              {surfaceText("All versions")}</UiCheckboxField>
-          </div>
-        </BucketOperationSetup>
-
-        {progress && (
-          <BucketOperationProgress
-            label={surfaceText("Bucket integrity progress")}
-            value={progressPercent}
-            stage={progress.bucket_name ? `${progress.bucket_name} - ${progress.stage}` : progress.stage}
-            metrics={surfaceText("Objects: {checked} / {listed} · Read: {bytes}", {
-              checked: formatNumber(progress.checked_count),
-              listed: formatNumber(progress.listed_count),
-              bytes: formatBytes(progress.bytes_read),
-            })}
-          >
-            {surfaceText(
-              progress.failed_count > 0
-                ? "Buckets: {completed} / {total} · Errors: {errors}"
-                : "Buckets: {completed} / {total}",
-              {
-                completed: formatNumber(progress.completed_buckets),
-                total: formatNumber(progress.total_buckets),
-                errors: formatNumber(progress.failed_count),
-              },
+          <BucketOperationSetup
+            targetLabel={targetLabel}
+            contextLabel={props.mode === "manager" ? props.contextName || props.contextId : props.mode === "ceph-admin" ? props.endpointName || `Endpoint ${props.endpointId}` : "Storage Ops"}
+            actions={running ? null : (
+              <UiButton
+                type="button"
+                onClick={runCheck}
+                disabled={targetCount === 0}
+                variant="primary"
+                size="sm"
+              >
+                {surfaceText("Run check")}</UiButton>
             )}
-          </BucketOperationProgress>
-        )}
-
-        {result && (
-          <div className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-4">
-              <BucketOperationSummaryStat label={surfaceText("Objects listed")} value={formatNumber(result.listed_count)} />
-              <BucketOperationSummaryStat label={surfaceText("Objects checked")} value={formatNumber(result.checked_count)} />
-              <BucketOperationSummaryStat label={surfaceText("Errors")} value={formatNumber(result.failed_count)} />
-              <BucketOperationSummaryStat label={surfaceText("Bytes read")} value={formatBytes(result.bytes_read)} />
+          >
+            <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[auto_minmax(80px,0.6fr)_minmax(0,1fr)_minmax(120px,0.8fr)_auto]">
+              <fieldset className="bucket-operation-mode min-w-0">
+                <legend>{surfaceText("Mode")}</legend>
+                <UiSegmentedControl
+                  ariaLabel={surfaceText("Bucket integrity check mode")}
+                  options={CHECK_MODE_OPTIONS.map((option) => ({
+                    ...option,
+                    label: surfaceText(option.value === "head" ? "HEAD only" : "GET body"),
+                    disabled: running,
+                  }))}
+                  value={checkMode}
+                  onChange={setCheckMode}
+                />
+              </fieldset>
+              <UiInput
+                size="compact"
+                label={surfaceText("Parallelism")}
+                type="number"
+                min={1}
+                max={64}
+                value={parallelism}
+                disabled={running}
+                onChange={(event) => setParallelism(Number(event.target.value))}
+              />
+              <UiInput
+                size="compact"
+                label={surfaceText("Since")}
+                type="datetime-local"
+                value={since}
+                disabled={running}
+                onChange={(event) => setSince(event.target.value)}
+              />
+              <UiInput
+                size="compact"
+                label={surfaceText("Max MB per object")}
+                type="number"
+                min={0}
+                step="0.1"
+                value={maxMb}
+                disabled={running || checkMode === "head"}
+                onChange={(event) => setMaxMb(event.target.value)}
+              />
+              <UiCheckboxField
+                checked={allVersions}
+                disabled={running}
+                onChange={(event) => setAllVersions(event.target.checked)}
+                className="bucket-operation-checkbox"
+              >
+                {surfaceText("All versions")}</UiCheckboxField>
             </div>
-            <ListToolbar
-              inlineMobileControls
-              variant="section"
-              title={surfaceText("Bucket results")}
-              countLabel={surfaceText(
-                result.buckets.length === 1
-                  ? "Showing {visible} / {total} bucket result."
-                  : "Showing {visible} / {total} bucket results.",
+          </BucketOperationSetup>
+
+          {progress && (
+            <BucketOperationProgress
+              label={surfaceText("Bucket integrity progress")}
+              value={progressPercent}
+              stage={progress.bucket_name ? `${progress.bucket_name} - ${progress.stage}` : progress.stage}
+              metrics={surfaceText("Objects: {checked} / {listed} · Read: {bytes}", {
+                checked: formatNumber(progress.checked_count),
+                listed: formatNumber(progress.listed_count),
+                bytes: formatBytes(progress.bytes_read),
+              })}
+            >
+              {surfaceText(
+                progress.failed_count > 0
+                  ? "Buckets: {completed} / {total} · Errors: {errors}"
+                  : "Buckets: {completed} / {total}",
                 {
-                  visible: formatNumber(filteredBucketResults.length),
-                  total: formatNumber(result.buckets.length),
+                  completed: formatNumber(progress.completed_buckets),
+                  total: formatNumber(progress.total_buckets),
+                  errors: formatNumber(progress.failed_count),
                 },
               )}
-              search={
-                <ToolbarSearchInput
-                  label={surfaceText("Filter integrity results")}
-                  value={resultSearch}
-                  onChange={setResultSearch}
-                  placeholder={surfaceText("Filter by bucket, context, object, or error")}
-                />
-              }
-              filters={
-                <>
-                  <UiSelect
-                    label={surfaceText("Status")}
-                    aria-label={surfaceText("Filter integrity status")}
-                    value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value as "all" | BucketIntegrityResult["status"])}
-                  >
-                    <option value="all">{surfaceText("All statuses")}</option>
-                    <option value="passed">{surfaceText("Passed")}</option>
-                    <option value="completed_with_errors">{surfaceText("Completed with errors")}</option>
-                    <option value="failed">{surfaceText("Failed")}</option>
-                    <option value="canceled">{surfaceText("Canceled")}</option>
-                  </UiSelect>
-                  <UiSelect
-                    label={surfaceText("Errors")}
-                    aria-label={surfaceText("Filter integrity errors")}
-                    value={errorFilter}
-                    onChange={(event) => setErrorFilter(event.target.value as "all" | "with_errors" | "without_errors")}
-                  >
-                    <option value="all">{surfaceText("All error states")}</option>
-                    <option value="with_errors">{surfaceText("With errors")}</option>
-                    <option value="without_errors">{surfaceText("Without errors")}</option>
-                  </UiSelect>
-                </>
-              }
-              actions={
-                <ListActionButton
-                  type="button"
-                  variant="secondary"
-                  disabled={!resultSearch && statusFilter === "all" && errorFilter === "all"}
-                  onClick={() => {
-                    setResultSearch("");
-                    setStatusFilter("all");
-                    setErrorFilter("all");
-                  }}
-                >
-                  {surfaceText("Reset filters")}</ListActionButton>
-              }
-            />
-            <div className="space-y-2">
-              {filteredBucketResults.map((bucket) => (
-                <BucketOperationResult
-                  key={`${bucket.context_id ?? ""}:${bucket.bucket_name}`}
-                  bucketName={bucket.bucket_name}
-                  contextLabel={bucket.context_name || bucket.context_id}
-                  status={<ListBadge tone={bucketStatusTone(bucket.status)}>{surfaceText(statusLabel(bucket.status))}</ListBadge>}
-                  durationSeconds={bucket.duration_seconds}
-                  metrics={[
-                    { label: surfaceText("Listed"), value: formatNumber(bucket.listed_count) },
-                    { label: surfaceText("Checked"), value: formatNumber(bucket.checked_count) },
-                    { label: surfaceText("Errors"), value: formatNumber(bucket.failed_count) },
-                    { label: surfaceText("Read"), value: formatBytes(bucket.bytes_read) },
-                  ]}
-                >
-                  <BucketOperationFailures
-                    bucketName={bucket.bucket_name}
-                    title={surfaceText("Affected objects")}
-                    targetLabel={surfaceText("Object")}
-                    total={bucket.failed_count}
-                    failures={bucket.failures_sample.map((failure) => ({
-                      stage: failure.stage,
-                      target: failure.key
-                        ? failure.key
-                        : surfaceText(formatFailureTarget(failure)),
-                      version: failure.version_id,
-                      message: failure.message,
-                    }))}
-                    emptyMessage={surfaceText("No affected objects reported for this bucket.")}
+            </BucketOperationProgress>
+          )}
+
+          {result && (
+            <div className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-4">
+                <BucketOperationSummaryStat label={surfaceText("Objects listed")} value={formatNumber(result.listed_count)} />
+                <BucketOperationSummaryStat label={surfaceText("Objects checked")} value={formatNumber(result.checked_count)} />
+                <BucketOperationSummaryStat label={surfaceText("Errors")} value={formatNumber(result.failed_count)} />
+                <BucketOperationSummaryStat label={surfaceText("Bytes read")} value={formatBytes(result.bytes_read)} />
+              </div>
+              <ListToolbar
+                inlineMobileControls
+                variant="section"
+                title={surfaceText("Bucket results")}
+                countLabel={surfaceText(
+                  result.buckets.length === 1
+                    ? "Showing {visible} / {total} bucket result."
+                    : "Showing {visible} / {total} bucket results.",
+                  {
+                    visible: formatNumber(filteredBucketResults.length),
+                    total: formatNumber(result.buckets.length),
+                  },
+                )}
+                search={
+                  <ToolbarSearchInput
+                    label={surfaceText("Filter integrity results")}
+                    value={resultSearch}
+                    onChange={setResultSearch}
+                    placeholder={surfaceText("Filter by bucket, context, object, or error")}
                   />
-                </BucketOperationResult>
-              ))}
-              {filteredBucketResults.length === 0 && (
-                <UiInlineMessage>{surfaceText("No bucket result matches the current filters.")}</UiInlineMessage>
-              )}
+                }
+                filters={
+                  <>
+                    <UiSelect
+                      label={surfaceText("Status")}
+                      aria-label={surfaceText("Filter integrity status")}
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value as "all" | BucketIntegrityResult["status"])}
+                    >
+                      <option value="all">{surfaceText("All statuses")}</option>
+                      <option value="passed">{surfaceText("Passed")}</option>
+                      <option value="completed_with_errors">{surfaceText("Completed with errors")}</option>
+                      <option value="failed">{surfaceText("Failed")}</option>
+                      <option value="canceled">{surfaceText("Canceled")}</option>
+                    </UiSelect>
+                    <UiSelect
+                      label={surfaceText("Errors")}
+                      aria-label={surfaceText("Filter integrity errors")}
+                      value={errorFilter}
+                      onChange={(event) => setErrorFilter(event.target.value as "all" | "with_errors" | "without_errors")}
+                    >
+                      <option value="all">{surfaceText("All error states")}</option>
+                      <option value="with_errors">{surfaceText("With errors")}</option>
+                      <option value="without_errors">{surfaceText("Without errors")}</option>
+                    </UiSelect>
+                  </>
+                }
+                actions={
+                  <ListActionButton
+                    type="button"
+                    variant="secondary"
+                    disabled={!resultSearch && statusFilter === "all" && errorFilter === "all"}
+                    onClick={() => {
+                      setResultSearch("");
+                      setStatusFilter("all");
+                      setErrorFilter("all");
+                    }}
+                  >
+                    {surfaceText("Reset filters")}</ListActionButton>
+                }
+              />
+              <div className="space-y-2">
+                {filteredBucketResults.map((bucket) => (
+                  <BucketOperationResult
+                    key={`${bucket.context_id ?? ""}:${bucket.bucket_name}`}
+                    bucketName={bucket.bucket_name}
+                    contextLabel={bucket.context_name || bucket.context_id}
+                    status={<ListBadge tone={bucketStatusTone(bucket.status)}>{surfaceText(statusLabel(bucket.status))}</ListBadge>}
+                    durationSeconds={bucket.duration_seconds}
+                    metrics={[
+                      { label: surfaceText("Listed"), value: formatNumber(bucket.listed_count) },
+                      { label: surfaceText("Checked"), value: formatNumber(bucket.checked_count) },
+                      { label: surfaceText("Errors"), value: formatNumber(bucket.failed_count) },
+                      { label: surfaceText("Read"), value: formatBytes(bucket.bytes_read) },
+                    ]}
+                  >
+                    <BucketOperationFailures
+                      bucketName={bucket.bucket_name}
+                      title={surfaceText("Affected objects")}
+                      targetLabel={surfaceText("Object")}
+                      total={bucket.failed_count}
+                      failures={bucket.failures_sample.map((failure) => ({
+                        stage: failure.stage,
+                        target: failure.key
+                          ? failure.key
+                          : surfaceText(formatFailureTarget(failure)),
+                        version: failure.version_id,
+                        message: failure.message,
+                      }))}
+                      emptyMessage={surfaceText("No affected objects reported for this bucket.")}
+                    />
+                  </BucketOperationResult>
+                ))}
+                {filteredBucketResults.length === 0 && (
+                  <UiInlineMessage>{surfaceText("No bucket result matches the current filters.")}</UiInlineMessage>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </WorkflowPage>
+          )}
+          {running && (
+            <BucketOperationStopBar stopLabel={surfaceText("Stop")} onStop={stopCheck} />
+          )}
+        </div>
+      </WorkflowPage>
+      <SettingsNavigationGuard
+        dirty={running}
+        discardDisabled={running}
+        title={surfaceText("Operation in progress")}
+        description={surfaceText("Wait for the operation to finish, or stop it before leaving this page.")}
+        confirmLabel={surfaceText("Leave page")}
+        cancelLabel={surfaceText("Stay here")}
+        closeLabel={surfaceText("Close")}
+      />
+    </>
   );
 }
