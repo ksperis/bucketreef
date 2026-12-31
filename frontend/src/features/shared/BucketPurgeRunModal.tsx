@@ -156,19 +156,14 @@ export default function BucketPurgeRunModal(props: BucketPurgeRunModalProps) {
     : surfaceText(targetCount === 1 ? "{count} bucket" : "{count} buckets", {
         count: targetCount,
       });
+  // The entry denominator keeps moving while the total is discovered: only
+  // the final total produces a determinate percentage, otherwise the bar
+  // stays indeterminate instead of capping an estimate.
   const progressPercent = useMemo(() => {
-    if (!progress) return null;
+    if (!progress?.total_entries_final) return null;
     const totalEntries = progressTotalEntries(progress);
-    const deletedTotal = progressDeletedEntries(progress);
-    if (totalEntries !== null && totalEntries > 0) {
-      const rawPercent = roundedClampedPercentageOf(deletedTotal, totalEntries) ?? 0;
-      return progress.total_entries_final ? rawPercent : Math.min(rawPercent, 96);
-    }
-    if (progress.total_buckets > 0) {
-      const rawPercent = roundedClampedPercentageOf(progress.completed_buckets, progress.total_buckets) ?? 0;
-      return progress.total_entries_final ? rawPercent : Math.min(rawPercent, 96);
-    }
-    return null;
+    if (!totalEntries || totalEntries <= 0) return null;
+    return roundedClampedPercentageOf(progressDeletedEntries(progress), totalEntries);
   }, [progress]);
 
   const runPurge = async () => {

@@ -188,7 +188,7 @@ describe("BucketIntegrityCheckModal results", () => {
     expect(payload.max_mb_per_object).toBe(1.5);
   });
 
-  it.each([true, false])("renders accessible progress with a known total: %s", async (knownTotal) => {
+  it.each([10, 0])("keeps the integrity bar indeterminate while the listed total keeps growing (listed: %s)", async (listed) => {
     const progressEvent: BucketIntegrityProgress = {
       request_id: "progress-1",
       stage: "verify",
@@ -197,7 +197,7 @@ describe("BucketIntegrityCheckModal results", () => {
       context_name: "Context 1",
       total_buckets: 2,
       completed_buckets: 1,
-      listed_count: knownTotal ? 10 : 0,
+      listed_count: listed,
       checked_count: 5,
       failed_count: 1,
       bytes_read: 2048,
@@ -223,14 +223,66 @@ describe("BucketIntegrityCheckModal results", () => {
     await user.click(screen.getByRole("button", { name: "Run check" }));
 
     expect(await screen.findByText("bucket-a - verify")).toBeInTheDocument();
-    expect(screen.getByText(`Objects: 5 / ${knownTotal ? 10 : 0} · Read: 2.0 KB`)).toBeInTheDocument();
+    expect(screen.getByText(`Objects: 5 / ${listed} · Read: 2.0 KB`)).toBeInTheDocument();
     expect(screen.getByText("Buckets: 1 / 2 · Errors: 1")).toBeInTheDocument();
     const bar = screen.getByRole("progressbar", { name: "Bucket integrity progress" });
-    if (knownTotal) {
-      expect(bar).toHaveAttribute("aria-valuenow", "50");
-    } else {
-      expect(bar).not.toHaveAttribute("aria-valuenow");
-    }
+    // The listed total is not a stable denominator: the announced progress
+    // stays indeterminate and the pulse respects reduced motion.
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+    expect(bar.firstElementChild).toHaveClass("animate-pulse", "motion-reduce:animate-none");
+  });
+
+  it("does not announce a percentage when a checked batch precedes the next listing", async () => {
+    const user = userEvent.setup();
+    streamManagerBucketIntegrityCheckMock.mockImplementationOnce(async (...args: unknown[]) => {
+      const options = args[2] as { onProgress?: (event: BucketIntegrityProgress) => void };
+      // First batch fully checked: a checked/listed ratio would claim 100%.
+      options.onProgress?.({
+        request_id: "progress-1",
+        stage: "verify",
+        bucket_name: "bucket-a",
+        context_id: "ctx-1",
+        context_name: "Context 1",
+        total_buckets: 2,
+        completed_buckets: 0,
+        listed_count: 5,
+        checked_count: 5,
+        failed_count: 0,
+        bytes_read: 1024,
+        message: "Checking bucket-a",
+      });
+      // The listing keeps growing afterwards; no determinate percentage is owed.
+      options.onProgress?.({
+        request_id: "progress-1",
+        stage: "verify",
+        bucket_name: "bucket-a",
+        context_id: "ctx-1",
+        context_name: "Context 1",
+        total_buckets: 2,
+        completed_buckets: 0,
+        listed_count: 8,
+        checked_count: 5,
+        failed_count: 0,
+        bytes_read: 2048,
+        message: "Checking bucket-a",
+      });
+      return buildIntegrityResult();
+    });
+    render(
+      <BucketIntegrityCheckModal
+        mode="manager"
+        contextId="ctx-1"
+        contextName="Context 1"
+        targets={[{ bucketName: "bucket-a" }]}
+        onClose={() => undefined}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Run check" }));
+
+    expect(await screen.findByText("Objects: 5 / 8 · Read: 2.0 KB")).toBeInTheDocument();
+    const bar = screen.getByRole("progressbar", { name: "Bucket integrity progress" });
+    expect(bar).not.toHaveAttribute("aria-valuenow");
   });
 
   it("filters bucket results by object text, status, and error state", async () => {

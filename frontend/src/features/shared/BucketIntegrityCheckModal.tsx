@@ -30,7 +30,6 @@ import UiSegmentedControl from "../../components/ui/UiSegmentedControl";
 import UiSelect from "../../components/ui/UiSelect";
 import { extractApiError, isCancelledError } from "../../utils/apiError";
 import { formatBytes, formatNumber } from "../../utils/format";
-import { roundedClampedPercentageOf } from "../../utils/numbers";
 import { BucketOperationSetup, BucketOperationProgress, BucketOperationStopBar, BucketOperationSummaryStat } from "./bucketOperationRunUi";
 import {
   buildCephAdminRgwBucketTargets,
@@ -153,10 +152,9 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
   // The mounted page owns its stream: an unmount without an explicit stop
   // still releases the running request.
   useEffect(() => () => abortRef.current?.abort(), []);
-  const progressPercent = useMemo(() => {
-    if (!progress) return null;
-    return roundedClampedPercentageOf(progress.checked_count, progress.listed_count);
-  }, [progress]);
+  // The listed total keeps growing while the check runs, so no determinate
+  // percentage exists before the final result: the bar stays indeterminate
+  // and the counters carry the known measurements.
   const filteredBucketResults = useMemo(() => {
     if (!result) return [];
     const needle = resultSearch.trim().toLowerCase();
@@ -341,7 +339,7 @@ export default function BucketIntegrityCheckModal(props: BucketIntegrityCheckMod
           {progress && (
             <BucketOperationProgress
               label={surfaceText("Bucket integrity progress")}
-              value={progressPercent}
+              value={null}
               stage={progress.bucket_name ? `${progress.bucket_name} - ${progress.stage}` : progress.stage}
               metrics={surfaceText("Objects: {checked} / {listed} · Read: {bytes}", {
                 checked: formatNumber(progress.checked_count),

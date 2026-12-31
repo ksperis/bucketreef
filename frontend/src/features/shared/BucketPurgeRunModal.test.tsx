@@ -177,7 +177,7 @@ describe("BucketPurgeRunModal", () => {
     expect(screen.getByText("Purge completed with errors.")).toBeInTheDocument();
   });
 
-  it("caps non-final progress when discovered totals match deleted totals", async () => {
+  it("keeps the purge bar indeterminate while the entry total is discovered", async () => {
     const user = userEvent.setup();
     streamManagerBucketPurgeMock.mockImplementationOnce((_contextId, _payload, options) => {
       options?.onProgress?.({
@@ -210,7 +210,47 @@ describe("BucketPurgeRunModal", () => {
 
     expect(await screen.findByText((_, node) => node?.textContent === "4 / at least 4 entries deleted")).toBeInTheDocument();
     const progressBar = screen.getByRole("progressbar", { name: "Bucket purge progress" });
-    expect(progressBar.firstElementChild).toHaveStyle({ width: "96%" });
+    // A discovered total is not a measurement: no determinate percentage is
+    // announced, and the pulse respects the reduced-motion preference.
+    expect(progressBar).not.toHaveAttribute("aria-valuenow");
+    expect(progressBar.firstElementChild).toHaveClass("animate-pulse", "motion-reduce:animate-none");
+  });
+
+  it("announces a determinate purge percentage only on the final total", async () => {
+    const user = userEvent.setup();
+    streamManagerBucketPurgeMock.mockImplementationOnce((_contextId, _payload, options) => {
+      options?.onProgress?.({
+        stage: "delete",
+        total_buckets: 1,
+        completed_buckets: 0,
+        listed_objects: 8,
+        listed_versions: 0,
+        deleted_objects: 4,
+        deleted_versions: 0,
+        total_entries_estimate: 8,
+        total_entries_final: true,
+        failed_count: 0,
+        bucket_deleted: false,
+      });
+      return Promise.resolve(buildPurgeResult());
+    });
+    render(
+      <BucketPurgeRunModal
+        mode="manager"
+        contextId="ctx-1"
+        contextName="Context 1"
+        targets={[{ bucketName: "bucket-a" }]}
+        onClose={() => undefined}
+      />
+    );
+
+    await user.type(screen.getByLabelText("Type PURGE 1 BUCKETS"), "PURGE 1 BUCKETS");
+    await user.click(screen.getByRole("button", { name: "Start purge" }));
+
+    expect(await screen.findByText("4 / 8 entries deleted")).toBeInTheDocument();
+    const progressBar = screen.getByRole("progressbar", { name: "Bucket purge progress" });
+    expect(progressBar).toHaveAttribute("aria-valuenow", "50");
+    expect(progressBar.firstElementChild).not.toHaveClass("animate-pulse");
   });
 
   it("renders expandable bucket purge failures", async () => {
