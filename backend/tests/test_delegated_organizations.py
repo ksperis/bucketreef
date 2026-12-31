@@ -12,8 +12,8 @@ from app.core.domain_errors import ResourceConflictError
 from app.db import (
     AuditLog, AuthSession, CostModel, CostStorageDaily, CostUsageDaily, Organization, QuotaUsageHourly,
     S3Account, S3Session, S3User, StorageAllocation, StorageAllocationOperation,
-    StorageEndpoint, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3Account, UiGroupS3User, User, UserOrganizationAdminGrant,
-    UserS3Account, UserS3User, UserUiGroup,
+    StorageEndpoint, UiAsset, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3Account, UiGroupS3User,
+    User, UserOrganizationAdminGrant, UserS3Account, UserS3User, UserUiGroup,
 )
 from app.main import app
 from app.routers.dependencies import get_current_ui_admin
@@ -26,6 +26,7 @@ from app.services.auth_session_service import AuthSessionService
 from app.services.audit_service import AuditService
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.organization_allocation_alert_service import OrganizationAllocationAlertService
+from app.services.organization_delegation_service import OrganizationDelegationService
 from app.services.storage_allocation_ledger import allocation_budget, finish_allocation_operation
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
@@ -831,3 +832,100 @@ def test_scoped_alerts_and_audit_follow_effective_delegation(client, db_session,
     db_session.delete(db_session.get(UserOrganizationAdminGrant, (a.id, delegate.id)))
     db_session.commit()
     assert client.get("/api/users/me/notifications").json()["items"] == []
+
+
+def test_delegated_detail_query_count_stays_constant_as_the_organization_grows(db_session, orgs):
+    (
+        _a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, rgw_user,
+        delegate, _provider, _member, _other, _admin_group, _protected_group,
+    ) = orgs
+    small = Organization(name="Small org")
+    large = Organization(name="Large org")
+    db_session.add_all([small, large])
+    db_session.flush()
+    db_session.add_all([
+        UserOrganizationAdminGrant(organization_id=small.id, user_id=delegate.id),
+        UserOrganizationAdminGrant(organization_id=large.id, user_id=delegate.id),
+    ])
+    small_members = [User(email="small-member@example.test", role="ui_user", organization_id=small.id)]
+    large_members = [
+        User(email=f"large-member-{index}@example.test", role="ui_user", organization_id=large.id)
+        for index in range(25)
+    ]
+    db_session.add_all(small_members + large_members)
+    db_session.flush()
+    small_groups = [UiGroup(name="Small group", organization_id=small.id)]
+    large_groups = [
+        UiGroup(name=f"Large group {index}", organization_id=large.id) for index in range(8)
+    ]
+    db_session.add_all(small_groups + large_groups)
+    db_session.flush()
+    db_session.add_all([
+        UserUiGroup(user_id=small_members[0].id, group_id=small_groups[0].id),
+        UserUiGroup(user_id=large_members[0].id, group_id=large_groups[0].id),
+        UserUiGroup(user_id=large_members[1].id, group_id=large_groups[1].id),
+    ])
+    db_session.add(UiAsset(
+        owner_user_id=large_members[0].id,
+        asset_kind="avatar",
+        source="uploaded",
+        content=b"\x89PNG\r\n\x1a\n",
+        content_type="image/png",
+        updated_at=utcnow(),
+    ))
+    # Provider-managed members: a direct grant on the small organization and
+    # an inherited group grant on the large one. The protected large group
+    # mirrors the fixture's provider browser access.
+    db_session.add_all([
+        UserOrganizationAdminGrant(organization_id=small.id, user_id=small_members[0].id),
+        UiGroupOrganizationAdminGrant(organization_id=large.id, group_id=large_groups[0].id),
+        UiGroupS3User(
+            group_id=large_groups[1].id, s3_user_id=rgw_user.id,
+            manager_access=True, browser_mode="shared_key",
+        ),
+    ])
+    db_session.commit()
+
+    service = OrganizationDelegationService(db_session, delegate.id)
+
+    def detail_with_query_count(organization_id):
+        statements: list[str] = []
+
+        def capture_selects(_conn, _cursor, statement, *_args):
+            if statement.startswith("SELECT"):
+                statements.append(statement)
+
+        bind = db_session.get_bind()
+        event.listen(bind, "before_cursor_execute", capture_selects)
+        try:
+            detail = service.detail(organization_id)
+        finally:
+            event.remove(bind, "before_cursor_execute", capture_selects)
+        return len(statements), detail
+
+    small_count, small_detail = detail_with_query_count(small.id)
+    large_count, large_detail = detail_with_query_count(large.id)
+
+    # The payload carries every member and every group; the query count does
+    # not grow with their number.
+    assert len(small_detail.users) == 1 and len(small_detail.groups) == 1
+    assert len(large_detail.users) == 25 and len(large_detail.groups) == 8
+    assert small_count == large_count
+
+    # The batched resolutions match the per-user semantics.
+    small_admin = small_detail.users[0]
+    assert small_admin.can_disable is False
+    assert small_detail.groups[0].membership_editable is True
+    assert small_detail.groups[0].user_ids == [small_admin.id]
+
+    large_by_id = {row.id: row for row in large_detail.users}
+    inherited_admin = large_by_id[large_members[0].id]
+    assert inherited_admin.can_disable is False
+    assert inherited_admin.avatar is not None and inherited_admin.avatar.source == "uploaded"
+    assert large_by_id[large_members[1].id].can_disable is True
+    assert all(row.can_disable for row in large_detail.users[2:])
+    protected_group = next(
+        group for group in large_detail.groups if group.id == large_groups[1].id
+    )
+    assert protected_group.membership_editable is False
+    assert protected_group.user_ids == [large_members[1].id]
