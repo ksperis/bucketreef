@@ -440,6 +440,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     statsAvailable,
     statsScopeId,
     statsWarning,
+    listingCoverage,
     setError,
     refreshBuckets,
     fullyResolvedFilteredSelection,
@@ -589,9 +590,10 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     [bucketConfigurationRowKey, viewedRowKey],
   );
 
-  const usageUnavailableBadge = statsWarning ? "Bucket stats unavailable" : "Storage metrics unavailable";
-  const usageUnavailableDescription = statsWarning
-    ? statsWarning
+  const effectiveStatsWarning = isStorageOps ? null : statsWarning;
+  const usageUnavailableBadge = effectiveStatsWarning ? "Bucket stats unavailable" : "Storage metrics unavailable";
+  const usageUnavailableDescription = effectiveStatsWarning
+    ? effectiveStatsWarning
     : "Storage metrics are unavailable for this listing, so range filters and quota actions are disabled.";
   const configBackupFeatureOptions = useMemo<BucketConfigBackupFeatureOption[]>(
     () =>
@@ -705,6 +707,7 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
         format,
         fullyResolvedFilteredSelection,
         include: includeParams,
+        inventoryCoverage: isStorageOps ? listingCoverage : null,
         isStorageOps,
         listBuckets,
         onProgress,
@@ -925,19 +928,28 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
     error,
     rowCount: items.length,
   });
-  const storageOpsMissingStatsCount = isStorageOps
-    ? items.filter(
-        (bucket) => bucket.used_bytes == null || bucket.object_count == null,
-      ).length
+  const storageOpsCoverage = isStorageOps ? listingCoverage : null;
+  const storageOpsMissingContexts = storageOpsCoverage
+    ? storageOpsCoverage.contexts_failed + storageOpsCoverage.contexts_unresolved
     : 0;
-  const storageOpsStatsWarning = storageOpsMissingStatsCount > 0
-    ? surfaceText(
-        storageOpsMissingStatsCount === 1
-          ? "Storage usage metrics are unavailable for {count} visible context. Used and Objects are shown as — for those rows."
-          : "Storage usage metrics are unavailable for {count} visible contexts. Used and Objects are shown as — for those rows.",
-        { count: storageOpsMissingStatsCount },
-      )
-    : null;
+  const storageOpsInventoryWarning =
+    storageOpsCoverage && !storageOpsCoverage.complete && storageOpsMissingContexts > 0
+      ? surfaceText(
+          storageOpsMissingContexts === 1
+            ? "{count} authorized context could not be listed; the inventory below is partial."
+            : "{count} authorized contexts could not be listed; the inventory below is partial.",
+          { count: storageOpsMissingContexts },
+        )
+      : null;
+  const storageOpsStatsWarning =
+    storageOpsCoverage && storageOpsCoverage.contexts_without_stats > 0
+      ? surfaceText(
+          storageOpsCoverage.contexts_without_stats === 1
+            ? "Storage usage metrics are unavailable for {count} authorized context. Used and Objects are shown as — for those rows."
+            : "Storage usage metrics are unavailable for {count} authorized contexts. Used and Objects are shown as — for those rows.",
+          { count: storageOpsCoverage.contexts_without_stats },
+        )
+      : null;
 
   return (
     <div
@@ -957,8 +969,11 @@ export default function BucketOpsWorkbench({ mode, shell }: BucketOpsWorkbenchPr
 
       {error && <PageBanner tone="error">{error}</PageBanner>}
       {uiTagsError && <PageBanner tone="error">{surfaceText("Bucket UI tags:")}{uiTagsError}</PageBanner>}
-      {statsWarning && <PageBanner tone="warning">{statsWarning}</PageBanner>}
-      {!statsWarning && storageOpsStatsWarning && (
+      {effectiveStatsWarning && <PageBanner tone="warning">{effectiveStatsWarning}</PageBanner>}
+      {storageOpsInventoryWarning && (
+        <PageBanner tone="warning">{storageOpsInventoryWarning}</PageBanner>
+      )}
+      {storageOpsStatsWarning && (
         <PageBanner tone="warning">{storageOpsStatsWarning}</PageBanner>
       )}
 

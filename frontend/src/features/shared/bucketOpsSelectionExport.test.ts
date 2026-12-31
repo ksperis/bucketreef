@@ -31,6 +31,7 @@ function buildInput(overrides: Partial<ExportInput> = {}): ExportInput {
     format: "csv",
     fullyResolvedFilteredSelection: false,
     include: ["tags"],
+    inventoryCoverage: null,
     isStorageOps: false,
     listBuckets: vi.fn<ExportInput["listBuckets"]>(async () => ({
       items: [],
@@ -190,6 +191,14 @@ describe("prepareBucketOpsSelectionExport", () => {
       has_next: false,
       total: 1,
     }));
+    const inventoryCoverage = {
+      contexts_total: 2,
+      contexts_listed: 1,
+      contexts_failed: 1,
+      contexts_unresolved: 0,
+      contexts_without_stats: 0,
+      complete: false,
+    };
 
     const artifact = await prepareBucketOpsSelectionExport(
       buildInput({
@@ -197,6 +206,7 @@ describe("prepareBucketOpsSelectionExport", () => {
         exportPrefix: "storage-ops",
         exportScopeKey: "scope",
         format: "json",
+        inventoryCoverage,
         isStorageOps: true,
         listBuckets,
         scopeDisplayName: "Scope",
@@ -215,6 +225,7 @@ describe("prepareBucketOpsSelectionExport", () => {
     expect(JSON.parse(artifact.content)).toEqual({
       generated_at: "2026-08-28T12:34:56.789Z",
       scope: { id: 1, name: null },
+      inventory_coverage: inventoryCoverage,
       items: [{ name: "archive" }],
     });
   });

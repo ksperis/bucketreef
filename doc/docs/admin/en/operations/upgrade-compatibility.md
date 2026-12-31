@@ -31,6 +31,19 @@ Before any upgrade, follow the operator prerequisites:
 - [Production readiness](production-readiness.md#before-every-upgrade): the
   pre-upgrade checklist and the post-upgrade rerun.
 
+## Storage Ops listings report real inventory coverage
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The Storage Ops bucket listing, advanced search, and stream
+responses add a required `coverage` block that counts the authorized contexts
+retained by each request and how many were listed, failed to list, could not
+be resolved, or returned without usage metrics. `stats_available` and
+`stats_warning` now reflect the real metrics state instead of always reporting
+success, and a partially covered inventory no longer reads as an empty search
+result. The bundled UI turns a partial inventory into a warning banner, keeps
+the same states across JSON, advanced search, and SSE, and records the
+coverage block in JSON exports.
+
 ## History retention runs as a dedicated scheduled job
 
 Deploy the backend and the bundled frontend together; no migration is

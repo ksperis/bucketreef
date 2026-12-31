@@ -1102,6 +1102,8 @@
   "You can use a single-use recovery code instead of a passkey.": "Vous pouvez utiliser un code de récupération à usage unique à la place d’une passkey.",
   "{count} result": "{count} résultat",
   "{count} results": "{count} résultats",
-  "Storage usage metrics are unavailable for {count} visible context. Used and Objects are shown as — for those rows.": "Les métriques d’utilisation du stockage sont indisponibles pour {count} contexte visible. Les colonnes Utilisé et Objets affichent — pour ces lignes.",
-  "Storage usage metrics are unavailable for {count} visible contexts. Used and Objects are shown as — for those rows.": "Les métriques d’utilisation du stockage sont indisponibles pour {count} contextes visibles. Les colonnes Utilisé et Objets affichent — pour ces lignes."
+  "{count} authorized context could not be listed; the inventory below is partial.": "{count} contexte autorisé n’a pas pu être listé ; l’inventaire ci-dessous est partiel.",
+  "{count} authorized contexts could not be listed; the inventory below is partial.": "{count} contextes autorisés n’ont pas pu être listés ; l’inventaire ci-dessous est partiel.",
+  "Storage usage metrics are unavailable for {count} authorized context. Used and Objects are shown as — for those rows.": "Les métriques d’utilisation du stockage sont indisponibles pour {count} contexte autorisé. Les colonnes Utilisé et Objets affichent — pour ces lignes.",
+  "Storage usage metrics are unavailable for {count} authorized contexts. Used and Objects are shown as — for those rows.": "Les métriques d’utilisation du stockage sont indisponibles pour {count} contextes autorisés. Les colonnes Utilisé et Objets affichent — pour ces lignes."
 }

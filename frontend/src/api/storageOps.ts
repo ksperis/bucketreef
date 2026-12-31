@@ -89,8 +89,18 @@ type StorageOpsBucketListingCacheRefreshResponse = {
   endpoints: number;
 };
 
+export type StorageOpsListingCoverage = {
+  contexts_total: number;
+  contexts_listed: number;
+  contexts_failed: number;
+  contexts_unresolved: number;
+  contexts_without_stats: number;
+  complete: boolean;
+};
+
 type PaginatedStorageOpsBucketsResponse = Omit<PaginatedCephAdminBucketsResponse, "items"> & {
   items: StorageOpsBucket[];
+  coverage: StorageOpsListingCoverage;
 };
 
 type StorageOpsBucketRef = {

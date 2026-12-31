@@ -173,6 +173,14 @@ const baseResponse = {
   has_next: false,
   stats_available: true,
   stats_warning: null,
+  coverage: {
+    contexts_total: 1,
+    contexts_listed: 1,
+    contexts_failed: 0,
+    contexts_unresolved: 0,
+    contexts_without_stats: 0,
+    complete: true,
+  },
 };
 
 const baseBucket = {
@@ -319,16 +327,44 @@ describe("BucketOpsWorkbench atomic quota columns", () => {
         },
       ],
       ...baseResponse,
+      stats_available: false,
+      coverage: {
+        ...baseResponse.coverage,
+        contexts_without_stats: 1,
+      },
     });
 
     renderStorageOps();
 
     expect(
       await screen.findByText(
-        "Storage usage metrics are unavailable for 1 visible context. Used and Objects are shown as — for those rows.",
+        "Storage usage metrics are unavailable for 1 authorized context. Used and Objects are shown as — for those rows.",
       ),
     ).toBeInTheDocument();
     expect(screen.getAllByText("-")).toHaveLength(2);
+  });
+
+  it("warns when the Storage Ops inventory is partial because a context failed to list", async () => {
+    mocks.listStorageOpsBuckets.mockResolvedValue({
+      items: [baseBucket],
+      ...baseResponse,
+      coverage: {
+        contexts_total: 2,
+        contexts_listed: 1,
+        contexts_failed: 1,
+        contexts_unresolved: 0,
+        contexts_without_stats: 0,
+        complete: false,
+      },
+    });
+
+    renderStorageOps();
+
+    expect(
+      await screen.findByText(
+        "1 authorized context could not be listed; the inventory below is partial.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("localizes Storage Ops list counts and missing-metrics guidance in French", async () => {
@@ -343,13 +379,18 @@ describe("BucketOpsWorkbench atomic quota columns", () => {
       ],
       ...baseResponse,
       total: 1,
+      stats_available: false,
+      coverage: {
+        ...baseResponse.coverage,
+        contexts_without_stats: 1,
+      },
     });
 
     renderStorageOps();
 
     expect(
       await screen.findByText(
-        "Les métriques d’utilisation du stockage sont indisponibles pour 1 contexte visible. Les colonnes Utilisé et Objets affichent — pour ces lignes.",
+        "Les métriques d’utilisation du stockage sont indisponibles pour 1 contexte autorisé. Les colonnes Utilisé et Objets affichent — pour ces lignes.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("1 résultat")).toBeInTheDocument();

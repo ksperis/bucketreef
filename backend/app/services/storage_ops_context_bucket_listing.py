@@ -2,9 +2,11 @@
 # Licensed under the Apache License, Version 2.0
 from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
-from typing import Callable
+from typing import Callable, Literal
 
+from app.models.bucket import Bucket
 from app.models.bucket_filter import BucketFilterQuery
 from app.models.storage_ops import StorageOpsBucketSummary
 from app.services.bucket_listing_cache import get_cached_bucket_listing_for_context
@@ -30,6 +32,24 @@ from app.utils.cancellation import invoke_cancel_check
 
 
 logger = logging.getLogger(__name__)
+
+
+StorageOpsContextListingStatus = Literal["ok", "failed"]
+
+
+@dataclass(frozen=True)
+class StorageOpsContextListingResult:
+    """Typed listing outcome for one authorized context.
+
+    ``status="failed"`` carries the expected S3 listing failure without
+    masking it as an empty result; ``stats_available`` is only meaningful
+    for successful listings and reports whether usage metrics could be
+    fetched for the listed buckets.
+    """
+
+    status: StorageOpsContextListingStatus
+    buckets: list[StorageOpsBucketSummary]
+    stats_available: bool
 
 
 def enrich_storage_ops_page_owner_metadata(
@@ -78,12 +98,33 @@ def enrich_storage_ops_page_owner_metadata(
     return page_items
 
 
+def _listed_buckets_have_usage_metrics(
+    listed: list[Bucket],
+    *,
+    needs_stats: bool,
+) -> bool:
+    """Report whether usage metrics are present when stats were requested.
+
+    The RGW admin enrichment is all-or-nothing per context, so a listed
+    context whose every bucket lacks usage metrics means the admin stats
+    fetch failed; partial gaps stay visible per row.
+    """
+    return not (
+        needs_stats
+        and listed
+        and all(
+            bucket.used_bytes is None and bucket.object_count is None
+            for bucket in listed
+        )
+    )
+
+
 def _load_storage_ops_context_buckets(
     *,
     context: StorageOpsResolvedContext,
     service: BucketsService,
     needs_stats: bool,
-) -> list[StorageOpsBucketSummary]:
+) -> StorageOpsContextListingResult:
     ref = context.ref
     execution_context = context.context
     try:
@@ -99,33 +140,44 @@ def _load_storage_ops_context_buckets(
         )
     except S3OperationError as exc:
         logger.warning("Storage Ops listing failed for context %s: %s", ref.context_id, exc)
-        return []
+        return StorageOpsContextListingResult(
+            status="failed",
+            buckets=[],
+            stats_available=True,
+        )
 
     owner_identity = resolve_storage_ops_context_owner(execution_context)
-    return [
-        StorageOpsBucketSummary(
-            name=bucket.name,
-            bucket_name=bucket.name,
-            tenant=owner_identity.tenant,
-            owner=owner_identity.owner,
-            owner_name=None,
-            used_bytes=bucket.used_bytes,
-            object_count=bucket.object_count,
-            quota_max_size_bytes=bucket.quota_max_size_bytes,
-            quota_max_objects=bucket.quota_max_objects,
-            context_id=ref.context_id,
-            context_name=ref.context_name,
-            context_kind=ref.context_kind,
-            endpoint_id=ref.endpoint_id,
-            endpoint_name=ref.endpoint_name,
-            bucket_identity=build_storage_ops_bucket_identity(
-                ref.endpoint_id,
-                owner_identity.tenant,
-                bucket.name,
-            ),
-        )
-        for bucket in listed
-    ]
+    return StorageOpsContextListingResult(
+        status="ok",
+        buckets=[
+            StorageOpsBucketSummary(
+                name=bucket.name,
+                bucket_name=bucket.name,
+                tenant=owner_identity.tenant,
+                owner=owner_identity.owner,
+                owner_name=None,
+                used_bytes=bucket.used_bytes,
+                object_count=bucket.object_count,
+                quota_max_size_bytes=bucket.quota_max_size_bytes,
+                quota_max_objects=bucket.quota_max_objects,
+                context_id=ref.context_id,
+                context_name=ref.context_name,
+                context_kind=ref.context_kind,
+                endpoint_id=ref.endpoint_id,
+                endpoint_name=ref.endpoint_name,
+                bucket_identity=build_storage_ops_bucket_identity(
+                    ref.endpoint_id,
+                    owner_identity.tenant,
+                    bucket.name,
+                ),
+            )
+            for bucket in listed
+        ],
+        stats_available=_listed_buckets_have_usage_metrics(
+            listed,
+            needs_stats=needs_stats,
+        ),
+    )
 
 
 def _enrich_storage_ops_context_owner_details(
@@ -215,15 +267,17 @@ def list_storage_ops_context_buckets(
     context: StorageOpsResolvedContext,
     service: BucketsService,
     query: StorageOpsBucketListingRequest,
-) -> list[StorageOpsBucketSummary]:
+) -> StorageOpsContextListingResult:
     execution_context = context.context
-    context_buckets = _load_storage_ops_context_buckets(
+    listing = _load_storage_ops_context_buckets(
         context=context,
         service=service,
         needs_stats=query.needs_stats,
     )
+    if listing.status != "ok":
+        return listing
     context_buckets = _enrich_storage_ops_context_owner_details(
-        buckets=context_buckets,
+        buckets=listing.buckets,
         execution_context=execution_context,
         query=query,
     )
@@ -234,7 +288,11 @@ def list_storage_ops_context_buckets(
         parsed_filter=query.parsed_filter,
     )
     if not context_buckets:
-        return []
+        return StorageOpsContextListingResult(
+            status="ok",
+            buckets=[],
+            stats_available=listing.stats_available,
+        )
     context_buckets = _enrich_storage_ops_context_buckets(
         buckets=context_buckets,
         context=context,
@@ -261,4 +319,8 @@ def list_storage_ops_context_buckets(
             ref.context_id,
             bucket.bucket_name or bucket.name,
         )
-    return context_buckets
+    return StorageOpsContextListingResult(
+        status="ok",
+        buckets=context_buckets,
+        stats_available=listing.stats_available,
+    )

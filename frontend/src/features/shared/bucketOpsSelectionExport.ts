@@ -6,6 +6,7 @@ import type {
   CephAdminBucket,
 } from "../../api/cephAdminBuckets";
 import type { BucketListingParams } from "../../api/bucketListingTransport";
+import type { StorageOpsListingCoverage } from "../../api/storageOps";
 import type { SelectionExportFormat } from "./bucketBulkOperationsModel";
 import {
   buildBucketExportColumns,
@@ -41,6 +42,7 @@ type BucketOpsSelectionExportInput = {
   format: SelectionExportFormat;
   fullyResolvedFilteredSelection: boolean;
   include: readonly string[];
+  inventoryCoverage: StorageOpsListingCoverage | null;
   isStorageOps: boolean;
   listBuckets: (
     scopeId: number,
@@ -183,6 +185,7 @@ export async function prepareBucketOpsSelectionExport(
     bucketsByName,
     columns,
     generatedAt,
+    inventoryCoverage: input.inventoryCoverage,
     scope: { id: input.scopeId, name: input.scopeName },
     scopeKey: input.exportScopeKey,
   });

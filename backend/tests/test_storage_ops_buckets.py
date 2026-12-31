@@ -17,7 +17,11 @@ from app.models.bucket import Bucket, BucketEncryptionConfiguration, BucketFeatu
 from app.models.bucket_filter import BucketFilterQuery
 from app.models.bucket_listing import BucketListingRequest, BucketListingSummary
 from app.models.execution_context import ExecutionContextCapabilities
-from app.models.storage_ops import PaginatedStorageOpsBucketsResponse, StorageOpsBucketSummary
+from app.models.storage_ops import (
+    PaginatedStorageOpsBucketsResponse,
+    StorageOpsBucketSummary,
+    StorageOpsListingCoverage,
+)
 from app.routers import dependencies
 from app.routers.storage_ops import buckets as storage_ops_router
 from app.services import storage_ops_bucket_listing_service as storage_ops_listing_service
@@ -46,6 +50,7 @@ def test_storage_ops_bucket_list_response_requires_complete_canonical_payload():
         "has_next",
         "stats_available",
         "stats_warning",
+        "coverage",
     }
 
 
@@ -408,6 +413,14 @@ def test_storage_ops_stream_emits_progress_and_result(client, monkeypatch):
             has_next=False,
             stats_available=True,
             stats_warning=None,
+            coverage=StorageOpsListingCoverage(
+                contexts_total=1,
+                contexts_listed=1,
+                contexts_failed=0,
+                contexts_unresolved=0,
+                contexts_without_stats=0,
+                complete=True,
+            ),
         )
 
     monkeypatch.setattr(storage_ops_router, "_compute_storage_ops_listing", fake_compute_listing)
@@ -425,6 +438,8 @@ def test_storage_ops_stream_emits_progress_and_result(client, monkeypatch):
         assert "event: done" in response.text
         assert '"processed":1' in response.text
         assert '"total":2' in response.text
+        assert '"contexts_listed":1' in response.text
+        assert '"complete":true' in response.text
     finally:
         app.dependency_overrides.pop(dependencies.require_storage_ops_enabled, None)
         app.dependency_overrides.pop(dependencies.get_current_storage_ops_admin, None)
@@ -645,15 +660,19 @@ def test_storage_ops_listing_fanout_propagates_context_failures(monkeypatch):
     def list_context_buckets(*, context, service, query):  # noqa: ARG001
         if context.ref.context_id == "2":
             raise RuntimeError("context listing failed")
-        return [
-            StorageOpsBucketSummary(
-                name="bucket-1",
-                context_id="1",
-                context_name="Account 1",
-                context_kind="account",
-                bucket_name="bucket-1",
-            )
-        ]
+        return storage_ops_context_listing.StorageOpsContextListingResult(
+            status="ok",
+            buckets=[
+                StorageOpsBucketSummary(
+                    name="bucket-1",
+                    context_id="1",
+                    context_name="Account 1",
+                    context_kind="account",
+                    bucket_name="bucket-1",
+                )
+            ],
+            stats_available=True,
+        )
 
     monkeypatch.setattr(
         storage_ops_listing_service,
@@ -668,6 +687,186 @@ def test_storage_ops_listing_fanout_propagates_context_failures(monkeypatch):
             service=SimpleNamespace(),
             request=BucketListingRequest(with_stats=False),
         )
+
+
+def _coverage_context_refs(count: int):
+    return [
+        storage_ops_context_resolution.StorageOpsContextRef(
+            context_id=str(index + 1),
+            context_name=f"Account {index + 1}",
+            context_kind="account",
+            endpoint_id=None,
+            endpoint_name=None,
+        )
+        for index in range(count)
+    ]
+
+
+def test_storage_ops_listing_coverage_reports_empty_success_as_complete(monkeypatch):
+    refs = _coverage_context_refs(1)
+
+    class EmptyBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            return []
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+
+    response = storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=lambda ref: _source_context(ref.context_id),
+        service=EmptyBucketsService(),
+        request=BucketListingRequest(with_stats=False),
+    )
+
+    assert response.total == 0
+    assert response.coverage == StorageOpsListingCoverage(
+        contexts_total=1,
+        contexts_listed=1,
+        contexts_failed=0,
+        contexts_unresolved=0,
+        contexts_without_stats=0,
+        complete=True,
+    )
+
+
+def test_storage_ops_listing_coverage_marks_partial_inventory_when_a_context_fails(monkeypatch):
+    refs = _coverage_context_refs(2)
+
+    class PartiallyFailingBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            if account.context_id == "2":
+                raise S3OperationError("S3 listing unavailable")
+            return [Bucket(name="alpha", used_bytes=10, object_count=1)]
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+
+    response = storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=lambda ref: _source_context(ref.context_id),
+        service=PartiallyFailingBucketsService(),
+        request=BucketListingRequest(with_stats=True),
+    )
+
+    assert response.total == 1
+    assert [item.context_id for item in response.items] == ["1"]
+    assert response.coverage == StorageOpsListingCoverage(
+        contexts_total=2,
+        contexts_listed=1,
+        contexts_failed=1,
+        contexts_unresolved=0,
+        contexts_without_stats=0,
+        complete=False,
+    )
+
+
+def test_storage_ops_listing_coverage_marks_total_failure(monkeypatch):
+    refs = _coverage_context_refs(2)
+
+    class FailingBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            raise S3OperationError("S3 listing unavailable")
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+
+    response = storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=lambda ref: _source_context(ref.context_id),
+        service=FailingBucketsService(),
+        request=BucketListingRequest(with_stats=True),
+    )
+
+    assert response.items == []
+    assert response.total == 0
+    assert response.coverage == StorageOpsListingCoverage(
+        contexts_total=2,
+        contexts_listed=0,
+        contexts_failed=2,
+        contexts_unresolved=0,
+        contexts_without_stats=0,
+        complete=False,
+    )
+
+
+def test_storage_ops_listing_coverage_counts_unresolved_contexts(monkeypatch):
+    refs = _coverage_context_refs(2)
+
+    class EmptyBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            return []
+
+    def resolve_context(ref):
+        if ref.context_id == "2":
+            return None
+        return _source_context(ref.context_id)
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+
+    response = storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=resolve_context,
+        service=EmptyBucketsService(),
+        request=BucketListingRequest(with_stats=False),
+    )
+
+    assert response.coverage == StorageOpsListingCoverage(
+        contexts_total=2,
+        contexts_listed=1,
+        contexts_failed=0,
+        contexts_unresolved=1,
+        contexts_without_stats=0,
+        complete=False,
+    )
+
+
+def test_storage_ops_listing_surfaces_incomplete_metrics_without_marking_inventory_partial(monkeypatch):
+    refs = _coverage_context_refs(2)
+
+    class MetricsMissingBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            if account.context_id == "2":
+                return [Bucket(name="gamma")]
+            return [Bucket(name="alpha", used_bytes=10, object_count=1)]
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+
+    response = storage_ops_listing_service.compute_storage_ops_bucket_listing(
+        load_context_refs=lambda: refs,
+        resolve_context=lambda ref: _source_context(ref.context_id),
+        service=MetricsMissingBucketsService(),
+        request=BucketListingRequest(with_stats=True),
+    )
+
+    assert response.stats_available is False
+    assert response.stats_warning
+    assert response.total == 2
+    assert response.coverage == StorageOpsListingCoverage(
+        contexts_total=2,
+        contexts_listed=2,
+        contexts_failed=0,
+        contexts_unresolved=0,
+        contexts_without_stats=1,
+        complete=True,
+    )
 
 
 def test_storage_ops_feature_param_filter_prefilters_base_candidates(monkeypatch):
@@ -1554,10 +1753,10 @@ def test_storage_ops_notifications_feature_filter_uses_enrichment(monkeypatch):
 
     assert captured["requested_features"] == {"notifications"}
     assert captured["include_tags"] is False
-    assert [bucket.bucket_name for bucket in result] == ["alpha"]
+    assert [bucket.bucket_name for bucket in result.buckets] == ["alpha"]
 
 
-def test_storage_ops_context_listing_skips_expected_s3_listing_failures(monkeypatch):
+def test_storage_ops_context_listing_reports_expected_s3_listing_failures(monkeypatch):
     execution_context = _source_context("1", storage_endpoint_id=1)
     context = storage_ops_context_resolution.StorageOpsResolvedContext(
         ref=storage_ops_context_resolution.StorageOpsContextRef(
@@ -1580,11 +1779,14 @@ def test_storage_ops_context_listing_skips_expected_s3_listing_failures(monkeypa
         lambda **kwargs: kwargs["builder"](),
     )
 
-    assert storage_ops_context_listing._load_storage_ops_context_buckets(
+    failed = storage_ops_context_listing._load_storage_ops_context_buckets(
         context=context,
         service=FailingBucketsService(),
         needs_stats=False,
-    ) == []
+    )
+
+    assert failed.status == "failed"
+    assert failed.buckets == []
 
 
 def test_storage_ops_context_listing_does_not_mask_unexpected_runtime_errors(monkeypatch):
@@ -1616,6 +1818,88 @@ def test_storage_ops_context_listing_does_not_mask_unexpected_runtime_errors(mon
             service=FailingBucketsService(),
             needs_stats=False,
         )
+
+
+def _single_account_resolved_context():
+    execution_context = _source_context("1", storage_endpoint_id=1)
+    return storage_ops_context_resolution.StorageOpsResolvedContext(
+        ref=storage_ops_context_resolution.StorageOpsContextRef(
+            context_id="1",
+            context_name="Account A",
+            context_kind="account",
+            endpoint_id=1,
+            endpoint_name="Primary",
+        ),
+        context=execution_context,
+    )
+
+
+def test_storage_ops_context_listing_distinguishes_empty_success_from_failure(monkeypatch):
+    class EmptyBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            return []
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+    query = prepare_storage_ops_bucket_listing_request(
+        filter=None,
+        advanced_filter=None,
+        include=[],
+        with_stats=False,
+        sort_by="name",
+    )
+
+    result = storage_ops_context_listing.list_storage_ops_context_buckets(
+        context=_single_account_resolved_context(),
+        service=EmptyBucketsService(),
+        query=query,
+    )
+
+    assert result.status == "ok"
+    assert result.buckets == []
+    assert result.stats_available is True
+
+
+def test_storage_ops_context_listing_flags_stats_unavailable_from_listed_rows(monkeypatch):
+    class MetricsMissingBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            return [Bucket(name="alpha")]
+
+    class MetricsPresentBucketsService(_CompositeConfigurationStub):
+        def list_buckets(self, account, include=None, with_stats=True):  # noqa: ARG002
+            return [Bucket(name="alpha", used_bytes=5, object_count=1)]
+
+    monkeypatch.setattr(
+        storage_ops_context_listing,
+        "get_cached_bucket_listing_for_context",
+        lambda **kwargs: kwargs["builder"](),
+    )
+    query = prepare_storage_ops_bucket_listing_request(
+        filter=None,
+        advanced_filter=None,
+        include=[],
+        with_stats=True,
+        sort_by="name",
+    )
+
+    degraded = storage_ops_context_listing.list_storage_ops_context_buckets(
+        context=_single_account_resolved_context(),
+        service=MetricsMissingBucketsService(),
+        query=query,
+    )
+    healthy = storage_ops_context_listing.list_storage_ops_context_buckets(
+        context=_single_account_resolved_context(),
+        service=MetricsPresentBucketsService(),
+        query=query,
+    )
+
+    assert degraded.status == "ok"
+    assert degraded.stats_available is False
+    assert healthy.status == "ok"
+    assert healthy.stats_available is True
 
 
 def test_storage_ops_notification_param_filter_uses_shared_snapshot_matching(monkeypatch):
@@ -1683,7 +1967,7 @@ def test_storage_ops_notification_param_filter_uses_shared_snapshot_matching(mon
         query=query,
     )
 
-    assert [bucket.bucket_name for bucket in result] == ["alpha"]
+    assert [bucket.bucket_name for bucket in result.buckets] == ["alpha"]
 
 
 def test_storage_ops_owner_quota_and_usage_use_context_principal_and_resolve_connection_once(client, monkeypatch):

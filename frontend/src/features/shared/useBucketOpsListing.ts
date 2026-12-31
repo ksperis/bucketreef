@@ -11,6 +11,7 @@ import {
   type BucketListingSortBy,
 } from "../../api/bucketListingTransport";
 import { isCancelledError } from "../../utils/apiError";
+import type { StorageOpsListingCoverage } from "../../api/storageOps";
 import type {
   CephAdminBucket,
   PaginatedCephAdminBucketsResponse,
@@ -68,8 +69,13 @@ type UseBucketOpsListingResult = {
   statsAvailable: boolean | null;
   statsScopeId: number | null;
   statsWarning: string | null;
+  listingCoverage: StorageOpsListingCoverage | null;
   setError: Dispatch<SetStateAction<string | null>>;
   refresh: () => void;
+};
+
+type ListingCoverageResponse = PaginatedCephAdminBucketsResponse & {
+  coverage?: StorageOpsListingCoverage | null;
 };
 
 const bucketRowKey = (bucket: CephAdminBucket) => `${bucket.tenant ?? ""}:${bucket.name}`;
@@ -101,6 +107,7 @@ export function useBucketOpsListing({
   const [statsAvailable, setStatsAvailable] = useState<boolean | null>(null);
   const [statsScopeId, setStatsScopeId] = useState<number | null>(null);
   const [statsWarning, setStatsWarning] = useState<string | null>(null);
+  const [listingCoverage, setListingCoverage] = useState<StorageOpsListingCoverage | null>(null);
   const requestSeqRef = useRef(0);
   const requestAbortRef = useRef<AbortController | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -137,6 +144,7 @@ export function useBucketOpsListing({
     setTotal(0);
     setAdvancedProgress(INACTIVE_ADVANCED_PROGRESS);
     setError(null);
+    setListingCoverage(null);
     if (baseRequiresStats) {
       setStatsScopeId(selectedScopeId);
       setStatsAvailable(null);
@@ -188,6 +196,9 @@ export function useBucketOpsListing({
       const baseItems = baseResponse.items;
       setItems(baseItems);
       setTotal(baseResponse.total);
+      setListingCoverage(
+        (baseResponse as ListingCoverageResponse).coverage ?? null,
+      );
       if (baseRequiresStats) {
         setStatsScopeId(selectedScopeId);
         setStatsAvailable(baseResponse.stats_available);
@@ -253,6 +264,7 @@ export function useBucketOpsListing({
       setError(extractError(err));
       setItems([]);
       setTotal(0);
+      setListingCoverage(null);
       setLoading(false);
       setLoadingDetails(false);
       setAdvancedProgress(INACTIVE_ADVANCED_PROGRESS);
@@ -282,6 +294,7 @@ export function useBucketOpsListing({
       requestAbortRef.current = null;
       setItems([]);
       setTotal(0);
+      setListingCoverage(null);
       setLoading(false);
       setLoadingDetails(false);
       setAdvancedProgress(INACTIVE_ADVANCED_PROGRESS);
@@ -310,6 +323,7 @@ export function useBucketOpsListing({
     statsAvailable,
     statsScopeId,
     statsWarning,
+    listingCoverage,
     setError,
     refresh,
   };

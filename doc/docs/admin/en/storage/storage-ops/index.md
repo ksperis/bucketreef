@@ -65,6 +65,12 @@ The dashboard remains a single compact summary of authorized contexts, accounts,
 6. During long bulk actions (copy, preview, apply, and large exports), follow the in-page progress bars to track completion and failures.
 7. Use **Context**, **Kind**, and **Endpoint** columns to distinguish identical bucket names across contexts.
 8. Bucket listings are cached for up to 30 minutes per authorized context. Use **Refresh** in the bucket workbench to flush cached listings and reload the current view.
+9. Every listing carries an inventory coverage report for the authorized
+   contexts it retained. When a context fails to list or cannot be resolved, a
+   warning marks the inventory as partial, the JSON export records the same
+   coverage block, and a legitimately empty result is never confused with a
+   failed context. When usage metrics cannot be fetched for a context, the
+   warning and the affected rows mark those metrics as unavailable.
 
 Row selections are intentionally limited to the current mounted list and are
 not restored from another tab or after a reload. The bulk configuration

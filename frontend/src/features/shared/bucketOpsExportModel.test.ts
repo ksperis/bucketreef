@@ -128,4 +128,38 @@ describe("bucketOpsExportModel", () => {
       ],
     });
   });
+
+  it("records the Storage Ops inventory coverage in the JSON payload", () => {
+    const columns = buildBucketExportColumns({
+      columnIds: [],
+      featureColumns: [],
+      isStorageOps: true,
+      useExplicitBucketName: true,
+    });
+    const inventoryCoverage = {
+      contexts_total: 3,
+      contexts_listed: 2,
+      contexts_failed: 1,
+      contexts_unresolved: 0,
+      contexts_without_stats: 1,
+      complete: false,
+    };
+
+    expect(
+      buildBucketSelectionJsonPayload({
+        bucketNames: ["alpha"],
+        bucketsByName: new Map([["alpha", bucket("alpha")]]),
+        columns,
+        generatedAt: "2026-08-28T00:00:00.000Z",
+        inventoryCoverage,
+        scope: { id: null, name: "Storage Ops" },
+        scopeKey: "scope",
+      }),
+    ).toEqual({
+      generated_at: "2026-08-28T00:00:00.000Z",
+      scope: { id: null, name: "Storage Ops" },
+      inventory_coverage: inventoryCoverage,
+      items: [{ name: "alpha" }],
+    });
+  });
 });

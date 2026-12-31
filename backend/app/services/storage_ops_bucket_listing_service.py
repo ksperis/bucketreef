@@ -6,7 +6,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
 from app.models.bucket_listing import BucketListingRequest
-from app.models.storage_ops import PaginatedStorageOpsBucketsResponse, StorageOpsBucketSummary
+from app.models.storage_ops import (
+    PaginatedStorageOpsBucketsResponse,
+    StorageOpsBucketSummary,
+    StorageOpsListingCoverage,
+)
 from app.services.bucket_ui_tags_service import (
     BucketUiTagsService,
     matches_bucket_ui_tag_filter,
@@ -26,6 +30,7 @@ from app.services.storage_ops_bucket_listing_request import (
     prepare_storage_ops_bucket_listing_request,
 )
 from app.services.storage_ops_context_bucket_listing import (
+    StorageOpsContextListingResult,
     enrich_storage_ops_page_owner_metadata,
     list_storage_ops_context_buckets,
 )
@@ -40,6 +45,11 @@ from app.utils.tagging import TAG_DOMAIN_BUCKET_UI_STORAGE_OPS
 
 
 STORAGE_OPS_CONTEXT_LISTING_MAX_WORKERS = 6
+
+_PARTIAL_BUCKET_STATS_WARNING = (
+    "Bucket usage metrics are unavailable for some authorized contexts; "
+    "affected rows show no usage or quota values."
+)
 
 
 class _StorageOpsBucketListingPipeline:
@@ -85,8 +95,31 @@ class _StorageOpsBucketListingPipeline:
             with_stats=self.request.with_stats,
             sort_by=self.request.sort_by,
         )
-        contexts = self._resolve_contexts(query)
-        results = self._list_contexts(contexts, query)
+        contexts, attempted_contexts = self._resolve_contexts(query)
+        listing_results = self._list_contexts(contexts, query)
+        listed_results = [
+            result for result in listing_results if result.status == "ok"
+        ]
+        failed_contexts = len(listing_results) - len(listed_results)
+        unresolved_contexts = max(attempted_contexts - len(contexts), 0)
+        contexts_without_stats = (
+            sum(1 for result in listed_results if not result.stats_available)
+            if query.needs_stats
+            else 0
+        )
+        coverage = StorageOpsListingCoverage(
+            contexts_total=attempted_contexts,
+            contexts_listed=len(listed_results),
+            contexts_failed=failed_contexts,
+            contexts_unresolved=unresolved_contexts,
+            contexts_without_stats=contexts_without_stats,
+            complete=failed_contexts == 0 and unresolved_contexts == 0,
+        )
+        results = [
+            bucket
+            for result in listed_results
+            for bucket in result.buckets
+        ]
         results = self._apply_ui_tags(results)
         page_items, total, has_next = self._paginate(results)
         page_items = self._enrich_page(page_items, contexts, query)
@@ -96,17 +129,23 @@ class _StorageOpsBucketListingPipeline:
             stage="finalize",
             processed=total,
             total=total,
-            message="Search completed",
+            message=(
+                "Search completed"
+                if coverage.complete
+                else "Search completed with partial coverage"
+            ),
             force=True,
         )
+        degraded_stats = contexts_without_stats > 0
         return PaginatedStorageOpsBucketsResponse(
             items=page_items,
             total=total,
             page=self.request.page,
             page_size=self.request.page_size,
             has_next=has_next,
-            stats_available=True,
-            stats_warning=None,
+            stats_available=not degraded_stats,
+            stats_warning=_PARTIAL_BUCKET_STATS_WARNING if degraded_stats else None,
+            coverage=coverage,
         )
 
     def _apply_ui_tags(
@@ -152,7 +191,7 @@ class _StorageOpsBucketListingPipeline:
     def _resolve_contexts(
         self,
         query: StorageOpsBucketListingRequest,
-    ) -> list[StorageOpsResolvedContext]:
+    ) -> tuple[list[StorageOpsResolvedContext], int]:
         refs = self.load_context_refs()
         self.progress.emit(
             percent=10,
@@ -190,13 +229,13 @@ class _StorageOpsBucketListingPipeline:
             force=True,
         )
         invoke_cancel_check(self.cancel_check)
-        return contexts
+        return contexts, len(refs)
 
     def _list_contexts(
         self,
         contexts: list[StorageOpsResolvedContext],
         query: StorageOpsBucketListingRequest,
-    ) -> list[StorageOpsBucketSummary]:
+    ) -> list[StorageOpsContextListingResult]:
         total = len(contexts)
         self.progress.emit(
             percent=30 if total else 75,
@@ -214,7 +253,7 @@ class _StorageOpsBucketListingPipeline:
         self,
         context: StorageOpsResolvedContext,
         query: StorageOpsBucketListingRequest,
-    ) -> list[StorageOpsBucketSummary]:
+    ) -> StorageOpsContextListingResult:
         return list_storage_ops_context_buckets(
             context=context,
             service=self.service,
@@ -225,12 +264,12 @@ class _StorageOpsBucketListingPipeline:
         self,
         contexts: list[StorageOpsResolvedContext],
         query: StorageOpsBucketListingRequest,
-    ) -> list[StorageOpsBucketSummary]:
-        results: list[StorageOpsBucketSummary] = []
+    ) -> list[StorageOpsContextListingResult]:
+        results: list[StorageOpsContextListingResult] = []
         total = len(contexts)
         for index, context in enumerate(contexts, start=1):
             invoke_cancel_check(self.cancel_check)
-            results.extend(self._list_context_buckets(context, query))
+            results.append(self._list_context_buckets(context, query))
             self._emit_context_listing_progress(index, total)
             invoke_cancel_check(self.cancel_check)
         return results
@@ -239,8 +278,8 @@ class _StorageOpsBucketListingPipeline:
         self,
         contexts: list[StorageOpsResolvedContext],
         query: StorageOpsBucketListingRequest,
-    ) -> list[StorageOpsBucketSummary]:
-        results: list[StorageOpsBucketSummary] = []
+    ) -> list[StorageOpsContextListingResult]:
+        results: list[StorageOpsContextListingResult] = []
         total = len(contexts)
         max_workers = min(STORAGE_OPS_CONTEXT_LISTING_MAX_WORKERS, total)
         with ThreadPoolExecutor(
@@ -253,7 +292,7 @@ class _StorageOpsBucketListingPipeline:
             ]
             for index, future in enumerate(as_completed(futures), start=1):
                 invoke_cancel_check(self.cancel_check)
-                results.extend(future.result())
+                results.append(future.result())
                 self._emit_context_listing_progress(index, total)
                 invoke_cancel_check(self.cancel_check)
         return results

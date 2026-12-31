@@ -3,6 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import type { CephAdminBucket } from "../../api/cephAdminBuckets";
+import type { StorageOpsListingCoverage } from "../../api/storageOps";
 import { escapeCsvCell } from "../../utils/csv";
 import { formatBytes, formatNumber } from "../../utils/format";
 import type { FeatureKey } from "./bucketOpsAdvancedFilterModel";
@@ -223,6 +224,7 @@ export function serializeBucketSelectionCsv(input: BucketSelectionExportInput): 
 
 type BucketSelectionJsonExportInput = BucketSelectionExportInput & {
   generatedAt: string;
+  inventoryCoverage?: StorageOpsListingCoverage | null;
   scope: { id: number | null; name: string | null };
   scopeKey: "endpoint" | "scope";
 };
@@ -232,12 +234,14 @@ export function buildBucketSelectionJsonPayload({
   bucketsByName,
   columns,
   generatedAt,
+  inventoryCoverage,
   scope,
   scopeKey,
 }: BucketSelectionJsonExportInput) {
   return {
     generated_at: generatedAt,
     [scopeKey]: scope,
+    ...(inventoryCoverage ? { inventory_coverage: inventoryCoverage } : {}),
     items: buildBucketExportRows({ bucketNames, bucketsByName, columns }).map((values) =>
       Object.fromEntries(columns.map((column, index) => [column.id, values[index] ?? "-"])),
     ),

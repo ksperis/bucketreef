@@ -112,6 +112,7 @@ export function useBucketOpsScopedListing({
     statsAvailable,
     statsScopeId,
     statsWarning,
+    listingCoverage,
     setError,
     refresh: refreshBuckets,
   } = useBucketOpsListing({
@@ -187,6 +188,7 @@ export function useBucketOpsScopedListing({
     statsAvailable,
     statsScopeId,
     statsWarning,
+    listingCoverage,
     setError,
     refreshBuckets,
     ...selection,

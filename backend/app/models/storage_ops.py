@@ -20,10 +20,22 @@ class StorageOpsBucketSummary(BucketListingSummary):
     bucket_identity: Optional[str] = None
 
 
+class StorageOpsListingCoverage(ApiModel):
+    """Aggregate listing outcome across the authorized contexts of one request."""
+
+    contexts_total: int
+    contexts_listed: int
+    contexts_failed: int
+    contexts_unresolved: int
+    contexts_without_stats: int
+    complete: bool
+
+
 class PaginatedStorageOpsBucketsResponse(PaginatedResponse):
     items: list[StorageOpsBucketSummary]
     stats_available: bool
     stats_warning: Optional[str]
+    coverage: StorageOpsListingCoverage
 
 
 class StorageOpsBucketListingCacheRefreshResponse(ApiModel):
