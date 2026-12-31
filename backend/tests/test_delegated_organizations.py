@@ -28,6 +28,7 @@ from app.services.audit_service import AuditService
 from app.services.effective_access_service import EffectiveAccessService
 from app.services.organization_allocation_alert_service import OrganizationAllocationAlertService
 from app.services.organization_delegation_service import OrganizationDelegationService
+from app.services.organization_reporting_service import OrganizationReportingService
 from app.services.storage_allocation_ledger import allocation_budget, finish_allocation_operation
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
@@ -784,6 +785,171 @@ def test_report_and_csv_keep_quantities_exact_beyond_float_precision(client, db_
     assert csv.status_code == 200
     # The CSV export keeps the exact integer quantities written by the ledger.
     assert "9223372036854775807" in csv.text and "9007199254740993" in csv.text
+
+
+def test_report_usage_states_track_batched_latest_samples(db_session, orgs, monkeypatch):
+    a, _b, _c, alloc_a, _alloc_b, account_a, _account_b, rgw_user, delegate, provider, *_ = orgs
+    now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.services.organization_reporting_service.utcnow", lambda: now)
+    joined = now - timedelta(days=4)
+    main_endpoint = db_session.get(StorageEndpoint, alloc_a.storage_endpoint_id)
+    _record_onboarding(db_session, alloc_a, account_a, provider, joined)
+    _record_onboarding(db_session, alloc_a, rgw_user, provider, joined)
+
+    def allocation_with_account(name, serial):
+        endpoint = StorageEndpoint(name=name, endpoint_url=f"https://{name.lower().replace(' ', '-')}.example.test")
+        db_session.add(endpoint)
+        db_session.flush()
+        allocation = StorageAllocation(
+            organization_id=a.id, storage_endpoint_id=endpoint.id, capacity_bytes=100,
+            scope_kind="zone", scope_key=name,
+        )
+        db_session.add(allocation)
+        db_session.flush()
+        account = S3Account(
+            name=f"State {name}", rgw_account_id=f"RGW{serial:017d}", rgw_user_uid=f"root-state-{serial}",
+            storage_endpoint_id=endpoint.id, storage_allocation_id=allocation.id, allocated_quota_bytes=10,
+        )
+        db_session.add(account)
+        db_session.flush()
+        return endpoint, allocation, account
+
+    def sample(at, used_bytes, endpoint, *, account=None, user=None):
+        subject = {"s3_account_id": account.id} if account is not None else {"s3_user_id": user.id}
+        db_session.add(QuotaUsageHourly(
+            hour_ts=at.replace(minute=0), collected_at=at, used_bytes=used_bytes,
+            storage_endpoint_id=endpoint.id, **subject,
+        ))
+
+    fresh_endpoint, fresh_allocation, fresh_account = allocation_with_account("Fresh zone", 101)
+    _record_onboarding(db_session, fresh_allocation, fresh_account, provider, joined)
+    sample(now - timedelta(minutes=30), 40, fresh_endpoint, account=fresh_account)
+
+    missing_endpoint, missing_allocation, missing_account = allocation_with_account("Missing zone", 102)
+    _record_onboarding(db_session, missing_allocation, missing_account, provider, joined)
+
+    empty_endpoint = StorageEndpoint(name="Empty zone", endpoint_url="https://empty-zone.example.test")
+    db_session.add(empty_endpoint)
+    db_session.flush()
+    empty_allocation = StorageAllocation(
+        organization_id=a.id, storage_endpoint_id=empty_endpoint.id, capacity_bytes=100,
+        scope_kind="zone", scope_key="Empty zone",
+    )
+    db_session.add(empty_allocation)
+
+    # The fixture allocation keeps one fresh and one stale sample; the new
+    # allocations add fresh, missing and empty observations.
+    sample(now - timedelta(hours=1), 10, main_endpoint, account=account_a)
+    sample(now - timedelta(hours=3), 20, main_endpoint, user=rgw_user)
+    db_session.commit()
+    settings = load_app_settings_for_db(db_session)
+    settings.general.usage_history_enabled = True
+    settings.general.cost_enabled = False
+    save_app_settings_for_db(db_session, settings)
+
+    summaries = OrganizationDelegationService(db_session, delegate.id).allocation_summaries(a.id, None)
+    report = OrganizationReportingService(db_session).report(a.id, summaries, "2026-12")
+    assert {row.allocation_id: row.usage.state for row in report.allocations} == {
+        alloc_a.id: "stale", fresh_allocation.id: "fresh",
+        missing_allocation.id: "missing", empty_allocation.id: "empty",
+    }
+    used = {row.allocation_id: row.usage.used_bytes for row in report.allocations}
+    assert used[alloc_a.id] == 30 and used[fresh_allocation.id] == 40
+    assert used[missing_allocation.id] is None and used[empty_allocation.id] is None
+    # The organization rollup merges the per-allocation samples.
+    assert report.usage.state == "partial"
+    assert (report.usage.observed_resources, report.usage.total_resources) == (3, 4)
+    assert report.usage.used_bytes == 70
+
+
+def test_report_query_counts_stay_bounded_as_resource_inventory_grows(db_session, orgs, monkeypatch):
+    a, _b, _c, alloc_a, _alloc_b, account_a, _account_b, rgw_user, delegate, provider, *_ = orgs
+    now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.services.organization_reporting_service.utcnow", lambda: now)
+    joined = now - timedelta(days=4)
+    endpoint_id = alloc_a.storage_endpoint_id
+    _record_onboarding(db_session, alloc_a, account_a, provider, joined)
+    _record_onboarding(db_session, alloc_a, rgw_user, provider, joined)
+    db_session.add(CostModel(
+        currency="EUR", storage_gb_month_price=31, ingress_gb_price=1, egress_gb_price=2,
+        requests_per_1000_price=0,
+    ))
+    db_session.commit()
+    settings = load_app_settings_for_db(db_session)
+    settings.general.usage_history_enabled = settings.general.cost_enabled = True
+    save_app_settings_for_db(db_session, settings)
+
+    service = OrganizationDelegationService(db_session, delegate.id)
+    statements: list[str] = []
+
+    def capture_selects(_conn, _cursor, statement, *_args):
+        if statement.startswith("SELECT"):
+            statements.append(statement)
+
+    def report():
+        summaries = service.allocation_summaries(a.id, None)
+        return OrganizationReportingService(db_session).report(a.id, summaries, "2026-12")
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", capture_selects)
+    try:
+        before = report()
+        before_count = len(statements)
+        statements.clear()
+
+        # Grow the same allocation: forty more onboarded resources plus usage
+        # and daily-cost telemetry for a few of them.
+        bulk = []
+        for index in range(20):
+            bulk.append(S3Account(
+                name=f"Bulk account {index}", rgw_account_id=f"RGW{200 + index:017d}",
+                rgw_user_uid=f"root-bulk-{index}", storage_endpoint_id=endpoint_id,
+                storage_allocation_id=alloc_a.id, allocated_quota_bytes=10,
+            ))
+            bulk.append(S3User(
+                name=f"Bulk user {index}", rgw_user_uid=f"bulk-user-{index}", storage_endpoint_id=endpoint_id,
+                storage_allocation_id=alloc_a.id, allocated_quota_bytes=10,
+                rgw_access_key=f"bulk-key-{index}", rgw_secret_key="test-secret",
+            ))
+        db_session.add_all(bulk)
+        db_session.flush()
+        for resource in bulk:
+            _record_onboarding(db_session, alloc_a, resource, provider, joined)
+        bulk_accounts = bulk[::2]
+        bulk_users = bulk[1::2]
+        db_session.add_all([
+            QuotaUsageHourly(
+                hour_ts=now.replace(minute=0), collected_at=now - timedelta(hours=1), used_bytes=5,
+                storage_endpoint_id=endpoint_id, s3_account_id=bulk_accounts[0].id,
+            ),
+            QuotaUsageHourly(
+                hour_ts=now.replace(minute=0), collected_at=now - timedelta(hours=3), used_bytes=7,
+                storage_endpoint_id=endpoint_id, s3_user_id=bulk_users[0].id,
+            ),
+            CostStorageDaily(
+                day=now.date() - timedelta(days=1), total_bytes=1024**3,
+                storage_endpoint_id=endpoint_id, s3_account_id=bulk_accounts[1].id,
+            ),
+        ])
+        db_session.commit()
+        # The growth itself refreshes expired ORM instances; only the measured
+        # report call belongs to the query budget.
+        statements.clear()
+
+        after = report()
+        after_count = len(statements)
+    finally:
+        event.remove(bind, "before_cursor_execute", capture_selects)
+
+    # One onboarding read, one usage read and one read per cost series per
+    # allocation: the query count does not grow with the resource inventory.
+    assert after_count == before_count
+    assert before.allocations[0].usage.state == "missing"
+    row = after.allocations[0]
+    assert row.usage.total_resources == 42 and row.usage.observed_resources == 2
+    assert row.usage.used_bytes == 12
+    assert row.cost_expected_resource_days == 42 * 3
+    assert row.cost_storage_resource_days == 1
 
 
 def test_scoped_alerts_and_audit_follow_effective_delegation(client, db_session, orgs):

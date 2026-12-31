@@ -3,22 +3,25 @@
 """Read collected observations and estimates for verified allocation members."""
 import csv
 import io
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.db import QuotaUsageHourly, StorageAllocationOperation
+from app.db import CostStorageDaily, CostUsageDaily, QuotaUsageHourly, StorageAllocationOperation
 from app.models.cost import CostBreakdown
 from app.models.organization import OrganizationResource, StorageAllocationSummary
 from app.models.organization_reporting import OrganizationAllocationReport, OrganizationReport, OrganizationUsageSummary
 from app.services.app_settings_service import load_app_settings_for_db
-from app.services.cost_calculations import CostPeriod, CostTotals, bytes_to_gb, compute_cost, parse_cost_month
+from app.services.cost_calculations import CostPeriod, CostTotals, EffectiveCostModel, bytes_to_gb, compute_cost, parse_cost_month
 from app.services.cost_query_service import CostQueryService
 from app.utils.time import utcnow
 
 
 _FRESH_FOR = timedelta(hours=2)
+_OnboardingKey = tuple[int, str, int, str, str]
+_SubjectKey = tuple[str, int]
 
 
 def _usage_summary(samples: list[QuotaUsageHourly], resource_count: int, now: datetime) -> OrganizationUsageSummary:
@@ -59,51 +62,139 @@ class OrganizationReportingService:
         self.db = db
         self.cost = CostQueryService(db)
 
-    def _onboarded(self, allocation: StorageAllocationSummary) -> dict[tuple[str, int, str, str], datetime]:
+    @staticmethod
+    def _subject_keys(row, account_ids: set[int], user_ids: set[int]) -> list[_SubjectKey]:
+        """Map a telemetry row to the subject resources it belongs to.
+
+        The quota tables enforce exactly one subject column; the cost tables
+        rely on the collector. Mapping each column independently keeps the
+        batched reads equivalent to the per-subject queries either way.
+        """
+        keys = []
+        if row.s3_account_id is not None and row.s3_account_id in account_ids:
+            keys.append(("account", row.s3_account_id))
+        if row.s3_user_id is not None and row.s3_user_id in user_ids:
+            keys.append(("s3_user", row.s3_user_id))
+        return keys
+
+    def _onboarding(self, allocations: list[StorageAllocationSummary]) -> dict[_OnboardingKey, datetime]:
+        """First confirmed onboarding per resource, in one query for the whole scope."""
+        if not allocations:
+            return {}
         rows = self.db.scalars(select(StorageAllocationOperation).where(
-            StorageAllocationOperation.allocation_id == allocation.id,
+            StorageAllocationOperation.allocation_id.in_([allocation.id for allocation in allocations]),
             StorageAllocationOperation.state == "confirmed",
             StorageAllocationOperation.action.in_(("attach", "provision")),
             StorageAllocationOperation.resource_id.is_not(None),
         ).order_by(StorageAllocationOperation.updated_at, StorageAllocationOperation.id))
         first = {}
         for row in rows:
-            first.setdefault((row.resource_kind, row.resource_id, row.rgw_identifier, row.rgw_tenant), row.updated_at)
+            key = (row.allocation_id, row.resource_kind, row.resource_id, row.rgw_identifier, row.rgw_tenant)
+            first.setdefault(key, row.updated_at)
         return first
 
+    @staticmethod
+    def _allocation_onboarding(
+        allocation: StorageAllocationSummary, onboarding: dict[_OnboardingKey, datetime],
+    ) -> dict[_SubjectKey, datetime]:
+        joined = {}
+        for resource in allocation.resources:
+            key = (allocation.id, resource.kind, resource.id, resource.rgw_identifier, resource.rgw_tenant)
+            if key in onboarding:
+                joined[(resource.kind, resource.id)] = onboarding[key]
+        return joined
+
     def _latest_usage(
-        self, allocation: StorageAllocationSummary, resource: OrganizationResource, since: datetime, now: datetime,
-    ) -> QuotaUsageHourly | None:
-        subject_column = QuotaUsageHourly.s3_account_id if resource.kind == "account" else QuotaUsageHourly.s3_user_id
-        return self.db.scalar(select(QuotaUsageHourly).where(
+        self, allocation: StorageAllocationSummary, onboarded: dict[_SubjectKey, datetime], now: datetime,
+    ) -> list[QuotaUsageHourly]:
+        """Latest sample per onboarded resource of one allocation, in one query."""
+        if not onboarded:
+            return []
+        account_ids = {subject_id for kind, subject_id in onboarded if kind == "account"}
+        user_ids = {subject_id for kind, subject_id in onboarded if kind == "s3_user"}
+        conditions = []
+        if account_ids:
+            conditions.append(QuotaUsageHourly.s3_account_id.in_(sorted(account_ids)))
+        if user_ids:
+            conditions.append(QuotaUsageHourly.s3_user_id.in_(sorted(user_ids)))
+        rows = self.db.scalars(select(QuotaUsageHourly).where(
             QuotaUsageHourly.storage_endpoint_id == allocation.storage_endpoint_id,
-            subject_column == resource.id,
-            QuotaUsageHourly.collected_at >= since,
+            or_(*conditions),
+            QuotaUsageHourly.collected_at >= min(onboarded.values()),
             QuotaUsageHourly.collected_at <= now,
             QuotaUsageHourly.used_bytes >= 0,
-        ).order_by(QuotaUsageHourly.collected_at.desc(), QuotaUsageHourly.id.desc()).limit(1))
+        ))
+        latest: dict[_SubjectKey, QuotaUsageHourly] = {}
+        for row in rows:
+            for key in self._subject_keys(row, account_ids, user_ids):
+                # The batched window starts at the earliest onboarding; each
+                # resource keeps only the samples collected after its own.
+                if row.collected_at < onboarded[key]:
+                    continue
+                best = latest.get(key)
+                if best is None or (row.collected_at, row.id) > (best.collected_at, best.id):
+                    latest[key] = row
+        return list(latest.values())
+
+    def _daily_rows_by_subject(
+        self, model, endpoint_id: int, period: CostPeriod, end: date,
+        queryable: list[tuple[OrganizationResource, CostPeriod]],
+        account_ids: set[int], user_ids: set[int],
+    ) -> dict[_SubjectKey, list]:
+        """Daily cost rows of every queryable subject, in one query for one model."""
+        conditions = []
+        if account_ids:
+            conditions.append(model.s3_account_id.in_(sorted(account_ids)))
+        if user_ids:
+            conditions.append(model.s3_user_id.in_(sorted(user_ids)))
+        covered = {(resource.kind, resource.id): window for resource, window in queryable}
+        rows = self.db.scalars(select(model).where(
+            model.storage_endpoint_id == endpoint_id,
+            model.day >= period.start,
+            model.day < end,
+            or_(*conditions),
+        ))
+        by_subject = defaultdict(list)
+        for row in rows:
+            for key in self._subject_keys(row, account_ids, user_ids):
+                # The batched window starts at the beginning of the month; each
+                # resource keeps only the days covered since its onboarding.
+                if row.day >= covered[key].start:
+                    by_subject[key].append(row)
+        return by_subject
 
     def _allocation_cost(
-        self, allocation: StorageAllocationSummary, onboarded: dict, period: CostPeriod, today: date,
+        self, allocation: StorageAllocationSummary, onboarded: dict[_SubjectKey, datetime],
+        period: CostPeriod, today: date, model: EffectiveCostModel | None,
     ) -> tuple[CostBreakdown | None, int, int, int]:
-        model = self.cost.resolve_model(allocation.storage_endpoint_id)
         if model is None:
             return None, 0, 0, 0
-        storage_days = traffic_days = expected_days = 0
-        byte_days = bytes_in = bytes_out = operations = 0
+        queryable = []
+        expected_days = 0
         end = min(period.end, today)
         for resource in allocation.resources:
-            joined = onboarded.get((resource.kind, resource.id, resource.rgw_identifier, resource.rgw_tenant))
+            joined = onboarded.get((resource.kind, resource.id))
             start = max(period.start, joined.date() + timedelta(days=1)) if joined else period.start
             expected_days += max(0, (end - start).days)
             if joined is None or end <= start:
                 continue
-            covered_period = CostPeriod(period.month, start, end, period.days_in_month)
-            scope = (covered_period, allocation.storage_endpoint_id, resource.kind, resource.id)
-            for row in _latest_daily(self.cost.storage_rows_for_subject(*scope)):
+            queryable.append((resource, CostPeriod(period.month, start, end, period.days_in_month)))
+        if not queryable:
+            return None, 0, 0, expected_days
+        account_ids = {resource.id for resource, _ in queryable if resource.kind == "account"}
+        user_ids = {resource.id for resource, _ in queryable if resource.kind == "s3_user"}
+        storage_days = traffic_days = 0
+        byte_days = bytes_in = bytes_out = operations = 0
+        for rows in self._daily_rows_by_subject(
+            CostStorageDaily, allocation.storage_endpoint_id, period, end, queryable, account_ids, user_ids,
+        ).values():
+            for row in _latest_daily(rows):
                 storage_days += 1
                 byte_days += row.total_bytes
-            for row in _latest_daily(self.cost.usage_rows_for_subject(*scope)):
+        for rows in self._daily_rows_by_subject(
+            CostUsageDaily, allocation.storage_endpoint_id, period, end, queryable, account_ids, user_ids,
+        ).values():
+            for row in _latest_daily(rows):
                 traffic_days += 1
                 bytes_in += row.bytes_in
                 bytes_out += row.bytes_out
@@ -124,21 +215,24 @@ class OrganizationReportingService:
         now = utcnow()
         period = parse_cost_month(month or now.strftime("%Y-%m"))
         settings = load_app_settings_for_db(self.db).general
+        # The whole scope is read in bounded batches: one onboarding query, and
+        # per allocation at most one usage query plus two cost queries.
+        onboarding = self._onboarding(allocations)
+        models: dict[int | None, EffectiveCostModel | None] = {}
         results = []
         all_samples = []
         for allocation in allocations:
-            onboarded = self._onboarded(allocation)
+            onboarded = self._allocation_onboarding(allocation, onboarding)
             samples = []
             if settings.usage_history_enabled:
-                for resource in allocation.resources:
-                    joined = onboarded.get((resource.kind, resource.id, resource.rgw_identifier, resource.rgw_tenant))
-                    if joined is not None:
-                        sample = self._latest_usage(allocation, resource, joined, now)
-                        if sample is not None:
-                            samples.append(sample)
+                samples = self._latest_usage(allocation, onboarded, now)
             all_samples.extend(samples)
-            cost, storage_days, traffic_days, expected_days = (
-                self._allocation_cost(allocation, onboarded, period, now.date()) if settings.cost_enabled else (None, 0, 0, 0)
+            if allocation.storage_endpoint_id not in models:
+                models[allocation.storage_endpoint_id] = (
+                    self.cost.resolve_model(allocation.storage_endpoint_id) if settings.cost_enabled else None
+                )
+            cost, storage_days, traffic_days, expected_days = self._allocation_cost(
+                allocation, onboarded, period, now.date(), models[allocation.storage_endpoint_id],
             )
             results.append(OrganizationAllocationReport(
                 allocation_id=allocation.id, endpoint_name=allocation.storage_endpoint_name,
