@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreateUserPayload,
   type AdminUserSortBy,
@@ -655,7 +655,7 @@ export default function UsersPage() {
           ...adminUserPasswordlessCreatePayload(payload), language: locale,
         }));
         closeCreateModal();
-        startEdit(invited);
+        startEdit(invited, "authentication");
         await fetchUsers();
         return;
       }
@@ -688,7 +688,7 @@ export default function UsersPage() {
     }
   };
 
-  const startEdit = (user: User) => {
+  const startEdit = (user: User, initialTab: UserModalTab = "general") => {
     if (!currentIsSuperAdmin && isAdminLikeRole(user.role)) {
       setActionError(text("standardUsersOnly"));
       return;
@@ -730,7 +730,7 @@ export default function UsersPage() {
         accountAccessChoice: {},
       })
     );
-    setEditModalTab("general");
+    setEditModalTab(initialTab);
     setEditRoleHelpOpen(false);
     setActionError(null);
     setActionMessage(null);
@@ -1086,14 +1086,6 @@ export default function UsersPage() {
               {actionMessage}
             </PageBanner>
           )}
-          {editingUser.invitation && (
-            <UserInvitationPanel
-              key={editingUser.id}
-              invitation={editingUser.invitation}
-              busy={busyId === editingUser.id || avatarBusy || authenticationBusy || editDirty}
-              onChange={(action) => handleInvitationAction(editingUser, action)}
-            />
-          )}
           <SettingsForm label={text("editUiUser")} busy={busyId === editingUser.id || avatarBusy} onSubmit={submitEdit}
             onCancel={editCloseGuard.requestClose} submitLabel={text("save")} busyLabel={text("saving")}
             actions={editModalTab === "authentication" ? (
@@ -1141,13 +1133,22 @@ export default function UsersPage() {
             )}
 
             {editModalTab === "authentication" && (
-              <UserAuthenticationPanel
-                key={editingUser.id}
-                userId={editingUser.id}
-                onBusyChange={setAuthenticationBusy}
-                onDirtyChange={setAuthenticationDirty}
-                canMutate={currentUserId === null || currentUserId !== editingUser.id}
-              />
+              <Fragment key={editingUser.id}>
+                {editingUser.invitation && (
+                  <UserInvitationPanel
+                    invitation={editingUser.invitation}
+                    busy={busyId === editingUser.id || avatarBusy || authenticationBusy || editDirty}
+                    onChange={(action) => handleInvitationAction(editingUser, action)}
+                    presentation="compact"
+                  />
+                )}
+                <UserAuthenticationPanel
+                  userId={editingUser.id}
+                  onBusyChange={setAuthenticationBusy}
+                  onDirtyChange={setAuthenticationDirty}
+                  canMutate={currentUserId === null || currentUserId !== editingUser.id}
+                />
+              </Fragment>
             )}
 
             {editModalTab === "access" && (
