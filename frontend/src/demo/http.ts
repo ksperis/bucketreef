@@ -19,6 +19,17 @@ export function requireRgwUserManagerAccess(link: unknown): boolean {
   }
   return link.manager_access;
 }
+export function validateFeatureOverrideKeys(
+  patch: unknown,
+  allowedKeys: readonly string[],
+): void {
+  if (patch === undefined || patch === null) return;
+  for (const key of Object.keys(patch as Record<string, unknown>)) {
+    if (!allowedKeys.includes(key)) {
+      throw new DemoError(422, `Unsupported feature override "${key}"`);
+    }
+  }
+}
 export function json(value: unknown, status = 200, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-BucketReef-Demo": "local", ...headers } });
 }

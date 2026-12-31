@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Laurent Barbe. Licensed under the Apache License, Version 2.0. */
-import type { AccountFeatureOverrides, UserFeatureOverrides } from "../../api/featureOverrides";
+import type { AccountFeatureOverrides, ProjectFeatureKey, UserFeatureOverrides } from "../../api/featureOverrides";
 import FeatureOverrideField from "../../components/settings/FeatureOverrideField";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import { SettingsSection } from "../../components/settings/SettingsLayout";
@@ -8,7 +8,7 @@ import { useAdminI18n } from "./adminI18n";
 
 type ManagerFeatureOverrideValue = boolean | null;
 
-type CommonManagerFeatureKey = Exclude<keyof AccountFeatureOverrides, "bucket_usage_stats" | "bucket_usage_stats_collection">;
+type CommonManagerFeatureKey = Exclude<keyof AccountFeatureOverrides, ProjectFeatureKey>;
 type UserManagerFeatureKey = CommonManagerFeatureKey | "ceph_s3_user_keys";
 
 type AdminManagerFeatureOverridesProps =

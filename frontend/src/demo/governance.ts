@@ -1,11 +1,11 @@
 import type { ConnectionAccessGrant } from "../api/accountAccess";
 import type { S3Account } from "../api/accounts";
 import type { AccountFeatureOverrides, ConnectionFeatureOverrides } from "../api/featureOverrides";
-import { mergeFeatureOverrides } from "../api/featureOverrides";
+import { accountFeatureKeys, connectionFeatureKeys, mergeFeatureOverrides } from "../api/featureOverrides";
 import type { StorageEndpoint } from "../api/storageEndpoints";
 import type { NativeS3Access } from "../api/nativeS3Access";
 import { bucketView, createDemoGroup, createDemoUser, demoConnectionUser, demoGroupUser, emptyIam, personaIds, refreshConnectionDetails, settings, tools, type DemoConnection, type DemoGroup, type DemoState, type DemoUser } from "./state";
-import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, requireRgwUserManagerAccess, safeFields, textField, type DemoRequest } from "./http";
+import { demoBrowserAccountMode, demoBrowserS3UserMode, DemoError, done, json, page, required, requireRgwUserManagerAccess, safeFields, textField, validateFeatureOverrideKeys, type DemoRequest } from "./http";
 import { demoGroupView, demoUserSummary, demoUserView } from "./userProjection";
 
 function synchronizeLinks(c: DemoRequest, source: "users" | "accounts" | "groups") {
@@ -186,6 +186,7 @@ export function governance(c: DemoRequest): Response | undefined {
     }
     if ((creatingAccount || method === "PATCH") && account) {
       const { feature_overrides, ...accountFields } = body;
+      validateFeatureOverrideKeys(feature_overrides, accountFeatureKeys);
       Object.assign(account, accountFields, {
         feature_overrides: mergeFeatureOverrides(
           account.feature_overrides,
@@ -293,6 +294,7 @@ export function governance(c: DemoRequest): Response | undefined {
     }
     if (method === "PATCH" && connection) {
       const { feature_overrides, ...connectionFields } = body;
+      validateFeatureOverrideKeys(feature_overrides, connectionFeatureKeys);
       Object.assign(connection, connectionFields, {
         feature_overrides: mergeFeatureOverrides(
           connection.feature_overrides,

@@ -25,6 +25,7 @@ import {
   updateAdminS3Connection,
   validateAdminS3ConnectionCredentials,
 } from "../../api/s3ConnectionsAdmin";
+import { connectionFeatureDraft } from "../../api/featureOverrides";
 import { listStorageEndpoints } from "../../api/storageEndpoints";
 import { extractApiError } from "../../utils/apiError";
 import { type TextMatchMode } from "../../utils/textMatch";
@@ -166,7 +167,7 @@ export default function S3ConnectionsPage() {
     region: "",
     force_path_style: false,
     verify_tls: true,
-    feature_overrides: { activity_history: null },
+    feature_overrides: connectionFeatureDraft(),
   });
   const [editCredentials, setEditCredentials] = useState({
     access_key_id: "",
@@ -480,7 +481,7 @@ export default function S3ConnectionsPage() {
       region: conn.region || "",
       force_path_style: conn.force_path_style,
       verify_tls: conn.verify_tls,
-      feature_overrides: { activity_history: conn.feature_overrides.activity_history ?? null },
+      feature_overrides: connectionFeatureDraft(conn.feature_overrides),
     };
     const nextLinkedUserIds = normalizeS3ConnectionLinkedIds(conn.user_details.filter((user) => user.manager_access).map((user) => user.id));
     const nextLinkedGroupIds = normalizeS3ConnectionLinkedIds(conn.group_details.filter((group) => group.manager_access).map((group) => group.id));

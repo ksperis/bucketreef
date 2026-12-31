@@ -5,10 +5,10 @@
 import type { S3UserAccessKey } from "../api/s3Users";
 import type { S3UserAccessGrant } from "../api/accountAccess";
 import type { UserFeatureOverrides } from "../api/featureOverrides";
-import { mergeFeatureOverrides } from "../api/featureOverrides";
+import { mergeFeatureOverrides, userFeatureKeys } from "../api/featureOverrides";
 import type { TagColorKey, TagDefinitionSummary, TagScope } from "../api/tags";
 import type { DemoS3User } from "./state";
-import { DemoError, done, json, required, requireRgwUserManagerAccess, type DemoRequest } from "./http";
+import { DemoError, done, json, required, requireRgwUserManagerAccess, validateFeatureOverrideKeys, type DemoRequest } from "./http";
 import { demoS3UserView } from "./s3Users";
 
 const editableFields = [
@@ -105,6 +105,7 @@ function updateUser(c: DemoRequest, user: DemoS3User): Response {
     if (field in c.body) Object.assign(user, { [field]: c.body[field] });
   }
   if ("feature_overrides" in c.body) {
+    validateFeatureOverrideKeys(c.body.feature_overrides, userFeatureKeys);
     user.feature_overrides = mergeFeatureOverrides(
       user.feature_overrides,
       c.body.feature_overrides as UserFeatureOverrides | undefined,

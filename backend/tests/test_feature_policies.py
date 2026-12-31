@@ -17,6 +17,7 @@ from app.services.portal_service import PortalService
 from app.services.feature_policy_service import (
     ACCOUNT_RESOURCE_KIND,
     CONNECTION_RESOURCE_KIND,
+    MANAGER_FEATURE_GROUP,
     RESOURCE_FEATURES,
     USER_RESOURCE_KIND,
     apply_resource_feature_overrides,
@@ -547,3 +548,80 @@ def test_resource_feature_registry_matches_api_feature_key_literals():
             assert kind in literal_keys, feature.key
             registry_keys[kind].add(feature.key)
     assert registry_keys == literal_keys
+
+
+def _frontend_feature_override_source() -> str:
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "frontend"
+        / "src"
+        / "api"
+        / "featureOverrides.ts"
+    )
+    return path.read_text(encoding="utf-8")
+
+
+def _const_tuple_keys(source: str, name: str) -> set[str]:
+    import re
+
+    match = re.search(rf"{name} = \[(.*?)\] as const", source, re.DOTALL)
+    assert match is not None, f"{name} tuple not found in the frontend mirror"
+    return set(re.findall(r'"(\w+)"', match.group(1)))
+
+
+def test_frontend_feature_override_key_lists_match_api_key_literals():
+    """The bundled frontend mirrors the per-resource-type key sets it posts."""
+    import re
+    from typing import get_args
+
+    from app.models.managed_resource_features import (
+        AccountFeatureKey,
+        ConnectionFeatureKey,
+        UserFeatureKey,
+    )
+
+    frontend = _frontend_feature_override_source()
+    match = re.search(
+        r"const accountFeatureDefaults = \{(.*?)\};", frontend, re.DOTALL
+    )
+    assert match is not None, "accountFeatureDefaults not found in the frontend mirror"
+    account_keys = set(re.findall(r"^\s*(\w+):", match.group(1), re.MULTILINE))
+    assert account_keys == set(get_args(AccountFeatureKey))
+
+    user_keys = account_keys | _const_tuple_keys(frontend, "userOnlyFeatureKeys")
+    assert user_keys == set(get_args(UserFeatureKey))
+
+    connection_keys = _const_tuple_keys(frontend, "connectionFeatureKeys")
+    assert connection_keys == set(get_args(ConnectionFeatureKey))
+
+
+def test_frontend_native_payload_split_matches_policy_groups():
+    """Native payloads always carry the non-manager policy-group features."""
+    frontend = _frontend_feature_override_source()
+    project_keys = _const_tuple_keys(frontend, "projectFeatureKeys")
+    registry_keys = {
+        feature.key
+        for feature in RESOURCE_FEATURES
+        if feature.policy_group != MANAGER_FEATURE_GROUP
+        and ACCOUNT_RESOURCE_KIND in feature.resource_kinds
+    }
+    assert project_keys == registry_keys
+
+
+def test_feature_override_payloads_reject_keys_outside_the_resource_type():
+    from pydantic import ValidationError
+
+    from app.models.s3_connection_admin import S3ConnectionAdminUpdate
+
+    with pytest.raises(ValidationError):
+        S3AccountUpdate(feature_overrides={"ceph_s3_user_keys": True})
+    with pytest.raises(ValidationError):
+        S3ConnectionAdminUpdate(feature_overrides={"bucket_quota_management": True})
+    assert S3UserUpdate(
+        feature_overrides={"ceph_s3_user_keys": None}
+    ).feature_overrides == {"ceph_s3_user_keys": None}
+    assert S3ConnectionAdminUpdate(
+        feature_overrides={"activity_history": False}
+    ).feature_overrides == {"activity_history": False}

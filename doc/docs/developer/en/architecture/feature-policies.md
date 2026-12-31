@@ -14,6 +14,11 @@ Update payloads merge per key: absent keys are unchanged, `null` entries
 restore inheritance, booleans are explicit choices. The `ResourceFeature`
 registry in `app/services/feature_policy_service.py` is the single mapping
 between feature keys, policy groups, resource kinds and policy attributes.
+The bundled frontend mirrors the per-resource key sets in
+`src/api/featureOverrides.ts` and derives its form drafts and native payloads
+from the same definitions; backend tests check the mirror against the API key
+literals and the policy-group split, and the demo request handlers reject keys
+outside a resource type with the same semantics.
 Portal retains its single Account JSON override and delegation model.
 New activations under a platform prohibition are rejected; unchanged historical
 activations can be retained while their effective value stays disabled.
