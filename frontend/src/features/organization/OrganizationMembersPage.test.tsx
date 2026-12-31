@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   organization: null as DelegatedOrganization | null,
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
+  listDelegatedOrganizationMembers: vi.fn(),
+  getDelegatedOrganizationMember: vi.fn(),
   listOrganizationMemberGrants: vi.fn(),
   clientPost: vi.fn(),
   cancelStepUp: false,
@@ -23,12 +25,14 @@ vi.mock("../../api/organizations", () => ({
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
+  listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
+  getDelegatedOrganizationMember: mocks.getDelegatedOrganizationMember,
   listOrganizationMemberGrants: mocks.listOrganizationMemberGrants,
 }));
 
 vi.mock("../../api/client", () => ({
   default: { post: mocks.clientPost },
-  isApiError: () => false,
+  isApiError: (error: unknown) => Boolean((error as { response?: { status?: number } })?.response),
 }));
 
 vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
@@ -70,6 +74,41 @@ function summary(id: number, name: string): OrganizationSummary {
   return { id, name, description: null, is_active: true };
 }
 
+/** The members inventory lives server side; the test stands in for the route. */
+let inventoryMembers: OrganizationMember[] = [];
+let singleMember: OrganizationMember | null = null;
+
+function membersResponse(params?: Record<string, unknown>) {
+  const page = Number(params?.page ?? 1);
+  const pageSize = Number(params?.page_size ?? 25);
+  const search = String(params?.search ?? "").trim().toLowerCase();
+  const descending = params?.sort_dir === "desc";
+  const rows = search
+    ? inventoryMembers.filter((row) =>
+        [row.name, row.full_name ?? "", row.email].some((value) => value.toLowerCase().includes(search)))
+    : [...inventoryMembers];
+  rows.sort((left, right) => {
+    const compare = params?.sort_by === "name"
+      ? left.name.localeCompare(right.name)
+      : left.email.localeCompare(right.email);
+    return (descending ? -compare : compare) || left.id - right.id;
+  });
+  const start = (page - 1) * pageSize;
+  const items = rows.slice(start, start + pageSize);
+  return {
+    items, total: rows.length, page, page_size: pageSize,
+    has_next: start + items.length < rows.length,
+  };
+}
+
+function memberResponse(userId: number) {
+  if (singleMember && singleMember.id === userId) return Promise.resolve(singleMember);
+  const found = inventoryMembers.find((row) => row.id === userId);
+  return found
+    ? Promise.resolve(found)
+    : Promise.reject(Object.assign(new Error("UI principal not found."), { response: { status: 404 } }));
+}
+
 function renderMembers() {
   return render(
     <LanguageProvider>
@@ -101,16 +140,20 @@ async function openDetail() {
 
 describe("OrganizationMembersPage", () => {
   beforeEach(() => {
+    inventoryMembers = [member()];
+    singleMember = null;
     mocks.organization = {
       ...summary(1, "Research"),
       allocations: [],
-      users: [member()],
-      groups: [],
+      user_count: 1, active_user_count: 1, group_count: 0, membership_count: 0,
       can_provision_accounts: true,
       can_provision_s3_users: false,
     };
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
+    mocks.listDelegatedOrganizationMembers.mockImplementation((_id: number, params?: Record<string, unknown>) =>
+      Promise.resolve(membersResponse(params)));
+    mocks.getDelegatedOrganizationMember.mockImplementation((_id: number, userId: number) => memberResponse(userId));
     mocks.listOrganizationMemberGrants.mockImplementation(() => Promise.resolve([directGrant, inheritedGrant]));
     mocks.clientPost.mockImplementation(() => Promise.resolve({ data: member({ id: 8 }) }));
   });
@@ -133,16 +176,44 @@ describe("OrganizationMembersPage", () => {
     expect(screen.getByRole("button", { name: "Create member" })).toBeVisible();
   });
 
+  it("requests the inventory page from the server", async () => {
+    renderMembers();
+
+    expect(await screen.findByText("Lab member")).toBeVisible();
+    expect(mocks.listDelegatedOrganizationMembers).toHaveBeenCalledWith(1, { page: 1, page_size: 25 });
+  });
+
+  it("pages the inventory through the server window", async () => {
+    // Emails stay zero padded so the server-side email ordering is numeric.
+    inventoryMembers = Array.from({ length: 30 }, (_, index) => member({
+      id: index + 1, name: `Member ${index + 1}`,
+      email: `member-${String(index + 1).padStart(2, "0")}@example.com`,
+      full_name: `Member ${index + 1}`,
+    }));
+    const user = userEvent.setup();
+    renderMembers();
+
+    expect(await screen.findByText("Member 1")).toBeVisible();
+    expect(screen.getByText("Page 1 of 2 · 30 results")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(await screen.findByText("Member 26")).toBeVisible();
+    expect(screen.queryByText("Member 1", { exact: true })).toBeNull();
+    await waitFor(() => {
+      expect(mocks.listDelegatedOrganizationMembers).toHaveBeenLastCalledWith(1, { page: 2, page_size: 25 });
+    });
+  });
+
   it("shows the inactive status without a disable action", async () => {
-    mocks.organization!.users = [member({ is_active: false, can_disable: false })];
+    inventoryMembers = [member({ is_active: false, can_disable: false })];
     renderMembers();
 
     expect(await screen.findByText("Inactive")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
   });
 
-  it("narrows the list with the search box", async () => {
-    mocks.organization!.users = [
+  it("narrows the list with the server-side search box", async () => {
+    inventoryMembers = [
       member(),
       member({ id: 8, name: "Other member", email: "other@example.com", full_name: "Other member" }),
     ];
@@ -151,13 +222,15 @@ describe("OrganizationMembersPage", () => {
 
     await screen.findByText("Lab member");
     await user.type(screen.getByPlaceholderText("Search by name or email"), "other");
+    // The unfiltered first page already lists both members; only the filtered
+    // server response shrinks the inventory to the single match.
+    expect(await screen.findByText("1 entry")).toBeVisible();
     expect(screen.getByText("Other member")).toBeVisible();
     expect(screen.queryByText("Lab member")).toBeNull();
-    expect(screen.getByText("1 entry")).toBeVisible();
   });
 
   it("shows the empty members state with the creation action", async () => {
-    mocks.organization!.users = [];
+    inventoryMembers = [];
     renderMembers();
 
     expect(await screen.findByText("No members")).toBeVisible();
@@ -259,8 +332,51 @@ describe("OrganizationMembersPage", () => {
     expect(screen.getByRole("button", { name: "View" })).toBeVisible();
   });
 
+  it("keeps the detail view through the single-member route when the row leaves the page", async () => {
+    inventoryMembers = [member()];
+    const user = userEvent.setup();
+    renderMembers();
+    await openDetail();
+
+    expect(await screen.findByRole("heading", { name: "Lab member" })).toBeVisible();
+    // The inventory page holds the row, so the single route is not needed yet.
+    expect(mocks.getDelegatedOrganizationMember).not.toHaveBeenCalled();
+
+    // A mutation refetches the inventory; the row is no longer in the window.
+    inventoryMembers = [];
+    singleMember = member();
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    const dialog = await screen.findByRole("dialog", { name: "Disable member" });
+    await user.click(within(dialog).getByRole("button", { name: "Disable" }));
+
+    expect(await screen.findByRole("heading", { name: "Lab member" })).toBeVisible();
+    await waitFor(() => {
+      expect(mocks.getDelegatedOrganizationMember).toHaveBeenCalledWith(1, 7, expect.anything());
+    });
+  });
+
+  it("returns to the listing when the selected member disappears server side", async () => {
+    const user = userEvent.setup();
+    renderMembers();
+    await openDetail();
+
+    expect(await screen.findByRole("heading", { name: "Lab member" })).toBeVisible();
+    inventoryMembers = [];
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    const dialog = await screen.findByRole("dialog", { name: "Disable member" });
+    await user.click(within(dialog).getByRole("button", { name: "Disable" }));
+
+    await waitFor(() => {
+      expect(mocks.getDelegatedOrganizationMember).toHaveBeenCalledWith(1, 7, expect.anything());
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: "Lab member" })).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: "Create member" })).toBeVisible();
+  });
+
   it("explains the provider-only reactivation for an inactive member", async () => {
-    mocks.organization!.users = [member({ is_active: false, can_disable: false })];
+    inventoryMembers = [member({ is_active: false, can_disable: false })];
     renderMembers();
     const user = await openDetail();
 

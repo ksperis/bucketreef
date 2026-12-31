@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import type {
-  DelegatedOrganization, OrganizationReport, OrganizationResource, OrganizationUsage, StorageAllocation,
+  DelegatedOrganization, OrganizationGroup, OrganizationMember, OrganizationReport, OrganizationResource,
+  OrganizationUsage, StorageAllocation,
 } from "../../api/organizations";
 import { getBackendRelativeTime } from "../../utils/dateTime";
 import { clampedPercentageOf } from "../../utils/numbers";
@@ -80,30 +81,13 @@ export function buildOrganizationResourceRows(
     .slice(0, limit);
 }
 
-export function buildOrganizationMemberRows(organization: DelegatedOrganization, limit = 5): OrganizationMemberRow[] {
-  return [...organization.users]
-    .sort((left, right) => left.name.localeCompare(right.name))
-    .slice(0, limit)
-    .map((member) => ({ id: member.id, name: member.name, isActive: member.is_active }));
+/** The inventories paginate server side; the preview cards map their top rows. */
+export function buildOrganizationMemberRows(members: readonly OrganizationMember[]): OrganizationMemberRow[] {
+  return members.map((member) => ({ id: member.id, name: member.name, isActive: member.is_active }));
 }
 
-export function buildOrganizationGroupRows(organization: DelegatedOrganization, limit = 5): OrganizationGroupRow[] {
-  return [...organization.groups]
-    .sort((left, right) => left.name.localeCompare(right.name))
-    .slice(0, limit)
-    .map((group) => ({ id: group.id, name: group.name, memberCount: group.user_ids.length }));
-}
-
-export function countOrganizationActiveMembers(
-  members: ReadonlyArray<{ is_active: boolean }>,
-): number {
-  return members.filter((member) => member.is_active).length;
-}
-
-export function countOrganizationGroupMemberships(
-  groups: ReadonlyArray<{ user_ids: number[] }>,
-): number {
-  return groups.reduce((total, group) => total + group.user_ids.length, 0);
+export function buildOrganizationGroupRows(groups: readonly OrganizationGroup[]): OrganizationGroupRow[] {
+  return groups.map((group) => ({ id: group.id, name: group.name, memberCount: group.members.length }));
 }
 
 export function formatOrganizationDashboardRelativeTime(

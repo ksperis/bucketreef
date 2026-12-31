@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   report: null as OrganizationReport | null,
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
+  listDelegatedOrganizationMembers: vi.fn(),
+  listDelegatedOrganizationGroups: vi.fn(),
   getOrganizationReport: vi.fn(),
   clientGet: vi.fn(),
   clientPut: vi.fn(),
@@ -28,6 +30,8 @@ vi.mock("../../api/organizations", () => ({
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
   allocationResourcePath: (path: string, kind: string, id: number) => `${path}/resources/${kind}/${id}`,
+  listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
+  listDelegatedOrganizationGroups: mocks.listDelegatedOrganizationGroups,
   getOrganizationReport: mocks.getOrganizationReport,
   downloadOrganizationReport: vi.fn(),
   listOrganizationAudit: vi.fn(),
@@ -154,14 +158,19 @@ describe("OrganizationResourceList", () => {
         allocation(5, "Ceph canonical", [accountResource(3, "Lab account", GIB)]),
         allocation(6, "Ceph archive", [accountResource(4, "Archive account", 2 * GIB), s3UserResource(8, "Lab rgw user", GIB / 2)]),
       ],
-      users: [],
-      groups: [],
+      user_count: 0, active_user_count: 0, group_count: 0, membership_count: 0,
       can_provision_accounts: true,
       can_provision_s3_users: true,
     };
     mocks.report = report([allocationUsage(5, "fresh"), allocationUsage(6, "partial")]);
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
+    mocks.listDelegatedOrganizationMembers.mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 25, has_next: false,
+    });
+    mocks.listDelegatedOrganizationGroups.mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 25, has_next: false,
+    });
     mocks.getOrganizationReport.mockImplementation(() => Promise.resolve(mocks.report!));
     mocks.clientGet.mockResolvedValue({ data: [] });
   });

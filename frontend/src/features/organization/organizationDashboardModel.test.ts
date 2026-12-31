@@ -1,13 +1,13 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { describe, expect, it } from "vitest";
-import type { DelegatedOrganization, OrganizationReport, StorageAllocation } from "../../api/organizations";
+import type {
+  DelegatedOrganization, OrganizationGroup, OrganizationMember, OrganizationReport, StorageAllocation,
+} from "../../api/organizations";
 import {
   buildOrganizationAllocationRows,
   buildOrganizationGroupRows,
   buildOrganizationMemberRows,
   buildOrganizationResourceRows,
-  countOrganizationActiveMembers,
-  countOrganizationGroupMemberships,
   formatOrganizationDashboardRelativeTime,
   type OrganizationDashboardTextFunction,
 } from "./organizationDashboardModel";
@@ -41,8 +41,10 @@ function organization(overrides: Partial<DelegatedOrganization> = {}): Delegated
     description: null,
     is_active: true,
     allocations: [allocation()],
-    users: [],
-    groups: [],
+    user_count: 0,
+    active_user_count: 0,
+    group_count: 0,
+    membership_count: 0,
     can_provision_accounts: true,
     can_provision_s3_users: false,
     ...overrides,
@@ -133,28 +135,31 @@ describe("organization dashboard model", () => {
     expect(buildOrganizationResourceRows(org, 2).map((row) => row.resource.name)).toEqual(["bbb", "aaa"]);
   });
 
-  it("orders members and groups by name and counts memberships", () => {
-    const org = organization({
-      users: [
-        {
-          id: 1, name: "Zoe", email: "zoe@example.com", full_name: "Zoe", avatar: null,
-          is_active: true, can_disable: true,
-        },
-        {
-          id: 2, name: "Adam", email: "adam@example.com", full_name: "Adam", avatar: null,
-          is_active: false, can_disable: false,
-        },
-      ],
-      groups: [
-        { id: 3, name: "Lab B", description: null, user_ids: [1, 2], membership_editable: true },
-        { id: 4, name: "Lab A", description: null, user_ids: [1], membership_editable: true },
-      ],
-    });
+  it("maps the server-ordered inventory rows for the preview cards", () => {
+    // The inventories sort server side; the cards keep the returned order and
+    // only reshape the rows.
+    const members: OrganizationMember[] = [
+      {
+        id: 1, name: "Adam", email: "adam@example.com", full_name: "Adam", avatar: null,
+        is_active: false, can_disable: false,
+      },
+      {
+        id: 2, name: "Zoe", email: "zoe@example.com", full_name: "Zoe", avatar: null,
+        is_active: true, can_disable: true,
+      },
+    ];
+    const groups: OrganizationGroup[] = [
+      {
+        id: 3, name: "Lab B", description: null,
+        members: [{ id: 1, name: "Adam" }, { id: 2, name: "Zoe" }], membership_editable: true,
+      },
+      { id: 4, name: "Lab A", description: null, members: [], membership_editable: true },
+    ];
 
-    expect(buildOrganizationMemberRows(org).map((row) => row.name)).toEqual(["Adam", "Zoe"]);
-    expect(buildOrganizationGroupRows(org).map((row) => row.name)).toEqual(["Lab A", "Lab B"]);
-    expect(countOrganizationActiveMembers(org.users)).toBe(1);
-    expect(countOrganizationGroupMemberships(org.groups)).toBe(3);
+    expect(buildOrganizationMemberRows(members).map((row) => [row.name, row.isActive]))
+      .toEqual([["Adam", false], ["Zoe", true]]);
+    expect(buildOrganizationGroupRows(groups).map((row) => [row.name, row.memberCount]))
+      .toEqual([["Lab B", 2], ["Lab A", 0]]);
   });
 
   it("formats relative activity time without UI dependencies", () => {

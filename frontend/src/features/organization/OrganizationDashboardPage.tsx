@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useState, type ReactNode } from "react";
-import type { OrganizationAuditEvent, OrganizationReport } from "../../api/organizations";
-import { downloadOrganizationReport } from "../../api/organizations";
+import { useCallback, useState, type ReactNode } from "react";
+import type { OrganizationAuditEvent, OrganizationGroup, OrganizationMember, OrganizationReport } from "../../api/organizations";
+import {
+  downloadOrganizationReport, listDelegatedOrganizationGroups, listDelegatedOrganizationMembers,
+} from "../../api/organizations";
 import PageEmptyState from "../../components/PageEmptyState";
 import PageHeader from "../../components/PageHeader";
 import {
@@ -41,16 +43,15 @@ import {
   RefreshIcon,
   UserIcon,
 } from "../browser/browserIcons";
+import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
-import { useOrganizationWorkspace } from "./OrganizationContext";
+import { useOrganizationInventoryRefresh, useOrganizationWorkspace } from "./OrganizationContext";
 import { useOrganizationAuditEvents, useOrganizationReport } from "./OrganizationReporting";
 import {
   buildOrganizationAllocationRows,
   buildOrganizationGroupRows,
   buildOrganizationMemberRows,
   buildOrganizationResourceRows,
-  countOrganizationActiveMembers,
-  countOrganizationGroupMemberships,
   formatOrganizationDashboardRelativeTime,
   type OrganizationAllocationRow,
   type OrganizationGroupRow,
@@ -440,6 +441,25 @@ export default function OrganizationDashboardPage() {
   const [month, setMonth] = useState("");
   const { report, error: reportError } = useOrganizationReport(organization?.id ?? 0, month, revision);
   const { events: auditEvents, error: auditError, reload: reloadAudit } = useOrganizationAuditEvents(organization?.id ?? 0, revision);
+  // The detail carries aggregate counts; the preview cards page the two
+  // inventories themselves, top five by display name.
+  const dashboardOrganizationId = organization?.id ?? 0;
+  const loadTopMembers = useCallback(
+    (query: PaginatedOptionsQuery) => listDelegatedOrganizationMembers(dashboardOrganizationId, { ...query, sort_by: "name" }),
+    [dashboardOrganizationId],
+  );
+  const topMembers = usePaginatedOptions<OrganizationMember>(loadTopMembers, {
+    enabled: organization !== null, initialPageSize: 5,
+  });
+  useOrganizationInventoryRefresh(revision, topMembers.refresh);
+  const loadTopGroups = useCallback(
+    (query: PaginatedOptionsQuery) => listDelegatedOrganizationGroups(dashboardOrganizationId, query),
+    [dashboardOrganizationId],
+  );
+  const topGroups = usePaginatedOptions<OrganizationGroup>(loadTopGroups, {
+    enabled: organization !== null, initialPageSize: 5,
+  });
+  useOrganizationInventoryRefresh(revision, topGroups.refresh);
   if (!organization) return null;
   const organizationId = organization.id;
   const allocationRows = buildOrganizationAllocationRows(organization.allocations, report?.allocations);
@@ -451,7 +471,7 @@ export default function OrganizationDashboardPage() {
   const resources = organization.allocations.flatMap((allocation) => allocation.resources);
   const accountCount = resources.filter((resource) => resource.kind === "account").length;
   const s3UserCount = resources.length - accountCount;
-  const membershipCount = countOrganizationGroupMemberships(organization.groups);
+  const membershipCount = organization.membership_count;
   const assignedPercent = clampedPercentageOf(Number(totalAssignedBytes), Number(totalCapacityBytes));
   const usedPercent = usage == null || usage.used_bytes == null
     ? null
@@ -501,15 +521,15 @@ export default function OrganizationDashboardPage() {
     },
     {
       label: text("Members"),
-      value: formatNumber(organization.users.length, intlLocale),
-      detail: text("{count} active", { count: countOrganizationActiveMembers(organization.users) }),
+      value: formatNumber(organization.user_count, intlLocale),
+      detail: text("{count} active", { count: organization.active_user_count }),
       tone: "violet",
       icon: <UserIcon className="h-7 w-7" />,
       to: organizationPagePath(organizationId, "members"),
     },
     {
       label: text("Groups"),
-      value: formatNumber(organization.groups.length, intlLocale),
+      value: formatNumber(organization.group_count, intlLocale),
       detail: text(membershipCount === 1 ? "{count} membership" : "{count} memberships", { count: membershipCount }),
       tone: "emerald",
       icon: <GroupIcon className="h-7 w-7" />,
@@ -634,11 +654,11 @@ export default function OrganizationDashboardPage() {
       </div>
       <div className="grid ui-dashboard-equal-row gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         <MembersCard
-          rows={buildOrganizationMemberRows(organization)}
+          rows={buildOrganizationMemberRows(topMembers.items)}
           membersPath={organizationPagePath(organizationId, "members")}
         />
         <GroupsCard
-          rows={buildOrganizationGroupRows(organization)}
+          rows={buildOrganizationGroupRows(topGroups.items)}
           groupsPath={organizationPagePath(organizationId, "groups")}
         />
         <NativeResourcesCard

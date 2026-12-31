@@ -9,7 +9,7 @@ from pydantic import (
     BeforeValidator, ConfigDict, EmailStr, Field, PlainSerializer, StringConstraints, WithJsonSchema,
 )
 
-from app.models.admin_listing import AdminSortableListingRequest
+from app.models.admin_listing import AdminPaginatedListingRequest, AdminSortableListingRequest
 from app.models.base import ApiModel
 from app.models.pagination import PaginatedResponse
 from app.models.ui_group import UiGroupAvatar
@@ -162,7 +162,7 @@ class OrganizationMember(OrganizationPrincipal):
 
 class OrganizationGroup(OrganizationPrincipal):
     description: str | None
-    user_ids: list[int]
+    members: list[OrganizationPrincipal]
     membership_editable: bool
 
 
@@ -172,10 +172,30 @@ class OrganizationActionConfirmation(ApiModel):
 
 class DelegatedOrganizationDetail(OrganizationSummary):
     allocations: list[StorageAllocationSummary]
-    users: list[OrganizationMember]
-    groups: list[OrganizationGroup]
+    user_count: int
+    active_user_count: int
+    group_count: int
+    membership_count: int
     can_provision_accounts: bool
     can_provision_s3_users: bool
+
+
+class DelegatedMemberListingRequest(AdminSortableListingRequest):
+    """Pagination and search controls for the delegated member inventory."""
+
+    sort_by: Literal["email", "name"] = "email"
+
+
+class DelegatedGroupListingRequest(AdminPaginatedListingRequest):
+    """Pagination and search controls for the delegated group inventory."""
+
+
+class PaginatedDelegatedMembersResponse(PaginatedResponse):
+    items: list[OrganizationMember]
+
+
+class PaginatedDelegatedGroupsResponse(PaginatedResponse):
+    items: list[OrganizationGroup]
 
 
 class DelegatedGroupWrite(ApiModel):

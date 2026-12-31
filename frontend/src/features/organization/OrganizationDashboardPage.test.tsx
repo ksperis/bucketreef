@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
-  DelegatedOrganization, OrganizationAuditEvent, OrganizationReport, OrganizationSummary,
-  OrganizationUsage, StorageAllocation,
+  DelegatedOrganization, OrganizationAuditEvent, OrganizationGroup, OrganizationMember, OrganizationReport,
+  OrganizationSummary, OrganizationUsage, StorageAllocation,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import { formatBytes } from "../../utils/format";
@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   auditEvents: [] as OrganizationAuditEvent[],
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
+  listDelegatedOrganizationMembers: vi.fn(),
+  listDelegatedOrganizationGroups: vi.fn(),
   getOrganizationReport: vi.fn(),
   listOrganizationAudit: vi.fn(),
   downloadOrganizationReport: vi.fn(),
@@ -26,6 +28,8 @@ vi.mock("../../api/organizations", () => ({
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
+  listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
+  listDelegatedOrganizationGroups: mocks.listDelegatedOrganizationGroups,
   getOrganizationReport: mocks.getOrganizationReport,
   downloadOrganizationReport: mocks.downloadOrganizationReport,
   listOrganizationAudit: mocks.listOrganizationAudit,
@@ -119,6 +123,19 @@ function auditEvent(overrides: Partial<OrganizationAuditEvent> = {}): Organizati
   };
 }
 
+/** The preview cards page the two inventories server side, top rows first. */
+let inventoryMembers: OrganizationMember[] = [];
+let inventoryGroups: OrganizationGroup[] = [];
+
+function page<T>(rows: T[], params?: Record<string, unknown>) {
+  const size = Number(params?.page_size ?? 25);
+  const start = (Number(params?.page ?? 1) - 1) * size;
+  return {
+    items: rows.slice(start, start + size), total: rows.length,
+    page: Number(params?.page ?? 1), page_size: size, has_next: false,
+  };
+}
+
 function renderDashboard() {
   return render(
     <LanguageProvider>
@@ -160,26 +177,35 @@ describe("OrganizationDashboardPage", () => {
     mocks.organization = {
       ...summary(1, "Research"),
       allocations: [allocation()],
-      users: [
-        {
-          id: 10, name: "Marie Curie", email: "marie.curie@example.com", full_name: "Marie Curie", avatar: null,
-          is_active: true, can_disable: true,
-        },
-        {
-          id: 11, name: "Louis Leight", email: "louis.leight@example.com", full_name: "Louis Leight", avatar: null,
-          is_active: false, can_disable: false,
-        },
-      ],
-      groups: [
-        { id: 20, name: "Lab alpha", description: null, user_ids: [10, 11], membership_editable: true },
-      ],
+      user_count: 2, active_user_count: 1, group_count: 1, membership_count: 2,
       can_provision_accounts: true,
       can_provision_s3_users: false,
     };
+    inventoryMembers = [
+      {
+        id: 10, name: "Marie Curie", email: "marie.curie@example.com", full_name: "Marie Curie", avatar: null,
+        is_active: true, can_disable: true,
+      },
+      {
+        id: 11, name: "Louis Leight", email: "louis.leight@example.com", full_name: "Louis Leight", avatar: null,
+        is_active: false, can_disable: false,
+      },
+    ];
+    inventoryGroups = [
+      {
+        id: 20, name: "Lab alpha", description: null,
+        members: [{ id: 10, name: "Marie Curie" }, { id: 11, name: "Louis Leight" }],
+        membership_editable: true,
+      },
+    ];
     mocks.report = report([allocationUsage()]);
     mocks.auditEvents = [];
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
+    mocks.listDelegatedOrganizationMembers.mockImplementation((_id: number, params?: Record<string, unknown>) =>
+      Promise.resolve(page(inventoryMembers, params)));
+    mocks.listDelegatedOrganizationGroups.mockImplementation((_id: number, params?: Record<string, unknown>) =>
+      Promise.resolve(page(inventoryGroups, params)));
     mocks.getOrganizationReport.mockImplementation(() => Promise.resolve(mocks.report!));
     mocks.listOrganizationAudit.mockImplementation(() => Promise.resolve(mocks.auditEvents));
     mocks.downloadOrganizationReport.mockImplementation(() => Promise.resolve(new Blob()));
@@ -222,8 +248,12 @@ describe("OrganizationDashboardPage", () => {
   });
 
   it("keeps singular KPI details for one resource kind and one membership", async () => {
-    mocks.organization!.groups = [
-      { id: 21, name: "Lab beta", description: null, user_ids: [10], membership_editable: true },
+    mocks.organization!.membership_count = 1;
+    inventoryGroups = [
+      {
+        id: 21, name: "Lab beta", description: null,
+        members: [{ id: 10, name: "Marie Curie" }], membership_editable: true,
+      },
     ];
     mocks.organization!.allocations = [allocation({
       resources: [
@@ -236,7 +266,8 @@ describe("OrganizationDashboardPage", () => {
 
     expect(screen.getByText("1 RGW account · 1 RGW user")).toBeVisible();
     expect(screen.getByText("1 membership")).toBeVisible();
-    expect(screen.getByText("1 member")).toBeVisible();
+    // The group card row comes from the paginated group inventory.
+    expect(await screen.findByText("1 member")).toBeVisible();
   });
 
   it("hides the available capacity and warns while reconciliation is required", async () => {
@@ -327,15 +358,15 @@ describe("OrganizationDashboardPage", () => {
     await allocationRow();
 
     const members = await cardSection("Members");
-    expect(members.getByText("Marie Curie")).toBeVisible();
-    expect(members.getByText("Louis Leight")).toBeVisible();
-    expect(members.getByText("Inactive")).toBeVisible();
+    expect(await members.findByText("Marie Curie")).toBeVisible();
+    expect(await members.findByText("Louis Leight")).toBeVisible();
+    expect(await members.findByText("Inactive")).toBeVisible();
     expect(members.getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/organization/1/members");
 
     const groups = screen.getByRole("heading", { name: "Groups" }).closest("section");
     expect(groups).not.toBeNull();
-    expect(within(groups as HTMLElement).getByText("Lab alpha")).toBeVisible();
-    expect(within(groups as HTMLElement).getByText("2 members")).toBeVisible();
+    expect(await within(groups as HTMLElement).findByText("Lab alpha")).toBeVisible();
+    expect(await within(groups as HTMLElement).findByText("2 members")).toBeVisible();
     expect(within(groups as HTMLElement).getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/organization/1/groups");
 
     const resources = screen.getByRole("heading", { name: "Native resources" }).closest("section");
@@ -346,8 +377,12 @@ describe("OrganizationDashboardPage", () => {
   });
 
   it("shows empty states for members, groups and native resources", async () => {
-    mocks.organization!.users = [];
-    mocks.organization!.groups = [];
+    mocks.organization!.user_count = 0;
+    mocks.organization!.active_user_count = 0;
+    mocks.organization!.group_count = 0;
+    mocks.organization!.membership_count = 0;
+    inventoryMembers = [];
+    inventoryGroups = [];
     mocks.organization!.allocations = [allocation({ resources: [] })];
     mocks.report = report([allocationUsage({
       usage: {

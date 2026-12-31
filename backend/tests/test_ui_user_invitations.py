@@ -262,7 +262,8 @@ def test_org_invitation_is_scoped_and_acceptance_waits_for_active_organization(c
     assert client.post(
         f"/api/organizations/{b.id}/users/{member_id}/invitation/revoke", headers=headers, json={"confirmed": True},
     ).status_code == 404
-    assert client.get(f"/api/organizations/{a.id}").json()["users"][0]["invitation"]["can_resend"]
+    invited_inventory = client.get(f"/api/organizations/{a.id}/users").json()["items"]
+    assert next(item for item in invited_inventory if item["id"] == member_id)["invitation"]["can_resend"]
 
     a.is_active = False
     db_session.commit()

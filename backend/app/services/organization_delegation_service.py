@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import null, or_, select
+from sqlalchemy import func, null, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db_transactions import run_replayable_db_unit
@@ -20,10 +20,12 @@ from app.db import (
 )
 from app.models.account_access import AccountAccessGrant, S3UserAccessGrant
 from app.models.organization import (
-    DelegatedAccountGrant, DelegatedGroupWrite, DelegatedMemberCreate, DelegatedMemberInvite, DelegatedOrganizationDetail,
-    DelegatedResourceWrite, DelegatedUserGrant, NativeResourceKind, OrganizationGroup, OrganizationMember,
-    OrganizationMemberGrant, OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
-    OrganizationWorkspaceGrant, StorageAllocationSummary,
+    DelegatedAccountGrant, DelegatedGroupListingRequest, DelegatedGroupWrite, DelegatedMemberCreate,
+    DelegatedMemberInvite, DelegatedMemberListingRequest, DelegatedOrganizationDetail, DelegatedResourceWrite,
+    DelegatedUserGrant, NativeResourceKind, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
+    OrganizationPrincipal, OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
+    OrganizationWorkspaceGrant, PaginatedDelegatedGroupsResponse, PaginatedDelegatedMembersResponse,
+    StorageAllocationSummary,
 )
 from app.models.ui_group import UiGroupCreate, UiGroupUpdate
 from app.models.ui_principal_access import ManagerToolAccess, UI_PRINCIPAL_BOOLEAN_ACCESS_FIELD_NAMES
@@ -40,16 +42,19 @@ from app.services.portal_role_sync import (
     require_portal_for_promotion,
 )
 from app.services.s3_account_repository import S3AccountRepository
+from app.services.sqlalchemy_pagination import paginate_scalars
 from app.services.storage_allocation_queries import allocation_resource_summary, get_allocation_summary, list_allocation_summaries
 from app.services.ui_groups_service import UiGroupsService
 from app.services.asset_service import AssetService
 from app.services.user_update_service import UserUpdateService
 from app.services.user_provisioning_service import UserProvisioningService
 from app.services.user_invitation_service import UserInvitationService
+from app.utils.name_ordering import name_order_by
 from app.utils.normalize import normalize_optional_email
 from app.services.user_invitation_state import invitation_details
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.rgw_identifiers import validate_rgw_account_name
+from app.utils.sql_search import text_search_predicate
 
 
 _RESOURCES = {"account": S3Account, "s3_user": S3User}
@@ -113,44 +118,131 @@ class OrganizationDelegationService:
     def detail(self, organization_id: int) -> DelegatedOrganizationDetail:
         organization = self.organization(organization_id)
         settings = load_app_settings_for_db(self.db).general
-        users = list(self.db.scalars(select(User).where(User.organization_id == organization_id).order_by(User.email, User.id)))
-        invitations = invitation_details(self.db, users)
-        groups = list(self.db.scalars(select(UiGroup).where(
-            UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None),
-        ).order_by(UiGroup.name, UiGroup.id)))
-        group_ids = [int(group.id) for group in groups]
-        avatars = AssetService(self.db).user_avatar_descriptors(users)
+        user_count, active_user_count = self.db.execute(
+            select(func.count(User.id), func.count().filter(User.is_active.is_(True)))
+            .where(User.organization_id == organization_id)
+        ).one()
+        group_count = int(self.db.scalar(
+            select(func.count(UiGroup.id)).where(
+                UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None),
+            )
+        ) or 0)
+        membership_count = int(self.db.scalar(
+            select(func.count()).select_from(
+                select(UserUiGroup.id)
+                .join(User, User.id == UserUiGroup.user_id)
+                .join(UiGroup, UiGroup.id == UserUiGroup.group_id)
+                .where(
+                    User.organization_id == organization_id,
+                    UiGroup.organization_id == organization_id,
+                    UiGroup.system_key.is_(None),
+                )
+                .subquery()
+            )
+        ) or 0)
+        return DelegatedOrganizationDetail(
+            **OrganizationSummary.model_validate(organization).model_dump(),
+            allocations=list_allocation_summaries(self.db, organization_id),
+            user_count=int(user_count),
+            active_user_count=int(active_user_count),
+            group_count=group_count,
+            membership_count=membership_count,
+            can_provision_accounts=settings.managed_rgw_accounts_enabled,
+            can_provision_s3_users=settings.managed_rgw_users_enabled,
+        )
+
+    def members(
+        self, organization_id: int, request: DelegatedMemberListingRequest,
+    ) -> PaginatedDelegatedMembersResponse:
+        """Paginated member inventory with the same rows the detail used to embed."""
+        organization = self.organization(organization_id)
+        settings = load_app_settings_for_db(self.db).general
+        statement = select(User).where(User.organization_id == organization_id)
+        search = (request.search or "").strip()
+        if search:
+            statement = statement.where(or_(
+                text_search_predicate(User.email, search, exact=False),
+                text_search_predicate(User.full_name, search, exact=False),
+            ))
+        direction = "desc" if request.sort_dir == "desc" else "asc"
+        primary = (
+            func.lower(func.coalesce(func.nullif(User.full_name, ""), User.email))
+            if request.sort_by == "name" else func.lower(User.email)
+        )
+        rows, total, has_next = paginate_scalars(
+            self.db,
+            statement,
+            order_by=(getattr(primary, direction)(), getattr(User.email, direction)(), getattr(User.id, direction)()),
+            page=request.page,
+            page_size=request.page_size,
+        )
+        invitations = invitation_details(self.db, rows)
+        avatars = AssetService(self.db).user_avatar_descriptors(rows)
         provider_managed_ids = self._admin_member_ids(
-            users,
+            rows,
             organization_id,
             organization_is_active=organization.is_active,
             organizations_enabled=settings.organizations_enabled,
         )
-        member_ids_by_group = self._group_member_id_map(group_ids, organization_id)
-        protected_group_ids = self._protected_group_ids(group_ids)
-        return DelegatedOrganizationDetail(
-            **OrganizationSummary.model_validate(organization).model_dump(),
-            allocations=list_allocation_summaries(self.db, organization_id),
-            users=[
+        return PaginatedDelegatedMembersResponse(
+            items=[
                 self._member_out(
-                    user,
-                    organization_id,
-                    invitations.get(user.id),
-                    avatar=avatars.get(int(user.id)),
-                    provider_managed_ids=provider_managed_ids,
+                    user, organization_id, invitations.get(user.id),
+                    avatar=avatars.get(int(user.id)), provider_managed_ids=provider_managed_ids,
                 )
-                for user in users
+                for user in rows
             ],
-            groups=[
-                OrganizationGroup(
-                    id=group.id, name=group.name, description=group.description,
-                    user_ids=member_ids_by_group.get(int(group.id), []),
-                    membership_editable=int(group.id) not in protected_group_ids,
-                )
-                for group in groups
-            ],
-            can_provision_accounts=settings.managed_rgw_accounts_enabled,
-            can_provision_s3_users=settings.managed_rgw_users_enabled,
+            total=total,
+            page=request.page,
+            page_size=request.page_size,
+            has_next=has_next,
+        )
+
+    def member(self, organization_id: int, user_id: int) -> OrganizationMember:
+        """One member row, so the delegated detail view survives inventory pagination."""
+        organization = self.organization(organization_id)
+        settings = load_app_settings_for_db(self.db).general
+        user = self._principal(organization_id, "user", user_id)
+        invitations = invitation_details(self.db, [user])
+        avatars = AssetService(self.db).user_avatar_descriptors([user])
+        provider_managed_ids = self._admin_member_ids(
+            [user],
+            organization_id,
+            organization_is_active=organization.is_active,
+            organizations_enabled=settings.organizations_enabled,
+        )
+        return self._member_out(
+            user, organization_id, invitations.get(user.id),
+            avatar=avatars.get(int(user.id)), provider_managed_ids=provider_managed_ids,
+        )
+
+    def groups(
+        self, organization_id: int, request: DelegatedGroupListingRequest,
+    ) -> PaginatedDelegatedGroupsResponse:
+        """Paginated group inventory with member identities resolved server side."""
+        self.organization(organization_id)
+        statement = select(UiGroup).where(
+            UiGroup.organization_id == organization_id, UiGroup.system_key.is_(None),
+        )
+        search = (request.search or "").strip()
+        if search:
+            statement = statement.where(or_(
+                text_search_predicate(UiGroup.name, search, exact=False),
+                text_search_predicate(UiGroup.description, search, exact=False),
+            ))
+        rows, total, has_next = paginate_scalars(
+            self.db,
+            statement,
+            order_by=name_order_by(UiGroup),
+            page=request.page,
+            page_size=request.page_size,
+        )
+        return PaginatedDelegatedGroupsResponse(
+            items=self._groups_out(rows, organization_id),
+            total=total,
+            page=request.page,
+            page_size=request.page_size,
+            has_next=has_next,
         )
 
     def allocation_summaries(self, organization_id: int, allocation_id: int | None) -> list[StorageAllocationSummary]:
@@ -261,12 +353,37 @@ class OrganizationDelegationService:
             memberships[int(group_id)].append(int(user_id))
         return memberships
 
+    def _member_display_names(self, user_ids: set[int]) -> dict[int, str]:
+        if not user_ids:
+            return {}
+        return {
+            int(user_id): full_name or email
+            for user_id, full_name, email in self.db.execute(
+                select(User.id, User.full_name, User.email).where(User.id.in_(user_ids))
+            )
+        }
+
     def _group_out(self, group: UiGroup, organization_id: int) -> OrganizationGroup:
-        return OrganizationGroup(
-            id=group.id, name=group.name, description=group.description,
-            user_ids=self._group_member_id_map([int(group.id)], organization_id)[int(group.id)],
-            membership_editable=not self._group_protected(group.id),
-        )
+        return self._groups_out([group], organization_id)[0]
+
+    def _groups_out(self, groups: Sequence[UiGroup], organization_id: int) -> list[OrganizationGroup]:
+        if not groups:
+            return []
+        group_ids = [int(group.id) for group in groups]
+        memberships = self._group_member_id_map(group_ids, organization_id)
+        protected_group_ids = self._protected_group_ids(group_ids)
+        names = self._member_display_names({user_id for ids in memberships.values() for user_id in ids})
+        return [
+            OrganizationGroup(
+                id=group.id, name=group.name, description=group.description,
+                members=[
+                    OrganizationPrincipal(id=user_id, name=names.get(user_id, str(user_id)))
+                    for user_id in memberships[int(group.id)]
+                ],
+                membership_editable=int(group.id) not in protected_group_ids,
+            )
+            for group in groups
+        ]
 
     def save_group(self, organization_id: int, payload: DelegatedGroupWrite, group_id: int | None = None) -> OrganizationGroup:
         self.organization(organization_id)

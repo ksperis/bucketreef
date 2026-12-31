@@ -66,13 +66,15 @@ export type OrganizationMember = OrganizationPrincipal & {
 };
 export type OrganizationGroup = OrganizationPrincipal & {
   description: string | null;
-  user_ids: number[];
+  members: OrganizationPrincipal[];
   membership_editable: boolean;
 };
 export type DelegatedOrganization = OrganizationSummary & {
   allocations: StorageAllocation[];
-  users: OrganizationMember[];
-  groups: OrganizationGroup[];
+  user_count: number;
+  active_user_count: number;
+  group_count: number;
+  membership_count: number;
   can_provision_accounts: boolean;
   can_provision_s3_users: boolean;
 };
@@ -178,6 +180,36 @@ export async function getDelegatedOrganization(id: number, signal?: AbortSignal)
 }
 
 export const organizationPath = (orgId: number) => `${delegatedPath}/${orgId}`;
+
+type DelegatedMemberQuery = {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  sort_by?: "email" | "name";
+  sort_dir?: "asc" | "desc";
+};
+
+export async function listDelegatedOrganizationMembers(
+  id: number,
+  params?: DelegatedMemberQuery,
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<OrganizationMember>> {
+  return (await client.get<PaginatedResponse<OrganizationMember>>(`${organizationPath(id)}/users`, { params, signal })).data;
+}
+
+export async function getDelegatedOrganizationMember(
+  id: number, userId: number, signal?: AbortSignal,
+): Promise<OrganizationMember> {
+  return (await client.get<OrganizationMember>(`${organizationPath(id)}/users/${userId}`, { signal })).data;
+}
+
+export async function listDelegatedOrganizationGroups(
+  id: number,
+  params?: { page?: number; page_size?: number; search?: string },
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<OrganizationGroup>> {
+  return (await client.get<PaginatedResponse<OrganizationGroup>>(`${organizationPath(id)}/groups`, { params, signal })).data;
+}
 
 export async function getOrganizationReport(id: number, month: string, signal: AbortSignal): Promise<OrganizationReport> {
   const { data } = await client.get<OrganizationReport>(`${organizationPath(id)}/report`, {

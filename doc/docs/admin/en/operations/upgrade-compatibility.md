@@ -1,5 +1,20 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Paginated organization inventories
+
+Deploy the backend and the bundled frontend together; no migration is
+involved. The organization detail no longer embeds the full member and group
+inventories: it returns aggregate counters (`user_count`,
+`active_user_count`, `group_count`, `membership_count`) instead, and each
+group carries its members as resolved `{id, name}` principals instead of raw
+`user_ids`. Two paginated listing routes back the delegated inventory pages —
+`GET /organizations/{id}/users` (search by name or email, sort by email or
+name) and `GET /organizations/{id}/groups` (search by name or description) —
+and `GET /organizations/{id}/users/{user_id}` serves a single member so a
+selected row survives pagination. Write payloads are unchanged: creating or
+updating a group still sends `user_ids`, and workspace grants keep their
+principal kind and id.
+
 ## UI asset owner referential integrity
 
 Apply `0310_ui_assets_owner_referential_integrity` with the matching backend.

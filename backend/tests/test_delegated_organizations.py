@@ -16,6 +16,7 @@ from app.db import (
     User, UserOrganizationAdminGrant, UserS3Account, UserS3User, UserUiGroup,
 )
 from app.main import app
+from app.models.organization import DelegatedGroupListingRequest, DelegatedMemberListingRequest
 from app.routers.dependencies import get_current_ui_admin
 from app.services import storage_allocation_quota_service as quota_service
 from app.services import storage_allocation_deletion_service as deletion_service
@@ -150,11 +151,11 @@ def test_delegate_manages_scoped_groups_grants_and_member_revocation(client, db_
     response = client.post(f"{base}/groups", headers=headers, json={"name": "Storage team", "user_ids": [member.id]})
     assert response.status_code == 201, response.json()
     group_id = response.json()["id"]
-    assert response.json()["user_ids"] == [member.id]
+    assert [row["id"] for row in response.json()["members"]] == [member.id]
     foreign_base = f"/api/organizations/{other.organization_id}"
     assert client.post(f"{foreign_base}/groups", headers=headers, json={"name": "Storage team"}).status_code == 201
     response = client.put(f"{base}/groups/{group_id}", headers=headers, json={"name": "Storage team renamed"})
-    assert response.status_code == 200 and response.json()["user_ids"] == [member.id]
+    assert response.status_code == 200 and [row["id"] for row in response.json()["members"]] == [member.id]
     user_path = f"{base}/allocations/{alloc_a.id}/resources/s3_user/{rgw_user.id}"
     account_path = f"{base}/allocations/{alloc_a.id}/resources/account/{account.id}"
     assert client.put(
@@ -309,8 +310,8 @@ def test_delegate_creates_local_member_with_fixed_role(client, db_session, orgs)
     assert not db_session.scalars(select(UserUiGroup).where(UserUiGroup.user_id == row.id)).all()
     assert not db_session.scalars(select(UserS3Account).where(UserS3Account.user_id == row.id)).all()
     assert not db_session.scalars(select(UserS3User).where(UserS3User.user_id == row.id)).all()
-    detail = client.get(base, headers=headers).json()
-    listed = next(item for item in detail["users"] if item["id"] == row.id)
+    inventory = client.get(f"{base}/users", headers=headers).json()
+    listed = next(item for item in inventory["items"] if item["id"] == row.id)
     assert listed["email"] == "new.member@example.com" and listed["can_disable"] is True
     logs = db_session.scalars(select(AuditLog).where(AuditLog.action == "organization_member_create")).all()
     assert [log.user_id for log in logs] == [delegate.id]
@@ -613,7 +614,10 @@ def test_group_delegation_is_effective_and_provider_manages_other_delegates(clie
     _session(client, db_session, member)
     url = f"/api/organizations/{a.id}"
     assert [row["id"] for row in client.get("/api/organizations").json()] == [a.id]
-    assert client.get(url).json()["users"][0]["can_disable"] is False
+    listed_member = next(
+        row for row in client.get(f"{url}/users").json()["items"] if row["id"] == member.id
+    )
+    assert listed_member["can_disable"] is False
     headers = _session(client, db_session, delegate)
     assert client.post(f"{url}/users/{member.id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
     db_session.delete(db_session.get(UiGroupOrganizationAdminGrant, (a.id, group.id)))
@@ -834,7 +838,7 @@ def test_scoped_alerts_and_audit_follow_effective_delegation(client, db_session,
     assert client.get("/api/users/me/notifications").json()["items"] == []
 
 
-def test_delegated_detail_query_count_stays_constant_as_the_organization_grows(db_session, orgs):
+def test_delegated_summary_and_inventory_query_counts_stay_constant_as_the_organization_grows(db_session, orgs):
     (
         _a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, rgw_user,
         delegate, _provider, _member, _other, _admin_group, _protected_group,
@@ -888,7 +892,7 @@ def test_delegated_detail_query_count_stays_constant_as_the_organization_grows(d
 
     service = OrganizationDelegationService(db_session, delegate.id)
 
-    def detail_with_query_count(organization_id):
+    def with_query_count(call):
         statements: list[str] = []
 
         def capture_selects(_conn, _cursor, statement, *_args):
@@ -898,34 +902,142 @@ def test_delegated_detail_query_count_stays_constant_as_the_organization_grows(d
         bind = db_session.get_bind()
         event.listen(bind, "before_cursor_execute", capture_selects)
         try:
-            detail = service.detail(organization_id)
+            result = call()
         finally:
             event.remove(bind, "before_cursor_execute", capture_selects)
-        return len(statements), detail
+        return len(statements), result
 
-    small_count, small_detail = detail_with_query_count(small.id)
-    large_count, large_detail = detail_with_query_count(large.id)
+    # The detail is a space summary: aggregate counts instead of member and
+    # group rows, and a query count that does not grow with their number.
+    small_detail_count, small_detail = with_query_count(lambda: service.detail(small.id))
+    large_detail_count, large_detail = with_query_count(lambda: service.detail(large.id))
+    assert small_detail.user_count == 1 and small_detail.group_count == 1
+    assert large_detail.user_count == 25 and large_detail.group_count == 8
+    assert small_detail.active_user_count == 1 and large_detail.active_user_count == 25
+    assert small_detail.membership_count == 1 and large_detail.membership_count == 2
+    assert small_detail_count == large_detail_count
 
-    # The payload carries every member and every group; the query count does
-    # not grow with their number.
-    assert len(small_detail.users) == 1 and len(small_detail.groups) == 1
-    assert len(large_detail.users) == 25 and len(large_detail.groups) == 8
-    assert small_count == large_count
+    small_member_count, small_member_page = with_query_count(
+        lambda: service.members(small.id, DelegatedMemberListingRequest(page_size=200))
+    )
+    large_member_count, large_member_page = with_query_count(
+        lambda: service.members(large.id, DelegatedMemberListingRequest(page_size=200))
+    )
+    assert small_member_page.total == 1 and large_member_page.total == 25
+    assert small_member_count == large_member_count
+
+    small_group_count, small_group_page = with_query_count(
+        lambda: service.groups(small.id, DelegatedGroupListingRequest(page_size=200))
+    )
+    large_group_count, large_group_page = with_query_count(
+        lambda: service.groups(large.id, DelegatedGroupListingRequest(page_size=200))
+    )
+    assert small_group_page.total == 1 and large_group_page.total == 8
+    assert small_group_count == large_group_count
 
     # The batched resolutions match the per-user semantics.
-    small_admin = small_detail.users[0]
+    small_admin = small_member_page.items[0]
     assert small_admin.can_disable is False
-    assert small_detail.groups[0].membership_editable is True
-    assert small_detail.groups[0].user_ids == [small_admin.id]
+    assert small_group_page.items[0].membership_editable is True
+    assert [row.id for row in small_group_page.items[0].members] == [small_admin.id]
 
-    large_by_id = {row.id: row for row in large_detail.users}
+    large_by_id = {row.id: row for row in large_member_page.items}
     inherited_admin = large_by_id[large_members[0].id]
     assert inherited_admin.can_disable is False
     assert inherited_admin.avatar is not None and inherited_admin.avatar.source == "uploaded"
     assert large_by_id[large_members[1].id].can_disable is True
-    assert all(row.can_disable for row in large_detail.users[2:])
-    protected_group = next(
-        group for group in large_detail.groups if group.id == large_groups[1].id
-    )
+    assert all(row.can_disable for row in large_member_page.items[2:])
+    protected_group = next(group for group in large_group_page.items if group.id == large_groups[1].id)
     assert protected_group.membership_editable is False
-    assert protected_group.user_ids == [large_members[1].id]
+    assert [row.id for row in protected_group.members] == [large_members[1].id]
+
+
+def test_delegated_detail_reports_counts_without_inventory_rows(client, db_session, orgs):
+    a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user, delegate = orgs[:9]
+    headers = _session(client, db_session, delegate)
+    detail = client.get(f"/api/organizations/{a.id}", headers=headers).json()
+    assert "users" not in detail and "groups" not in detail
+    assert detail["user_count"] == 1 and detail["active_user_count"] == 1
+    assert detail["group_count"] == 2 and detail["membership_count"] == 0
+    assert [row["id"] for row in detail["allocations"]] == [_alloc_a.id]
+
+
+def test_delegated_member_inventory_paginates_searches_and_scopes(client, db_session, orgs):
+    a, b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user, delegate, _provider, member, other = orgs[:12]
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    db_session.add_all([
+        User(email="zeta@example.test", full_name="Zeta Alpha", role="ui_user", organization_id=a.id),
+        User(email="alpha@example.test", full_name="Alpha Beta", role="ui_user", organization_id=a.id),
+        User(email="mid@example.test", full_name=None, role="ui_user", organization_id=a.id, is_active=False),
+    ])
+    db_session.commit()
+
+    page_one = client.get(f"{base}/users", params={"page": 1, "page_size": 2}, headers=headers).json()
+    assert page_one["total"] == 4 and page_one["page"] == 1 and page_one["page_size"] == 2
+    assert page_one["has_next"] is True
+    assert [row["email"] for row in page_one["items"]] == ["alpha@example.test", "member@example.test"]
+    page_two = client.get(f"{base}/users", params={"page": 2, "page_size": 2}, headers=headers).json()
+    assert [row["email"] for row in page_two["items"]] == ["mid@example.test", "zeta@example.test"]
+    assert page_two["has_next"] is False
+
+    by_name = client.get(f"{base}/users", params={"sort_by": "name", "sort_dir": "desc"}, headers=headers).json()
+    # "name" is the display name: full name when present, email otherwise.
+    assert [row["name"] for row in by_name["items"]] == [
+        "Zeta Alpha", "mid@example.test", "member@example.test", "Alpha Beta",
+    ]
+
+    search = client.get(f"{base}/users", params={"search": "ALPHA"}, headers=headers).json()
+    assert {row["email"] for row in search["items"]} == {"alpha@example.test", "zeta@example.test"}
+    email_search = client.get(f"{base}/users", params={"search": "member@"}, headers=headers).json()
+    assert [row["email"] for row in email_search["items"]] == ["member@example.test"]
+
+    inactive = next(row for row in page_two["items"] if row["email"] == "mid@example.test")
+    assert inactive["is_active"] is False and inactive["can_disable"] is False
+    assert inactive["invitation"] is None
+
+    # One member row keeps the delegated detail view alive across pages.
+    single = client.get(f"{base}/users/{member.id}", headers=headers).json()
+    assert single["email"] == "member@example.test" and single["can_disable"] is True
+    # Members of another organization stay invisible, including by id.
+    assert client.get(f"{base}/users/{other.id}", headers=headers).status_code == 404
+    foreign = client.get(f"/api/organizations/{b.id}/users", headers=headers).json()
+    assert [row["email"] for row in foreign["items"]] == ["foreign@example.test"]
+
+
+def test_delegated_group_inventory_paginates_and_resolves_member_names(client, db_session, orgs):
+    a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user, delegate, _provider, member = orgs[:11]
+    delegated_group, protected_group = orgs[12], orgs[13]
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    open_group = UiGroup(name="Research readers", organization_id=a.id, description="Reading list")
+    named = User(email="named@example.test", full_name="Named Member", role="ui_user", organization_id=a.id)
+    db_session.add_all([open_group, named])
+    db_session.flush()
+    db_session.add_all([
+        UserUiGroup(user_id=member.id, group_id=open_group.id),
+        UserUiGroup(user_id=member.id, group_id=delegated_group.id),
+        UserUiGroup(user_id=named.id, group_id=open_group.id),
+        UiGroup(name="System managed", organization_id=a.id, system_key="test-managed-group"),
+    ])
+    db_session.commit()
+
+    first = client.get(f"{base}/groups", params={"page": 1, "page_size": 2}, headers=headers).json()
+    assert first["total"] == 3 and first["has_next"] is True
+    assert [row["name"] for row in first["items"]] == ["Research delegates", "Research provider access"]
+    second = client.get(f"{base}/groups", params={"page": 2, "page_size": 2}, headers=headers).json()
+    assert [row["name"] for row in second["items"]] == ["Research readers"]
+    assert second["has_next"] is False
+
+    everything = client.get(f"{base}/groups", headers=headers).json()
+    groups_by_name = {row["name"]: row for row in everything["items"]}
+    readers = groups_by_name["Research readers"]
+    # Member identities resolve server side: full name when present, email otherwise.
+    assert {row["name"] for row in readers["members"]} == {"Named Member", "member@example.test"}
+    assert readers["membership_editable"] is True
+    # The fixture's admin-granted and browser-access groups stay provider-managed.
+    assert groups_by_name["Research delegates"]["membership_editable"] is False
+    assert groups_by_name["Research provider access"]["membership_editable"] is False
+
+    search = client.get(f"{base}/groups", params={"search": "reading"}, headers=headers).json()
+    assert [row["name"] for row in search["items"]] == ["Research readers"]

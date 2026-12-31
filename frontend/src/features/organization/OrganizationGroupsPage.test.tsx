@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
-  DelegatedOrganization, OrganizationGroup, OrganizationSummary,
+  DelegatedOrganization, OrganizationGroup, OrganizationMember, OrganizationSummary,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import OrganizationGroupsPage from "./OrganizationGroupsPage";
@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   organization: null as DelegatedOrganization | null,
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
+  listDelegatedOrganizationGroups: vi.fn(),
+  listDelegatedOrganizationMembers: vi.fn(),
   clientPost: vi.fn(),
   clientPut: vi.fn(),
   clientDelete: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock("../../api/organizations", () => ({
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
+  listDelegatedOrganizationGroups: mocks.listDelegatedOrganizationGroups,
+  listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
 }));
 
 vi.mock("../../api/client", () => ({
@@ -38,15 +42,32 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
 }));
 
 const editableGroup: OrganizationGroup = {
-  id: 9, name: "Lab group", description: "Lab access", user_ids: [7], membership_editable: true,
+  id: 9, name: "Lab group", description: "Lab access",
+  members: [{ id: 7, name: "Lab member" }], membership_editable: true,
 };
 
 const providerGroup: OrganizationGroup = {
-  id: 10, name: "Protected group", description: null, user_ids: [], membership_editable: false,
+  id: 10, name: "Protected group", description: null,
+  members: [], membership_editable: false,
+};
+
+const labMember: OrganizationMember = {
+  id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
+  is_active: true, can_disable: true,
 };
 
 function summary(id: number, name: string): OrganizationSummary {
   return { id, name, description: null, is_active: true };
+}
+
+/** Both inventories live server side; the test stands in for the routes. */
+let inventoryGroups: OrganizationGroup[] = [];
+let inventoryMembers: OrganizationMember[] = [];
+
+function page<T>(rows: T[], params?: Record<string, unknown>) {
+  const size = Number(params?.page_size ?? 25);
+  const start = (Number(params?.page ?? 1) - 1) * size;
+  return { items: rows.slice(start, start + size), total: rows.length, page: Number(params?.page ?? 1), page_size: size, has_next: false };
 }
 
 function renderGroups() {
@@ -74,19 +95,33 @@ function row(name: string): HTMLElement {
 
 describe("OrganizationGroupsPage", () => {
   beforeEach(() => {
+    inventoryGroups = [editableGroup, providerGroup];
+    inventoryMembers = [labMember];
     mocks.organization = {
       ...summary(1, "Research"),
       allocations: [],
-      users: [{
-        id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
-        is_active: true, can_disable: true,
-      }],
-      groups: [editableGroup, providerGroup],
+      user_count: 1, active_user_count: 1, group_count: 2, membership_count: 1,
       can_provision_accounts: true,
       can_provision_s3_users: false,
     };
     mocks.listDelegatedOrganizations.mockImplementation(() => Promise.resolve([summary(1, "Research")]));
     mocks.getDelegatedOrganization.mockImplementation(() => Promise.resolve(mocks.organization!));
+    mocks.listDelegatedOrganizationGroups.mockImplementation((_id: number, params?: Record<string, unknown>) => {
+      const search = String(params?.search ?? "").trim().toLowerCase();
+      const rows = search
+        ? inventoryGroups.filter((group) =>
+            [group.name, group.description ?? ""].some((value) => value.toLowerCase().includes(search)))
+        : [...inventoryGroups];
+      return Promise.resolve(page(rows, params));
+    });
+    mocks.listDelegatedOrganizationMembers.mockImplementation((_id: number, params?: Record<string, unknown>) => {
+      const search = String(params?.search ?? "").trim().toLowerCase();
+      const rows = search
+        ? inventoryMembers.filter((member) =>
+            [member.name, member.email].some((value) => value.toLowerCase().includes(search)))
+        : [...inventoryMembers];
+      return Promise.resolve(page(rows, params));
+    });
     mocks.clientPost.mockImplementation(() => Promise.resolve({ data: {} }));
     mocks.clientPut.mockImplementation(() => Promise.resolve({ data: {} }));
     mocks.clientDelete.mockImplementation(() => Promise.resolve({ data: {} }));
@@ -115,13 +150,15 @@ describe("OrganizationGroupsPage", () => {
 
     await screen.findByText("Lab group");
     await user.type(screen.getByPlaceholderText("Search by name or description"), "protected");
+    // The unfiltered first page lists both groups; only the filtered server
+    // response shrinks the inventory to the single match.
+    expect(await screen.findByText("1 entry")).toBeVisible();
     expect(screen.getByText("Protected group")).toBeVisible();
     expect(screen.queryByText("Lab group")).toBeNull();
-    expect(screen.getByText("1 entry")).toBeVisible();
   });
 
   it("shows the empty groups state", async () => {
-    mocks.organization!.groups = [];
+    inventoryGroups = [];
     renderGroups();
 
     expect(await screen.findByText("No groups")).toBeVisible();
@@ -136,7 +173,7 @@ describe("OrganizationGroupsPage", () => {
     expect(await screen.findByRole("heading", { name: "New group" })).toBeVisible();
     await user.type(screen.getByLabelText("Group name"), "Fresh group");
     await user.type(screen.getByLabelText("Description"), "Fresh access");
-    await user.click(screen.getByRole("checkbox", { name: "Lab member" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Lab member" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {

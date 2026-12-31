@@ -46,7 +46,7 @@ function organization(id: number, name: string, allocations: number): DelegatedO
       assigned_bytes: "0", reserved_bytes: "0", available_bytes: "0",
       reconciliation_required: false, resources: [],
     })),
-    users: [], groups: [],
+    user_count: 0, active_user_count: 0, group_count: 0, membership_count: 0,
     can_provision_accounts: true, can_provision_s3_users: true,
   };
 }

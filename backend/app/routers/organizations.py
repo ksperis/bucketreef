@@ -12,11 +12,12 @@ from app.core.domain_enums import ALLOCATION_PENDING_STATES
 from app.db import StorageAllocationOperation, User
 from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAuditResponse
 from app.models.organization import (
-    AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupWrite,
-    DelegatedMemberCreate, DelegatedMemberInvite, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant,
+    AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupListingRequest,
+    DelegatedGroupWrite, DelegatedMemberCreate, DelegatedMemberInvite, DelegatedMemberListingRequest,
+    DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant,
     NativeResourceKind, OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
     OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
-    OrganizationWorkspaceGrant,
+    OrganizationWorkspaceGrant, PaginatedDelegatedGroupsResponse, PaginatedDelegatedMembersResponse,
 )
 from app.models.organization_reporting import OrganizationAuditEvent, OrganizationReport
 from app.models.s3_account import S3AccountCreate
@@ -92,6 +93,32 @@ def list_organizations(db: Db, actor: Actor):
 def get_organization(organization_id: int, db: Db, actor: Actor):
     with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).detail(organization_id)
+
+
+@router.get("/{organization_id}/users", response_model=PaginatedDelegatedMembersResponse)
+def list_members(
+    organization_id: int,
+    query: Annotated[DelegatedMemberListingRequest, Query()],
+    db: Db, actor: Actor,
+) -> PaginatedDelegatedMembersResponse:
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).members(organization_id, query)
+
+
+@router.get("/{organization_id}/users/{user_id}", response_model=OrganizationMember)
+def get_member(organization_id: int, user_id: int, db: Db, actor: Actor) -> OrganizationMember:
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).member(organization_id, user_id)
+
+
+@router.get("/{organization_id}/groups", response_model=PaginatedDelegatedGroupsResponse)
+def list_groups(
+    organization_id: int,
+    query: Annotated[DelegatedGroupListingRequest, Query()],
+    db: Db, actor: Actor,
+) -> PaginatedDelegatedGroupsResponse:
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).groups(organization_id, query)
 
 
 @router.get("/{organization_id}/allocations/{allocation_id}/operations/{operation_id}", response_model=AllocationOperationOut)
@@ -190,7 +217,7 @@ def update_group(organization_id: int, group_id: int, payload: DelegatedGroupWri
         group = OrganizationDelegationService(db, actor.id).save_group(organization_id, payload, group_id)
         _audit(
             db, actor, organization_id, "organization_group_update",
-            principal_kind="group", principal_id=group.id, user_ids=group.user_ids,
+            principal_kind="group", principal_id=group.id, user_ids=[row.id for row in group.members],
         )
         return group
 

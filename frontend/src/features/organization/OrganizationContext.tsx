@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -174,4 +174,19 @@ export function useOrganizationWorkspace(): OrganizationWorkspaceContextValue {
   const context = useContext(OrganizationWorkspaceContext);
   if (!context) throw new Error("useOrganizationWorkspace must be used inside OrganizationWorkspaceProvider");
   return context;
+}
+
+/**
+ * Refreshes a paginated organization inventory when the context revision
+ * changes: every mutation bumps the revision, and only the inventories
+ * currently displayed refetch. The revision observed at mount never triggers
+ * a refresh because the inventory loads once on mount anyway.
+ */
+export function useOrganizationInventoryRefresh(revision: number, refresh: () => void): void {
+  const observed = useRef(revision);
+  useEffect(() => {
+    if (observed.current === revision) return;
+    observed.current = revision;
+    refresh();
+  }, [refresh, revision]);
 }

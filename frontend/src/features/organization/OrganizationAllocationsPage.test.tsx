@@ -80,7 +80,7 @@ describe("OrganizationAllocationsPage", () => {
     mocks.organization = {
       id: 1, name: "Research", description: null, is_active: true,
       allocations: [allocation(5, "Ceph canonical")],
-      users: [], groups: [],
+      user_count: 0, active_user_count: 0, group_count: 0, membership_count: 0,
       can_provision_accounts: true, can_provision_s3_users: false,
     };
     mocks.report = report([{

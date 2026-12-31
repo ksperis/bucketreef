@@ -1,9 +1,13 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import client from "../../api/client";
-import { organizationPath, type OrganizationGroup } from "../../api/organizations";
+import {
+  listDelegatedOrganizationGroups, listDelegatedOrganizationMembers, organizationPath,
+  type DelegatedOrganization, type OrganizationGroup, type OrganizationMember,
+} from "../../api/organizations";
 import GroupAvatar from "../../components/GroupAvatar";
 import PageHeader from "../../components/PageHeader";
+import PaginationControls from "../../components/PaginationControls";
 import ToolbarSearchInput from "../../components/ToolbarSearchInput";
 import DataTableShell, {
   dataTableDefaultActionProps, type DataTableColumn,
@@ -17,27 +21,54 @@ import SettingsNavigationGuard from "../../components/settings/SettingsNavigatio
 import WorkflowPage from "../../components/WorkflowPage";
 import { uiMutedTextClass } from "../../components/ui/styles";
 import UiCheckboxField from "../../components/ui/UiCheckboxField";
+import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiTextarea from "../../components/ui/UiTextarea";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
+import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import { useAdminI18n } from "../admin/adminI18n";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
-import { useOrganizationWorkspace } from "./OrganizationContext";
+import { useOrganizationInventoryRefresh, useOrganizationWorkspace } from "./OrganizationContext";
 
 type GroupDraft = Omit<OrganizationGroup, "id"> & { id?: number };
 type GroupEditor = { draft: GroupDraft; initial: GroupDraft };
 
-const emptyDraft = (): GroupDraft => ({ name: "", description: null, user_ids: [], membership_editable: true });
+const emptyDraft = (): GroupDraft => ({ name: "", description: null, members: [], membership_editable: true });
 
 export default function OrganizationGroupsPage() {
+  const { organization, organizationId } = useOrganizationWorkspace();
+  if (!organization || organization.id !== organizationId) return null;
+  // The key drops every editor, search and page state when the delegate
+  // switches organization.
+  return <OrganizationGroups key={organization.id} organization={organization} />;
+}
+
+function OrganizationGroups({ organization }: { organization: DelegatedOrganization }) {
   const { text } = useAdminI18n();
-  const { organization, busy, perform } = useOrganizationWorkspace();
+  const { busy, perform, revision } = useOrganizationWorkspace();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
   const [editor, setEditor] = useState<GroupEditor | null>(null);
-  const [filter, setFilter] = useState("");
-  if (!organization) return null;
-  const base = organizationPath(organization.id);
+  const organizationId = organization.id;
+  // The listing paginates and searches server side; the context revision only
+  // refreshes this inventory after a mutation.
+  const loadGroups = useCallback(
+    (query: PaginatedOptionsQuery) => listDelegatedOrganizationGroups(organizationId, query),
+    [organizationId],
+  );
+  const inventory = usePaginatedOptions<OrganizationGroup>(loadGroups);
+  useOrganizationInventoryRefresh(revision, inventory.refresh);
+  // The membership editor picks members through the same paginated inventory;
+  // selected members stay visible above the searchable page of candidates.
+  const loadCandidates = useCallback(
+    (query: PaginatedOptionsQuery) => listDelegatedOrganizationMembers(organizationId, query),
+    [organizationId],
+  );
+  const candidates = usePaginatedOptions<OrganizationMember>(loadCandidates, {
+    enabled: editor !== null && editor.draft.membership_editable,
+  });
+  useOrganizationInventoryRefresh(revision, candidates.refresh);
+  const base = organizationPath(organizationId);
   const remove = (group: OrganizationGroup) => requestConfirmation({
     title: text("Delete group"),
     description: text("Remove this group and its workspace grants?"),
@@ -63,6 +94,7 @@ export default function OrganizationGroupsPage() {
   };
   if (editor) {
     const { draft } = editor;
+    const selectedIds = new Set(draft.members.map((member) => member.id));
     return (
       <>
         <SettingsNavigationGuard dirty={dirty} onDiscard={() => setEditor(null)}
@@ -82,7 +114,9 @@ export default function OrganizationGroupsPage() {
               void perform(async () => {
                 const payload = {
                   name: draft.name, description: draft.description,
-                  ...(draft.membership_editable ? { user_ids: draft.user_ids } : {}),
+                  ...(draft.membership_editable
+                    ? { user_ids: draft.members.map((member) => member.id) }
+                    : {}),
                 };
                 if (draft.id) await client.put(`${base}/groups/${draft.id}`, payload);
                 else await client.post(`${base}/groups`, payload);
@@ -106,13 +140,44 @@ export default function OrganizationGroupsPage() {
               <fieldset disabled={!draft.membership_editable}>
                 <legend>{text("Members")}</legend>
                 <div className="flex flex-wrap gap-4">
-                  {organization.users.map((user) => <UiCheckboxField key={user.id}
-                    checked={draft.user_ids.includes(user.id)} onChange={(event) => updateDraft({
+                  {draft.members.map((member) => <UiCheckboxField key={member.id} checked
+                    onChange={(event) => updateDraft({
                       ...draft,
-                      user_ids: event.target.checked
-                        ? [...draft.user_ids, user.id]
-                        : draft.user_ids.filter((id) => id !== user.id),
-                    })}>{user.name}</UiCheckboxField>)}
+                      members: event.target.checked
+                        ? draft.members
+                        : draft.members.filter((row) => row.id !== member.id),
+                    })}>{member.name}</UiCheckboxField>)}
+                </div>
+                <div className="mt-3 space-y-2">
+                  <ToolbarSearchInput value={candidates.search} onChange={candidates.setSearch}
+                    placeholder={text("Search members")}
+                    className="w-full sm:w-64 md:w-72" />
+                  {candidates.loading && <p role="status">{text("Loading…")}</p>}
+                  {candidates.error && <UiInlineMessage tone="error">{candidates.error}</UiInlineMessage>}
+                  <div className="flex flex-wrap gap-4">
+                    {candidates.items.filter((row) => !selectedIds.has(row.id)).map((row) => (
+                      <UiCheckboxField key={row.id} checked={false}
+                        onChange={(event) => updateDraft({
+                          ...draft,
+                          members: event.target.checked
+                            ? [...draft.members, { id: row.id, name: row.name }]
+                            : draft.members,
+                        })}>{row.name}</UiCheckboxField>
+                    ))}
+                    {!candidates.items.length && !candidates.loading && (
+                      <p className={uiMutedTextClass}>
+                        {candidates.search.trim() ? text("No matches") : text("No members")}
+                      </p>
+                    )}
+                  </div>
+                  <PaginationControls
+                    page={candidates.page}
+                    pageSize={candidates.pageSize}
+                    total={candidates.total}
+                    onPageChange={candidates.setPage}
+                    onPageSizeChange={candidates.setPageSize}
+                    disabled={busy}
+                  />
                 </div>
               </fieldset>
               {!draft.membership_editable && <p>{text("The provider manages membership of this group.")}</p>}
@@ -121,11 +186,9 @@ export default function OrganizationGroupsPage() {
           {confirmationDialog}
         </WorkflowPage>
       </>
-      );
+    );
   }
-  const query = filter.trim().toLowerCase();
-  const visible = organization.groups.filter((group) => !query
-    || [group.name, group.description ?? ""].some((value) => value.toLowerCase().includes(query)));
+  const query = inventory.search.trim();
   const columns: Array<DataTableColumn<OrganizationGroup>> = [
     {
       id: "name",
@@ -150,13 +213,13 @@ export default function OrganizationGroupsPage() {
       id: "members",
       label: text("Members"),
       cellClassName: "min-w-[200px]",
-      render: (group) => (group.user_ids.length
+      render: (group) => (group.members.length
         ? (
-          <span className={`md:line-clamp-2 ${uiMutedTextClass}`} title={group.user_ids
-            .map((id) => organization.users.find((user) => user.id === id)?.name ?? String(id))
+          <span className={`md:line-clamp-2 ${uiMutedTextClass}`} title={group.members
+            .map((member) => member.name)
             .join(", ")}>
-            {group.user_ids
-              .map((id) => organization.users.find((user) => user.id === id)?.name ?? String(id))
+            {group.members
+              .map((member) => member.name)
               .join(", ")}
           </span>
         )
@@ -192,7 +255,9 @@ export default function OrganizationGroupsPage() {
       ),
     },
   ];
-  const tableStatus = resolveListTableStatus({ loading: false, error: null, rowCount: visible.length });
+  const tableStatus = resolveListTableStatus({
+    loading: inventory.loading, error: inventory.error, rowCount: inventory.items.length,
+  });
 
   return (
     <div className="space-y-4">
@@ -201,16 +266,16 @@ export default function OrganizationGroupsPage() {
       <ListPageSection
         variant="page"
         title={text("Groups")}
-        countLabel={text(visible.length === 1 ? "{count} entry" : "{count} entries", { count: visible.length })}
+        countLabel={text(inventory.total === 1 ? "{count} entry" : "{count} entries", { count: inventory.total })}
         search={(
-          <ToolbarSearchInput value={filter} onChange={setFilter}
+          <ToolbarSearchInput value={inventory.search} onChange={inventory.setSearch}
             placeholder={text("Search by name or description")}
             className="w-full sm:w-64 md:w-72" />
         )}
       >
         <DataTableShell
           columns={columns}
-          rows={visible}
+          rows={inventory.items}
           rowKey={({ id }) => `group:${id}`}
           status={tableStatus}
           loadingMessage={text("Loading…")}
@@ -220,6 +285,14 @@ export default function OrganizationGroupsPage() {
           responsiveCards
           compactMobile
           tableClassName="ui-data-table"
+          pagination={{
+            page: inventory.page,
+            pageSize: inventory.pageSize,
+            total: inventory.total,
+            onPageChange: inventory.setPage,
+            onPageSizeChange: inventory.setPageSize,
+            disabled: inventory.loading,
+          }}
         />
       </ListPageSection>
       {confirmationDialog}

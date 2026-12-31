@@ -1,12 +1,16 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import client from "../../api/client";
 import type {
-  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource,
-  PrincipalKind, StorageAllocation,
+  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationGroup, OrganizationMember,
+  OrganizationResource, PrincipalKind, StorageAllocation,
 } from "../../api/organizations";
-import { organizationPath } from "../../api/organizations";
+import {
+  listDelegatedOrganizationGroups, listDelegatedOrganizationMembers, organizationPath,
+} from "../../api/organizations";
 import { useGeneralSettings } from "../../components/GeneralSettingsContext";
+import PaginationControls from "../../components/PaginationControls";
+import ToolbarSearchInput from "../../components/ToolbarSearchInput";
 import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiButton from "../../components/ui/UiButton";
@@ -15,6 +19,8 @@ import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
 import UiTextarea from "../../components/ui/UiTextarea";
+import { uiMutedTextClass } from "../../components/ui/styles";
+import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
 import { quotaBytesToUnitValue, quotaValueToBytes, type QuotaSizeUnit } from "../../utils/quotaUnits";
 import { useAdminI18n } from "../admin/adminI18n";
 import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
@@ -137,7 +143,7 @@ export default function OrganizationResourceEditor({
         </WorkflowSection>
         <WorkflowSection title={text("Workspace access")}>
           {grants === null ? <p role="status">{text("Loading…")}</p> : (
-            <GrantEditor account={resource.kind === "account"} path={path} organization={organization}
+            <GrantEditor account={resource.kind === "account"} path={path} organizationId={organization.id}
               grants={grants} onSaved={loadGrants} busy={busy} perform={runInWorkflow} />
           )}
         </WorkflowSection>
@@ -164,10 +170,15 @@ export default function OrganizationResourceEditor({
   );
 }
 
-function GrantEditor({ account, path, organization, grants, onSaved, busy, perform }: {
+/**
+ * Principal picker for workspace grants. The organization inventories
+ * paginate server side, so the picker searches and pages them instead of
+ * embedding every member and group in the organization detail.
+ */
+function GrantEditor({ account, path, organizationId, grants, onSaved, busy, perform }: {
   account: boolean;
   path: string;
-  organization: DelegatedOrganization;
+  organizationId: number;
   grants: DelegatedWorkspaceGrant[];
   onSaved: () => Promise<void>;
   busy: boolean;
@@ -177,27 +188,67 @@ function GrantEditor({ account, path, organization, grants, onSaved, busy, perfo
   const { generalSettings } = useGeneralSettings();
   const [kind, setKind] = useState<PrincipalKind>("user");
   const [id, setId] = useState<number | null>(null);
-  const principals = kind === "user" ? organization.users : organization.groups;
+  const [selectedUser, setSelectedUser] = useState<OrganizationMember | null>(null);
+  const loadUsers = useCallback(
+    (query: PaginatedOptionsQuery) => listDelegatedOrganizationMembers(organizationId, query),
+    [organizationId],
+  );
+  const loadGroups = useCallback(
+    (query: PaginatedOptionsQuery) => listDelegatedOrganizationGroups(organizationId, query),
+    [organizationId],
+  );
+  const userOptions = usePaginatedOptions<OrganizationMember>(loadUsers, { enabled: kind === "user" });
+  const groupOptions = usePaginatedOptions<OrganizationGroup>(loadGroups, { enabled: kind === "group" });
+  const options = kind === "user" ? userOptions : groupOptions;
   const existing = grants.find((grant) => grant.principal_kind === kind && grant.principal_id === id);
-  const user = kind === "user" ? organization.users.find((row) => row.id === id) : undefined;
+  const select = (row: { id: number; name: string }) => {
+    setId(row.id);
+    setSelectedUser(kind === "user" ? (row as OrganizationMember) : null);
+  };
   return (
     <div className="space-y-3">
       <UiSelect label={text("Principal type")} value={kind} disabled={busy} onChange={(event) => {
         setKind(event.target.value as PrincipalKind);
         setId(null);
+        setSelectedUser(null);
       }}>
         <option value="user">{text("UI Users")}</option>
         <option value="group">{text("UI Groups")}</option>
       </UiSelect>
-      <UiSelect label={text("Principal")} value={id ?? ""} disabled={busy}
-        onChange={(event) => setId(Number(event.target.value) || null)}>
-        <option value="">{text("Select")}</option>
-        {principals.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-      </UiSelect>
+      <fieldset className="space-y-2">
+        <legend>{text("Principal")}</legend>
+        <ToolbarSearchInput value={options.search} onChange={options.setSearch}
+          placeholder={kind === "user" ? text("Search members") : text("Search groups")}
+          className="w-full sm:w-64 md:w-72" />
+        {options.loading && <p role="status">{text("Loading…")}</p>}
+        {options.error && <UiInlineMessage tone="error">{options.error}</UiInlineMessage>}
+        <ul className="max-h-44 space-y-1 overflow-y-auto">
+          {options.items.map((row) => (
+            <li key={row.id}>
+              <UiButton type="button" variant={row.id === id ? "primary" : "ghost"} disabled={busy}
+                className="w-full justify-start" onClick={() => select(row)}>
+                {row.name}
+              </UiButton>
+            </li>
+          ))}
+          {!options.items.length && !options.loading && (
+            <li className={uiMutedTextClass}>{options.search.trim() ? text("No matches") : text("No members")}</li>
+          )}
+        </ul>
+        <PaginationControls
+          page={options.page}
+          pageSize={options.pageSize}
+          total={options.total}
+          onPageChange={options.setPage}
+          onPageSizeChange={options.setPageSize}
+          disabled={busy}
+        />
+      </fieldset>
       {existing?.provider_managed && <p>{text("The provider manages this workspace grant.")}</p>}
       {id !== null && !existing?.provider_managed && <GrantFields
         key={`${kind}:${id}:${JSON.stringify(existing ?? null)}`}
-        account={account} existing={existing} disabled={busy} allowGrant={user?.is_active !== false}
+        account={account} existing={existing} disabled={busy}
+        allowGrant={kind === "user" ? selectedUser?.is_active !== false : true}
         managerEnabled={generalSettings.manager_enabled} portalEnabled={generalSettings.portal_enabled}
         browserEnabled={generalSettings.browser_enabled && generalSettings.browser_root_enabled}
         portalBrowserEnabled={generalSettings.browser_portal_enabled}

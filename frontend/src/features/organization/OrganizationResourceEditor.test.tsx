@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
-  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationResource, StorageAllocation,
+  AllocationOperation, DelegatedOrganization, DelegatedWorkspaceGrant, OrganizationMember, OrganizationResource,
+  StorageAllocation,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import { OrganizationWorkspaceProvider } from "./OrganizationContext";
@@ -15,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   clientPost: vi.fn(),
   listDelegatedOrganizations: vi.fn(),
   getDelegatedOrganization: vi.fn(),
+  listDelegatedOrganizationMembers: vi.fn(),
+  listDelegatedOrganizationGroups: vi.fn(),
   onBack: vi.fn(),
 }));
 
@@ -27,6 +30,8 @@ vi.mock("../../api/organizations", () => ({
   organizationPath: (id: number) => `/organizations/${id}`,
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
+  listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
+  listDelegatedOrganizationGroups: mocks.listDelegatedOrganizationGroups,
 }));
 
 vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
@@ -61,14 +66,15 @@ const allocation: StorageAllocation = {
   available_bytes: String(GIB), reconciliation_required: false, resources: [resource],
 };
 
+const labUser: OrganizationMember = {
+  id: 9, name: "Lab user", email: "lab.user@example.com", full_name: "Lab user", avatar: null,
+  is_active: true, can_disable: false,
+};
+
 const organization: DelegatedOrganization = {
   id: 1, name: "Research", description: null, is_active: true,
   allocations: [allocation],
-  users: [{
-    id: 9, name: "Lab user", email: "lab.user@example.com", full_name: "Lab user", avatar: null,
-    is_active: true, can_disable: false,
-  }],
-  groups: [],
+  user_count: 1, active_user_count: 1, group_count: 0, membership_count: 0,
   can_provision_accounts: true, can_provision_s3_users: false,
 };
 
@@ -134,6 +140,15 @@ describe("OrganizationResourceEditor", () => {
       { id: 1, name: "Research", description: null, is_active: true },
     ]);
     mocks.getDelegatedOrganization.mockResolvedValue(organization);
+    // The principal picker pages the organization inventories server side.
+    mocks.listDelegatedOrganizationMembers.mockImplementation((_id: number, params?: Record<string, unknown>) =>
+      Promise.resolve({
+        items: [labUser], total: 1, page: Number(params?.page ?? 1),
+        page_size: Number(params?.page_size ?? 25), has_next: false,
+      }));
+    mocks.listDelegatedOrganizationGroups.mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 25, has_next: false,
+    });
   });
 
   afterEach(() => {
@@ -225,8 +240,7 @@ describe("OrganizationResourceEditor", () => {
     renderEditor();
 
     const access = section("Workspace access");
-    const principal = await within(access).findByLabelText("Principal");
-    await user.selectOptions(principal, "9");
+    await user.click(await within(access).findByRole("button", { name: "Lab user" }));
     await user.click(within(access).getByRole("checkbox", { name: "Manager" }));
     await user.click(within(access).getByRole("button", { name: "Save" }));
 
@@ -243,8 +257,7 @@ describe("OrganizationResourceEditor", () => {
     renderEditor();
 
     const access = section("Workspace access");
-    const principal = await within(access).findByLabelText("Principal");
-    await user.selectOptions(principal, "9");
+    await user.click(await within(access).findByRole("button", { name: "Lab user" }));
     await user.click(within(access).getByRole("button", { name: "Remove grant" }));
 
     await waitFor(() => {
@@ -262,8 +275,7 @@ describe("OrganizationResourceEditor", () => {
     renderEditor();
 
     const access = section("Workspace access");
-    const principal = await within(access).findByLabelText("Principal");
-    await user.selectOptions(principal, "9");
+    await user.click(await within(access).findByRole("button", { name: "Lab user" }));
 
     expect(within(access).getByText("The provider manages this workspace grant.")).toBeVisible();
     expect(within(access).queryByRole("button", { name: "Save" })).toBeNull();
