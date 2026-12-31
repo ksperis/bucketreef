@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from app.core.sensitive_data import sanitize_error_detail
 
 SSE_KEEPALIVE_INTERVAL_SECONDS = 10.0
+SSE_WORKER_QUEUE_MAXSIZE = 32
 SSE_RESPONSE_HEADERS = {
     "Cache-Control": "no-cache",
     "Connection": "keep-alive",
@@ -68,6 +69,24 @@ def _emit_done(push_message: SseMessageSender, *, request_id: str, status: objec
             {"request_id": request_id, "status": status},
         )
     )
+
+
+def enqueue_sse_message(
+    queue: asyncio.Queue[str | None],
+    payload: str | None,
+) -> None:
+    """Enqueue one stream message on the event loop, dropping the oldest one
+    when the bounded queue is full.
+
+    Progress events are replaceable: a slow reader only needs the newest
+    ones. The terminal result/error/done sequence and the closing sentinel
+    amount to at most three messages, fewer than the queue bound, so the
+    oldest item dropped to make room is always a superseded progress
+    message and terminals are never lost.
+    """
+    while queue.full():
+        queue.get_nowait()
+    queue.put_nowait(payload)
 
 
 def _emit_error(
@@ -187,11 +206,13 @@ def stream_cancellable_worker(
 ) -> StreamingResponse:
     async def event_generator():
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[str | None] = asyncio.Queue()
+        queue: asyncio.Queue[str | None] = asyncio.Queue(
+            maxsize=SSE_WORKER_QUEUE_MAXSIZE
+        )
         cancel_event = threading.Event()
 
         def push_message(payload: str | None) -> None:
-            loop.call_soon_threadsafe(queue.put_nowait, payload)
+            loop.call_soon_threadsafe(enqueue_sse_message, queue, payload)
 
         def run_worker() -> None:
             try:
