@@ -26,7 +26,7 @@ remain in `deploy/helm/bucketreef` for chart development and CI validation.
 ## Current chart characteristics
 
 - Backend and frontend Deployments + Services.
-- Optional Ingress.
+- Optional Ingress or Gateway API HTTPRoute.
 - Built-in CronJobs for cost, healthchecks, quota monitoring, usage history collection, bucket composition collection, user notification retention, authentication session retention, history retention purge, and access-key expiration.
 - Optional bundled PostgreSQL in values (evaluate for your environment policies).
 - CronJobs render with `concurrencyPolicy: Forbid`; the backend also uses database leases so a manual trigger and a CronJob cannot run the same collection at the same time.
@@ -68,9 +68,11 @@ the manual approval queue.
 
 The referenced existing Secret is mandatory and must provide the keys mapped
 by `backend.secretKeys`: database URL, distinct UI/API JWT rings, credential
-ring, and internal Cron token. Ingress must be enabled. By default it must use
-an existing Kubernetes TLS Secret. When HTTPS is already terminated by a
-trusted reverse proxy or load balancer in front of the cluster, set
+ring, and internal Cron token. An HTTP boundary must be enabled: either the
+Ingress or a Gateway API HTTPRoute (see [Gateway API
+exposure](#gateway-api-exposure)). The Ingress must use an existing Kubernetes
+TLS Secret by default. When HTTPS is already terminated by a trusted reverse
+proxy or load balancer in front of the cluster, set
 `ingress.externalTlsTermination=true` and leave `ingress.tls` empty instead.
 Sensitive values in `backend.env` are rejected by chart rendering.
 
@@ -166,6 +168,57 @@ Requests/limits and contexts remain operator-overridable through
 RuntimeDefault seccomp, read-only roots, disabled privilege escalation, and
 `capabilities.drop: [ALL]`.
 
+## Gateway API exposure
+
+Instead of a Kubernetes Ingress, the chart can expose BucketReef through a
+Gateway API `HTTPRoute`. The chart never creates the `Gateway` itself: it
+renders one `HTTPRoute` attached to the operator-managed Gateways referenced by
+`gatewayApi.parentRefs`. The target cluster must have the Gateway API v1
+custom resources installed, which your Gateway implementation provides.
+
+`ingress.enabled` and `gatewayApi.enabled` are mutually exclusive; chart
+rendering fails when both are enabled. Set `ingress.enabled=false` to switch.
+The HTTPRoute reproduces the Ingress routing contract exactly:
+`/api/browser/direct-transfer-worker` goes to the frontend Service, `/api` to
+the backend Service, and `/` to the frontend Service. Gateway API selects the
+most specific path match, so the worker rule keeps precedence over the generic
+`/api` rule.
+
+```yaml
+ingress:
+  enabled: false
+gatewayApi:
+  enabled: true
+  # Mandatory attestation, no default: true when a referenced Gateway listener
+  # terminates TLS with a valid certificate for the public host; false when a
+  # trusted load balancer or reverse proxy in front of the Gateway terminates
+  # TLS. The chart cannot inspect the Gateway; it records the explicit
+  # decision and fails rendering when the value is missing.
+  tlsTerminated: true
+  parentRefs:
+    - name: external
+      namespace: gateway-system
+      sectionName: https
+  # Optional public hostname for the HTTPRoute; defaults to ingress.host.
+  host: bucketreef.local
+```
+
+Both TLS modes keep the same boundaries as the Ingress: the backend must see
+the original HTTPS scheme through `X-Forwarded-*` headers,
+`backend.trustedProxyCidrs` must describe the exact peer addresses the backend
+sees, and secure cookies and `https://...` origins stay required. With a
+Gateway data plane, that peer is the Gateway pod, not an Ingress controller.
+
+Attaching a Gateway in another namespace requires a `ReferenceGrant` created
+and managed by the cluster operator; the chart does not create one.
+
+Under the strict NetworkPolicy profile, point `networkPolicy.ingressController`
+selectors at the Gateway data-plane pods (for example with the
+`gateway.networking.k8s.io/gateway-name` label) because that is the peer that
+actually connects to the frontend and backend Services. The built-in CronJobs
+and backend probes keep sending the public host as the `Host` header, resolved
+from `gatewayApi.host` when set and from `ingress.host` otherwise.
+
 ## Create the first administrator
 
 After the backend pod is ready, explicitly issue a one-time setup URL:
@@ -175,9 +228,10 @@ kubectl exec deploy/bucketreef-backend -- \
   python -m app.scripts.issue_first_admin_bootstrap
 ```
 
-Ensure `PUBLIC_ORIGIN`, ingress TLS, WebAuthn origin/RP ID and trusted hosts are
-already correct before opening the URL. The token expires after 15 minutes and
-can be reissued only while the user database is empty. A console-only fallback
+Ensure `PUBLIC_ORIGIN`, the HTTP boundary TLS (Ingress or Gateway), WebAuthn
+origin/RP ID and trusted hosts are already correct before opening the URL. The
+token expires after 15 minutes and can be reissued only while the user
+database is empty. A console-only fallback
 uses `app.scripts.create_first_admin` in the same pod. Helm does not inject a
 default administrator or administrator password.
 

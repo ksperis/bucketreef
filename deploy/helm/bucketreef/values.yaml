@@ -203,6 +203,9 @@ ingress:
   enabled: true
   className: ""
   annotations: {}
+  # Public hostname served by the HTTP boundary. Also used as the fallback
+  # public host for gatewayApi.host and as the Host header sent by the
+  # built-in CronJobs and backend probes.
   host: bucketreef.local
   # Set true only when HTTPS is terminated by a trusted reverse proxy or load
   # balancer before traffic reaches the Kubernetes Ingress. In that mode the
@@ -213,6 +216,27 @@ ingress:
     - secretName: bucketreef-tls
       hosts:
         - bucketreef.local
+
+# Gateway API exposure. The chart renders an HTTPRoute only; it never creates
+# the Gateway itself. Requires Gateway API v1 CRDs in the target cluster and
+# is mutually exclusive with ingress: set ingress.enabled=false to use it.
+gatewayApi:
+  enabled: false
+  # Explicit TLS attestation, required when enabled and without default:
+  #   true: the referenced Gateway terminates TLS with a valid certificate
+  #   false: a trusted load balancer or reverse proxy in front of the Gateway
+  #     terminates TLS; backend.trustedProxyCidrs must describe that path
+  tlsTerminated: null
+  # At least one reference to an existing Gateway; each entry requires a name.
+  # group/kind default to gateway.networking.k8s.io/Gateway. Attaching a
+  # Gateway in another namespace requires an operator-managed ReferenceGrant.
+  parentRefs: []
+  # - name: external
+  #   namespace: gateway-system
+  #   sectionName: https
+  # Public hostname served by the HTTPRoute. Defaults to ingress.host.
+  host: ""
+  annotations: {}
 
 costCronJob:
   enabled: false

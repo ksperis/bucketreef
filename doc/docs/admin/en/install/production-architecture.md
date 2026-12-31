@@ -78,8 +78,8 @@ NetworkPolicy selectors/egress. Supply those settings in operator-owned values
 files for each release.
 
 For the recommended HA split, each operator values file should at least define
-the release-specific ingress host/TLS settings, `backend.replicas` and
-`frontend.replicas`, `backend.databaseType=postgresql`,
+the release-specific HTTP boundary settings (Ingress or Gateway API host/TLS),
+`backend.replicas` and `frontend.replicas`, `backend.databaseType=postgresql`,
 `backend.persistence.enabled=false`, `backend.existingSecret`, the exact
 trusted proxy CIDRs, the shared public/WebAuthn origin contract, and the strict
 NetworkPolicy selectors and required egress rules. If PostgreSQL or RGW lives on

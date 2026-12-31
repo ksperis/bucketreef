@@ -26,6 +26,41 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- lower (default "full" .Values.deploymentProfile) -}}
 {{- end -}}
 
+{{/* Public hostname served by the HTTP boundary. In Gateway API mode
+     gatewayApi.host overrides it; ingress.host remains the canonical public
+     host. CronJobs and backend probes send it as the Host header so the
+     ALLOWED_HOSTS boundary holds on every path. */}}
+{{- define "bucketreef.publicHost" -}}
+{{- if .Values.gatewayApi.enabled -}}
+{{- .Values.gatewayApi.host | default .Values.ingress.host -}}
+{{- else -}}
+{{- .Values.ingress.host -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Gateway API exposure guards. Called from every template consuming
+     gatewayApi values so an invalid configuration always fails with the
+     same message, independently of template execution order. */}}
+{{- define "bucketreef.validateGatewayApi" -}}
+{{- if not (has (lower (toString .Values.gatewayApi.tlsTerminated)) (list "true" "false")) -}}
+{{- fail "gatewayApi.tlsTerminated must be explicitly true or false: true when the referenced Gateway terminates TLS with a valid certificate, false when a trusted load balancer or reverse proxy in front of the Gateway terminates TLS." -}}
+{{- end -}}
+{{- if not (kindIs "slice" .Values.gatewayApi.parentRefs) -}}
+{{- fail "gatewayApi.parentRefs must be a list." -}}
+{{- end -}}
+{{- if not .Values.gatewayApi.parentRefs -}}
+{{- fail "gatewayApi.parentRefs must reference at least one existing Gateway." -}}
+{{- end -}}
+{{- range $ref := .Values.gatewayApi.parentRefs -}}
+{{- if not (kindIs "map" $ref) -}}
+{{- fail "gatewayApi.parentRefs entries must be maps with at least a name." -}}
+{{- end -}}
+{{- if not $ref.name -}}
+{{- fail "gatewayApi.parentRefs entries require a name." -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* One authoritative environment map avoids duplicate profile variables. */}}
 {{- define "bucketreef.runtimeEnv" -}}
 {{- $profile := include "bucketreef.deploymentProfile" . -}}

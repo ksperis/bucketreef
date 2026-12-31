@@ -39,7 +39,7 @@ spec:
                 - name: INTERNAL_CRON_API_BASE
                   value: {{ printf "http://%s-backend:%d/api" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
                 - name: INTERNAL_CRON_HOST
-                  value: {{ .Values.ingress.host | quote }}
+                  value: {{ include "bucketreef.publicHost" . | quote }}
                 - name: COST_DAY_OFFSET
                   value: {{ .Values.costCronJob.dayOffset | quote }}
                 - name: INTERNAL_CRON_TOKEN

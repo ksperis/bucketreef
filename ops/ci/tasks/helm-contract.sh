@@ -21,6 +21,46 @@ awk '
   worker && /path:/ { exit }
   END { exit !found }
 ' /tmp/bucketreef-worker-ingress.yaml
+# Gateway API exposure renders an HTTPRoute instead of an Ingress and keeps
+# the same routing contract as the Ingress.
+helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set ingress.enabled=false --set gatewayApi.enabled=true --set gatewayApi.tlsTerminated=true --set-json 'gatewayApi.parentRefs=[{"name":"external","namespace":"gateway-system","sectionName":"https"}]' > /tmp/bucketreef-gateway.yaml
+test -s /tmp/bucketreef-gateway.yaml
+grep -q 'kind: HTTPRoute' /tmp/bucketreef-gateway.yaml
+if grep -q 'kind: Ingress' /tmp/bucketreef-gateway.yaml; then echo "gateway mode must not render an Ingress"; exit 1; fi
+grep -A2 'parentRefs:' /tmp/bucketreef-gateway.yaml | grep -q 'name: external'
+grep -A3 'parentRefs:' /tmp/bucketreef-gateway.yaml | grep -q 'namespace: gateway-system'
+grep -A4 'parentRefs:' /tmp/bucketreef-gateway.yaml | grep -q 'sectionName: https'
+grep -A1 'hostnames:' /tmp/bucketreef-gateway.yaml | grep -q '"bucketreef.local"'
+awk '
+  /value: \/api\/browser\/direct-transfer-worker$/ { worker = 1; next }
+  worker && /name:.*-frontend$/ { found = 1; exit }
+  worker && /value: \/api$/ { exit }
+  END { exit !found }
+' /tmp/bucketreef-gateway.yaml
+awk '
+  /value: \/api$/ { api = 1; next }
+  api && /name:.*-backend$/ { found = 1; exit }
+  api && /value: \/$/ { exit }
+  END { exit !found }
+' /tmp/bucketreef-gateway.yaml
+awk '
+  /value: \/$/ { root = 1; next }
+  root && /name:.*-frontend$/ { found = 1; exit }
+  END { exit !found }
+' /tmp/bucketreef-gateway.yaml
+if helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set gatewayApi.enabled=true --set gatewayApi.tlsTerminated=true --set-json 'gatewayApi.parentRefs=[{"name":"external"}]' > /tmp/bucketreef-gateway-both.yaml 2>/tmp/bucketreef-gateway-both.err; then echo "expected mutually exclusive ingress/gateway exposure to fail"; exit 1; fi
+grep -q 'mutually exclusive' /tmp/bucketreef-gateway-both.err
+if helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set ingress.enabled=false --set gatewayApi.enabled=true --set-json 'gatewayApi.parentRefs=[{"name":"external"}]' > /tmp/bucketreef-gateway-tls.yaml 2>/tmp/bucketreef-gateway-tls.err; then echo "expected missing gatewayApi.tlsTerminated attestation to fail"; exit 1; fi
+grep -q 'gatewayApi.tlsTerminated must be explicitly true or false' /tmp/bucketreef-gateway-tls.err
+if helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set ingress.enabled=false --set gatewayApi.enabled=true --set gatewayApi.tlsTerminated=true > /tmp/bucketreef-gateway-parents.yaml 2>/tmp/bucketreef-gateway-parents.err; then echo "expected empty gatewayApi.parentRefs to fail"; exit 1; fi
+grep -q 'gatewayApi.parentRefs must reference at least one existing Gateway' /tmp/bucketreef-gateway-parents.err
+if helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set ingress.enabled=false --set gatewayApi.enabled=true --set gatewayApi.tlsTerminated=true --set-string gatewayApi.parentRefs=external > /tmp/bucketreef-gateway-parents-string.yaml 2>/tmp/bucketreef-gateway-parents-string.err; then echo "expected non-list gatewayApi.parentRefs to fail"; exit 1; fi
+grep -q 'gatewayApi.parentRefs must be a list' /tmp/bucketreef-gateway-parents-string.err
+if helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set ingress.enabled=false > /tmp/bucketreef-no-boundary.yaml 2>/tmp/bucketreef-no-boundary.err; then echo "expected missing HTTP boundary to fail"; exit 1; fi
+grep -q 'ingress.enabled=true or gatewayApi.enabled=true is required' /tmp/bucketreef-no-boundary.err
+helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set ingress.enabled=false --set gatewayApi.enabled=true --set gatewayApi.tlsTerminated=true --set gatewayApi.host=gw.example.com --set-json 'gatewayApi.parentRefs=[{"name":"external"}]' --set costCronJob.enabled=true > /tmp/bucketreef-gateway-host.yaml
+grep -A1 'hostnames:' /tmp/bucketreef-gateway-host.yaml | grep -q '"gw.example.com"'
+grep -A1 'name: INTERNAL_CRON_HOST' /tmp/bucketreef-gateway-host.yaml | grep -q 'value: "gw.example.com"'
 grep -q 'name: TRUSTED_PROXY_CIDRS' /tmp/bucketreef-rendered.yaml
 grep -A1 'name: DEPLOYMENT_PROFILE' /tmp/bucketreef-rendered.yaml | grep -q 'value: "full"'
 grep -Fq '[\"10.244.0.0/16\"]' /tmp/bucketreef-rendered.yaml

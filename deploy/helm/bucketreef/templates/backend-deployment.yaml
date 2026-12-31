@@ -15,11 +15,21 @@
 {{- if not .Values.backend.existingSecret -}}
 {{- fail "backend.existingSecret is required and must reference an existing authentication secret." -}}
 {{- end -}}
-{{- if not .Values.ingress.enabled -}}
-{{- fail "ingress.enabled=true is required for the production security profile." -}}
+{{- if and .Values.ingress.enabled .Values.gatewayApi.enabled -}}
+{{- fail "ingress.enabled and gatewayApi.enabled are mutually exclusive; expose BucketReef through exactly one HTTP boundary." -}}
 {{- end -}}
+{{- if not .Values.ingress.enabled -}}
+{{- if not .Values.gatewayApi.enabled -}}
+{{- fail "ingress.enabled=true or gatewayApi.enabled=true is required for the production security profile." -}}
+{{- end -}}
+{{- end -}}
+{{- if .Values.ingress.enabled -}}
 {{- if and (not .Values.ingress.tls) (not .Values.ingress.externalTlsTermination) -}}
 {{- fail "ingress.tls must reference an existing TLS secret unless ingress.externalTlsTermination=true." -}}
+{{- end -}}
+{{- end -}}
+{{- if .Values.gatewayApi.enabled -}}
+{{- include "bucketreef.validateGatewayApi" . -}}
 {{- end -}}
 {{- if not .Values.backend.trustedProxyCidrs -}}
 {{- fail "backend.trustedProxyCidrs is required and must contain the exact ingress/reverse-proxy CIDR boundary." -}}
@@ -128,7 +138,7 @@ spec:
               port: http
               httpHeaders:
                 - name: Host
-                  value: {{ .Values.ingress.host | quote }}
+                  value: {{ include "bucketreef.publicHost" . | quote }}
             periodSeconds: {{ .Values.backend.startupProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.backend.startupProbe.timeoutSeconds }}
             failureThreshold: {{ .Values.backend.startupProbe.failureThreshold }}
@@ -138,7 +148,7 @@ spec:
               port: http
               httpHeaders:
                 - name: Host
-                  value: {{ .Values.ingress.host | quote }}
+                  value: {{ include "bucketreef.publicHost" . | quote }}
             initialDelaySeconds: 10
             periodSeconds: 10
           readinessProbe:
@@ -147,7 +157,7 @@ spec:
               port: http
               httpHeaders:
                 - name: Host
-                  value: {{ .Values.ingress.host | quote }}
+                  value: {{ include "bucketreef.publicHost" . | quote }}
             initialDelaySeconds: 5
             periodSeconds: 5
       volumes:
