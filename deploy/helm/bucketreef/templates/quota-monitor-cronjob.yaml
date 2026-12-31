@@ -36,8 +36,10 @@ spec:
                 - name: tmp
                   mountPath: /tmp
               env:
-                - name: QUOTA_MONITOR_API_BASE
-                  value: {{ printf "http://%s-backend:%d" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_API_BASE
+                  value: {{ printf "http://%s-backend:%d/api" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_HOST
+                  value: {{ .Values.ingress.host | quote }}
                 - name: INTERNAL_CRON_TOKEN
                   valueFrom:
                     secretKeyRef:
@@ -47,24 +49,8 @@ spec:
                 - name: {{ .name }}
                   value: {{ .value | quote }}
                 {{- end }}
-              command: ["/bin/sh", "-c"]
-              args:
-                - |
-                  python - <<'PY'
-                  import os
-                  import sys
-                  import requests
-
-                  base = os.environ.get("QUOTA_MONITOR_API_BASE")
-                  token = os.environ.get("INTERNAL_CRON_TOKEN")
-                  if not base or not token:
-                      print("Missing QUOTA_MONITOR_API_BASE or INTERNAL_CRON_TOKEN", file=sys.stderr)
-                      sys.exit(1)
-                  url = f"{base}/api/internal/quota-monitor/run"
-                  resp = requests.post(url, headers={"X-Internal-Token": token, "Host": {{ .Values.ingress.host | quote }}}, timeout=30)
-                  print(f"Quota monitor returned HTTP {resp.status_code}")
-                  resp.raise_for_status()
-                  PY
+              command: ["python", "-m", "app.internal_cron"]
+              args: ["quota-monitor"]
           volumes:
             - name: tmp
               emptyDir: {}

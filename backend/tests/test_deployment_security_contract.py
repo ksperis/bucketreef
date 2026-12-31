@@ -57,14 +57,14 @@ def test_runtime_images_are_fixed_non_root_and_read_only_compatible():
     assert "USER 10001:10001" in scheduler
     assert "apk add" not in scheduler_entrypoint
     assert "NOTIFICATION_RETENTION_CRON_SCHEDULE" in scheduler_entrypoint
-    assert "run-notification-retention.sh" in scheduler_entrypoint
+    assert "run-internal-job.sh notification-retention" in scheduler_entrypoint
     assert "AUTH_SESSION_RETENTION_CRON_SCHEDULE" in scheduler_entrypoint
-    assert "run-auth-session-retention.sh" in scheduler_entrypoint
+    assert "run-internal-job.sh auth-session-retention" in scheduler_entrypoint
     assert "ACCESS_KEY_EXPIRATION_CRON_SCHEDULE" in scheduler_entrypoint
-    assert "run-access-key-expirations.sh" in scheduler_entrypoint
-    auth_session_retention = _read("ops/cron/run-auth-session-retention.sh")
-    assert "/internal/auth-sessions/purge" in auth_session_retention
-    assert "X-Internal-Token" in auth_session_retention
+    assert "run-internal-job.sh access-key-expiration" in scheduler_entrypoint
+    jobs_definition = _read("backend/app/internal_cron/jobs.def")
+    assert "internal/auth-sessions/purge" in jobs_definition
+    assert "X-Internal-Token" in _read("ops/cron/run-internal-job.sh")
     assert "exec supercronic" in scheduler_entrypoint
 
 

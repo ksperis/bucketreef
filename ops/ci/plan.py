@@ -186,6 +186,10 @@ def select(profile: str, paths: list[str] | None, *, ref: str = "main", version:
             if path.startswith(("backend/app/", "backend/alembic/")) or "requirements" in path or path.endswith("Dockerfile"):
                 add({"frontend-browser-e2e"}, path)
                 images.add("backend")
+            if path.startswith("backend/app/internal_cron/"):
+                # The scheduler image bakes the canonical job definition.
+                add({"scheduler-contract"}, path)
+                images.add("scheduler")
             if "requirements" in path:
                 add({"backend-vuln-scan"}, path)
         elif path.startswith("frontend/"):

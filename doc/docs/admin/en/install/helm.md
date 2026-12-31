@@ -27,7 +27,7 @@ remain in `deploy/helm/bucketreef` for chart development and CI validation.
 
 - Backend and frontend Deployments + Services.
 - Optional Ingress.
-- Built-in CronJobs for cost, healthchecks, quota monitoring, usage history collection, bucket composition collection, user notification retention, and authentication session retention.
+- Built-in CronJobs for cost, healthchecks, quota monitoring, usage history collection, bucket composition collection, user notification retention, authentication session retention, and access-key expiration.
 - Optional bundled PostgreSQL in values (evaluate for your environment policies).
 - CronJobs render with `concurrencyPolicy: Forbid`; the backend also uses database leases so a manual trigger and a CronJob cannot run the same collection at the same time.
 
@@ -40,11 +40,17 @@ Cron values blocks:
 - `bucketUsageStatsCronJob`
 - `notificationRetentionCronJob`
 - `authSessionRetentionCronJob`
+- `accessKeyExpirationCronJob`
 
 The CronJobs connect directly to the backend Service, but their HTTP requests
 send the configured public `ingress.host` as the `Host` header. This preserves
 the production `ALLOWED_HOSTS` boundary while avoiding a second internal host
 allow-list solely for scheduler traffic.
+
+Each CronJob runs the shared internal cron launcher (`python -m app.internal_cron`)
+from the backend image, driven by the canonical job definition in
+`backend/app/internal_cron/jobs.def`. The Compose scheduler consumes the same
+definition; the schedules and per-job values below remain deployment-specific.
 
 Backend env defaults include cost/quota, user-notification retention, and `AUTH_SESSION_RETENTION_DAYS=30`. Set the authentication-session value to `0` to disable permanent deletion.
 Provide `SMTP_PASSWORD` via your secret injection policy.

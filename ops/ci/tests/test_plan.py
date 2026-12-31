@@ -13,7 +13,8 @@ from required import check
 @pytest.mark.parametrize("path,expected,absent", [
     ("README.md", {"docs-build", "docs-screenshots"}, {"backend-tests", "build-backend"}),
     ("ops/release/prepare.py", {"backend-tests", "helm-contract"}, {"frontend-tests"}),
-    ("ops/cron/run-cost.sh", {"build-scheduler", "compose-contract"}, {"build-frontend"}),
+    ("ops/cron/run-internal-job.sh", {"build-scheduler", "compose-contract", "scheduler-contract"}, {"build-frontend"}),
+    ("backend/app/internal_cron/jobs.def", {"backend-tests", "backend-security-contract", "backend-postgresql-tests", "frontend-browser-e2e", "scheduler-contract", "build-scheduler"}, {"ceph-functional-tests"}),
     ("backend/app/main.py", {"backend-tests", "backend-security-contract", "backend-postgresql-tests", "build-frontend"}, {"build-scheduler", "ceph-functional-tests"}),
     ("backend/requirements.txt", {"backend-tests", "backend-vuln-scan", "build-backend", "build-frontend", "helm-kind-onboarding-smoke"}, {"ceph-functional-tests", "build-scheduler"}),
     ("frontend/src/main.tsx", {"frontend-quality", "frontend-tests", "frontend-browser-e2e", "frontend-demo", "build-frontend"}, {"frontend-audit", "ceph-functional-tests"}),

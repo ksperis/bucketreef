@@ -10,14 +10,14 @@ umask 077
 {
   echo 'SHELL=/bin/sh'
   echo 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
-  echo "$HEALTHCHECK_CRON_SCHEDULE /bin/sh /opt/cron/run-healthcheck.sh"
-  echo "$COST_CRON_SCHEDULE /bin/sh /opt/cron/run-cost.sh"
-  echo "$QUOTA_MONITOR_CRON_SCHEDULE /bin/sh /opt/cron/run-quota-monitor.sh"
-  echo "$USAGE_HISTORY_CRON_SCHEDULE /bin/sh /opt/cron/run-usage-history.sh"
-  echo "${BUCKET_USAGE_STATS_CRON_SCHEDULE:-17 * * * *} /bin/sh /opt/cron/run-bucket-usage-stats.sh"
-  echo "${NOTIFICATION_RETENTION_CRON_SCHEDULE:-15 3 * * *} /bin/sh /opt/cron/run-notification-retention.sh"
-  echo "${AUTH_SESSION_RETENTION_CRON_SCHEDULE:-30 3 * * *} /bin/sh /opt/cron/run-auth-session-retention.sh"
-  echo "${ACCESS_KEY_EXPIRATION_CRON_SCHEDULE:-* * * * *} /bin/sh /opt/cron/run-access-key-expirations.sh"
+  echo "$HEALTHCHECK_CRON_SCHEDULE /bin/sh /opt/cron/run-internal-job.sh healthcheck"
+  echo "$COST_CRON_SCHEDULE /bin/sh /opt/cron/run-internal-job.sh cost"
+  echo "$QUOTA_MONITOR_CRON_SCHEDULE /bin/sh /opt/cron/run-internal-job.sh quota-monitor"
+  echo "$USAGE_HISTORY_CRON_SCHEDULE /bin/sh /opt/cron/run-internal-job.sh usage-history"
+  echo "${BUCKET_USAGE_STATS_CRON_SCHEDULE:-17 * * * *} /bin/sh /opt/cron/run-internal-job.sh bucket-usage-stats"
+  echo "${NOTIFICATION_RETENTION_CRON_SCHEDULE:-15 3 * * *} /bin/sh /opt/cron/run-internal-job.sh notification-retention"
+  echo "${AUTH_SESSION_RETENTION_CRON_SCHEDULE:-30 3 * * *} /bin/sh /opt/cron/run-internal-job.sh auth-session-retention"
+  echo "${ACCESS_KEY_EXPIRATION_CRON_SCHEDULE:-* * * * *} /bin/sh /opt/cron/run-internal-job.sh access-key-expiration"
 } > "$crontab_file"
 
 exec supercronic "$crontab_file"

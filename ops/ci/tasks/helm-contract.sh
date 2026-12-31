@@ -33,7 +33,7 @@ grep -q 'readOnlyRootFilesystem: true' /tmp/bucketreef-rendered.yaml
 grep -q 'automountServiceAccountToken: false' /tmp/bucketreef-rendered.yaml
 
 helm template bucketreef-admin deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml -f deploy/helm/bucketreef/values-admin.yaml --set backend.existingSecret=bucketreef-auth --set healthcheckCronJob.enabled=true > /tmp/bucketreef-admin.yaml
-grep -q 'headers={"X-Internal-Token": token, "Host": "bucketreef.local"}' /tmp/bucketreef-admin.yaml
+grep -A1 'name: INTERNAL_CRON_HOST' /tmp/bucketreef-admin.yaml | grep -q 'value: "bucketreef.local"'
 grep -A1 'name: DEPLOYMENT_PROFILE' /tmp/bucketreef-admin.yaml | grep -q 'value: "admin"'
 grep -A1 'name: SCHEDULED_JOBS_ENABLED' /tmp/bucketreef-admin.yaml | grep -q 'value: "true"'
 grep -A1 'name: WEBHOOK_WORKER_ENABLED' /tmp/bucketreef-admin.yaml | grep -q 'value: "true"'
@@ -101,3 +101,17 @@ if helm template bucketreef-user deploy/helm/bucketreef -f ops/ci/helm-secure-va
   echo "the user release must not provision installation configuration"; exit 1
 fi
 grep -q 'deploymentConfiguration must run in the admin or full release' /tmp/bucketreef-user-provision.err
+
+# The eight built-in CronJobs all run the shared internal cron launcher from
+# the backend image instead of embedding their own implementation.
+helm template bucketreef deploy/helm/bucketreef -f ops/ci/helm-secure-values.yaml --set backend.existingSecret=bucketreef-auth --set costCronJob.enabled=true --set healthcheckCronJob.enabled=true --set quotaMonitorCronJob.enabled=true --set usageHistoryCronJob.enabled=true --set bucketUsageStatsCronJob.enabled=true --set notificationRetentionCronJob.enabled=true --set authSessionRetentionCronJob.enabled=true --set accessKeyExpirationCronJob.enabled=true > /tmp/bucketreef-cronjobs.yaml
+test "$(grep -c 'app\.internal_cron' /tmp/bucketreef-cronjobs.yaml)" = 8
+if grep -q "python - <<'PY'" /tmp/bucketreef-cronjobs.yaml; then echo "CronJobs must not embed their own implementation"; exit 1; fi
+grep -q 'args: \["cost"\]' /tmp/bucketreef-cronjobs.yaml
+grep -q 'args: \["access-key-expiration"\]' /tmp/bucketreef-cronjobs.yaml
+grep -A1 'name: INTERNAL_CRON_API_BASE' /tmp/bucketreef-cronjobs.yaml | grep -q 'value: "http://[^"]*-backend:[0-9]*/api"'
+grep -A1 'name: INTERNAL_CRON_HOST' /tmp/bucketreef-cronjobs.yaml | grep -q 'value: "bucketreef.local"'
+grep -A3 'name: INTERNAL_CRON_TOKEN' /tmp/bucketreef-cronjobs.yaml | grep -q 'secretKeyRef'
+grep -A1 'name: COST_DAY_OFFSET' /tmp/bucketreef-cronjobs.yaml | grep -q 'value: "1"'
+test "$(grep -c 'concurrencyPolicy: Forbid' /tmp/bucketreef-cronjobs.yaml)" = 8
+grep -q 'schedule: "0 2 \* \* \*"' /tmp/bucketreef-cronjobs.yaml

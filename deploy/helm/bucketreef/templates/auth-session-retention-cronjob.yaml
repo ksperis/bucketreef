@@ -36,8 +36,10 @@ spec:
                 - name: tmp
                   mountPath: /tmp
               env:
-                - name: AUTH_SESSION_RETENTION_API_BASE
-                  value: {{ printf "http://%s-backend:%d" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_API_BASE
+                  value: {{ printf "http://%s-backend:%d/api" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_HOST
+                  value: {{ .Values.ingress.host | quote }}
                 - name: INTERNAL_CRON_TOKEN
                   valueFrom:
                     secretKeyRef:
@@ -47,29 +49,8 @@ spec:
                 - name: {{ .name }}
                   value: {{ .value | quote }}
                 {{- end }}
-              command: ["/bin/sh", "-c"]
-              args:
-                - |
-                  python - <<'PY'
-                  import os
-                  import sys
-                  import requests
-
-                  base = os.environ.get("AUTH_SESSION_RETENTION_API_BASE")
-                  token = os.environ.get("INTERNAL_CRON_TOKEN")
-                  if not base or not token:
-                      print("Missing AUTH_SESSION_RETENTION_API_BASE or INTERNAL_CRON_TOKEN", file=sys.stderr)
-                      sys.exit(1)
-                  url = f"{base}/api/internal/auth-sessions/purge"
-                  resp = requests.post(url, headers={"X-Internal-Token": token, "Host": {{ .Values.ingress.host | quote }}}, timeout=30)
-                  resp.raise_for_status()
-                  payload = resp.json()
-                  retained = payload.get("auth_sessions", {})
-                  print(
-                      f"Authentication session retention {payload.get('status', 'unknown')}; "
-                      f"deleted {retained.get('deleted', 0)} rows"
-                  )
-                  PY
+              command: ["python", "-m", "app.internal_cron"]
+              args: ["auth-session-retention"]
           volumes:
             - name: tmp
               emptyDir: {}

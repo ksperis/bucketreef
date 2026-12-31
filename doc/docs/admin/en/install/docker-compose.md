@@ -131,12 +131,19 @@ The scheduler triggers:
 - cost daily collection (default `02:00 UTC`, day offset `1`)
 - quota monitoring for alerts (default every hour)
 - usage history collection for managed accounts and S3 users (default `03:00 UTC`)
+- bucket usage statistics collection (default hourly at minute 17)
 - user notification retention (default `03:15 UTC`)
 - authentication session retention (default `03:30 UTC`)
+- access-key expiration cleanup (default every minute)
 
 Feature-dependent jobs skip their work when disabled in effective app settings.
 In particular, disabled healthchecks and cost return `skipped / feature_disabled`
 to the scheduler rather than failing. Genuine execution errors remain visible in logs.
+
+Each job runs through the shared launcher `ops/cron/run-internal-job.sh`, driven
+by the canonical job definition (`backend/app/internal_cron/jobs.def`) that the
+Helm chart CronJobs consume as well. The schedules and knobs below remain
+deployment-specific.
 
 Persist the same strong shared token in `.env` or your secret manager:
 

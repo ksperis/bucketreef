@@ -36,8 +36,10 @@ spec:
                 - name: tmp
                   mountPath: /tmp
               env:
-                - name: COST_API_BASE
-                  value: {{ printf "http://%s-backend:%d" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_API_BASE
+                  value: {{ printf "http://%s-backend:%d/api" (include "bucketreef.fullname" .) (.Values.service.backend.port | int) | quote }}
+                - name: INTERNAL_CRON_HOST
+                  value: {{ .Values.ingress.host | quote }}
                 - name: COST_DAY_OFFSET
                   value: {{ .Values.costCronJob.dayOffset | quote }}
                 - name: INTERNAL_CRON_TOKEN
@@ -49,30 +51,8 @@ spec:
                 - name: {{ .name }}
                   value: {{ .value | quote }}
                 {{- end }}
-              command: ["/bin/sh", "-c"]
-              args:
-                - |
-                  python - <<'PY'
-                  import datetime
-                  import os
-                  import sys
-                  import requests
-
-                  base = os.environ.get("COST_API_BASE")
-                  token = os.environ.get("INTERNAL_CRON_TOKEN")
-                  if not base or not token:
-                      print("Missing COST_API_BASE or INTERNAL_CRON_TOKEN", file=sys.stderr)
-                      sys.exit(1)
-                  try:
-                      offset = int(os.environ.get("COST_DAY_OFFSET", "1"))
-                  except ValueError:
-                      offset = 1
-                  day = (datetime.datetime.utcnow() - datetime.timedelta(days=offset)).date().isoformat()
-                  url = f"{base}/api/internal/cost/collect/daily?day={day}"
-                  resp = requests.post(url, headers={"X-Internal-Token": token, "Host": {{ .Values.ingress.host | quote }}}, timeout=30)
-                  print(f"Cost collection returned HTTP {resp.status_code}")
-                  resp.raise_for_status()
-                  PY
+              command: ["python", "-m", "app.internal_cron"]
+              args: ["cost"]
           volumes:
             - name: tmp
               emptyDir: {}

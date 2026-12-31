@@ -22,6 +22,7 @@ RUN apk upgrade --no-cache \
 COPY --from=supercronic-build /out/supercronic /usr/local/bin/supercronic
 
 COPY --chown=10001:10001 ops/cron /opt/cron
+COPY --chown=10001:10001 backend/app/internal_cron/jobs.def /opt/cron/jobs.def
 COPY --chown=10001:10001 scheduler/entrypoint.sh /usr/local/bin/scheduler-entrypoint
 RUN chmod 0755 /usr/local/bin/supercronic /usr/local/bin/scheduler-entrypoint /opt/cron/*.sh
 

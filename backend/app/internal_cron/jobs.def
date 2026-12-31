@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Laurent Barbe
+# Licensed under the Apache License, Version 2.0
+#
+# Canonical definition of the internal cron jobs shared by both deployment
+# packages. This file is the single source for the scheduled-job contract:
+#   - the Compose scheduler image copies it to /opt/cron/jobs.def and runs it
+#     through ops/cron/run-internal-job.sh;
+#   - the Helm chart CronJobs invoke "python -m app.internal_cron <job>" in
+#     the backend image, which loads this file from the app package.
+#
+# Columns (tab-separated):
+#   job                     job name passed to the launcher
+#   route                   path appended to the API base, which must include
+#                           the API prefix; may contain the {cost_day}
+#                           placeholder, replaced with the UTC date minus
+#                           COST_DAY_OFFSET days (integer >= 0, default 1)
+#   timeout_env             environment variable overriding the HTTP timeout
+#   default_timeout_seconds HTTP timeout used when the environment variable
+#                           is unset or empty
+#
+# job	route	timeout_env	default_timeout_seconds
+healthcheck	internal/healthchecks/run	CRON_HTTP_TIMEOUT_SECONDS	30
+cost	internal/cost/collect/daily?day={cost_day}	CRON_HTTP_TIMEOUT_SECONDS	30
+quota-monitor	internal/quota-monitor/run	CRON_HTTP_TIMEOUT_SECONDS	30
+usage-history	internal/usage-history/collect	CRON_HTTP_TIMEOUT_SECONDS	30
+bucket-usage-stats	internal/bucket-usage-stats/collect	BUCKET_USAGE_STATS_CRON_HTTP_TIMEOUT_SECONDS	86400
+notification-retention	internal/notifications/purge	CRON_HTTP_TIMEOUT_SECONDS	30
+auth-session-retention	internal/auth-sessions/purge	CRON_HTTP_TIMEOUT_SECONDS	30
+access-key-expiration	internal/access-key-expirations/run	CRON_HTTP_TIMEOUT_SECONDS	30
