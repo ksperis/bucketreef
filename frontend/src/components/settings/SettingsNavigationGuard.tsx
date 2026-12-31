@@ -3,7 +3,7 @@ import ConfirmActionDialog from "../ConfirmActionDialog";
 import { useContext, useEffect } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router-dom";
 import { readStoredUser } from "../../utils/workspaces";
-import { useUnsavedViewGuard } from "../unsavedViewRegistry";
+import { isShellViewDiscardConfirmed, useUnsavedViewGuard } from "../unsavedViewRegistry";
 
 type Props = {
   dirty: boolean;
@@ -30,6 +30,9 @@ function RouteGuard({
     ({ currentLocation, nextLocation }) =>
       dirty &&
       Boolean(readStoredUser()) &&
+      // The shell reset confirmation is the single decision for that reset;
+      // the route guard must not ask the same question again.
+      !isShellViewDiscardConfirmed() &&
       (currentLocation.pathname !== nextLocation.pathname ||
         currentLocation.search !== nextLocation.search),
   );

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
@@ -445,5 +445,76 @@ describe("Layout", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(screen.getByText("busy content")).toBeInTheDocument();
+  });
+
+  function LocationProbe() {
+    const location = useLocation();
+    return <span data-testid="location-probe">{`${location.pathname}${location.search}${location.hash}`}</span>;
+  }
+
+  function renderNavigationWorkspace(initialHref: string, linkTo: string, content: React.ReactNode) {
+    return render(
+      <MemoryRouter initialEntries={[initialHref]}>
+        <LocationProbe />
+        <Routes>
+          <Route
+            element={
+              <Layout
+                headerTitle="Manager"
+                navSections={[{ links: [{ to: linkTo, label: "Metrics" }] }]}
+              />
+            }
+          >
+            <Route path="*" element={content} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("leaves the address and the draft untouched when the reset is refused", () => {
+    renderNavigationWorkspace("/metrics?filter=Alex", "/metrics", <DraftContent />);
+
+    fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "unsaved" } });
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+    expect(screen.getByRole("dialog", { name: "Discard changes?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/metrics?filter=Alex");
+    expect(screen.getByLabelText("Draft")).toHaveValue("unsaved");
+  });
+
+  it("syncs the address with the link target after accepting the reset", () => {
+    renderNavigationWorkspace("/metrics?filter=Alex", "/metrics", <DraftContent />);
+
+    fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "unsaved" } });
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/metrics");
+    expect(screen.getByLabelText("Draft")).toHaveValue("");
+  });
+
+  it("syncs a Manager context carried by the link target", () => {
+    renderNavigationWorkspace("/manager?ctx=999", "/manager?ctx=101", <CountingContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "count:0" }));
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/manager?ctx=101");
+    expect(screen.getByRole("button", { name: "count:0" })).toBeInTheDocument();
+  });
+
+  it("refreshes the view without touching the address when the target is identical", () => {
+    renderNavigationWorkspace("/metrics", "/metrics", <CountingContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "count:0" }));
+    fireEvent.click(screen.getByRole("link", { name: "Metrics" }));
+
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/metrics");
+    expect(screen.getByRole("button", { name: "count:0" })).toBeInTheDocument();
   });
 });

@@ -88,11 +88,11 @@ type SidebarProps = {
   onNavigate?: () => void;
   /**
    * Called for a plain primary click on a link whose pathname already matches
-   * the current location. The click is prevented (and the address bar realigned
-   * with the link target when it carries a different query), so the shell can
-   * reset the current view instead of re-navigating.
+   * the current location, with the link destination. The click is prevented;
+   * the shell decides — after any unsaved-changes confirmation — whether to
+   * sync the address bar with the destination and reset the current view.
    */
-  onSamePathNavigate?: () => void;
+  onSamePathNavigate?: (destination: string) => void;
   compact?: boolean;
   onCollapseToggle?: () => void;
 };
@@ -128,24 +128,9 @@ function sidebarLinkMatchesPath(link: SidebarLink, pathname: string) {
   return Boolean(matchPath({ path, end: link.end ?? false }, pathname));
 }
 
-type SidebarSamePathNavigation = {
-  /**
-   * True when the link target carries a different query or hash than the
-   * current URL (for example a ?ctx= context or a ?edit= deep link), so the
-   * shell must realign the address bar before resetting the view.
-   */
-  syncUrl: boolean;
-};
-
-function resolveSamePathNavigation(
-  to: string,
-  location: { pathname: string; search: string; hash: string },
-): SidebarSamePathNavigation | null {
+function isSamePathNavigation(to: string, pathname: string) {
   const parsed = parsePath(to);
-  if ((parsed.pathname ?? location.pathname) !== location.pathname) return null;
-  return {
-    syncUrl: (parsed.search ?? "") !== location.search || (parsed.hash ?? "") !== location.hash,
-  };
+  return (parsed.pathname ?? pathname) === pathname;
 }
 
 function isPlainPrimaryClick(event: ReactMouseEvent<HTMLAnchorElement>) {
@@ -230,16 +215,12 @@ export default function Sidebar({
     onNavigate?.();
     if (!onSamePathNavigate) return;
     if (!isPlainPrimaryClick(event)) return;
-    const samePath = resolveSamePathNavigation(to, location);
-    if (!samePath) return;
+    if (!isSamePathNavigation(to, location.pathname)) return;
     event.preventDefault();
-    if (samePath.syncUrl) {
-      // Realign the address bar without a router navigation: while a page-level
-      // unsaved-changes guard is dirty it would block the navigation, and the
-      // remounted view would otherwise re-read the deep-link query (?edit=).
-      window.history.replaceState(window.history.state, "", to);
-    }
-    onSamePathNavigate();
+    // Hand the destination to the shell: it keeps the address bar untouched
+    // until the unsaved-view confirmation accepts the reset, then syncs the
+    // URL with the router and resets the view.
+    onSamePathNavigate(to);
   };
   const collapsedStorageKey = useMemo(
     () => sidebarSectionStorageKey(title, location.pathname),

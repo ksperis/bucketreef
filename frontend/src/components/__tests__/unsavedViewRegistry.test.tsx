@@ -1,7 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { useUnsavedViewGuard, useUnsavedViews } from "../unsavedViewRegistry";
+import {
+  clearShellViewDiscardConfirmation,
+  isShellViewDiscardConfirmed,
+  markShellViewDiscardConfirmed,
+  useUnsavedViewGuard,
+  useUnsavedViews,
+} from "../unsavedViewRegistry";
 
 function GuardProbe({ dirty, blocked }: { dirty: boolean; blocked: boolean }) {
   useUnsavedViewGuard(dirty, blocked);
@@ -19,6 +25,10 @@ function SummaryProbe() {
 }
 
 describe("unsavedViewRegistry", () => {
+  afterEach(() => {
+    clearShellViewDiscardConfirmation();
+  });
+
   it("ignores clean guards", () => {
     render(
       <>
@@ -77,5 +87,15 @@ describe("unsavedViewRegistry", () => {
     render(<SummaryProbe />);
     expect(screen.getByTestId("unsaved-dirty")).toHaveTextContent("false");
     expect(screen.getByTestId("unsaved-blocked")).toHaveTextContent("false");
+  });
+
+  it("tracks the shell-confirmed discard for page route guards", () => {
+    expect(isShellViewDiscardConfirmed()).toBe(false);
+
+    markShellViewDiscardConfirmed();
+    expect(isShellViewDiscardConfirmed()).toBe(true);
+
+    clearShellViewDiscardConfirmation();
+    expect(isShellViewDiscardConfirmed()).toBe(false);
   });
 });

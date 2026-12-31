@@ -777,6 +777,7 @@ describe("Sidebar", () => {
     fireEvent.click(screen.getByRole("link", { name: "UI Users" }));
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(onSamePathNavigate).toHaveBeenCalledWith("/admin/users");
     expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/users");
 
     fireEvent.click(screen.getByRole("link", { name: "UI Groups" }));
@@ -785,8 +786,9 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/groups");
   });
 
-  it("realigns the address bar when a same-path click carries a different query", () => {
+  it("hands the same-path destination to the shell without rewriting the URL", () => {
     const onSamePathNavigate = vi.fn();
+    const replaceState = vi.spyOn(window.history, "replaceState");
     render(
       <MemoryRouter initialEntries={["/admin/users?edit=2"]}>
         <LocationProbe />
@@ -799,11 +801,31 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "UI Users" }));
     expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(onSamePathNavigate).toHaveBeenCalledWith("/admin/users");
+    // The shell owns the address bar: until the reset is accepted the current
+    // URL and the router location stay untouched.
     expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/users?edit=2");
-    expect(window.location.pathname).toBe("/admin/users");
-    expect(window.location.search).toBe("");
+    expect(replaceState).not.toHaveBeenCalled();
+    replaceState.mockRestore();
+  });
 
-    window.history.replaceState(null, "", "/");
+  it("hands the same-path destination to the shell from the mobile navigation", () => {
+    const onSamePathNavigate = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/admin/users?edit=2"]}>
+        <LocationProbe />
+        <Sidebar
+          variant="mobile"
+          sections={[{ links: [{ to: "/admin/users", label: "UI Users" }] }]}
+          onSamePathNavigate={onSamePathNavigate}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "UI Users" }));
+    expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(onSamePathNavigate).toHaveBeenCalledWith("/admin/users");
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/users?edit=2");
   });
 
   it("ignores modified same-path navigation clicks", () => {
@@ -837,5 +859,6 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "Profile" }));
     expect(onSamePathNavigate).toHaveBeenCalledTimes(1);
+    expect(onSamePathNavigate).toHaveBeenCalledWith("/admin/profile");
   });
 });

@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { WorkspaceErrorContext } from "./errors/WorkspaceErrorContext";
 import { logout as logoutRequest } from "../api/auth";
 import { broadcastSessionEnded } from "../auth/sessionEvents";
@@ -20,7 +20,11 @@ import Topbar from "./Topbar";
 import type { TopbarControlDescriptor } from "./topbarControlsLayout";
 import UiDrawer from "./ui/UiDrawer";
 import { useWorkspaceDrawerAnchor } from "./useWorkspaceDrawerAnchor";
-import { useUnsavedViews } from "./unsavedViewRegistry";
+import {
+  clearShellViewDiscardConfirmation,
+  markShellViewDiscardConfirmed,
+  useUnsavedViews,
+} from "./unsavedViewRegistry";
 import {
   CLIENT_STORAGE_KEYS,
   clearSessionClientStorage,
@@ -85,15 +89,32 @@ export default function Layout({
     () => readClientStorage(CLIENT_STORAGE_KEYS.sidebarCompact) === "1",
   );
   const [viewNonce, setViewNonce] = useState(0);
-  const [confirmingViewReset, setConfirmingViewReset] = useState(false);
+  const [pendingViewReset, setPendingViewReset] = useState<{ destination: string } | null>(null);
   const unsavedViews = useUnsavedViews();
-  const requestViewReset = useCallback(() => {
-    if (unsavedViews.dirty) {
-      setConfirmingViewReset(true);
-      return;
+  const navigate = useNavigate();
+  const applyViewReset = useCallback((destination: string) => {
+    const currentTarget = `${location.pathname}${location.search}${location.hash}`;
+    if (destination !== currentTarget) {
+      // Sync the address bar with the accepted destination through the router
+      // so the remounted view reads the same query. The shell confirmation is
+      // the single decision for this reset: mark it so a page route guard does
+      // not ask again.
+      markShellViewDiscardConfirmed();
+      try {
+        navigate(destination, { replace: true });
+      } finally {
+        clearShellViewDiscardConfirmation();
+      }
     }
     setViewNonce((current) => current + 1);
-  }, [unsavedViews.dirty]);
+  }, [location, navigate]);
+  const requestViewReset = useCallback((destination: string) => {
+    if (unsavedViews.dirty) {
+      setPendingViewReset({ destination });
+      return;
+    }
+    applyViewReset(destination);
+  }, [applyViewReset, unsavedViews.dirty]);
   const shouldShowSidebar = !hideSidebar;
   const userEmail = getUserEmail();
   const { switcher: workspaceSwitcher, singleWorkspaceLabel } = useWorkspaceNavigation();
@@ -234,7 +255,7 @@ export default function Layout({
           </main>
         </div>
       </div>
-      {confirmingViewReset ? (
+      {pendingViewReset ? (
         <ConfirmActionDialog
           title={text("discardUnsavedChangesTitle")}
           description={text("discardUnsavedChangesDescription")}
@@ -242,10 +263,11 @@ export default function Layout({
           cancelLabel={text("keepEditingAction")}
           confirmDisabled={unsavedViews.blocked}
           zIndexClass="z-[120]"
-          onCancel={() => setConfirmingViewReset(false)}
+          onCancel={() => setPendingViewReset(null)}
           onConfirm={() => {
-            setConfirmingViewReset(false);
-            setViewNonce((current) => current + 1);
+            const { destination } = pendingViewReset;
+            setPendingViewReset(null);
+            applyViewReset(destination);
           }}
         />
       ) : null}

@@ -61,3 +61,23 @@ export function useUnsavedViewGuard(dirty: boolean, blocked: boolean): void {
 export function useUnsavedViews(): UnsavedViewSummary {
   return useSyncExternalStore(subscribe, getSummary, getSummary);
 }
+
+let shellViewDiscardConfirmed = false;
+
+/**
+ * Marks the shell-confirmed discard of the current view for the duration of
+ * the shell's own reset navigation, so a page route guard does not ask the
+ * same question a second time. The shell clears it once the reset navigation
+ * has been attempted.
+ */
+export function markShellViewDiscardConfirmed(): void {
+  shellViewDiscardConfirmed = true;
+}
+
+export function isShellViewDiscardConfirmed(): boolean {
+  return shellViewDiscardConfirmed;
+}
+
+export function clearShellViewDiscardConfirmation(): void {
+  shellViewDiscardConfirmed = false;
+}
