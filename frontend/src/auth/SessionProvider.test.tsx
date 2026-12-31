@@ -198,3 +198,85 @@ describe("SessionProvider recovery", () => {
     expect(screen.queryByText("Service unavailable")).not.toBeInTheDocument();
   });
 });
+
+describe("SessionProvider read generations", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  it("does not resurrect a session that ended while its read was in flight", async () => {
+    vi.mocked(fetchCurrentSession).mockReset();
+    const read = deferred<CurrentSessionResponse>();
+    vi.mocked(fetchCurrentSession).mockReturnValueOnce(read.promise);
+    window.history.replaceState({}, "", "/");
+
+    render(
+      <SessionProvider>
+        <AuthenticationState />
+        <SessionState />
+      </SessionProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("loading")).toBeInTheDocument());
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: SESSION_ENDED_STORAGE_KEY,
+        newValue: "1727456400000:0.5",
+      }),
+    );
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(readStoredUser()).toBeNull();
+
+    await act(async () => {
+      read.resolve(currentSession(testUser(7, "late@example.test", "ui_user"), "session-late"));
+    });
+
+    // The superseded read returns neither the session nor the user cache, and
+    // its loading flag no longer owns the settled state.
+    expect(screen.getByText("signed out")).toBeInTheDocument();
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(readStoredUser()).toBeNull();
+    expect(fetchCurrentSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the newest session when concurrent reads resolve in reverse order", async () => {
+    vi.mocked(fetchCurrentSession).mockReset();
+    const oldest = deferred<CurrentSessionResponse>();
+    const newest = deferred<CurrentSessionResponse>();
+    vi.mocked(fetchCurrentSession)
+      .mockReturnValueOnce(oldest.promise)
+      .mockReturnValueOnce(newest.promise);
+    window.history.replaceState({}, "", "/");
+
+    render(
+      <SessionProvider>
+        <AuthenticationState />
+        <SessionState />
+      </SessionProvider>,
+    );
+
+    await waitFor(() => expect(fetchCurrentSession).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Retry session" }));
+    await waitFor(() => expect(fetchCurrentSession).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      newest.resolve(currentSession(testUser(2, "newest@example.test", "ui_user"), "session-newest"));
+    });
+    await waitFor(() => expect(screen.getByText("authenticated")).toBeInTheDocument());
+    expect(readStoredUser()?.id).toBe(2);
+
+    await act(async () => {
+      oldest.resolve(currentSession(testUser(1, "oldest@example.test", "ui_admin"), "session-oldest"));
+    });
+
+    // The late stale read must not overwrite the newest session state.
+    expect(readStoredUser()?.id).toBe(2);
+    expect(screen.getByText("authenticated")).toBeInTheDocument();
+    expect(screen.getByText("ready")).toBeInTheDocument();
+  });
+});

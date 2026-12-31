@@ -1,16 +1,39 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_GENERAL_SETTINGS, GeneralSettingsProvider, useGeneralSettings } from "./GeneralSettingsContext";
 import * as appSettingsApi from "../api/appSettings";
+import type { GeneralSettings } from "../api/appSettings";
 import { isFeaturePolicyAvailable } from "../api/featurePolicies";
 import { CLIENT_STORAGE_KEYS } from "../utils/clientStorage";
 
-const sessionState = vi.hoisted(() => ({ authenticated: false }));
-
-vi.mock("../auth/SessionProvider", () => ({
-  useSession: () => ({ authenticated: sessionState.authenticated, loading: false }),
+const sessionState = vi.hoisted(() => ({
+  authenticated: false,
+  version: 0,
+  listeners: new Set<() => void>(),
 }));
+
+function setSessionAuthenticated(value: boolean) {
+  sessionState.authenticated = value;
+  sessionState.version += 1;
+  sessionState.listeners.forEach((listener) => listener());
+}
+
+vi.mock("../auth/SessionProvider", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useSession: () => {
+      useSyncExternalStore(
+        (callback) => {
+          sessionState.listeners.add(callback);
+          return () => sessionState.listeners.delete(callback);
+        },
+        () => sessionState.version,
+      );
+      return { authenticated: sessionState.authenticated, loading: false };
+    },
+  };
+});
 
 vi.mock("../api/appSettings", async () => {
   const actual = await vi.importActual<typeof import("../api/appSettings")>("../api/appSettings");
@@ -22,7 +45,7 @@ vi.mock("../api/appSettings", async () => {
 });
 
 function Probe() {
-  const { generalSettings, loading, runtimeSurfaces, runtimeSurfacesLoading, setGeneralSettings } = useGeneralSettings();
+  const { generalSettings, loading, refresh, runtimeSurfaces, runtimeSurfacesLoading, setGeneralSettings } = useGeneralSettings();
   return (
     <div>
       <span data-testid="migration">{String(isFeaturePolicyAvailable(generalSettings.manager_feature_policies.bucket_migration))}</span>
@@ -48,6 +71,9 @@ function Probe() {
         })}
       >
         Save locally
+      </button>
+      <button type="button" onClick={() => { void refresh(); }}>
+        Refresh settings
       </button>
     </div>
   );
@@ -196,4 +222,92 @@ describe("GeneralSettingsProvider fallbacks", () => {
     expect(screen.getByTestId("portal-browser")).toHaveTextContent("true");
     expect(window.localStorage.getItem(CLIENT_STORAGE_KEYS.generalSettingsCache)).toBeNull();
   });
+
+  it("ignores an in-flight settings read superseded by a local save", async () => {
+    sessionState.authenticated = true;
+    const read = deferred<GeneralSettings>();
+    vi.mocked(appSettingsApi.fetchGeneralSettings).mockReturnValueOnce(read.promise);
+
+    render(<GeneralSettingsProvider><Probe /></GeneralSettingsProvider>);
+
+    await waitFor(() => expect(appSettingsApi.fetchGeneralSettings).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("loading")).toHaveTextContent("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save locally" }));
+    expect(screen.getByTestId("migration")).toHaveTextContent("true");
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+
+    await act(async () => {
+      read.resolve({ ...DEFAULT_GENERAL_SETTINGS, endpoint_status_enabled: false });
+    });
+
+    // The superseded read returns neither its settings nor its loading state.
+    expect(screen.getByTestId("migration")).toHaveTextContent("true");
+    expect(screen.getByTestId("endpoint-status")).toHaveTextContent("true");
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+  });
+
+  it("keeps the newest settings when concurrent reads resolve in reverse order", async () => {
+    sessionState.authenticated = true;
+    const oldest = deferred<GeneralSettings>();
+    const newest = deferred<GeneralSettings>();
+    vi.mocked(appSettingsApi.fetchGeneralSettings)
+      .mockReturnValueOnce(oldest.promise)
+      .mockReturnValueOnce(newest.promise);
+
+    render(<GeneralSettingsProvider><Probe /></GeneralSettingsProvider>);
+
+    await waitFor(() => expect(appSettingsApi.fetchGeneralSettings).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh settings" }));
+    await waitFor(() => expect(appSettingsApi.fetchGeneralSettings).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      newest.resolve({ ...DEFAULT_GENERAL_SETTINGS, endpoint_status_enabled: false });
+    });
+    await waitFor(() => expect(screen.getByTestId("endpoint-status")).toHaveTextContent("false"));
+
+    await act(async () => {
+      oldest.resolve({ ...DEFAULT_GENERAL_SETTINGS, endpoint_status_enabled: true, usage_history_enabled: false });
+    });
+
+    // The late stale read must not resurrect its values or loading state.
+    expect(screen.getByTestId("endpoint-status")).toHaveTextContent("false");
+    expect(screen.getByTestId("usage-history")).toHaveTextContent("true");
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+  });
+
+  it("drops in-flight settings when the session ends and restores on a new session", async () => {
+    sessionState.authenticated = true;
+    const read = deferred<GeneralSettings>();
+    vi.mocked(appSettingsApi.fetchGeneralSettings)
+      .mockReturnValueOnce(read.promise)
+      .mockResolvedValueOnce({ ...DEFAULT_GENERAL_SETTINGS, endpoint_status_enabled: false });
+
+    render(<GeneralSettingsProvider><Probe /></GeneralSettingsProvider>);
+
+    await waitFor(() => expect(appSettingsApi.fetchGeneralSettings).toHaveBeenCalledTimes(1));
+    act(() => setSessionAuthenticated(false));
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("false"));
+
+    await act(async () => {
+      read.resolve({ ...DEFAULT_GENERAL_SETTINGS, endpoint_status_enabled: true, usage_history_enabled: false });
+    });
+    // The ended session's read returns neither its settings nor its loading state.
+    expect(screen.getByTestId("endpoint-status")).toHaveTextContent("true");
+    expect(screen.getByTestId("usage-history")).toHaveTextContent("true");
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+
+    act(() => setSessionAuthenticated(true));
+    await waitFor(() => expect(appSettingsApi.fetchGeneralSettings).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId("endpoint-status")).toHaveTextContent("false"));
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+  });
 });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}

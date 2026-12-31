@@ -3,7 +3,7 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { DEFAULT_MANAGER_FEATURE_POLICIES, DEFAULT_PROJECT_COLLECTION_POLICIES, DEFAULT_PROJECT_FEATURE_POLICIES } from "../api/featurePolicies";
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_RUNTIME_SURFACES,
   fetchGeneralSettings,
@@ -75,29 +75,41 @@ export function GeneralSettingsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => cachedSettings == null);
   const [runtimeSurfaces, setRuntimeSurfaces] = useState<RuntimeSurfaces>(DEFAULT_RUNTIME_SURFACES);
   const [runtimeSurfacesLoading, setRuntimeSurfacesLoading] = useState(true);
+  // Reads carry the generation that started them; a session change or a newer
+  // local save supersedes any in-flight result, its error handling, and its
+  // loading flag.
+  const generation = useRef(0);
 
   const refresh = useCallback(async () => {
     if (sessionLoading) return;
     if (!authenticated) {
+      generation.current += 1;
       setGeneralSettingsState(DEFAULT_GENERAL_SETTINGS);
       setLoading(false);
       return;
     }
+    const current = ++generation.current;
     setLoading(true);
     try {
       const data = await fetchGeneralSettings();
+      if (generation.current !== current) return;
       setGeneralSettingsState(data);
       writeClientJson(CLIENT_STORAGE_KEYS.generalSettingsCache, data);
     } catch {
+      // Transient errors keep the cached settings as a display hint.
+      if (generation.current !== current) return;
       if (!cachedSettings) setGeneralSettingsState(DEFAULT_GENERAL_SETTINGS);
     } finally {
-      setLoading(false);
+      if (generation.current === current) setLoading(false);
     }
   }, [authenticated, cachedSettings, sessionLoading]);
 
   const setGeneralSettings = useCallback((settings: GeneralSettings) => {
+    // A locally saved settings state is authoritative until the next read.
+    generation.current += 1;
     setGeneralSettingsState(settings);
     writeClientJson(CLIENT_STORAGE_KEYS.generalSettingsCache, settings);
+    setLoading(false);
   }, []);
 
   useEffect(() => {

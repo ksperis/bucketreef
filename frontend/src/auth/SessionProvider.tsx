@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { fetchCurrentSession, type AuthenticationResponse, type CurrentSessionResponse } from "../api/auth";
 import { clearSessionClientStorage, removeClientStorage, CLIENT_STORAGE_KEYS } from "../utils/clientStorage";
 import type { SessionUser } from "../utils/workspaces";
@@ -53,29 +53,38 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const cachedUser = useSyncExternalStore(subscribeSessionUser, readStoredUser);
   const user = session ? cachedUser : null;
   const [bootstrapError, setBootstrapError] = useState<unknown>(null);
+  // Reads carry the generation that started them; a session clear (cross-tab
+  // session end) or a newer read supersedes any in-flight result, its error
+  // handling, and its loading flag.
+  const generation = useRef(0);
 
   const clear = useCallback(() => {
+    generation.current += 1;
     clearSessionClientStorage();
     setSessionUserCache(null);
     setSession(null);
     setBootstrapError(null);
+    setLoading(false);
   }, []);
 
   const refresh = useCallback(async () => {
+    const current = ++generation.current;
     setLoading(true);
     setBootstrapError(null);
     try {
-      const current = await fetchCurrentSession();
-      const nextUser = sessionUserFromResponse(current);
-      setSession(current);
+      const response = await fetchCurrentSession();
+      if (generation.current !== current) return null;
+      const nextUser = sessionUserFromResponse(response);
+      setSession(response);
       setSessionUserCache(nextUser);
-      return current;
+      return response;
     } catch (error) {
+      if (generation.current !== current) return null;
       if (isApiError(error) && [401, 403, 419].includes(error.response?.status ?? 0)) clear();
       else setBootstrapError(error);
       return null;
     } finally {
-      setLoading(false);
+      if (generation.current === current) setLoading(false);
     }
   }, [clear]);
 
