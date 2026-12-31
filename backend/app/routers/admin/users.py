@@ -19,7 +19,7 @@ from app.models.user import (
     UserOut,
     UserUpdate,
 )
-from app.models.user_invitation import InvitationRevocation
+from app.models.user_invitation import InvitationRevocation, OidcSigninInstructions
 from app.models.admin_ldap_import import LDAPImportRequest, LDAPImportSearchResponse
 from app.routers.dependencies import (
     get_audit_service,
@@ -218,11 +218,12 @@ def import_ldap_user(
     require_admin_sensitive_action(request, db, current_user)
     session = require_admin_interactive_session(request, db, current_user)
     try:
-        user, provider_id = _ldap_import_service(db).import_user(
-            payload,
-            actor=current_user,
-            session=session,
-        )
+        with invitation_route_errors():
+            user, provider_id = _ldap_import_service(db).import_user(
+                payload,
+                actor=current_user,
+                session=session,
+            )
     except (
         LDAPProviderNotFoundError,
         LDAPConfigurationError,
@@ -308,6 +309,23 @@ def invite_user(
             payload, language=payload.language, actor_id=actor_id, authorize=authorize,
         )
         return UserOutputService(db).to_out(_require_user(UserQueryService(db), user_id), include_invitation=True)
+
+
+@router.post("/oidc-signin-instructions", status_code=status.HTTP_204_NO_CONTENT)
+def send_oidc_signin_instructions(
+    request: Request,
+    payload: OidcSigninInstructions,
+    current_user: DbUser = Depends(get_current_ui_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    # Simple untracked instructions for an address whose account does not exist
+    # yet: the first OIDC sign-in provisions it under the configured policies.
+    require_admin_sensitive_action(request, db, current_user)
+    with invitation_route_errors():
+        UserInvitationService(db).send_signin_instructions(
+            email=str(payload.email), provider_id=payload.provider_id,
+            language=payload.language, actor_id=current_user.id,
+        )
 
 
 @router.post("/{user_id}/invitation/resend", response_model=UserOut)

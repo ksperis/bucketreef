@@ -9,12 +9,16 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
-from app.core.config import get_settings
+from app.core.config import LDAPProviderSettings, OIDCProviderSettings, get_settings
+from app.core.security import create_ldap_import_selection_token
 from app.db import AuditLog, ExternalIdentity, Organization, UiGroup, UiUserInvitation, User, UserOrganizationAdminGrant
 from app.main import app
 from app.routers import auth_common
+from app.routers.admin import users as users_router
 from app.routers.dependencies import get_current_ui_admin
+from app.services.admin_ldap_user_import_service import AdminLdapUserImportService
 from app.services.app_settings_service import load_app_settings_for_db, save_app_settings_for_db
+from app.services.ldap_service import LDAPIdentity
 from app.services.smtp_mailer import SMTPMailer
 from app.services.user_invitation_email import InvitationConfigurationError, invitation_origin
 from app.services.user_invitation_service import UserInvitationService
@@ -347,3 +351,319 @@ def test_split_origin_is_trusted_and_privileged_users_use_admin_origin(monkeypat
         monkeypatch.setattr(settings, "ui_invitation_origin", origin)
         with pytest.raises(InvitationConfigurationError):
             invitation_origin("ui_user")
+
+
+# --- Federated invitations: LDAP and OIDC welcome messages -----------------
+
+
+def _oidc_providers(*, enabled: bool = True):
+    return {
+        "acme": OIDCProviderSettings(
+            display_name="Acme SSO",
+            discovery_url="https://acme.example.test/.well-known/openid-configuration",
+            client_id="bucketreef",
+            redirect_uri="https://ui.example.test/auth/oidc/acme/callback",
+            enabled=enabled,
+        ),
+    }
+
+
+def _ldap_providers(*, display_name: str = "Corp Directory"):
+    return {
+        "corp": LDAPProviderSettings(
+            display_name=display_name,
+            url="ldaps://ldap.example.test",
+            user_base_dn="ou=people,dc=example,dc=test",
+        ),
+    }
+
+
+def _ldap_identity():
+    return LDAPIdentity(
+        provider="corp",
+        subject="uuid-jane",
+        dn="uid=jane,ou=people,dc=example,dc=test",
+        email="jane.directory@example.test",
+        full_name="Jane Directory",
+    )
+
+
+class _FakeLdapService:
+    def __init__(self, identity: LDAPIdentity) -> None:
+        self.identity = identity
+
+    def reread_import_identity(self, provider_id: str, *, dn: str, subject: str) -> LDAPIdentity:
+        return self.identity
+
+
+def _operator_credentials(client, db_session, operator):
+    clear_ui_client(client)
+    return authenticate_ui_client(client, db_session, operator)
+
+
+def _ldap_import_payload(operator, session_id, identity, email, **fields):
+    return {
+        "selection_token": create_ldap_import_selection_token(
+            user_id=int(operator.id),
+            session_id=session_id,
+            auth_version=int(operator.auth_version),
+            provider_id=identity.provider,
+            subject=identity.subject,
+            dn=identity.dn,
+        ),
+        "action": "create",
+        "create": {**_admin_payload(email, **fields), "send_welcome_email": True},
+    }
+
+
+def _oidc_invitation_fields(**overrides):
+    fields = {
+        "identity_source": "oidc",
+        "oidc_provider_id": "acme",
+        "oidc_issuer": "https://acme.example.test",
+        "oidc_subject": "sub-123",
+    }
+    fields.update(overrides)
+    return fields
+
+
+def test_ldap_import_creates_passwordless_account_and_sends_tokenless_welcome(
+    client, db_session, admin, smtp_outbox, monkeypatch,
+):
+    operator, _ = admin
+    credentials = _operator_credentials(client, db_session, operator)
+    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    monkeypatch.setattr(get_settings(), "ldap_providers", _ldap_providers())
+    identity = _ldap_identity()
+    monkeypatch.setattr(
+        users_router, "_ldap_import_service",
+        lambda db: AdminLdapUserImportService(db, _FakeLdapService(identity)),
+    )
+
+    result = client.post(
+        f"{ADMIN}/ldap/import", headers=headers,
+        json=_ldap_import_payload(operator, credentials.session.id, identity, "jane.profile@example.com", language="fr"),
+    )
+
+    assert result.status_code == 200, result.json()
+    created = result.json()
+    assert created["email"] == "jane.profile@example.com"
+    assert created["is_active"] is True
+    assert created["has_local_password"] is False
+    assert created["invitation"]["identity_source"] == "ldap"
+    assert created["invitation"]["state"] == "pending"
+    assert created["invitation"]["delivery"] == "sent"
+    assert created["invitation"]["can_resend"] is True
+    assert created["invitation"]["can_revoke"] is True
+    recipients, subject, body = smtp_outbox[-1]
+    assert recipients == ["jane.profile@example.com"]
+    assert subject == "Bienvenue sur BucketReef"
+    assert "Corp Directory" in body and f"{get_settings().public_origin}" in body
+    assert "#" not in body and "token" not in body
+    row = db_session.get(UiUserInvitation, created["id"])
+    assert row.identity_source == "ldap"
+    assert row.token_digest is None
+    mapping = db_session.scalar(select(ExternalIdentity).where(ExternalIdentity.user_id == created["id"]))
+    assert (mapping.provider_type, mapping.provider_id, mapping.subject) == ("ldap", "corp", "uuid-jane")
+    assert mapping.link_source == "administrator"
+    actions = {
+        logged.action
+        for logged in db_session.scalars(select(AuditLog).where(AuditLog.action.like("ui_user_welcome_%"))).all()
+    }
+    assert actions == {"ui_user_welcome_issued", "ui_user_welcome_smtp"}
+
+
+def test_oidc_known_identity_invitation_creates_active_account_with_welcome(
+    client, db_session, admin, smtp_outbox, monkeypatch,
+):
+    _, headers = admin
+    monkeypatch.setattr(get_settings(), "oidc_providers", _oidc_providers())
+
+    created = _invite(client, headers, "oidc@example.com", language="de", **_oidc_invitation_fields())
+
+    assert created["is_active"] is True
+    assert created["has_local_password"] is False
+    assert created["invitation"]["identity_source"] == "oidc"
+    assert created["invitation"]["state"] == "pending"
+    assert created["invitation"]["delivery"] == "sent"
+    recipients, subject, body = smtp_outbox[-1]
+    assert recipients == ["oidc@example.com"]
+    assert subject == "Willkommen bei BucketReef"
+    assert "Acme SSO" in body
+    assert "#" not in body
+    identity = db_session.scalar(select(ExternalIdentity).where(ExternalIdentity.user_id == created["id"]))
+    assert identity.provider_type == "oidc"
+    assert identity.provider_id == "acme"
+    assert identity.issuer == "https://acme.example.test"
+    assert identity.subject == "sub-123"
+    assert identity.email == "oidc@example.com"
+    assert identity.link_source == "administrator"
+    row = db_session.get(UiUserInvitation, created["id"])
+    assert row.identity_source == "oidc" and row.token_digest is None
+
+    # The same subject cannot be pre-possessed twice, and a failed attempt
+    # leaves no account behind.
+    conflict = client.post(
+        f"{ADMIN}/invitations", headers=headers,
+        json=_admin_payload("other@example.com", **_oidc_invitation_fields()),
+    )
+    assert conflict.status_code == 409
+    assert db_session.scalar(select(User).where(User.email == "other@example.com")) is None
+
+    unknown_provider = client.post(
+        f"{ADMIN}/invitations", headers=headers,
+        json=_admin_payload("unknown-provider@example.com", **_oidc_invitation_fields(oidc_provider_id="nope")),
+    )
+    assert unknown_provider.status_code == 400
+
+    # A local invitation cannot smuggle OIDC identity fields.
+    invalid = client.post(
+        f"{ADMIN}/invitations", headers=headers,
+        json=_admin_payload("mixed@example.com", oidc_subject="sub-999"),
+    )
+    assert invalid.status_code == 422
+    assert db_session.scalar(select(User).where(User.email == "mixed@example.com")) is None
+
+    # The subject is stored trimmed so the pre-possession matches the OIDC
+    # subject presented at sign-in.
+    trimmed = client.post(
+        f"{ADMIN}/invitations", headers=headers,
+        json=_admin_payload("trimmed@example.com", **_oidc_invitation_fields(oidc_subject="  sub-trimmed  ")),
+    )
+    assert trimmed.status_code == 201, trimmed.json()
+    trimmed_identity = db_session.scalar(
+        select(ExternalIdentity).where(ExternalIdentity.user_id == trimmed.json()["id"])
+    )
+    assert trimmed_identity.subject == "sub-trimmed"
+    non_string = client.post(
+        f"{ADMIN}/invitations", headers=headers,
+        json=_admin_payload("list-subject@example.com", **_oidc_invitation_fields(oidc_subject=["sub-777"])),
+    )
+    assert non_string.status_code == 422
+
+
+def test_oidc_email_only_instructions_are_sent_without_any_stored_state(
+    client, db_session, admin, smtp_outbox, monkeypatch,
+):
+    operator, headers = admin
+    monkeypatch.setattr(get_settings(), "oidc_providers", _oidc_providers())
+
+    result = client.post(
+        f"{ADMIN}/oidc-signin-instructions", headers=headers,
+        json={"email": "Stranger@Example.com", "provider_id": "ACME", "language": "fr"},
+    )
+
+    assert result.status_code == 204, result.text
+    recipients, subject, body = smtp_outbox[-1]
+    assert recipients == ["stranger@example.com"]
+    assert subject == "Connexion à BucketReef"
+    assert "Acme SSO" in body and get_settings().public_origin in body
+    assert db_session.scalars(select(User)).all() == [operator]
+    assert db_session.scalars(select(UiUserInvitation)).all() == []
+    logged = db_session.scalar(select(AuditLog).where(AuditLog.action == "ui_user_oidc_signin_instructions"))
+    assert logged is not None
+    assert logged.audit_metadata["outcome"] == "sent"
+    assert logged.audit_metadata["language"] == "fr"
+    assert "stranger@example.com" not in str(logged.audit_metadata)
+
+    unknown = client.post(
+        f"{ADMIN}/oidc-signin-instructions", headers=headers,
+        json={"email": "nobody@example.com", "provider_id": "nope"},
+    )
+    assert unknown.status_code == 400
+    assert len(smtp_outbox) == 1
+
+    repeated = client.post(
+        f"{ADMIN}/oidc-signin-instructions", headers=headers,
+        json={"email": "nobody@example.com", "provider_id": "acme"},
+    )
+    monkeypatch.setattr(get_settings(), "oidc_providers", _oidc_providers(enabled=False))
+    with_disabled_provider = client.post(
+        f"{ADMIN}/oidc-signin-instructions", headers=headers,
+        json={"email": "nobody@example.com", "provider_id": "acme"},
+    )
+    assert repeated.status_code == 204
+    assert with_disabled_provider.status_code == 400
+    assert len(smtp_outbox) == 2
+
+
+def test_welcome_lifecycle_resends_revokes_and_closes_with_the_identity(
+    client, db_session, admin, smtp_outbox, monkeypatch,
+):
+    _, headers = admin
+    monkeypatch.setattr(get_settings(), "oidc_providers", _oidc_providers())
+    created = _invite(client, headers, "welcome@example.com", **_oidc_invitation_fields())
+
+    resent = _resend(client, headers, created["id"])
+    assert resent.status_code == 200 and resent.json()["invitation"]["state"] == "pending"
+    assert len(smtp_outbox) == 2
+    assert smtp_outbox[-1][1] == smtp_outbox[0][1] == "Welcome to BucketReef"
+    first_attempt = db_session.get(UiUserInvitation, created["id"]).attempt_id
+
+    revoked = _revoke(client, headers, created["id"])
+    assert revoked.status_code == 200 and revoked.json()["invitation"]["state"] == "revoked"
+    assert _resend(client, headers, created["id"]).status_code == 409
+    assert db_session.get(User, created["id"]).is_active is True
+
+    # A second welcome row closes as soon as its federated account stops
+    # being an active passwordless federated account.
+    second = _invite(client, headers, "welcome2@example.com", **_oidc_invitation_fields(oidc_subject="sub-456"))
+    assert db_session.get(UiUserInvitation, created["id"]).attempt_id == first_attempt
+    deactivated = client.patch(f"{ADMIN}/{second['id']}", headers=headers, json={"is_active": False})
+    assert deactivated.status_code == 200 and deactivated.json()["invitation"]["state"] == "closed"
+    assert client.patch(f"{ADMIN}/{second['id']}", headers=headers, json={"is_active": True}).status_code == 200
+    visible = client.get(ADMIN, params={"search": "welcome2@example.com"}).json()["items"][0]
+    assert visible["invitation"]["state"] == "needs_resend"
+    identity = db_session.scalar(
+        select(ExternalIdentity).where(ExternalIdentity.user_id == second["id"])
+    )
+    identity.revoked_at = utcnow()
+    db_session.commit()
+    visible = client.get(ADMIN, params={"search": "welcome2@example.com"}).json()["items"][0]
+    assert visible["invitation"]["state"] == "closed"
+    assert visible["invitation"]["can_resend"] is False
+    assert _resend(client, headers, second["id"]).status_code == 409
+
+    actions = {
+        logged.action
+        for logged in db_session.scalars(select(AuditLog).where(AuditLog.action.like("ui_user_welcome_%"))).all()
+    }
+    assert actions == {
+        "ui_user_welcome_issued", "ui_user_welcome_smtp",
+        "ui_user_welcome_resent", "ui_user_welcome_revoked",
+    }
+
+
+def test_federated_invitations_without_smtp_create_no_account_and_no_row(
+    client, db_session, admin, monkeypatch,
+):
+    operator, _ = admin
+    credentials = _operator_credentials(client, db_session, operator)
+    headers = trusted_origin_headers(csrf_token=credentials.csrf_token)
+    monkeypatch.setattr(get_settings(), "oidc_providers", _oidc_providers())
+    monkeypatch.setattr(get_settings(), "ldap_providers", _ldap_providers())
+    identity = _ldap_identity()
+    monkeypatch.setattr(
+        users_router, "_ldap_import_service",
+        lambda db: AdminLdapUserImportService(db, _FakeLdapService(identity)),
+    )
+
+    oidc_result = client.post(
+        f"{ADMIN}/invitations", headers=headers,
+        json=_admin_payload("oidc-nosmtp@example.com", **_oidc_invitation_fields()),
+    )
+    instructions = client.post(
+        f"{ADMIN}/oidc-signin-instructions", headers=headers,
+        json={"email": "nosmtp@example.com", "provider_id": "acme"},
+    )
+    ldap_result = client.post(
+        f"{ADMIN}/ldap/import", headers=headers,
+        json=_ldap_import_payload(operator, credentials.session.id, identity, "jane-nosmtp@example.com"),
+    )
+
+    for refused in (oidc_result, instructions, ldap_result):
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["detail"]["code"] == "invitation_configuration"
+    assert db_session.scalars(select(User)).all() == [operator]
+    assert db_session.scalars(select(UiUserInvitation)).all() == []
+    assert db_session.scalars(select(ExternalIdentity)).all() == []

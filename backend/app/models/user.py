@@ -19,6 +19,7 @@ from app.models.ui_principal_access import (
 )
 from app.models.user_invitation import InvitationDetails, InvitationPreferences
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
+from app.utils.identity_provider_ids import normalize_identity_provider_id, normalize_oidc_issuer
 
 UiLanguage = Literal["en", "fr", "de", "zh"]
 UiThemePreference = Literal["light", "dark"]
@@ -237,7 +238,46 @@ class UserCreate(UserCreateIdentity):
 
 
 class UserInvitationCreate(UserCreateIdentity, InvitationPreferences):
-    pass
+    # "local" stages an inactive account awaiting activation; "oidc" creates an
+    # active account with a pre-possession identity and a welcome message.
+    identity_source: Literal["local", "oidc"] = "local"
+    oidc_provider_id: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    oidc_issuer: Optional[str] = Field(default=None, min_length=1, max_length=2048)
+    oidc_subject: Optional[str] = Field(default=None, min_length=1, max_length=2048)
+
+    @field_validator("oidc_provider_id", mode="before")
+    @classmethod
+    def normalize_oidc_provider_id(cls, value: object) -> Optional[str]:
+        return None if value is None else normalize_identity_provider_id(value)
+
+    @field_validator("oidc_subject", mode="before")
+    @classmethod
+    def normalize_oidc_subject(cls, value: object) -> Optional[str]:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("OIDC subject must be a string")
+        return value.strip() or None
+
+    @model_validator(mode="after")
+    def validate_identity_source(self) -> Self:
+        if self.identity_source == "local":
+            if self.oidc_provider_id or self.oidc_issuer or self.oidc_subject:
+                raise ValueError("OIDC identity fields are only valid for oidc invitations")
+            return self
+        missing = [
+            name
+            for name, value in (
+                ("oidc_provider_id", self.oidc_provider_id),
+                ("oidc_issuer", self.oidc_issuer),
+                ("oidc_subject", self.oidc_subject),
+            )
+            if not value
+        ]
+        if missing:
+            raise ValueError("oidc invitations require oidc_provider_id, oidc_issuer and oidc_subject")
+        self.oidc_issuer = normalize_oidc_issuer(self.oidc_issuer)
+        return self
 
 
 class UserProfilePreferencesUpdate(ApiModel):

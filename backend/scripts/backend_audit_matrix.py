@@ -279,7 +279,7 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
                 )
             )
             signals["delegated_user_invitation_audit"] = _calls_service_method(node, {
-                "UserInvitationService": {"create", "resend", "revoke", "accept"},
+                "UserInvitationService": {"create", "resend", "revoke", "accept", "send_signin_instructions"},
                 "OrganizationDelegationService": {"invite_member", "change_member_invitation"},
             })
             signals["delegated_user_password_reset_audit"] = _calls_service_method(node, {

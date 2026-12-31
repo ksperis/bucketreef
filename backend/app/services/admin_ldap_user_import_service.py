@@ -19,9 +19,12 @@ from app.models.admin_ldap_import import (
     LDAPImportSearchResponse,
 )
 from app.services.auth_session_service import AuthSessionService
+from app.services.ldap_provider_settings_service import resolve_ldap_provider_map
 from app.services.ldap_service import LDAPAuthService, LDAPIdentity
 from app.services.user_associations_service import UserAssociationsService
 from app.services.ui_principal_access import user_access_column_values
+from app.services.user_invitation_email import invitation_language, invitation_mailer, invitation_origin
+from app.services.user_invitation_service import UserInvitationService, _Attempt
 from app.services.user_query_service import UserQueryService
 from app.utils.normalize import normalize_optional_email, normalize_optional_string
 from app.utils.time import utcnow
@@ -134,9 +137,20 @@ class AdminLdapUserImportService:
         )
         persisted_at = utcnow()
         external_identity_id = str(uuid.uuid4())
+        # Validate the relay and the origin before any write so a missing SMTP
+        # configuration never creates an account or a tracking row.
+        welcome = None
+        if request.action == "create" and request.create is not None and request.create.send_welcome_email:
+            welcome = (
+                invitation_mailer(self.db),
+                invitation_origin(request.create.role),
+                invitation_language(request.create.language),
+                self._welcome_provider_name(self.db, identity.provider),
+            )
 
-        def persist_import_once(write_db: Session) -> int:
+        def persist_import_once(write_db: Session) -> tuple[int, _Attempt | None]:
             service = AdminLdapUserImportService(write_db, self.ldap)
+            attempt: _Attempt | None = None
             mapping = service._identity_mapping(identity)
             if request.action == "create":
                 if mapping is not None:
@@ -150,6 +164,15 @@ class AdminLdapUserImportService:
                     external_identity_id=external_identity_id,
                     created_at=persisted_at,
                 )
+                if welcome is not None:
+                    attempt = UserInvitationService(write_db).stage_welcome(
+                        imported,
+                        mailer=welcome[0],
+                        origin=welcome[1],
+                        language=welcome[2],
+                        provider_name=welcome[3],
+                        identity_source="ldap",
+                    )
             else:
                 assert request.target_user_id is not None
                 target = service.user_queries.require_by_id(request.target_user_id)
@@ -169,13 +192,20 @@ class AdminLdapUserImportService:
                         created_at=persisted_at,
                     )
             write_db.flush()
-            return int(imported.id)
+            return int(imported.id), attempt
 
-        imported_id = run_replayable_db_unit(self.db, persist_import_once)
+        imported_id, attempt = run_replayable_db_unit(self.db, persist_import_once)
         imported = self.db.get(User, imported_id, populate_existing=True)
         if imported is None:  # pragma: no cover - defensive consistency check
             raise RuntimeError("Imported LDAP user could not be reloaded")
+        if attempt is not None:
+            UserInvitationService(self.db).deliver_welcome(actor.id, attempt)
         return imported, identity.provider
+
+    @staticmethod
+    def _welcome_provider_name(db: Session, provider_id: str) -> str:
+        provider = resolve_ldap_provider_map(db).get(provider_id)
+        return provider.display_name if provider else provider_id
 
     def _create_user(
         self,

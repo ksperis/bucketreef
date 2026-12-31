@@ -139,6 +139,83 @@ def send_password_reset_email(
     return _send_plain_text(mailer, subject=subject, body=body, recipient=recipient)
 
 
+_WELCOME_EMAIL_TEXT = {
+    "en": (
+        "Welcome to BucketReef",
+        "An administrator created your BucketReef account.",
+        "Organization: {organization}",
+        "Sign in with {provider} using this address, at:",
+    ),
+    "fr": (
+        "Bienvenue sur BucketReef",
+        "Un administrateur a créé votre compte BucketReef.",
+        "Organisation : {organization}",
+        "Connectez-vous avec {provider} depuis cette adresse, à :",
+    ),
+    "de": (
+        "Willkommen bei BucketReef",
+        "Ein Administrator hat Ihr BucketReef-Konto erstellt.",
+        "Organisation: {organization}",
+        "Melden Sie sich mit {provider} über diese Adresse an:",
+    ),
+    "zh": (
+        "欢迎使用 BucketReef",
+        "管理员已为您创建 BucketReef 账户。",
+        "组织：{organization}",
+        "请使用 {provider} 以此地址登录：",
+    ),
+}
+
+
+def send_welcome_email(
+    mailer: SMTPMailer, *, recipient: str, origin: str, provider_name: str,
+    language: str, organization_name: str | None,
+) -> InvitationDelivery:
+    subject, intro, organization_label, instruction = _WELCOME_EMAIL_TEXT[language]
+    paragraphs = [intro]
+    if organization_name:
+        paragraphs.append(organization_label.format(organization=normalize_whitespace(organization_name)))
+    paragraphs.append(
+        f"{instruction.format(provider=normalize_whitespace(provider_name))}\n{origin}"
+    )
+    return _send_plain_text(
+        mailer, subject=subject, body="\n\n".join(paragraphs), recipient=recipient,
+    )
+
+
+_OIDC_INSTRUCTIONS_TEXT = {
+    "en": (
+        "Sign in to BucketReef",
+        "Use the {provider} sign-in option to access BucketReef with this email address.",
+        "Your first sign-in completes the account setup. Open:",
+    ),
+    "fr": (
+        "Connexion à BucketReef",
+        "Utilisez l'option de connexion {provider} pour accéder à BucketReef avec cette adresse e-mail.",
+        "Votre première connexion termine la configuration du compte. Ouvrez :",
+    ),
+    "de": (
+        "Anmeldung bei BucketReef",
+        "Verwenden Sie die {provider}-Anmeldung, um auf BucketReef mit dieser E-Mail-Adresse zuzugreifen.",
+        "Die erste Anmeldung schließt die Kontoeinrichtung ab. Öffnen Sie:",
+    ),
+    "zh": (
+        "登录 BucketReef",
+        "请使用 {provider} 登录选项，以此电子邮件地址访问 BucketReef。",
+        "首次登录将完成账户设置。打开：",
+    ),
+}
+
+
+def send_oidc_signin_instructions(
+    mailer: SMTPMailer, *, recipient: str, origin: str, provider_name: str, language: str,
+) -> InvitationDelivery:
+    subject, intro, instruction = _OIDC_INSTRUCTIONS_TEXT[language]
+    provider = normalize_whitespace(provider_name)
+    body = "\n\n".join([intro.format(provider=provider), f"{instruction}\n{origin}"])
+    return _send_plain_text(mailer, subject=subject, body=body, recipient=recipient)
+
+
 def _send_plain_text(mailer: SMTPMailer, *, subject: str, body: str, recipient: str) -> InvitationDelivery:
     try:
         mailer.send(recipients=[recipient], subject=subject, body=body)

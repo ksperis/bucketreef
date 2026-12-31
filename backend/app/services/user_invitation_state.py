@@ -16,10 +16,25 @@ def has_external_identity(user_id):
     ).exists()
 
 
+def has_active_identity(user_id, identity_source):
+    # Welcome rows close when the federated identity they welcome with is gone,
+    # including when that identity was explicitly revoked.
+    return select(ExternalIdentity.id).where(
+        ExternalIdentity.user_id == user_id,
+        ExternalIdentity.provider_type == identity_source,
+        ExternalIdentity.revoked_at.is_(None),
+    ).exists()
+
+
 def close_invitation_for_local_credentials(db: Session, user_id: int) -> None:
-    """Prevent reissuing a link after provisioning the account another way."""
+    """Prevent reissuing a link after provisioning the account another way.
+
+    Only local activation links are closed explicitly: federated welcome rows
+    carry no token and are retired by their computed state instead.
+    """
     db.execute(update(UiUserInvitation).where(
         UiUserInvitation.user_id == user_id,
+        UiUserInvitation.identity_source == "local",
         UiUserInvitation.accepted_at.is_(None),
         UiUserInvitation.revoked_at.is_(None),
     ).values(
@@ -47,6 +62,17 @@ def invitation_delivery(row: UiUserInvitation, now: datetime) -> InvitationDeliv
 def invitation_state(
     row: UiUserInvitation, user: User, external_identity: bool, now: datetime,
 ) -> InvitationState:
+    if row.identity_source != "local":
+        # Welcome rows track the delivery of a welcome message only: no token,
+        # no security expiry. They close when the federated account stops being
+        # a passwordless federated account, including identity revocation.
+        if row.revoked_at is not None:
+            return "revoked"
+        if not user.is_active or user.hashed_password is not None or not external_identity:
+            return "closed"
+        if not invitation_matches_user(row, user):
+            return "needs_resend"
+        return "pending"
     if row.accepted_at is not None:
         return "accepted"
     if row.revoked_at is not None:
@@ -64,16 +90,22 @@ def invitation_details(db: Session, users: list[User]) -> dict[int, InvitationDe
     if not users:
         return {}
     users_by_id = {user.id: user for user in users}
-    rows = db.execute(select(UiUserInvitation, has_external_identity(UiUserInvitation.user_id)).where(
-        UiUserInvitation.user_id.in_(users_by_id),
-    ))
+    rows = db.execute(select(
+        UiUserInvitation,
+        has_external_identity(UiUserInvitation.user_id),
+        has_active_identity(UiUserInvitation.user_id, UiUserInvitation.identity_source),
+    ).where(UiUserInvitation.user_id.in_(users_by_id)))
     now = utcnow()
     details = {}
-    for row, external_identity in rows:
-        state = invitation_state(row, users_by_id[row.user_id], external_identity, now)
+    for row, external_identity, active_identity in rows:
+        # Local links close on any external identity; welcome rows track the
+        # identity they were issued for and must not outlive it.
+        identity = external_identity if row.identity_source == "local" else active_identity
+        state = invitation_state(row, users_by_id[row.user_id], identity, now)
         delivery = invitation_delivery(row, now)
         can_revoke = state in {"pending", "expired", "needs_resend"}
         details[row.user_id] = InvitationDetails(
+            identity_source=row.identity_source,
             state=state,
             delivery=delivery,
             issued_at=row.issued_at,

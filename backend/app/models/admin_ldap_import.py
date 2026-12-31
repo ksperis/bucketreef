@@ -8,6 +8,7 @@ from pydantic import EmailStr, Field, model_validator
 
 from app.models.base import ApiModel
 from app.models.user import UserCreateAccessPayload, UserRoleIdentity
+from app.models.user_invitation import InvitationPreferences
 
 
 class LDAPImportMatchedUser(UserRoleIdentity):
@@ -30,9 +31,11 @@ class LDAPImportSearchResponse(ApiModel):
     truncated: bool
 
 
-class LDAPImportCreatePayload(UserCreateAccessPayload):
+class LDAPImportCreatePayload(UserCreateAccessPayload, InvitationPreferences):
     email: EmailStr
     full_name: Optional[str] = None
+    # Deliver a welcome message after creating the active passwordless account.
+    send_welcome_email: bool = False
 
 
 class LDAPImportRequest(ApiModel):
