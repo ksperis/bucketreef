@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import type { KeyboardEvent } from "react";
-import type { LDAPProviderInfo } from "../../api/auth";
+import type { LDAPProviderInfo, OidcProviderInfo } from "../../api/auth";
 import type { LdapImportSearchItem } from "../../api/users";
 import { SettingsButton } from "../../components/settings/SettingsControls";
 import { SettingsChoiceRow, SettingsSection } from "../../components/settings/SettingsLayout";
@@ -12,7 +12,7 @@ import { uiPanelMutedClass } from "../../components/ui/styles";
 import type { UsersText } from "./usersMessage";
 import { useSharedI18n } from "../shared/sharedI18n";
 
-export type UserCreationSource = "local" | "invitation" | "ldap";
+export type UserCreationSource = "local" | "invitation" | "ldap" | "oidc";
 
 export default function AdminUserLdapImportFields({
   source,
@@ -33,6 +33,18 @@ export default function AdminUserLdapImportFields({
   onSelect,
   onLinkExisting,
   onRestore,
+  oidcProviders,
+  oidcProvidersLoading,
+  oidcProviderId,
+  onOidcProviderChange,
+  oidcIssuer,
+  onOidcIssuerChange,
+  oidcSubject,
+  onOidcSubjectChange,
+  onSendOidcInstructions,
+  sendingOidcInstructions,
+  sendWelcomeEmail,
+  onSendWelcomeEmailChange,
   busy,
   text,
 }: {
@@ -54,6 +66,18 @@ export default function AdminUserLdapImportFields({
   onSelect: (item: LdapImportSearchItem) => void;
   onLinkExisting: (item: LdapImportSearchItem) => void;
   onRestore: (item: LdapImportSearchItem) => void;
+  oidcProviders: OidcProviderInfo[];
+  oidcProvidersLoading: boolean;
+  oidcProviderId: string;
+  onOidcProviderChange: (providerId: string) => void;
+  oidcIssuer: string;
+  onOidcIssuerChange: (issuer: string) => void;
+  oidcSubject: string;
+  onOidcSubjectChange: (subject: string) => void;
+  onSendOidcInstructions: () => void;
+  sendingOidcInstructions: boolean;
+  sendWelcomeEmail: boolean;
+  onSendWelcomeEmailChange: (send: boolean) => void;
   busy: boolean;
   text: UsersText;
 }) {
@@ -111,6 +135,15 @@ export default function AdminUserLdapImportFields({
             checked={source === "ldap"}
             disabled={busy}
             onChange={() => onSourceChange("ldap")}
+          />
+          <SettingsChoiceRow
+            type="radio"
+            name="user-creation-source"
+            title={text("oidcAccount")}
+            description={text("oidcAccountDescription")}
+            checked={source === "oidc"}
+            disabled={busy}
+            onChange={() => onSourceChange("oidc")}
           />
         </fieldset>
 
@@ -220,6 +253,63 @@ export default function AdminUserLdapImportFields({
                 })}
               </div>
             )}
+            <SettingsChoiceRow
+              title={text("ldapWelcomeEmail")}
+              description={text("ldapWelcomeEmailDescription")}
+              checked={sendWelcomeEmail}
+              disabled={busy}
+              onChange={onSendWelcomeEmailChange}
+            />
+          </div>
+        )}
+
+        {source === "oidc" && (
+          <div className="settings-stack">
+            <UiSelect
+              label={text("oidcProvider")}
+              value={oidcProviderId}
+              disabled={busy || oidcProvidersLoading || oidcProviders.length === 0}
+              onChange={(event) => onOidcProviderChange(event.target.value)}
+            >
+              <option value="">{oidcProvidersLoading ? text("loadingOidcProviders") : text("selectOidcProvider")}</option>
+              {oidcProviders.map((provider) => (
+                <option key={provider.id} value={provider.id}>{provider.display_name}</option>
+              ))}
+            </UiSelect>
+            {!oidcProvidersLoading && oidcProviders.length === 0 && (
+              <UiInlineMessage tone="warning">{text("noOidcProviders")}</UiInlineMessage>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <UiInput
+                id="admin-user-oidc-issuer"
+                label={text("oidcIssuer")}
+                value={oidcIssuer}
+                disabled={busy}
+                onChange={(event) => onOidcIssuerChange(event.target.value)}
+              />
+              <UiInput
+                id="admin-user-oidc-subject"
+                label={text("oidcSubject")}
+                value={oidcSubject}
+                disabled={busy}
+                onChange={(event) => onOidcSubjectChange(event.target.value)}
+              />
+            </div>
+            <p className="settings-description">
+              {oidcIssuer.trim() && oidcSubject.trim()
+                ? text("oidcIdentityKnownDescription")
+                : text("oidcEmailOnlyDescription")}
+            </p>
+            <div>
+              <SettingsButton
+                variant="secondary"
+                type="button"
+                disabled={busy || sendingOidcInstructions || !oidcProviderId}
+                onClick={onSendOidcInstructions}
+              >
+                {sendingOidcInstructions ? text("sendingOidcSigninInstructions") : text("sendOidcSigninInstructions")}
+              </SettingsButton>
+            </div>
           </div>
         )}
       </div>

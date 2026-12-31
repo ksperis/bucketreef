@@ -141,6 +141,7 @@ describe("route snapshot", () => {
       "/portal/*",
       "/login",
       "/accept-invitation",
+      "/reset-password",
       "/setup/first-admin",
       "/oidc/:provider/callback",
         "/identity/link/:attemptId",

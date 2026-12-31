@@ -48,6 +48,7 @@ const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
   allow_user_profile_name_edit: false,
   allow_user_external_identity_link: false,
   allow_user_external_identity_unlink: false,
+  allow_public_password_reset_request: false,
 };
 
 type GeneralSettingsContextValue = {

@@ -16,8 +16,11 @@ const mocks = vi.hoisted(() => ({
   resetAdminUserMfa: vi.fn(),
   restoreAdminExternalIdentity: vi.fn(),
   revokeAdminExternalIdentity: vi.fn(),
+  revokeAdminUserPasswordReset: vi.fn(),
   revokeAdminUserSession: vi.fn(),
+  requestAdminUserPasswordReset: vi.fn(),
   setAdminUserPassword: vi.fn(),
+  generalSettings: { smtp_configured: true },
 }));
 
 vi.mock("../../api/security", () => ({
@@ -30,6 +33,19 @@ vi.mock("../../api/security", () => ({
   revokeAdminExternalIdentity: mocks.revokeAdminExternalIdentity,
   revokeAdminUserSession: mocks.revokeAdminUserSession,
   setAdminUserPassword: mocks.setAdminUserPassword,
+}));
+
+vi.mock("../../api/userPasswordResets", () => ({
+  requestAdminUserPasswordReset: mocks.requestAdminUserPasswordReset,
+  revokeAdminUserPasswordReset: mocks.revokeAdminUserPasswordReset,
+}));
+
+vi.mock("../../components/GeneralSettingsContext", () => ({
+  useGeneralSettings: () => ({
+    generalSettings: mocks.generalSettings,
+    setGeneralSettings: vi.fn(),
+    refresh: vi.fn(async () => {}),
+  }),
 }));
 
 vi.mock("../../auth/webauthn", () => ({ authenticatePasskey: mocks.authenticatePasskey }));
@@ -79,6 +95,9 @@ describe("UserAuthenticationPanel", () => {
     mocks.revokeAdminExternalIdentity.mockResolvedValue(undefined);
     mocks.revokeAdminUserSession.mockResolvedValue(undefined);
     mocks.setAdminUserPassword.mockResolvedValue(undefined);
+    mocks.requestAdminUserPasswordReset.mockResolvedValue(undefined);
+    mocks.revokeAdminUserPasswordReset.mockResolvedValue(undefined);
+    mocks.generalSettings.smtp_configured = true;
     mocks.beginRecentWebAuthnVerification.mockResolvedValue({ challenge: "challenge" });
     mocks.authenticatePasskey.mockResolvedValue({ id: "credential" });
     mocks.finishRecentWebAuthnVerification.mockResolvedValue({ mfa_verified_at: "2026-08-14T10:00:00Z" });
@@ -389,6 +408,77 @@ describe("UserAuthenticationPanel", () => {
     await act(async () => completeVerification());
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(mocks.resetAdminUserMfa).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends a password reset link after step-up and reports the outcome", async () => {
+    const user = userEvent.setup();
+    mocks.requestAdminUserPasswordReset
+      .mockRejectedValueOnce(new ApiError("Request failed", {
+        response: { status: 403, data: { detail: "Recent WebAuthn verification required" }, headers: {} },
+      }))
+      .mockResolvedValueOnce(undefined);
+    render(<UserAuthenticationPanel userId={42} canMutate />);
+
+    expect(await screen.findByText("No reset link sent yet.")).toBeInTheDocument();
+    expect(screen.getByText("Send a single-use link so the person can choose a new password. The link is valid for 30 minutes and replaces any previous link.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+    const dialog = await screen.findByRole("dialog", { name: "Verify with passkey" });
+    await user.click(within(dialog).getByRole("button", { name: "Verify with passkey" }));
+
+    await waitFor(() => expect(mocks.requestAdminUserPasswordReset).toHaveBeenCalledWith(42));
+    expect(await screen.findByText("Reset link sent.")).toBeInTheDocument();
+  });
+
+  it("revokes a pending reset link after confirmation and step-up", async () => {
+    const user = userEvent.setup();
+    mocks.getAdminUserSecurity.mockResolvedValue({
+      ...security,
+      password_reset: {
+        state: "pending",
+        delivery: "sent",
+        issued_at: "2026-12-31T10:00:00Z",
+        expires_at: "2026-12-31T10:30:00Z",
+        consumed_at: null,
+        revoked_at: null,
+        can_resend: true,
+        can_revoke: true,
+      },
+    });
+    mocks.revokeAdminUserPasswordReset
+      .mockRejectedValueOnce(new ApiError("Request failed", {
+        response: { status: 403, data: { detail: "Recent WebAuthn verification required" }, headers: {} },
+      }))
+      .mockResolvedValueOnce(undefined);
+    render(<UserAuthenticationPanel userId={42} canMutate />);
+
+    expect(await screen.findByText("Reset link pending")).toBeInTheDocument();
+    expect(screen.getByText("Reset email accepted by the relay.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revoke reset link" }));
+    const confirmDialog = screen.getByRole("dialog", { name: "Revoke reset link" });
+    expect(within(confirmDialog).getByText("The reset link will stop working. The current password and sessions remain valid.")).toBeInTheDocument();
+    await user.click(within(confirmDialog).getByRole("button", { name: "Revoke reset link" }));
+    const verificationDialog = await screen.findByRole("dialog", { name: "Verify with passkey" });
+    await user.click(within(verificationDialog).getByRole("button", { name: "Verify with passkey" }));
+
+    await waitFor(() => expect(mocks.revokeAdminUserPasswordReset).toHaveBeenCalledWith(42));
+    expect(await screen.findByText("Reset link revoked.")).toBeInTheDocument();
+  });
+
+  it("points federated-only accounts at their identity provider instead of a reset link", async () => {
+    mocks.getAdminUserSecurity.mockResolvedValue({ ...security, has_local_password: false });
+    render(<UserAuthenticationPanel userId={42} canMutate />);
+
+    expect(await screen.findByText("This account has no local password. It signs in through an identity provider; reset the password there.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send reset link" })).not.toBeInTheDocument();
+  });
+
+  it("disables reset sending while the SMTP relay is not configured", async () => {
+    mocks.generalSettings.smtp_configured = false;
+    render(<UserAuthenticationPanel userId={42} canMutate />);
+
+    expect(await screen.findByText("No reset link sent yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send reset link" })).toBeDisabled();
+    expect(screen.getByText("SMTP relay is not configured. Sending is disabled until an administrator configures it in General settings.")).toBeInTheDocument();
   });
 
 });

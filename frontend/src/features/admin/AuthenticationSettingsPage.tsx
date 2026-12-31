@@ -23,6 +23,7 @@ const paths = [
   "general.allow_user_profile_name_edit",
   "general.allow_user_external_identity_link",
   "general.allow_user_external_identity_unlink",
+  "general.allow_public_password_reset_request",
 ] as const satisfies readonly SettingsPath[];
 export default function AuthenticationSettingsPage() {
   const { text } = useAdminI18n();
@@ -143,6 +144,18 @@ export default function AuthenticationSettingsPage() {
           field="general.allow_user_external_identity_unlink"
           title={text("Allow users to unlink external identities")}
           description={text("Another primary sign-in method must remain.")}
+        />
+      </SettingsSection>
+      <SettingsSection
+        presentation="compact"
+        title={text("Password reset")}
+        description={text("Email-driven password reset for local accounts.")}
+      >
+        <AppSettingsToggle
+          form={form}
+          field="general.allow_public_password_reset_request"
+          title={text("Allow public password reset requests")}
+          description={text("Show a \"Forgot your password?\" link on the sign-in page. Disabled by default; requests also require a configured SMTP relay.")}
         />
       </SettingsSection>
     </AdminSettingsFrame>

@@ -25,6 +25,7 @@ const resumeOnboardingMock = vi.fn();
 vi.mock("../../components/GeneralSettingsContext", () => ({
   useGeneralSettings: () => ({
     setGeneralSettings: setGeneralSettingsMock,
+    refresh: async () => {},
   }),
 }));
 

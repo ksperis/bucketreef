@@ -11,14 +11,18 @@ function renderFields({
   items = [],
   onSearch = vi.fn(),
   onLinkExisting = vi.fn(),
+  source = "ldap",
+  onSendOidcInstructions = vi.fn(),
 }: {
   items?: LdapImportSearchItem[];
   onSearch?: () => void;
   onLinkExisting?: (item: LdapImportSearchItem) => void;
+  source?: "local" | "invitation" | "ldap" | "oidc";
+  onSendOidcInstructions?: () => void;
 } = {}) {
   render(
     <AdminUserLdapImportFields
-      source="ldap"
+      source={source}
       onSourceChange={vi.fn()}
       providers={[{ id: "corp", display_name: "Corporate LDAP" }]}
       providersLoading={false}
@@ -36,6 +40,18 @@ function renderFields({
       onSelect={vi.fn()}
       onLinkExisting={onLinkExisting}
       onRestore={vi.fn()}
+      oidcProviders={[{ id: "ui", display_name: "UI Provider", icon_url: null }]}
+      oidcProvidersLoading={false}
+      oidcProviderId="ui"
+      onOidcProviderChange={vi.fn()}
+      oidcIssuer=""
+      onOidcIssuerChange={vi.fn()}
+      oidcSubject=""
+      onOidcSubjectChange={vi.fn()}
+      onSendOidcInstructions={onSendOidcInstructions}
+      sendingOidcInstructions={false}
+      sendWelcomeEmail={false}
+      onSendWelcomeEmailChange={vi.fn()}
       busy={false}
       text={text}
     />,
@@ -76,5 +92,24 @@ describe("AdminUserLdapImportFields", () => {
     fireEvent.click(screen.getByRole("button", { name: "linkExistingUser" }));
 
     expect(onLinkExisting).toHaveBeenCalledWith(item);
+  });
+
+  it("offers the welcome email option when importing an LDAP account", () => {
+    renderFields({ source: "ldap" });
+
+    expect(screen.getByRole("checkbox", { name: /ldapWelcomeEmail/ })).toBeInTheDocument();
+  });
+
+  it("creates an OIDC account or sends untracked sign-in instructions", () => {
+    const onSendOidcInstructions = vi.fn();
+    renderFields({ source: "oidc", onSendOidcInstructions });
+
+    expect(screen.getByLabelText("oidcProvider")).toBeInTheDocument();
+    expect(screen.getByLabelText("oidcIssuer")).toBeInTheDocument();
+    expect(screen.getByLabelText("oidcSubject")).toBeInTheDocument();
+    expect(screen.getByText("oidcEmailOnlyDescription")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "sendOidcSigninInstructions" }));
+
+    expect(onSendOidcInstructions).toHaveBeenCalledTimes(1);
   });
 });

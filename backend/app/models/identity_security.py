@@ -36,6 +36,7 @@ class AdminUserSecurity(ApiModel):
     email: str
     role: UiRole
     has_local_password: bool
+    is_active: bool
     passkey_required: bool
     passkeys: list[AdminPasskeyInfo]
     external_identities: list[AdminExternalIdentityInfo]

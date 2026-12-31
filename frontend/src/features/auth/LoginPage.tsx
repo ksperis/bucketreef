@@ -22,6 +22,7 @@ import {
 } from "../../api/auth";
 import { fetchGeneralSettings, fetchLoginSettings, type GeneralSettings, type LoginSettings } from "../../api/appSettings";
 import { getWorkspaceAccess } from "../../api/executionContexts";
+import { requestPublicPasswordReset } from "../../api/userPasswordResets";
 import { DEFAULT_GENERAL_SETTINGS, useGeneralSettings } from "../../components/GeneralSettingsContext";
 import BrandMark from "../../components/BrandMark";
 import AppVersion from "../../components/AppVersion";
@@ -43,6 +44,7 @@ import {
 import { AuthButton, AuthInput, AuthPasswordInput, AuthSelect } from "./AuthFormControls";
 import { AuthBrandBackdrop, AuthCard, AuthCenteredPage } from "./AuthSurface";
 import { useAuthI18n, type AuthText } from "./authMessages";
+import { useSharedI18n } from "../shared/sharedI18n";
 
 type LoginMode = "password" | "keys" | "ldap";
 
@@ -76,6 +78,7 @@ export default function LoginPage() {
   const { setTheme } = useTheme();
   const { acceptAuthentication } = useSession();
   const { text } = useAuthI18n();
+  const { text: sharedText } = useSharedI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [ldapUsername, setLdapUsername] = useState("");
@@ -105,6 +108,10 @@ export default function LoginPage() {
   const [recoveryCode, setRecoveryCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [pendingEnrollment, setPendingEnrollment] = useState<AuthenticationResponse | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
   const loadGeneralSettings = async (): Promise<GeneralSettings> => {
     try {
       const settings = await fetchGeneralSettings();
@@ -264,6 +271,23 @@ export default function LoginPage() {
     }
   };
 
+  // The public request endpoint is deliberately non-enumerating: the generic
+  // confirmation is shown for every outcome so the page reveals neither
+  // accounts nor deployment configuration.
+  const handleRequestPasswordReset = async (event: FormEvent) => {
+    event.preventDefault();
+    if (forgotLoading || !forgotEmail.trim()) return;
+    setForgotLoading(true);
+    try {
+      await requestPublicPasswordReset(forgotEmail.trim());
+    } catch {
+      // Every failure is folded into the same generic confirmation.
+    } finally {
+      setForgotLoading(false);
+      setForgotSent(true);
+    }
+  };
+
   const handleLdapLogin = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -386,6 +410,7 @@ export default function LoginPage() {
   const allowAccessKeys = loginSettings?.allow_login_access_keys ?? false;
   const allowEndpointList = Boolean(loginSettings?.allow_login_endpoint_list);
   const allowCustomEndpoint = Boolean(loginSettings?.allow_login_custom_endpoint);
+  const allowPasswordResetRequest = Boolean(loginSettings?.allow_password_reset_request);
   const endpointOptions = loginSettings?.endpoints ?? [];
   const hasLdapProviders = ldapProviders.length > 0;
   const loginModes: Array<{ value: LoginMode; label: string }> = [
@@ -573,16 +598,45 @@ export default function LoginPage() {
                 </AuthButton>
               </form>
             ) : mode === "password" || !allowAccessKeys ? (
-              <form onSubmit={handlePasswordLogin} className="space-y-4">
-                <AuthInput id="login-email" label={text("email")} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                <AuthPasswordInput id="login-password" label={text("password")} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-                {error && (
-                  <UiInlineMessage tone="error" role="alert">{error}</UiInlineMessage>
+              <div className="space-y-4">
+                <form onSubmit={handlePasswordLogin} className="space-y-4">
+                  <AuthInput id="login-email" label={text("email")} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  <AuthPasswordInput id="login-password" label={text("password")} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  {error && (
+                    <UiInlineMessage tone="error" role="alert">{error}</UiInlineMessage>
+                  )}
+                  <AuthButton type="submit" disabled={loading}>
+                    {loading ? text("signingIn") : text("signIn")}
+                  </AuthButton>
+                </form>
+                {allowPasswordResetRequest && (
+                  <div className="border-t border-slate-200 pt-4">
+                    {forgotSent ? (
+                      <UiInlineMessage tone="success" role="status">
+                        {sharedText("If a BucketReef account matches this address, a password reset link is on its way.")}
+                      </UiInlineMessage>
+                    ) : forgotOpen ? (
+                      <form className="space-y-3" onSubmit={handleRequestPasswordReset}>
+                        <p className="ui-caption text-slate-500">
+                          {sharedText("Enter your email address and we will send a reset link if an account matches.")}
+                        </p>
+                        <AuthInput id="forgot-email" label={text("email")} type="email" autoComplete="username" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} required />
+                        <AuthButton type="submit" disabled={forgotLoading || !forgotEmail.trim()}>
+                          {sharedText("Send reset link")}
+                        </AuthButton>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ui-body font-semibold text-primary-700 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+                        onClick={() => { setForgotEmail(email); setForgotOpen(true); }}
+                      >
+                        {sharedText("Forgot your password?")}
+                      </button>
+                    )}
+                  </div>
                 )}
-                <AuthButton type="submit" disabled={loading}>
-                  {loading ? text("signingIn") : text("signIn")}
-                </AuthButton>
-              </form>
+              </div>
             ) : (
               <form onSubmit={handleKeyLogin} className="space-y-4">
                 <AuthInput id="login-access-key" label={text("accessKey")} type="text" autoComplete="username" value={accessKey} onChange={(e) => setAccessKey(e.target.value)} placeholder={text("accessKeyPlaceholder")} required />

@@ -139,6 +139,7 @@ def test_admin_identity_responses_require_complete_canonical_payloads() -> None:
         "email",
         "role",
         "has_local_password",
+        "is_active",
         "passkey_required",
         "passkeys",
         "external_identities",

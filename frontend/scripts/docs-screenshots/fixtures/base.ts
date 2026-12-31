@@ -230,6 +230,7 @@ export const GENERAL_SETTINGS = {
   allow_user_profile_name_edit: true,
   allow_user_external_identity_link: true,
   allow_user_external_identity_unlink: true,
+  allow_public_password_reset_request: true,
 } satisfies GeneralSettings;
 
 const LOGIN_SETTINGS = {
@@ -242,6 +243,7 @@ const LOGIN_SETTINGS = {
     { id: 12, name: "Archive", endpoint_url: "https://s3-archive.docs.example.com", is_default: false },
   ],
   login_logo_url: null,
+  allow_password_reset_request: true,
 };
 
 const NO_EXECUTION_CAPABILITIES = {

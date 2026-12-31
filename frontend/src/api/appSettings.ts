@@ -10,7 +10,7 @@ export type { FeaturePolicy, FeatureState, ManagerFeaturePolicies, PortalFeature
 
 /** Optimistic-concurrency revision header of the persisted settings document.
  * Response headers are lowercased by the client; requests match case-insensitively. */
-export const APP_SETTINGS_REVISION_HEADER = "x-app-settings-revision";
+const APP_SETTINGS_REVISION_HEADER = "x-app-settings-revision";
 
 
 export type PortalConfiguration = {
@@ -101,10 +101,16 @@ export type GeneralConfiguration = {
   allow_user_profile_name_edit: boolean;
   allow_user_external_identity_link: boolean;
   allow_user_external_identity_unlink: boolean;
+  allow_public_password_reset_request: boolean;
 };
 
 export type GeneralSettings = GeneralConfiguration & {
   manager_feature_policies: ManagerFeaturePolicies;
+  // Non-secret runtime status of the shared email relay, projected by
+  // GET /settings/general for the Admin and Organisation invitation/reset
+  // blocks. Optional because it is view-only, never part of the editable
+  // document a save round-trips.
+  smtp_configured?: boolean;
 };
 
 export type RuntimeSurfaces = {
@@ -205,6 +211,7 @@ export type LoginSettings = {
   default_endpoint_url: string | null;
   endpoints: StorageEndpointPublic[];
   login_logo_url: string | null;
+  allow_password_reset_request: boolean;
 };
 
 export type AppSettingsSnapshot = {

@@ -38,6 +38,7 @@ export { RequireManagerFeatureRulesTool, RequirePortalAccess } from "./routerGua
 const LoginPage = lazy(() => import("./features/auth/LoginPage"));
 const FirstAdminSetupPage = lazy(() => import("./features/auth/FirstAdminSetupPage"));
 const AcceptInvitationPage = lazy(() => import("./features/auth/AcceptInvitationPage"));
+const ResetPasswordPage = lazy(() => import("./features/auth/ResetPasswordPage"));
 const OidcCallbackPage = lazy(() => import("./features/auth/OidcCallbackPage"));
 const ExternalIdentityLinkPage = lazy(() => import("./features/auth/ExternalIdentityLinkPage"));
 const NotFoundPage = lazy(() => import("./features/auth/NotFoundPage"));
@@ -427,6 +428,7 @@ export function createAppRoutes(runtimeSurfaces: RuntimeSurfaces = DEFAULT_RUNTI
 
       <Route path="/login" element={<LoginPage />} />
       <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/setup/first-admin" element={<FirstAdminSetupPage />} />
       <Route path="/oidc/:provider/callback" element={<OidcCallbackPage />} />
       <Route path="/identity/link/:attemptId" element={<ExternalIdentityLinkPage />} />

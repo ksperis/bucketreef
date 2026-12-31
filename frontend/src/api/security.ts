@@ -2,6 +2,7 @@
 import client from "./client";
 import type { AuthSessionInfo } from "./auth";
 import type { UiRole } from "./users";
+import type { PasswordResetDetails } from "./userPasswordResets";
 import { notifyAdminPendingRequestsRefresh } from "../utils/adminPendingRequestsRefresh";
 
 export type SecurityCredential = { id: string; name: string; created_at: string; last_used_at: string | null };
@@ -51,10 +52,12 @@ export type AdminUserSecurity = {
   email: string;
   role: UiRole;
   has_local_password: boolean;
+  is_active: boolean;
   passkey_required: boolean;
   passkeys: AdminPasskey[];
   external_identities: AdminExternalIdentity[];
   sessions: SecuritySession[];
+  password_reset?: PasswordResetDetails | null;
 };
 type RecentWebAuthnVerification = { mfa_verified_at: string };
 

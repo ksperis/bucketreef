@@ -69,7 +69,7 @@ const allocation: StorageAllocation = {
 
 const labUser: OrganizationMember = {
   id: 9, name: "Lab user", email: "lab.user@example.com", full_name: "Lab user", avatar: null,
-  is_active: true, can_disable: false, can_update: false, can_enable: false, can_receive_grants: true,
+  is_active: true, has_local_password: true, can_disable: false, can_update: false, can_enable: false, can_receive_grants: true,
 };
 
 const organization: DelegatedOrganization = {

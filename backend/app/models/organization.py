@@ -158,6 +158,7 @@ class OrganizationMember(OrganizationPrincipal):
     full_name: str | None = None
     avatar: UserAvatar | None = None
     is_active: bool
+    has_local_password: bool
     can_disable: bool
     can_update: bool
     can_enable: bool

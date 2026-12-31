@@ -113,6 +113,7 @@ class AdminIdentitySecurityService:
             email=target.email,
             role=target.role,
             has_local_password=bool(target.hashed_password),
+            is_active=target.is_active,
             passkey_required=passkey_required_for_role(self.db, target.role),
             passkeys=[
                 AdminPasskeyInfo(

@@ -58,7 +58,7 @@ const providerGroup: OrganizationGroup = {
 
 const labMember: OrganizationMember = {
   id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
-  is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
+  is_active: true, has_local_password: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
 };
 
 const providerGrant: OrganizationResourceGrant = {

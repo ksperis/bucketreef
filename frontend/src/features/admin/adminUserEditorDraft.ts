@@ -22,9 +22,12 @@ type AdminUserEditorDraftInput = {
 
 type AdminUserCreateDraftInput = {
   editor: AdminUserEditorDraft;
-  source: "local" | "invitation" | "ldap";
+  source: "local" | "invitation" | "ldap" | "oidc";
   providerId?: string;
   directoryDn?: string | null;
+  oidcProviderId?: string;
+  oidcIssuer?: string;
+  oidcSubject?: string;
 };
 
 function canonicalS3UserMemberships(values: S3UserMembership[]) {
@@ -84,14 +87,20 @@ export function buildAdminUserCreateDraft({
   source,
   providerId = "",
   directoryDn = null,
+  oidcProviderId = "",
+  oidcIssuer = "",
+  oidcSubject = "",
 }: AdminUserCreateDraftInput) {
   const ldapIdentity = source === "ldap";
+  const oidcIdentity = source === "oidc";
   return canonicalizeStableValue({
     editor,
     identity: {
       source,
-      provider_id: ldapIdentity ? providerId : "",
+      provider_id: ldapIdentity ? providerId : oidcIdentity ? oidcProviderId : "",
       directory_dn: ldapIdentity ? directoryDn : null,
+      oidc_issuer: oidcIdentity ? oidcIssuer : "",
+      oidc_subject: oidcIdentity ? oidcSubject : "",
     },
   });
 }

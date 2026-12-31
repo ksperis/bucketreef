@@ -16,9 +16,11 @@ import {
   importLdapUser,
   inviteUser,
   listUsers,
+  sendOidcSigninInstructions,
   updateUser,
   uploadUserAvatar,
 } from "../../api/users";
+import { fetchOidcProviders, type OidcProviderInfo } from "../../api/auth";
 import { changeUserInvitation, type InvitationAction } from "../../api/userInvitations";
 import { listAccessAudit, type AccessAuditRow } from "../../api/accessAudit";
 import {
@@ -235,6 +237,27 @@ export default function UsersPage() {
     select: selectLdapEntry,
     reset: resetLdapImport,
   } = useAdminUserLdapImport();
+  const [oidcProviders, setOidcProviders] = useState<OidcProviderInfo[]>([]);
+  const [oidcProvidersLoading, setOidcProvidersLoading] = useState(false);
+  const oidcProvidersRequested = useRef(false);
+  const [oidcProviderId, setOidcProviderId] = useState("");
+  const [oidcIssuer, setOidcIssuer] = useState("");
+  const [oidcSubject, setOidcSubject] = useState("");
+  const [sendingOidcInstructions, setSendingOidcInstructions] = useState(false);
+  const [ldapWelcomeEmail, setLdapWelcomeEmail] = useState(false);
+  const ensureOidcProviders = useCallback(async () => {
+    if (oidcProvidersRequested.current) return;
+    oidcProvidersRequested.current = true;
+    setOidcProvidersLoading(true);
+    try {
+      setOidcProviders(await fetchOidcProviders());
+    } catch (err) {
+      oidcProvidersRequested.current = false;
+      setActionError(extractApiError(err, textRef.current("loadOidcProvidersError")));
+    } finally {
+      setOidcProvidersLoading(false);
+    }
+  }, []);
   const [createRoleHelpOpen, setCreateRoleHelpOpen] = useState(false);
   const [editRoleHelpOpen, setEditRoleHelpOpen] = useState(false);
   const {
@@ -378,8 +401,11 @@ export default function UsersPage() {
   const editCanGrantStorageOps = currentIsAdminLike && editTargetSupportsStorageOps;
 
   useEffect(() => {
-    if (showCreateModal) void ensureLdapProviders();
-  }, [ensureLdapProviders, showCreateModal]);
+    if (showCreateModal) {
+      void ensureLdapProviders();
+      void ensureOidcProviders();
+    }
+  }, [ensureLdapProviders, ensureOidcProviders, showCreateModal]);
 
   useEffect(() => {
     if ((showCreateModal && createModalTab === "groups") || (showEditModal && editModalTab === "groups")) {
@@ -408,6 +434,9 @@ export default function UsersPage() {
         source: createSource,
         providerId: ldapProviderId,
         directoryDn: selectedLdapEntry?.directory_dn,
+        oidcProviderId,
+        oidcIssuer,
+        oidcSubject,
       }),
     [
       createAssociations.accounts.accessChoice,
@@ -425,6 +454,9 @@ export default function UsersPage() {
       createSource,
       form,
       ldapProviderId,
+      oidcIssuer,
+      oidcProviderId,
+      oidcSubject,
       selectedLdapEntry?.directory_dn,
     ]
   );
@@ -438,6 +470,10 @@ export default function UsersPage() {
     setForm(emptyAdminUserCreateForm());
     setCreateSource("local");
     resetLdapImport();
+    setOidcProviderId("");
+    setOidcIssuer("");
+    setOidcSubject("");
+    setLdapWelcomeEmail(false);
     createAssociations.reset();
     resetAssociationOptionSearches();
     setCreateModalTab("general");
@@ -559,6 +595,48 @@ export default function UsersPage() {
     } else {
       handleLdapQueryChange("");
     }
+    if (source === "oidc") {
+      void ensureOidcProviders();
+    } else {
+      setOidcIssuer("");
+      setOidcSubject("");
+    }
+    if (source !== "ldap") setLdapWelcomeEmail(false);
+  };
+
+  // Simple untracked OIDC instructions for an address with no account yet: the
+  // first sign-in provisions it. Nothing is stored server-side, so the record
+  // shows no tracking state afterwards.
+  const handleSendOidcInstructions = async () => {
+    if (creating || sendingOidcInstructions) return;
+    setActionError(null);
+    setActionMessage(null);
+    if (!form.email.trim()) {
+      setCreateAttempted(true);
+      setCreateModalTab("general");
+      focusIdentityError("create-user", { email: text("oidcInstructionsEmailRequired") });
+      setActionError(text("oidcInstructionsEmailRequired"));
+      return;
+    }
+    if (!oidcProviderId) {
+      setActionError(text("oidcProviderRequired"));
+      return;
+    }
+    setSendingOidcInstructions(true);
+    try {
+      await runWithStepUp(() => sendOidcSigninInstructions({
+        email: form.email.trim(),
+        provider_id: oidcProviderId,
+        language: locale,
+      }));
+      setActionMessage(text("oidcSigninInstructionsSent"));
+    } catch (err) {
+      if (!isRecentWebAuthnVerificationCancelled(err)) {
+        setActionError(userInvitationError(err, sharedText, true) ?? extractApiError(err, text("unexpectedError")));
+      }
+    } finally {
+      setSendingOidcInstructions(false);
+    }
   };
 
   const handleSelectLdapEntry = (item: LdapImportSearchItem) => {
@@ -616,6 +694,14 @@ export default function UsersPage() {
       setActionError(text("selectLdapEntryRequired"));
       return;
     }
+    const oidcIssuerValue = oidcIssuer.trim();
+    const oidcSubjectValue = oidcSubject.trim();
+    if (createSource === "oidc" && (!oidcProviderId || !oidcIssuerValue || !oidcSubjectValue)) {
+      setCreateAttempted(true);
+      setCreateModalTab("general");
+      setActionError(text("oidcIdentityRequired"));
+      return;
+    }
     const errors = userIdentityErrors(
       form,
       true,
@@ -650,9 +736,18 @@ export default function UsersPage() {
     savingRef.current = true;
     setCreating(true);
     try {
-      if (createSource === "invitation") {
+      if (createSource === "invitation" || createSource === "oidc") {
         const invited = await runWithStepUp(() => inviteUser({
-          ...adminUserPasswordlessCreatePayload(payload), language: locale,
+          ...adminUserPasswordlessCreatePayload(payload),
+          language: locale,
+          ...(createSource === "oidc"
+            ? {
+                identity_source: "oidc" as const,
+                oidc_provider_id: oidcProviderId,
+                oidc_issuer: oidcIssuerValue,
+                oidc_subject: oidcSubjectValue,
+              }
+            : {}),
         }));
         closeCreateModal();
         startEdit(invited, "authentication");
@@ -664,7 +759,11 @@ export default function UsersPage() {
           importLdapUser({
             selection_token: selectedLdapEntry.selection_token,
             action: "create",
-            create: adminUserPasswordlessCreatePayload(payload),
+            create: {
+              ...adminUserPasswordlessCreatePayload(payload),
+              send_welcome_email: ldapWelcomeEmail,
+              language: locale,
+            },
           })
         );
       } else {
@@ -679,7 +778,9 @@ export default function UsersPage() {
       setShowCreateModal(false);
     } catch (err) {
       if (!isRecentWebAuthnVerificationCancelled(err)) {
-        const invitationError = createSource === "invitation" ? userInvitationError(err, sharedText, true) : null;
+        const invitationError = createSource === "invitation" || createSource === "oidc"
+          ? userInvitationError(err, sharedText, true)
+          : null;
         setActionError(invitationError ?? extractApiError(err, text("unexpectedError")));
       }
     } finally {
@@ -924,7 +1025,9 @@ export default function UsersPage() {
               <SettingsButton type="submit" disabled={creating}>
                 {createSource === "invitation"
                   ? sharedText(creating ? "Sending invitation…" : "Send invitation")
-                  : text(creating ? "creating" : "create")}
+                  : createSource === "oidc"
+                    ? sharedText(creating ? "Creating account…" : "Create account and send welcome email")
+                    : text(creating ? "creating" : "create")}
               </SettingsButton>
             </>}>
             <WorkflowTabs<UserModalTab>
@@ -957,6 +1060,18 @@ export default function UsersPage() {
                   onSelect={handleSelectLdapEntry}
                   onLinkExisting={(item) => void handleExistingLdapIdentity(item, "link")}
                   onRestore={(item) => void handleExistingLdapIdentity(item, "restore")}
+                  oidcProviders={oidcProviders}
+                  oidcProvidersLoading={oidcProvidersLoading}
+                  oidcProviderId={oidcProviderId}
+                  onOidcProviderChange={setOidcProviderId}
+                  oidcIssuer={oidcIssuer}
+                  onOidcIssuerChange={setOidcIssuer}
+                  oidcSubject={oidcSubject}
+                  onOidcSubjectChange={setOidcSubject}
+                  onSendOidcInstructions={() => void handleSendOidcInstructions()}
+                  sendingOidcInstructions={sendingOidcInstructions}
+                  sendWelcomeEmail={ldapWelcomeEmail}
+                  onSendWelcomeEmailChange={setLdapWelcomeEmail}
                   busy={creating}
                   text={text}
                 />

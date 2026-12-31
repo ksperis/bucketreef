@@ -608,6 +608,7 @@ class OrganizationDelegationService:
             members.append(OrganizationMember(
                 id=user.id, name=user.full_name or user.email, email=user.email, full_name=user.full_name,
                 avatar=avatars.get(user.id), is_active=user.is_active,
+                has_local_password=bool(user.hashed_password),
                 can_disable=user.is_active and user.id in manageable_ids,
                 can_update=user.id in editable_ids,
                 can_enable=user.id in enable_ids,

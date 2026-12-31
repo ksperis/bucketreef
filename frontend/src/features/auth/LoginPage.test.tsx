@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   fetchGeneralSettings: vi.fn(),
   fetchLoginSettings: vi.fn(),
   getWorkspaceAccess: vi.fn(),
+  requestPublicPasswordReset: vi.fn(),
   runtimeSurfaces: {
     admin: true,
     ceph_admin: true,
@@ -45,6 +46,10 @@ vi.mock("../../api/appSettings", async (importOriginal) => ({
 
 vi.mock("../../api/executionContexts", () => ({
   getWorkspaceAccess: (...args: unknown[]) => mocks.getWorkspaceAccess(...args),
+}));
+
+vi.mock("../../api/userPasswordResets", () => ({
+  requestPublicPasswordReset: (...args: unknown[]) => mocks.requestPublicPasswordReset(...args),
 }));
 
 vi.mock("../../components/GeneralSettingsContext", async (importOriginal) => ({
@@ -183,6 +188,38 @@ describe("LoginPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Hide password" }));
     expect(passwordInput).toHaveAttribute("type", "password");
+  });
+
+  it("hides the password reset request when the public setting is disabled", async () => {
+    renderLoginPage();
+
+    await screen.findByLabelText("Email");
+    expect(screen.queryByRole("button", { name: "Forgot your password?" })).not.toBeInTheDocument();
+  });
+
+  it("offers a non-enumerating password reset request when the public setting is enabled", async () => {
+    const user = userEvent.setup();
+    mocks.fetchLoginSettings.mockResolvedValue({
+      allow_login_access_keys: false,
+      allow_login_endpoint_list: false,
+      allow_login_custom_endpoint: false,
+      default_endpoint_url: null,
+      endpoints: [],
+      login_logo_url: null,
+      allow_password_reset_request: true,
+    });
+    mocks.requestPublicPasswordReset.mockResolvedValue(undefined);
+    renderLoginPage();
+
+    const forgotButton = await screen.findByRole("button", { name: "Forgot your password?" });
+    await user.type(await screen.findByLabelText("Email"), "jane@example.test");
+    await user.click(forgotButton);
+    const forgotEmail = document.getElementById("forgot-email") as HTMLInputElement;
+    expect(forgotEmail.value).toBe("jane@example.test");
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+
+    await waitFor(() => expect(mocks.requestPublicPasswordReset).toHaveBeenCalledWith("jane@example.test"));
+    expect(await screen.findByText("If a BucketReef account matches this address, a password reset link is on its way.")).toBeInTheDocument();
   });
 
   it.each([

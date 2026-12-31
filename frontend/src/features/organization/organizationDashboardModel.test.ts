@@ -141,11 +141,11 @@ describe("organization dashboard model", () => {
     const members: OrganizationMember[] = [
       {
         id: 1, name: "Adam", email: "adam@example.com", full_name: "Adam", avatar: null,
-        is_active: false, can_disable: false, can_update: true, can_enable: false, can_receive_grants: false,
+        is_active: false, has_local_password: true, can_disable: false, can_update: true, can_enable: false, can_receive_grants: false,
       },
       {
         id: 2, name: "Zoe", email: "zoe@example.com", full_name: "Zoe", avatar: null,
-        is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
+        is_active: true, has_local_password: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
       },
     ];
     const groups: OrganizationGroup[] = [

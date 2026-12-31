@@ -184,11 +184,11 @@ describe("OrganizationDashboardPage", () => {
     inventoryMembers = [
       {
         id: 10, name: "Marie Curie", email: "marie.curie@example.com", full_name: "Marie Curie", avatar: null,
-        is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
+        is_active: true, has_local_password: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
       },
       {
         id: 11, name: "Louis Leight", email: "louis.leight@example.com", full_name: "Louis Leight", avatar: null,
-        is_active: false, can_disable: false, can_update: true, can_enable: false, can_receive_grants: false,
+        is_active: false, has_local_password: true, can_disable: false, can_update: true, can_enable: false, can_receive_grants: false,
       },
     ];
     inventoryGroups = [

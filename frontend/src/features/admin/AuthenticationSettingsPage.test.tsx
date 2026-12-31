@@ -19,6 +19,7 @@ import { LanguageProvider } from "../../components/language";
 import { CLIENT_STORAGE_KEYS } from "../../utils/clientStorage";
 
 const setGeneralSettingsMock = vi.fn();
+const refreshGeneralSettingsMock = vi.fn<() => Promise<void>>();
 const fetchAppSettingsMock = vi.fn<() => Promise<AppSettingsSnapshot>>();
 const fetchDefaultAppSettingsMock = vi.fn<() => Promise<AppSettings>>();
 const updateAppSettingsMock = vi.fn<(payload: AppSettings, expectedRevision?: number) => Promise<AppSettings>>();
@@ -44,6 +45,7 @@ vi.mock("../../components/GeneralSettingsContext", async (importOriginal) => {
   ...actual,
   useGeneralSettings: () => ({
     setGeneralSettings: setGeneralSettingsMock,
+    refresh: refreshGeneralSettingsMock,
     generalSettings: actual.DEFAULT_GENERAL_SETTINGS,
   }),
 };
@@ -233,6 +235,7 @@ describe("AuthenticationSettingsPage", () => {
     fetchAppSettingsMock.mockResolvedValue({ settings: buildSettings(), revision: 1 });
     fetchDefaultAppSettingsMock.mockResolvedValue(buildSettings());
     updateAppSettingsMock.mockImplementation(async (payload: AppSettings) => payload);
+    refreshGeneralSettingsMock.mockResolvedValue(undefined);
     fetchOidcAdminProvidersMock.mockResolvedValue([]);
     fetchLdapAdminProvidersMock.mockResolvedValue([]);
     createOidcAdminProviderMock.mockImplementation(async (payload: OidcProviderAdminPayload) =>

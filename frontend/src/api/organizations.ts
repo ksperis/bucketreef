@@ -4,6 +4,7 @@ import type { UiGroupAvatarDescriptor } from "./groups";
 import type { PaginatedResponse } from "./types";
 import type { UserAvatarDescriptor } from "./users";
 import type { InviteUserIdentity, UserInvitation } from "./userInvitations";
+import type { PasswordResetDetails } from "./userPasswordResets";
 
 export type OrganizationForm = { name: string; description: string | null; is_active: boolean };
 export type OrganizationSummary = OrganizationForm & { id: number };
@@ -62,11 +63,13 @@ export type OrganizationMember = OrganizationPrincipal & {
   full_name: string | null;
   avatar: UserAvatarDescriptor | null;
   is_active: boolean;
+  has_local_password: boolean;
   can_disable: boolean;
   can_update: boolean;
   can_enable: boolean;
   can_receive_grants: boolean;
   invitation?: UserInvitation | null;
+  password_reset?: PasswordResetDetails | null;
 };
 export type OrganizationGroup = OrganizationPrincipal & {
   description: string | null;
@@ -273,6 +276,16 @@ export async function listOrganizationAudit(
 
 export async function inviteOrganizationMember(id: number, payload: InviteUserIdentity): Promise<OrganizationMember> {
   return (await client.post<OrganizationMember>(`${organizationPath(id)}/users/invitations`, payload)).data;
+}
+
+export async function requestOrganizationMemberPasswordReset(id: number, userId: number): Promise<OrganizationMember> {
+  return (await client.post<OrganizationMember>(`${organizationPath(id)}/users/${userId}/password-reset`)).data;
+}
+
+export async function revokeOrganizationMemberPasswordReset(id: number, userId: number): Promise<OrganizationMember> {
+  return (
+    await client.post<OrganizationMember>(`${organizationPath(id)}/users/${userId}/password-reset/revoke`, { confirmed: true })
+  ).data;
 }
 
 export async function updateOrganizationMember(

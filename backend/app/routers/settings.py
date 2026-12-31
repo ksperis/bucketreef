@@ -15,6 +15,7 @@ from app.services.app_settings_service import load_app_settings_for_db
 from app.services.deployment_configuration_state import get_deployment_configuration
 from app.services.organization_scope import has_allocated_native_resources
 from app.services.storage_endpoint_repository import StorageEndpointRepository
+from app.services.user_invitation_email import smtp_relay_is_configured
 from app.utils.s3_endpoint import configured_s3_endpoint
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -39,7 +40,10 @@ def get_general_settings(
     _: ManagerActor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> GeneralSettingsView:
-    return GeneralSettingsView.from_settings(load_app_settings_for_db(db))
+    settings = load_app_settings_for_db(db)
+    return GeneralSettingsView.from_settings(
+        settings, smtp_configured=smtp_relay_is_configured(settings),
+    )
 
 
 @router.get("/login", response_model=LoginSettings)

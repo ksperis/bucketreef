@@ -4,6 +4,7 @@
  */
 import client, { timeoutForRequestProfile } from "./client";
 import { PaginatedResponse } from "./types";
+import type { UiLanguage } from "../components/language";
 import type { InviteUserIdentity, UserInvitation } from "./userInvitations";
 import type {
   AccountAccessGrant,
@@ -200,7 +201,12 @@ type LdapImportSearchResponse = {
   truncated: boolean;
 };
 
-type LdapImportCreatePayload = Omit<CreateUserPayload, "password">;
+type LdapImportCreatePayload = Omit<CreateUserPayload, "password"> & {
+  // Deliver a welcome message once the federated account is created; the
+  // account signs in through the directory, never through this UI password.
+  send_welcome_email?: boolean;
+  language?: UiLanguage;
+};
 
 type LdapImportUserPayload =
   | {
@@ -282,6 +288,16 @@ export async function searchLdapUsers(providerId: string, query: string): Promis
 export async function importLdapUser(payload: LdapImportUserPayload): Promise<User> {
   const { data } = await client.post<User>("/admin/users/ldap/import", payload);
   return data;
+}
+
+/** Simple OIDC sign-in instructions for an address with no account yet: the
+ * first OIDC sign-in provisions it. Nothing is stored server-side (204). */
+export async function sendOidcSigninInstructions(payload: {
+  email: string;
+  provider_id: string;
+  language: UiLanguage;
+}): Promise<void> {
+  await client.post("/admin/users/oidc-signin-instructions", payload);
 }
 
 export async function updateUser(userId: number, payload: UpdateUserPayload): Promise<User> {

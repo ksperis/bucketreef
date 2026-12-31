@@ -145,12 +145,18 @@ class GeneralSettings(ApiModel):
 class GeneralSettingsView(GeneralSettings):
     """Read-only settings projection for authenticated workspace consumers."""
     manager_feature_policies: ManagerFeaturePolicies
+    # Non-secret runtime status of the shared email relay; drives the Admin and
+    # Organisation invitation/reset blocks without exposing smtp_host itself.
+    smtp_configured: bool = False
 
     @classmethod
-    def from_settings(cls, settings: "AppSettings") -> "GeneralSettingsView":
+    def from_settings(
+        cls, settings: "AppSettings", *, smtp_configured: bool = False,
+    ) -> "GeneralSettingsView":
         return cls(
             **settings.general.model_dump(),
             manager_feature_policies=settings.manager.feature_policies,
+            smtp_configured=smtp_configured,
         )
 
 

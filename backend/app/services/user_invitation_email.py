@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0
 import smtplib
 import ssl
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -13,6 +14,9 @@ from app.models.user_invitation import InvitationDelivery
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.smtp_mailer import SMTPMailer, build_configured_mailer
 from app.utils.normalize import normalize_whitespace
+
+if TYPE_CHECKING:
+    from app.models.app_settings import AppSettings
 
 
 class InvitationConfigurationError(ValueError):
@@ -76,21 +80,45 @@ def invitation_origin(role: str) -> str:
     return origin
 
 
-def invitation_mailer(db: Session) -> SMTPMailer:
-    config = load_app_settings_for_db(db).quota_notifications
-    password = (get_settings().smtp_password or "").strip() or None
+def _resolve_invitation_mailer(
+    config, password: str | None,
+) -> tuple[SMTPMailer | None, str | None]:
+    """Build the shared relay mailer, returning the first configuration error.
+
+    Shared by :func:`invitation_mailer` (which raises it) and
+    :func:`smtp_relay_is_configured` (which only reports it) so the surfaced
+    status always matches what an actual send would require.
+    """
     mailer, error = build_configured_mailer(config, password, verify_tls=True)
     if mailer is None:
-        raise InvitationConfigurationError(error)
+        return None, error
     if mailer.username and not password:
-        raise InvitationConfigurationError("SMTP_PASSWORD is required when SMTP authentication is configured.")
+        return None, "SMTP_PASSWORD is required when SMTP authentication is configured."
     try:
         mailer.from_email = _EMAIL_ADDRESS.validate_python(mailer.from_email)
     except ValidationError:
-        raise InvitationConfigurationError("A valid SMTP sender address is required.") from None
+        return None, "A valid SMTP sender address is required."
     if mailer.from_name and ("\n" in mailer.from_name or "\r" in mailer.from_name):
-        raise InvitationConfigurationError("The SMTP sender name must be a single line.")
+        return None, "The SMTP sender name must be a single line."
+    return mailer, None
+
+
+def invitation_mailer(db: Session) -> SMTPMailer:
+    config = load_app_settings_for_db(db).quota_notifications
+    password = (get_settings().smtp_password or "").strip() or None
+    mailer, error = _resolve_invitation_mailer(config, password)
+    if mailer is None:
+        raise InvitationConfigurationError(error)
     return mailer
+
+
+def smtp_relay_is_configured(settings: "AppSettings") -> bool:
+    """Whether the shared relay can send UI account emails (invitations and
+    password resets). Never raises: the Admin and Organisation surfaces use it
+    to disable send actions and explain a missing relay before any write."""
+    password = (get_settings().smtp_password or "").strip() or None
+    _mailer, error = _resolve_invitation_mailer(settings.quota_notifications, password)
+    return error is None
 
 
 def send_invitation_email(

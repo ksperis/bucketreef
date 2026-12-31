@@ -1,13 +1,15 @@
 /* Copyright (c) 2026 Laurent Barbe; Licensed under the Apache License, Version 2.0 */
 import { useState } from "react";
 import {
-  organizationPath, setOrganizationMemberActive, updateOrganizationMember,
+  organizationPath, requestOrganizationMemberPasswordReset, revokeOrganizationMemberPasswordReset,
+  setOrganizationMemberActive, updateOrganizationMember,
   type DelegatedMemberUpdate, type DelegatedOrganization, type OrganizationMember,
 } from "../../api/organizations";
 import { changeUserInvitation, type InvitationAction } from "../../api/userInvitations";
 import { SettingsPersistentEditActions } from "../../components/settings/SettingsControls";
 import SettingsForm from "../../components/settings/SettingsForm";
 import SettingsNavigationGuard from "../../components/settings/SettingsNavigationGuard";
+import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
@@ -18,6 +20,7 @@ import { extractApiErrorCode } from "../../utils/apiError";
 import { useAdminI18n } from "../admin/adminI18n";
 import { useSharedI18n } from "../shared/sharedI18n";
 import UserInvitationPanel from "../shared/UserInvitationPanel";
+import PasswordResetPanel from "../shared/PasswordResetPanel";
 import UiUserIdentityFields from "../shared/UiUserIdentityFields";
 import { userInvitationError } from "../shared/userInvitationError";
 import { useOrganizationWorkspace } from "./OrganizationContext";
@@ -38,6 +41,7 @@ export default function OrganizationMemberEditor({ organization, current, initia
   const { text } = useAdminI18n();
   const { text: sharedText } = useSharedI18n();
   const { busy, perform, refreshDetail } = useOrganizationWorkspace();
+  const { generalSettings } = useGeneralSettings();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const [tab, setTab] = useState(initialTab);
@@ -104,6 +108,9 @@ export default function OrganizationMemberEditor({ organization, current, initia
   const changeInvitation = (action: InvitationAction) => run(
     () => changeUserInvitation<OrganizationMember>(`${organizationPath(organization.id)}/users`, member.id, action), true,
   );
+  const changePasswordReset = (revoke: boolean) => run(() => (revoke
+    ? revokeOrganizationMemberPasswordReset(organization.id, member.id)
+    : requestOrganizationMemberPasswordReset(organization.id, member.id)));
   const changeStatus = (active: boolean) => requestConfirmation({
     title: text(active ? "Re-enable member" : "Disable member"),
     description: text(active
@@ -167,6 +174,14 @@ export default function OrganizationMemberEditor({ organization, current, initia
             </UiButton>}
           </WorkflowSection>
           <UserInvitationPanel invitation={member.invitation} busy={busy} onChange={changeInvitation} />
+          <PasswordResetPanel
+            passwordReset={member.password_reset}
+            hasLocalPassword={member.has_local_password}
+            smtpConfigured={generalSettings.smtp_configured ?? false}
+            busy={busy}
+            onRequest={() => changePasswordReset(false)}
+            onRevoke={() => changePasswordReset(true)}
+          />
         </>}
         {tab === "groups" && <OrganizationMemberGroups organizationId={organization.id} userId={member.id}
           onDirtyChange={setAssociationsDirty} />}

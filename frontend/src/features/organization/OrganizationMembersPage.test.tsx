@@ -60,7 +60,7 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
 function member(overrides: Partial<OrganizationMember> = {}): OrganizationMember {
   return {
     id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
-    is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true, ...overrides,
+    is_active: true, has_local_password: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true, ...overrides,
   };
 }
 
@@ -78,6 +78,7 @@ const inheritedGrant: OrganizationMemberGrant = {
 };
 
 const pendingInvitation: NonNullable<OrganizationMember["invitation"]> = {
+  identity_source: "local",
   state: "pending", delivery: "sent", issued_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-03T10:00:00Z",
   accepted_at: null, revoked_at: null, can_resend: true, can_revoke: true,
 };

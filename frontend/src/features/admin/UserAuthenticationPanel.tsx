@@ -13,11 +13,13 @@ import {
   type AdminUserSecurity,
   type SecuritySession,
 } from "../../api/security";
+import { requestAdminUserPasswordReset, revokeAdminUserPasswordReset } from "../../api/userPasswordResets";
 import {
   isRecentWebAuthnVerificationCancelled,
   useRecentWebAuthnStepUp,
 } from "../../auth/useRecentWebAuthnStepUp";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
+import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import PageBanner from "../../components/PageBanner";
 import { SettingsButton } from "../../components/settings/SettingsControls";
 import { SettingsItem, SettingsSection } from "../../components/settings/SettingsLayout";
@@ -29,6 +31,7 @@ import { extractApiError } from "../../utils/apiError";
 import { backendTimestamp, formatMediumDateTime } from "../../utils/dateTime";
 import useAdminResourceController from "./useAdminResourceController";
 import { useUserI18n } from "./userMessage";
+import PasswordResetPanel from "../shared/PasswordResetPanel";
 
 type PendingAction =
   | { kind: "reset-mfa" }
@@ -51,6 +54,7 @@ export default function UserAuthenticationPanel({ userId, canMutate, onBusyChang
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { locale, text } = useUserI18n();
+  const { generalSettings } = useGeneralSettings();
   const textRef = useRef(text);
   textRef.current = text;
   const [includeInactiveSessions, setIncludeInactiveSessions] = useState(false);
@@ -164,6 +168,26 @@ export default function UserAuthenticationPanel({ userId, canMutate, onBusyChang
     }
   };
 
+  const requestPasswordResetLink = async () => {
+    try {
+      const hadLink = Boolean(security?.password_reset);
+      await runAction(
+        () => requestAdminUserPasswordReset(userId),
+        text(hadLink ? "passwordResetLinkResent" : "passwordResetLinkSent"),
+      );
+    } catch {
+      // runAction displays the failure.
+    }
+  };
+
+  const revokePasswordResetLink = async () => {
+    try {
+      await runAction(() => revokeAdminUserPasswordReset(userId), text("passwordResetLinkRevoked"));
+    } catch {
+      // runAction displays the failure.
+    }
+  };
+
   const addIdentity = async () => {
     if (disabled || busyRef.current) return;
     setError(null);
@@ -248,6 +272,15 @@ export default function UserAuthenticationPanel({ userId, canMutate, onBusyChang
             {error && errorContext === "password" && <PageBanner tone="error" className="sm:col-span-2">{error}</PageBanner>}
           </fieldset>}
         </SettingsSection>
+
+        <PasswordResetPanel
+          passwordReset={security.password_reset}
+          hasLocalPassword={security.has_local_password}
+          smtpConfigured={generalSettings.smtp_configured ?? false}
+          busy={busy || !canMutate}
+          onRequest={requestPasswordResetLink}
+          onRevoke={revokePasswordResetLink}
+        />
 
         <SettingsSection title={text("externalIdentities")} presentation="compact" description={text("externalIdentitiesDescription")}>
           {security.external_identities.map((identity) => <SettingsItem compact key={identity.id}

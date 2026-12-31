@@ -41,7 +41,10 @@ export function useAppSettingsDraft(
   ) => AppSettingsValues,
 ) {
   const { text } = useAppSettingsI18n();
-  const { setGeneralSettings } = useGeneralSettings();
+  // The context refresh re-reads GET /settings/general, whose projection also
+  // carries the server-computed relay status (smtp_configured) that the saved
+  // AppSettings document cannot express.
+  const { setGeneralSettings, refresh: refreshGeneralProjection } = useGeneralSettings();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const form = useSettingsDraft<AppSettingsValues>({});
   const [error, setError] = useState<SettingsError | null>(null);
@@ -142,6 +145,9 @@ export function useAppSettingsDraft(
       accept(selectSettings(saved, paths));
       conflict.current = null;
       setGeneralSettings(projectGeneralSettings(saved));
+      // A save may have changed the SMTP relay settings; re-read the general
+      // projection so the invitation/reset status blocks stay truthful.
+      void refreshGeneralProjection();
       onSaved?.(saved);
       setMessage("saved");
     } catch (err) {
@@ -192,6 +198,7 @@ export function useAppSettingsDraft(
     accept(next);
     setDraft({ ...next, ...pendingChanges });
     setGeneralSettings(projectGeneralSettings(latest));
+    void refreshGeneralProjection();
   };
   return {
     ...form,
