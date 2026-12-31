@@ -8,7 +8,7 @@ from urllib.parse import unquote
 from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import API_PREFIX, get_settings
 from app.core.database import get_db
 from app.db import S3Account, User, UserS3Account
 from app.core.domain_enums import PortalAccountRole, StorageProvider
@@ -84,7 +84,7 @@ def is_portal_browser_request(request: Optional[Request], surface: str) -> bool:
 
 
 def _portal_browser_relative_segments(request: Request) -> list[str]:
-    browser_prefix = f"{settings.api_prefix}/browser"
+    browser_prefix = f"{API_PREFIX}/browser"
     relative = relative_path_from_prefix(str(request.url.path), browser_prefix)
     if relative is None:
         return []

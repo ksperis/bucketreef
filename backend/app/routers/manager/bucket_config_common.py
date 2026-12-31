@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.manager_managed_buckets import ManagerManagedBucketGuard
 
-from app.core.config import get_settings
+from app.core.config import API_PREFIX
 from app.routers.bucket_config_errors import run_bucket_config_action, run_bucket_config_no_content
 from app.services.access_context_contracts import ManagerActor
 from app.utils.request_paths import path_matches_prefix
@@ -43,7 +43,7 @@ def get_manager_bucket_config_mutation_service(
         audit_scope=(
             "browser"
             if path_matches_prefix(
-                request.url.path, f"{get_settings().api_prefix}/browser/buckets/config"
+                request.url.path, f"{API_PREFIX}/browser/buckets/config"
             )
             else "manager"
         ),

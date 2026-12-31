@@ -43,7 +43,6 @@ backend:
     smtpPassword: smtp-password
   env:
     APP_ENV: production
-    API_PREFIX: /api
     PUBLIC_ORIGIN: https://bucketreef.local
     PUBLIC_ORIGINS: '[]'
     UI_INVITATION_ORIGIN: ""

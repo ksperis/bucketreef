@@ -52,12 +52,36 @@ def _ldap_provider(**overrides):
     return {"corporate": values}
 
 
-def test_settings_use_canonical_api_prefix_variable(monkeypatch):
-    monkeypatch.setenv("API_PREFIX", "/custom-api")
+def test_api_prefix_contract_accepts_the_canonical_values(monkeypatch):
+    from app.core.config import _check_api_prefix_contract
 
-    settings = Settings(_env_file=None)
+    monkeypatch.delenv("API_PREFIX", raising=False)
+    monkeypatch.delenv("REFRESH_TOKEN_COOKIE_PATH", raising=False)
+    _check_api_prefix_contract()
 
-    assert settings.api_prefix == "/custom-api"
+    monkeypatch.setenv("API_PREFIX", "/api")
+    monkeypatch.setenv("REFRESH_TOKEN_COOKIE_PATH", "/api/auth")
+    _check_api_prefix_contract()
+
+    monkeypatch.setenv("API_PREFIX", "/api/")
+    monkeypatch.setenv("REFRESH_TOKEN_COOKIE_PATH", "/api/auth/")
+    _check_api_prefix_contract()
+
+
+def test_api_prefix_contract_rejects_inconsistent_values_without_echoing_them(monkeypatch):
+    from app.core.config import _check_api_prefix_contract
+
+    monkeypatch.delenv("REFRESH_TOKEN_COOKIE_PATH", raising=False)
+    monkeypatch.setenv("API_PREFIX", "/custom-api-boundary")
+    with pytest.raises(ValueError, match="API_PREFIX only supports") as error:
+        _check_api_prefix_contract()
+    assert "custom-api-boundary" not in str(error.value)
+
+    monkeypatch.setenv("API_PREFIX", "/api")
+    monkeypatch.setenv("REFRESH_TOKEN_COOKIE_PATH", "/elsewhere/auth")
+    with pytest.raises(ValueError, match="REFRESH_TOKEN_COOKIE_PATH only supports") as error:
+        _check_api_prefix_contract()
+    assert "elsewhere" not in str(error.value)
 
 
 def test_settings_load_external_identity_browser_settings(monkeypatch):

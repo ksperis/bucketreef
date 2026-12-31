@@ -127,6 +127,11 @@ AppEnvironment = Literal["development", "test", "production"]
 ENV_FILE_PATH = Path(__file__).resolve().parents[2] / ".env"
 DEFAULT_SQLITE_DB_PATH = ENV_FILE_PATH.parent / "app.db"
 MIN_SECRET_LENGTH = 32
+# The application API prefix is a fixed deployment contract: the bundled nginx
+# template, the Helm Ingress and CronJobs, the browser transfer worker and the
+# session cookie paths are all pinned to it, so it is not a runtime knob.
+API_PREFIX = "/api"
+REFRESH_TOKEN_COOKIE_PATH = f"{API_PREFIX}/auth"
 DEFAULT_INSECURE_SECRET_VALUES = {
     "",
     "change-me",
@@ -167,7 +172,6 @@ class Settings(BaseSettings):
     onboarding_source: Literal["standard", "quickstart"] = Field(
         "standard", description="Informational onboarding hint; never changes security or feature defaults"
     )
-    api_prefix: str = "/api"
     credential_keys: list[str] = Field(
         default_factory=lambda: ["change-me"],
         description="Credential key ring (JSON list)",
@@ -216,7 +220,6 @@ class Settings(BaseSettings):
     access_token_cookie_name: str = Field("ui_access", description="Cookie name for UI access token")
     csrf_cookie_name: str = Field("csrf_token", description="Readable CSRF cookie name")
     pre_auth_cookie_name: str = Field("pre_auth", description="Cookie name for pre-authentication")
-    refresh_token_cookie_path: str = Field("/api/auth", description="Cookie path for refresh token")
     refresh_token_cookie_domain: Optional[str] = Field(None, description="Cookie domain for refresh token")
     refresh_token_cookie_secure: bool = Field(False, description="Secure flag for refresh cookie")
     refresh_token_cookie_samesite: str = Field("lax", description="SameSite policy for refresh cookie")
@@ -678,10 +681,15 @@ _RETIRED_DEPLOYMENT_SETTINGS = frozenset({
 })
 
 
-def _check_retired_deployment_settings() -> None:
+def _deployment_setting_values() -> dict[str, str]:
     sources = dotenv_values(ENV_FILE_PATH, interpolate=False) if ENV_FILE_PATH.is_file() else {}
     values = {key.upper(): value for key, value in sources.items()}
     values.update({key.upper(): value for key, value in os.environ.items()})
+    return values
+
+
+def _check_retired_deployment_settings() -> None:
+    values = _deployment_setting_values()
     compose_settings = (values.get("BUCKETREEF_RETIRED_DEPLOYMENT_SETTINGS") or "").split()
     retired = sorted(
         name for name in _RETIRED_DEPLOYMENT_SETTINGS
@@ -694,7 +702,25 @@ def _check_retired_deployment_settings() -> None:
         )
 
 
+def _check_api_prefix_contract() -> None:
+    values = _deployment_setting_values()
+    prefix = (values.get("API_PREFIX") or "").strip()
+    if prefix and prefix.rstrip("/") != API_PREFIX:
+        raise ValueError(
+            "API_PREFIX only supports '/api': the bundled nginx template, the Helm Ingress and CronJobs, "
+            "the browser transfer worker and the session cookie paths are pinned to it. "
+            "Remove API_PREFIX or set it to '/api' before startup."
+        )
+    cookie_path = (values.get("REFRESH_TOKEN_COOKIE_PATH") or "").strip()
+    if cookie_path and cookie_path.rstrip("/") != REFRESH_TOKEN_COOKIE_PATH:
+        raise ValueError(
+            "REFRESH_TOKEN_COOKIE_PATH only supports '/api/auth': the refresh cookie must stay scoped to "
+            "the API auth routes. Remove REFRESH_TOKEN_COOKIE_PATH or set it to '/api/auth' before startup."
+        )
+
+
 @lru_cache
 def get_settings() -> Settings:
     _check_retired_deployment_settings()
+    _check_api_prefix_contract()
     return Settings()

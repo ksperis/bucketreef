@@ -9,7 +9,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import API_PREFIX, get_settings
 from app.core.database import get_db
 from app.core.security import constant_time_equal, decode_typed_token
 from app.db import AuthSession, User
@@ -75,19 +75,19 @@ def require_recent_primary_auth(request: Request, db: Session) -> AuthSession:
 
 def _required_api_scope(request: Request) -> Optional[str]:
     path = request.url.path
-    if path == f"{settings.api_prefix}/browser/sts/credentials":
+    if path == f"{API_PREFIX}/browser/sts/credentials":
         return None
     access = "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write"
     mappings = (
-        (f"{settings.api_prefix}/admin/", "admin"),
-        (f"{settings.api_prefix}/manager/", "manager"),
-        (f"{settings.api_prefix}/browser", "browser"),
-        (f"{settings.api_prefix}/portal", "portal"),
-        (f"{settings.api_prefix}/ceph-admin/", "ceph-admin"),
-        (f"{settings.api_prefix}/storage-ops", "storage-ops"),
-        (f"{settings.api_prefix}/users/me", "profile"),
-        (f"{settings.api_prefix}/me", "profile"),
-        (f"{settings.api_prefix}/connections", "browser"),
+        (f"{API_PREFIX}/admin/", "admin"),
+        (f"{API_PREFIX}/manager/", "manager"),
+        (f"{API_PREFIX}/browser", "browser"),
+        (f"{API_PREFIX}/portal", "portal"),
+        (f"{API_PREFIX}/ceph-admin/", "ceph-admin"),
+        (f"{API_PREFIX}/storage-ops", "storage-ops"),
+        (f"{API_PREFIX}/users/me", "profile"),
+        (f"{API_PREFIX}/me", "profile"),
+        (f"{API_PREFIX}/connections", "browser"),
     )
     for prefix, domain in mappings:
         if path_matches_prefix(path, prefix):

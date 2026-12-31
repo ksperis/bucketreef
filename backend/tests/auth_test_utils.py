@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import REFRESH_TOKEN_COOKIE_PATH, get_settings
 from app.db import User
 from app.services.auth_session_service import AuthSessionService, SessionCredentials
 
@@ -40,7 +40,7 @@ def authenticate_ui_client(
     client.cookies.set(
         settings.refresh_token_cookie_name,
         credentials.refresh_token,
-        path=settings.refresh_token_cookie_path,
+        path=REFRESH_TOKEN_COOKIE_PATH,
     )
     if credentials.csrf_token:
         client.cookies.set(
@@ -55,7 +55,7 @@ def clear_ui_client(client: TestClient) -> None:
     settings = get_settings()
     for name, path in (
         (settings.access_token_cookie_name, "/api"),
-        (settings.refresh_token_cookie_name, settings.refresh_token_cookie_path),
+        (settings.refresh_token_cookie_name, REFRESH_TOKEN_COOKIE_PATH),
         (settings.csrf_cookie_name, "/"),
         (settings.pre_auth_cookie_name, "/api/auth"),
     ):

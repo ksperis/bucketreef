@@ -90,8 +90,14 @@ python -m app.scripts.seed_demo_data \
 
 Environment variables (or `.env` file) supported via `pydantic`:
 
+The API route prefix is a fixed deployment contract, not a configuration
+knob: the application API is mounted under `/api`, the refresh cookie is
+scoped to `/api/auth`, and the bundled nginx template, the Helm Ingress and
+CronJobs, the browser transfer worker and the session cookie paths are all
+pinned to that boundary. Startup rejects `API_PREFIX` or
+`REFRESH_TOKEN_COOKIE_PATH` values that deviate from `/api` and `/api/auth`.
+
 - `APP_NAME` (default: `BucketReef`)
-- `API_PREFIX` (default: `/api`)
 - `UI_JWT_KEYS` (JSON keyring; first key signs browser/session JWTs)
 - `API_JWT_KEYS` (JSON keyring; first key signs API-token JWTs)
 - `CREDENTIAL_KEYS` (JSON keyring; first key encrypts new secrets)
@@ -103,7 +109,6 @@ Environment variables (or `.env` file) supported via `pydantic`:
 - `API_TOKEN_DEFAULT_EXPIRE_DAYS` (default: `30`)
 - `API_TOKEN_MAX_EXPIRE_DAYS` (default: `90`)
 - `REFRESH_TOKEN_COOKIE_NAME` (default: `refresh_token`)
-- `REFRESH_TOKEN_COOKIE_PATH` (default: `/api/auth`)
 - `REFRESH_TOKEN_COOKIE_DOMAIN` (default: unset)
 - `REFRESH_TOKEN_COOKIE_SECURE` (default: `false`)
 - `REFRESH_TOKEN_COOKIE_SAMESITE` (default: `lax`)

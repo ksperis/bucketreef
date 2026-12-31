@@ -8,7 +8,7 @@ import uuid
 
 from fastapi import Request, Response
 
-from app.core.config import get_settings
+from app.core.config import REFRESH_TOKEN_COOKIE_PATH, get_settings
 from app.core.security import create_pre_auth_token
 from app.db import User
 from app.services.auth_session_service import SessionCredentials
@@ -66,7 +66,7 @@ def set_auth_cookies(response: Response, credentials: SessionCredentials) -> Non
         credentials.refresh_token,
         max_age=_settings.refresh_token_expire_minutes * 60,
         httponly=True,
-        path=_settings.refresh_token_cookie_path,
+        path=REFRESH_TOKEN_COOKIE_PATH,
         **common,
     )
     if credentials.csrf_token:
@@ -100,6 +100,6 @@ def set_pre_auth_cookie(response: Response, user: User, purpose: str) -> None:
 
 def clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(_settings.access_token_cookie_name, path="/api")
-    response.delete_cookie(_settings.refresh_token_cookie_name, path=_settings.refresh_token_cookie_path)
+    response.delete_cookie(_settings.refresh_token_cookie_name, path=REFRESH_TOKEN_COOKIE_PATH)
     response.delete_cookie(_settings.csrf_cookie_name, path="/")
     response.delete_cookie(_settings.pre_auth_cookie_name, path="/api/auth")

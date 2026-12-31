@@ -7,7 +7,7 @@ from typing import Annotated, Optional
 from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import API_PREFIX
 from app.core.database import get_db
 from app.core.domain_errors import S3ConnectionNotFoundError, S3UserNotFoundError
 from app.services.access_context_contracts import (
@@ -46,9 +46,6 @@ from .session_execution_context import (
     resolve_requested_session_endpoint,
 )
 from .workspace_context import resolve_account_by_id, resolve_user_account_link, resolve_workspace_surface
-
-
-settings = get_settings()
 
 
 def _parse_execution_context_selector(
@@ -503,7 +500,7 @@ def _resolve_openstack_execution_context(
         raise HTTPException(403, "OpenStack contexts require an interactive UI session")
     surface = resolve_workspace_surface(request)
     restricted_namespace = any(
-        path_matches_prefix(str(request.url.path), f"{settings.api_prefix}/{prefix}")
+        path_matches_prefix(str(request.url.path), f"{API_PREFIX}/{prefix}")
         for prefix in ("storage-ops", "ceph-admin", "portal", "admin")
     )
     if (
@@ -536,7 +533,7 @@ def _execution_surface_context(
     )
     is_storage_ops_surface = path_matches_prefix(
         str(request.url.path),
-        f"{settings.api_prefix}/storage-ops",
+        f"{API_PREFIX}/storage-ops",
     )
     return surface, portal_browser, is_storage_ops_surface
 

@@ -10,7 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from app.core.config import get_settings
+from app.core.config import API_PREFIX, get_settings
 from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_enums import PortalAccountRole
 from app.db import (
@@ -63,7 +63,7 @@ class PortalPublicLinksMixin:
 
     def _public_link_url(self, token: str) -> str:
         public_origin = settings.public_origin.rstrip("/")
-        return f"{public_origin}{settings.api_prefix}/portal/public-links/{token}/download"
+        return f"{public_origin}{API_PREFIX}/portal/public-links/{token}/download"
 
     def _public_link_card(
         self,

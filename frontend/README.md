@@ -8,7 +8,7 @@ npm run dev
 ```
 
 The app expects the API at `/api` by default. In dev, Vite will proxy `/api` to `VITE_API_PROXY_TARGET` (defaults to `http://localhost:8000`).
-Override with `VITE_API_URL` in a `.env` file at the project root:
+Override with `VITE_API_URL` in a `.env` file at the project root; keep it at `/api`, because the backend mounts every route under that fixed prefix and the bundled nginx template, Ingress and CronJobs are pinned to it:
 
 ```bash
 VITE_API_URL=/api

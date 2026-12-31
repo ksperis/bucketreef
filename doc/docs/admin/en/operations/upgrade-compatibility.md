@@ -1,5 +1,21 @@
 # Operations: Upgrade and Compatibility Notes
 
+## Fixed API route prefix
+
+The backend no longer reads `API_PREFIX` or `REFRESH_TOKEN_COOKIE_PATH` as
+configurable settings. `/api` is the only supported route prefix and the
+refresh cookie stays scoped to `/api/auth`: the bundled nginx template, the
+Helm Ingress and CronJobs, the browser transfer worker, the public Portal
+links and the session cookie paths are all pinned to that boundary, so a
+custom prefix could never serve the full stack. The backend now rejects
+inconsistent values before startup instead of mounting routes the reverse
+proxy cannot reach.
+
+Deployments that set `API_PREFIX` must remove the variable or set it to
+`/api`; deployments that set `REFRESH_TOKEN_COOKIE_PATH` must remove it or
+set it to `/api/auth`. The default Helm values no longer carry `API_PREFIX`.
+No database migration is required.
+
 ## Paginated organization inventories
 
 Deploy the backend and the bundled frontend together; no migration is
