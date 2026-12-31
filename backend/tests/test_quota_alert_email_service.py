@@ -22,12 +22,14 @@ class _FakeMailer:
         recipients: list[str],
         subject: str,
         body: str,
+        html_body: str | None = None,
     ) -> None:
         self.calls.append(
             {
                 "recipients": recipients,
                 "subject": subject,
                 "body": body,
+                "html_body": html_body,
             }
         )
 

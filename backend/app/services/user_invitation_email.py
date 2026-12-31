@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.domain_enums import is_admin_ui_role
 from app.models.user_invitation import InvitationDelivery
 from app.services.app_settings_service import load_app_settings_for_db
+from app.services.email_templates import render_account_email_html
 from app.services.smtp_mailer import SMTPMailer, build_configured_mailer
 from app.utils.normalize import normalize_whitespace
 
@@ -129,9 +130,15 @@ def send_invitation_email(
     paragraphs = [intro]
     if organization_name:
         paragraphs.append(organization_label.format(organization=normalize_whitespace(organization_name)))
-    paragraphs.append(f"{instruction}\n{origin}/accept-invitation#token={token}")
-    return _send_plain_text(
+    link = f"{origin}/accept-invitation#token={token}"
+    paragraphs.append(f"{instruction}\n{link}")
+    return _send_account_message(
         mailer, subject=subject, body="\n\n".join(paragraphs), recipient=recipient,
+        html_body=render_account_email_html(
+            kind="invitation", subject=subject, intro=intro,
+            organization=normalize_whitespace(organization_name) if organization_name else None,
+            organization_label=organization_label, action_url=link, language=language,
+        ),
     )
 
 
@@ -163,8 +170,15 @@ def send_password_reset_email(
     mailer: SMTPMailer, *, recipient: str, origin: str, token: str, language: str,
 ) -> InvitationDelivery:
     subject, intro, instruction = _RESET_EMAIL_TEXT[language]
-    body = "\n\n".join([intro, f"{instruction}\n{origin}/reset-password#token={token}"])
-    return _send_plain_text(mailer, subject=subject, body=body, recipient=recipient)
+    link = f"{origin}/reset-password#token={token}"
+    body = "\n\n".join([intro, f"{instruction}\n{link}"])
+    return _send_account_message(
+        mailer, subject=subject, body=body, recipient=recipient,
+        html_body=render_account_email_html(
+            kind="reset", subject=subject, intro=intro, organization=None,
+            organization_label="", action_url=link, language=language,
+        ),
+    )
 
 
 _WELCOME_EMAIL_TEXT = {
@@ -206,8 +220,13 @@ def send_welcome_email(
     paragraphs.append(
         f"{instruction.format(provider=normalize_whitespace(provider_name))}\n{origin}"
     )
-    return _send_plain_text(
+    return _send_account_message(
         mailer, subject=subject, body="\n\n".join(paragraphs), recipient=recipient,
+        html_body=render_account_email_html(
+            kind="welcome", subject=subject, intro=intro,
+            organization=normalize_whitespace(organization_name) if organization_name else None,
+            organization_label=organization_label, action_url=origin, language=language,
+        ),
     )
 
 
@@ -241,12 +260,21 @@ def send_oidc_signin_instructions(
     subject, intro, instruction = _OIDC_INSTRUCTIONS_TEXT[language]
     provider = normalize_whitespace(provider_name)
     body = "\n\n".join([intro.format(provider=provider), f"{instruction}\n{origin}"])
-    return _send_plain_text(mailer, subject=subject, body=body, recipient=recipient)
+    return _send_account_message(
+        mailer, subject=subject, body=body, recipient=recipient,
+        html_body=render_account_email_html(
+            kind="oidc_instructions", subject=subject,
+            intro=intro.format(provider=provider), organization=None,
+            organization_label="", action_url=origin, language=language,
+        ),
+    )
 
 
-def _send_plain_text(mailer: SMTPMailer, *, subject: str, body: str, recipient: str) -> InvitationDelivery:
+def _send_account_message(
+    mailer: SMTPMailer, *, subject: str, body: str, recipient: str, html_body: str,
+) -> InvitationDelivery:
     try:
-        mailer.send(recipients=[recipient], subject=subject, body=body)
+        mailer.send(recipients=[recipient], subject=subject, body=body, html_body=html_body)
     except (
         smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError,
         ConnectionRefusedError, ssl.SSLCertVerificationError, ValueError,

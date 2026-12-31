@@ -56,9 +56,9 @@ def smtp_outbox(db_session, monkeypatch):
     monkeypatch.setattr(get_settings(), "smtp_password", None)
     outbox = []
 
-    def capture(_mailer, *, recipients, subject, body):
+    def capture(_mailer, *, recipients, subject, body, html_body=None):
         assert not db_session.in_transaction()
-        outbox.append((recipients, subject, body))
+        outbox.append((recipients, subject, body, html_body))
 
     monkeypatch.setattr(SMTPMailer, "send", capture)
     return outbox
@@ -115,6 +115,11 @@ def test_password_reset_link_replaces_local_password_and_revokes_sessions(
     assert smtp_outbox[0][0:2] == (["member@example.com"], "Your BucketReef password reset")
     assert "/reset-password#token=" in smtp_outbox[0][2]
     token = _token(smtp_outbox[0])
+    reset_html = smtp_outbox[0][3]
+    assert reset_html is not None
+    assert "Reset my password" in reset_html
+    assert f"/reset-password#token={token}" in reset_html
+    assert "30 minutes" in reset_html
 
     persisted = db_session.get(UiUserPasswordReset, member.id)
     assert persisted.expires_at - persisted.issued_at == timedelta(minutes=30)

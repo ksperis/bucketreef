@@ -114,9 +114,9 @@ def smtp_outbox(db_session, monkeypatch):
     monkeypatch.setattr(get_settings(), "smtp_password", None)
     outbox = []
 
-    def capture(_mailer, *, recipients, subject, body):
+    def capture(_mailer, *, recipients, subject, body, html_body=None):
         assert not db_session.in_transaction()
-        outbox.append((recipients, subject, body))
+        outbox.append((recipients, subject, body, html_body))
 
     monkeypatch.setattr(SMTPMailer, "send", capture)
     return outbox

@@ -9,6 +9,7 @@ from typing import Optional
 from app.core.config import get_settings
 from app.models.app_settings import QuotaNotificationSettings
 from app.services import smtp_mailer
+from app.services.email_templates import badge_color_for, render_notice_email_html
 from app.services.quota_subject import SubjectContext
 from app.utils.normalize import normalize_optional_email
 from app.utils.time import utcnow
@@ -63,11 +64,26 @@ class QuotaAlertEmailService:
             f"{'enabled' if notification_settings.smtp_starttls else 'disabled'}\n"
             f"Sent at (UTC): {checked_at.isoformat()}\n"
         )
+        html_body = render_notice_email_html(
+            title="BucketReef SMTP test",
+            badge=("Test", badge_color_for("test")),
+            intro=(
+                "This test message verifies SMTP delivery for UI account "
+                "invitations and quota notifications."
+            ),
+            details=[
+                ("SMTP host", notification_settings.smtp_host or "n/a"),
+                ("SMTP port", str(notification_settings.smtp_port)),
+                ("STARTTLS", "enabled" if notification_settings.smtp_starttls else "disabled"),
+                ("Sent at (UTC)", checked_at.isoformat()),
+            ],
+        )
         try:
             mailer.send(
                 recipients=[recipient],
                 subject=subject,
                 body=body,
+                html_body=html_body,
             )
         except (OSError, smtplib.SMTPException) as exc:
             raise ValueError(f"Unable to send test email: {exc}") from exc
@@ -116,11 +132,29 @@ class QuotaAlertEmailService:
             f"{quota_objects if quota_objects is not None else 'unlimited'}\n"
             f"Checked at (UTC): {checked_at.isoformat()}\n"
         )
+        html_body = render_notice_email_html(
+            title="Quota alert",
+            badge=(alert_level.upper(), badge_color_for(alert_level)),
+            details=[
+                ("Subject type", subject.subject_type),
+                ("Subject", subject.subject_name),
+                ("Identifier", subject.subject_identifier),
+                ("Endpoint", subject.endpoint_name),
+                ("Threshold percent", str(threshold_percent)),
+                ("Usage ratio (%)", ratio_display),
+                ("Used bytes", str(used_bytes)),
+                ("Quota bytes", "unlimited" if quota_size_bytes is None else str(quota_size_bytes)),
+                ("Used objects", str(used_objects)),
+                ("Quota objects", "unlimited" if quota_objects is None else str(quota_objects)),
+                ("Checked at (UTC)", checked_at.isoformat()),
+            ],
+        )
         try:
             mailer.send(
                 recipients=recipients,
                 subject=email_subject,
                 body=body,
+                html_body=html_body,
             )
             return True
         except (OSError, smtplib.SMTPException) as exc:  # pragma: no cover - network side effect

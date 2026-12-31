@@ -11,7 +11,12 @@ from app.models.app_settings import QuotaNotificationSettings
 
 
 class SMTPMailer:
-    """Send standards-compliant plain-text messages through SMTP."""
+    """Send standards-compliant messages through SMTP.
+
+    Every message carries a plain-text body; passing ``html_body`` upgrades
+    the message to a multipart/alternative rendering with the plain-text part
+    first, so clients without HTML support still receive readable content.
+    """
 
     def __init__(
         self,
@@ -42,6 +47,7 @@ class SMTPMailer:
         recipients: list[str],
         subject: str,
         body: str,
+        html_body: Optional[str] = None,
     ) -> None:
         if not recipients:
             return
@@ -58,6 +64,8 @@ class SMTPMailer:
         )
         message["Date"] = formatdate(localtime=True)
         message.set_content(body)
+        if html_body is not None:
+            message.add_alternative(html_body, subtype="html")
 
         accepted = False
         try:

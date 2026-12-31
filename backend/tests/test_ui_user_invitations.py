@@ -57,9 +57,9 @@ def smtp_outbox(db_session, monkeypatch):
     monkeypatch.setattr(get_settings(), "smtp_password", None)
     outbox = []
 
-    def capture(_mailer, *, recipients, subject, body):
+    def capture(_mailer, *, recipients, subject, body, html_body=None):
         assert not db_session.in_transaction()
-        outbox.append((recipients, subject, body))
+        outbox.append((recipients, subject, body, html_body))
 
     monkeypatch.setattr(SMTPMailer, "send", capture)
     return outbox
@@ -117,6 +117,11 @@ def test_invitation_activates_without_session_and_preserves_normal_login_policy(
     assert smtp_outbox[0][0:2] == (["invited@example.com"], "Votre invitation BucketReef")
     assert "48 heures" in smtp_outbox[0][2]
     token = _token(smtp_outbox[0])
+    invitation_html = smtp_outbox[0][3]
+    assert invitation_html is not None
+    assert "Choisir mon mot de passe" in invitation_html
+    assert f"/accept-invitation#token={token}" in invitation_html
+    assert "48 heures" in invitation_html
 
     persisted = db_session.get(UiUserInvitation, created["id"])
     assert persisted.expires_at - persisted.issued_at == timedelta(hours=48)
@@ -455,7 +460,7 @@ def test_ldap_import_creates_passwordless_account_and_sends_tokenless_welcome(
     assert created["invitation"]["delivery"] == "sent"
     assert created["invitation"]["can_resend"] is True
     assert created["invitation"]["can_revoke"] is True
-    recipients, subject, body = smtp_outbox[-1]
+    recipients, subject, body, _html = smtp_outbox[-1]
     assert recipients == ["jane.profile@example.com"]
     assert subject == "Bienvenue sur BucketReef"
     assert "Corp Directory" in body and f"{get_settings().public_origin}" in body
@@ -486,7 +491,7 @@ def test_oidc_known_identity_invitation_creates_active_account_with_welcome(
     assert created["invitation"]["identity_source"] == "oidc"
     assert created["invitation"]["state"] == "pending"
     assert created["invitation"]["delivery"] == "sent"
-    recipients, subject, body = smtp_outbox[-1]
+    recipients, subject, body, _html = smtp_outbox[-1]
     assert recipients == ["oidc@example.com"]
     assert subject == "Willkommen bei BucketReef"
     assert "Acme SSO" in body
@@ -554,7 +559,7 @@ def test_oidc_email_only_instructions_are_sent_without_any_stored_state(
     )
 
     assert result.status_code == 204, result.text
-    recipients, subject, body = smtp_outbox[-1]
+    recipients, subject, body, _html = smtp_outbox[-1]
     assert recipients == ["stranger@example.com"]
     assert subject == "Connexion à BucketReef"
     assert "Acme SSO" in body and get_settings().public_origin in body

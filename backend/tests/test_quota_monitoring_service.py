@@ -78,12 +78,13 @@ class _FakeMailer:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def send(self, *, recipients: list[str], subject: str, body: str) -> None:
+    def send(self, *, recipients: list[str], subject: str, body: str, html_body: str | None = None) -> None:
         self.calls.append(
             {
                 "recipients": list(recipients),
                 "subject": subject,
                 "body": body,
+                "html_body": html_body,
             }
         )
 
@@ -206,9 +207,9 @@ def test_quota_external_io_is_outside_transaction_and_busy_retries_only_db(
             return super().get_account_quota(account_id)
 
     class BoundaryMailer(_FakeMailer):
-        def send(self, *, recipients: list[str], subject: str, body: str) -> None:
+        def send(self, *, recipients: list[str], subject: str, body: str, html_body: str | None = None) -> None:
             assert db_session.in_transaction() is False
-            super().send(recipients=recipients, subject=subject, body=body)
+            super().send(recipients=recipients, subject=subject, body=body, html_body=html_body)
 
     fake_admin = BoundaryAdmin()
     fake_mailer = BoundaryMailer()
