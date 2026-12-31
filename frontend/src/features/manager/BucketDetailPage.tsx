@@ -77,6 +77,7 @@ import {
   useBucketDetailTabLifecycle,
   type BucketDetailTabLifecycleFeatures,
 } from "./bucketDetail/bucketDetailTabLifecycle";
+import type { BucketDetailControllerOptions } from "./bucketDetail/bucketDetailControllerOptions";
 import { formatBytes } from "../../utils/format";
 import type { UiRole } from "../../api/users";
 import BucketFeatureGrid from "./bucketDetail/BucketFeatureGrid";
@@ -240,6 +241,16 @@ function BucketDetailPageContent({
   const endpointId = selectedEndpointId ?? null;
   const hasCephContext = Boolean(endpointId);
   const hasContext = isCephAdmin ? hasCephContext : hasManagerExecutionContext;
+  // Surface target shared by every bucket detail controller: the execution
+  // context, bucket, and endpoint the feature APIs are addressed to. Each
+  // controller only adds its own enabled flag and feature options.
+  const controllerTarget: Omit<BucketDetailControllerOptions, "enabled"> = {
+    contextId,
+    bucketName,
+    cephAdmin: isCephAdmin,
+    cephAdminTenant: cephAdminTenantOverride,
+    endpointId,
+  };
   const effectiveStorageEndpointCapabilities = isCephAdmin
     ? selectedEndpoint?.capabilities
     : (selectedStorageEndpointCapabilities ?? selectedContext?.storage_endpoint_capabilities);
@@ -255,12 +266,8 @@ function BucketDetailPageContent({
     generalSettings.browser_manager_enabled &&
     managerBrowserEnabled === true;
   const versioningController = useBucketVersioningController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     dirty: versioningDirty,
@@ -273,12 +280,8 @@ function BucketDetailPageContent({
     updateDraft: updateVersioningDraft,
   } = versioningController;
   const policyController = useBucketPolicyController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     configured: policyConfigured,
@@ -288,12 +291,8 @@ function BucketDetailPageContent({
     loading: policyLoading,
   } = policyController;
   const corsController = useBucketCorsController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     configured: corsConfigured,
@@ -303,12 +302,8 @@ function BucketDetailPageContent({
     loading: corsLoading,
   } = corsController;
   const accessLoggingController = useBucketAccessLoggingController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     configured: accessLoggingConfigured,
@@ -318,12 +313,8 @@ function BucketDetailPageContent({
     loading: accessLoggingLoading,
   } = accessLoggingController;
   const notificationsController = useBucketNotificationsController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     configured: notificationsConfigured,
@@ -334,12 +325,8 @@ function BucketDetailPageContent({
     topicCount: notificationTopicCount,
   } = notificationsController;
   const publicAccessController = useBucketPublicAccessController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     dirty: publicAccessDirty,
@@ -350,12 +337,8 @@ function BucketDetailPageContent({
     partiallyEnabled: publicAccessBlockPartial,
   } = publicAccessController;
   const bucketAclController = useBucketAclController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     acl: bucketAcl,
@@ -364,12 +347,8 @@ function BucketDetailPageContent({
     loading: bucketAclLoading,
   } = bucketAclController;
   const objectLockController = useBucketObjectLockController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
     onVersioningEnabled: markVersioningEnabled,
     versioningEnabled: versioningIsEnabled,
   });
@@ -382,12 +361,8 @@ function BucketDetailPageContent({
     persistentlyEnabled: objectLockPersistentlyEnabled,
   } = objectLockController;
   const bucketTagsController = useBucketTagsController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     dirty: tagsDirty,
@@ -409,12 +384,8 @@ function BucketDetailPageContent({
   }, [activeTab, availableTabs, onActiveTabChange]);
   const staticWebsiteEnabled = featureAvailability.staticWebsite;
   const websiteController = useBucketWebsiteController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext && staticWebsiteEnabled,
-    endpointId,
   });
   const {
     configured: websiteConfigured,
@@ -425,12 +396,8 @@ function BucketDetailPageContent({
   } = websiteController;
   const sseFeatureEnabled = featureAvailability.sse;
   const encryptionController = useBucketEncryptionController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext && sseFeatureEnabled,
-    endpointId,
   });
   const {
     configured: encryptionConfigured,
@@ -440,12 +407,8 @@ function BucketDetailPageContent({
     loading: encryptionLoading,
   } = encryptionController;
   const lifecycleController = useBucketLifecycleController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
   });
   const {
     dirty: lifecycleDirty,
@@ -464,20 +427,12 @@ function BucketDetailPageContent({
     recalculating: usageStatsRecalculating,
     snapshot: usageStatsSnapshot,
   } = useBucketUsageStatsController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext && !hideUsageMetricsTab,
-    endpointId,
   });
   const objectsController = useBucketObjectsController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext && showObjectsTab,
-    endpointId,
   });
   const {
     loading: objectsLoading,
@@ -486,12 +441,8 @@ function BucketDetailPageContent({
   const snsFeatureEnabled = featureAvailability.sns;
   const replicationFeatureEnabled = featureAvailability.replication;
   const replicationController = useBucketReplicationController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext && isCephEndpoint && replicationFeatureEnabled,
-    endpointId,
   });
   const {
     configured: replicationConfigured,
@@ -516,12 +467,8 @@ function BucketDetailPageContent({
     loading: loadingBucket,
     refresh: refreshBucketMeta,
   } = useBucketMetadataController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     enabled: hasContext,
-    endpointId,
     withStats: usageFeatureEnabled,
   });
 
@@ -529,13 +476,9 @@ function BucketDetailPageContent({
   const portalLogBucket = bucket?.management_source === "portal_logs";
 
   const quotaController = useBucketQuotaController({
-    contextId,
-    bucketName,
-    cephAdmin: isCephAdmin,
-    cephAdminTenant: cephAdminTenantOverride,
+    ...controllerTarget,
     editable: canEditQuota && !portalLogBucket,
     enabled: quotaFeatureEnabled,
-    endpointId,
     maxObjects: bucket?.quota_max_objects,
     maxSizeBytes: bucket?.quota_max_size_bytes,
     onSaved: refreshBucketMeta,
@@ -876,12 +819,8 @@ function BucketDetailPageContent({
 
   return (
     <BucketFeatureSuggestionsProvider
-      contextId={contextId}
-      bucketName={bucketName}
-      cephAdmin={isCephAdmin}
-      cephAdminTenant={cephAdminTenantOverride}
+      {...controllerTarget}
       enabled={hasContext}
-      endpointId={endpointId}
       topicsEnabled={snsFeatureEnabled}
     >
       <div className={bucketDetailSectionStackClass}>
