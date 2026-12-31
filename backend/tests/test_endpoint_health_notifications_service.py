@@ -15,6 +15,7 @@ from app.services.endpoint_health_notifications_service import (
     EndpointHealthNotificationsService,
 )
 from app.services.healthcheck_common import HealthCheckResult
+from app.services.healthcheck_persistence_service import HealthCheckPersistenceService
 from app.services.webhook_catalog import ENDPOINT_HEALTH_EVENT_TYPE
 from app.services.webhook_service import WebhookQueueError, WebhookService
 from app.utils.time import utcnow
@@ -257,10 +258,160 @@ def test_endpoint_health_webhook_does_not_mask_unexpected_publisher_failure():
         )
 
 
-def test_previous_endpoint_status_uses_latest_raw_check(db_session):
+def test_previous_endpoint_status_uses_latest_projection(db_session):
     endpoint = StorageEndpoint(
         name="Previous endpoint",
         endpoint_url="https://previous.example.test",
+        provider=StorageProvider.CEPH.value,
+        is_default=True,
+    )
+    db_session.add(endpoint)
+    db_session.commit()
+    base = utcnow()
+    HealthCheckPersistenceService(db_session).stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.UP,
+                checked_at=base - timedelta(minutes=2),
+                latency_ms=10,
+                http_status=200,
+                error_message=None,
+                check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.DEGRADED,
+                checked_at=base - timedelta(minutes=1),
+                latency_ms=2500,
+                http_status=503,
+                error_message=None,
+                check_mode="http",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    statuses = EndpointHealthNotificationsService(db_session).load_previous_statuses(
+        [_result(endpoint.id, HealthCheckStatus.DOWN, offset_minutes=0)]
+    )
+
+    assert statuses == {(endpoint.id, "http"): "degraded"}
+
+
+def test_previous_endpoint_status_projection_ignores_other_check_modes(db_session):
+    endpoint = StorageEndpoint(
+        name="Multi mode endpoint",
+        endpoint_url="https://multi-mode.example.test",
+        provider=StorageProvider.CEPH.value,
+        is_default=True,
+    )
+    db_session.add(endpoint)
+    db_session.commit()
+    base = utcnow()
+    HealthCheckPersistenceService(db_session).stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.DEGRADED,
+                checked_at=base - timedelta(minutes=2),
+                latency_ms=2500,
+                http_status=503,
+                error_message=None,
+                check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.UP,
+                checked_at=base - timedelta(minutes=1),
+                latency_ms=10,
+                http_status=200,
+                error_message=None,
+                check_mode="s3",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    statuses = EndpointHealthNotificationsService(db_session).load_previous_statuses(
+        [_result(endpoint.id, HealthCheckStatus.DOWN, offset_minutes=0)]
+    )
+
+    assert statuses == {(endpoint.id, "http"): "degraded"}
+
+
+def test_previous_endpoint_status_projection_survives_raw_history_expiry(db_session):
+    endpoint = StorageEndpoint(
+        name="Returning endpoint",
+        endpoint_url="https://returning.example.test",
+        provider=StorageProvider.CEPH.value,
+        is_default=True,
+    )
+    admin = User(
+        email="returning-admin@example.test",
+        hashed_password="x",
+        role=UserRole.UI_ADMIN.value,
+        is_active=True,
+    )
+    db_session.add_all([endpoint, admin])
+    db_session.commit()
+    base = utcnow()
+    HealthCheckPersistenceService(db_session).stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.UP,
+                checked_at=base - timedelta(minutes=2),
+                latency_ms=10,
+                http_status=200,
+                error_message=None,
+                check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.DOWN,
+                checked_at=base - timedelta(minutes=1),
+                latency_ms=None,
+                http_status=503,
+                error_message="connection refused",
+                check_mode="http",
+            ),
+        ]
+    )
+    db_session.commit()
+    # The raw retention purges the check history but never the latest row.
+    db_session.execute(sa.delete(EndpointHealthCheck))
+    db_session.commit()
+
+    previous_statuses = EndpointHealthNotificationsService(db_session).load_previous_statuses(
+        [_result(endpoint.id, HealthCheckStatus.UP, offset_minutes=0)]
+    )
+    assert previous_statuses == {(endpoint.id, "http"): "down"}
+
+    created = EndpointHealthNotificationsService(db_session).create_transition_notifications(
+        results=[_result(endpoint.id, HealthCheckStatus.UP, offset_minutes=1)],
+        endpoints={int(endpoint.id): endpoint},
+        previous_statuses=previous_statuses,
+    )
+    db_session.commit()
+
+    assert created == 1
+    notification = db_session.scalar(
+        sa.select(UserNotification).where(UserNotification.user_id == admin.id)
+    )
+    assert notification is not None
+    assert notification.severity == "info"
+    assert notification.payload["previous_status"] == "down"
+    assert notification.payload["current_status"] == "up"
+
+
+def test_previous_endpoint_status_requires_a_latest_projection_row(db_session):
+    # The projection is the single source of truth for transitions: a raw
+    # history staged out of band without its latest row no longer feeds the
+    # previous statuses instead of returning a divergent answer.
+    endpoint = StorageEndpoint(
+        name="Raw only endpoint",
+        endpoint_url="https://raw-only.example.test",
         provider=StorageProvider.CEPH.value,
         is_default=True,
     )
@@ -293,4 +444,48 @@ def test_previous_endpoint_status_uses_latest_raw_check(db_session):
         [_result(endpoint.id, HealthCheckStatus.DOWN, offset_minutes=0)]
     )
 
-    assert statuses == {(endpoint.id, "http"): "degraded"}
+    assert statuses == {}
+
+
+def test_previous_endpoint_status_projection_breaks_timestamp_ties_by_write_order(db_session):
+    # Two raw checks share one timestamp: the retired raw scan tie-broke on
+    # the highest row id, and the projection keeps the same answer because
+    # the latest row is rewritten in staging order.
+    endpoint = StorageEndpoint(
+        name="Tied timestamp endpoint",
+        endpoint_url="https://tied.example.test",
+        provider=StorageProvider.CEPH.value,
+        is_default=True,
+    )
+    db_session.add(endpoint)
+    db_session.commit()
+    tied = utcnow()
+    HealthCheckPersistenceService(db_session).stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.DEGRADED,
+                checked_at=tied,
+                latency_ms=2500,
+                http_status=503,
+                error_message=None,
+                check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint.id,
+                status=HealthCheckStatus.UP,
+                checked_at=tied,
+                latency_ms=10,
+                http_status=200,
+                error_message=None,
+                check_mode="http",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    statuses = EndpointHealthNotificationsService(db_session).load_previous_statuses(
+        [_result(endpoint.id, HealthCheckStatus.DOWN, offset_minutes=0)]
+    )
+
+    assert statuses == {(endpoint.id, "http"): "up"}

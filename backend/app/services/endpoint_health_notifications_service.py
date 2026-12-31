@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 import logging
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.sensitive_data import sanitize_persisted_error
-from app.db import EndpointHealthCheck, StorageEndpoint, User
+from app.db import EndpointHealthLatest, StorageEndpoint, User
 from app.core.domain_enums import HealthCheckStatus, UserRole
 from app.services.healthcheck_common import HealthCheckResult
 from app.services.user_notifications_service import UserNotificationsService
@@ -28,40 +28,30 @@ class EndpointHealthNotificationsService:
         self,
         results: Iterable[HealthCheckResult],
     ) -> dict[tuple[int, str], str]:
-        endpoint_ids = sorted({int(result.endpoint_id) for result in results})
-        if not endpoint_ids:
+        """Read the previous status per (endpoint, check mode) from the latest
+        projection instead of re-scanning the raw check history.
+
+        The latest row is written atomically with the raw check it summarizes
+        and outlives the raw retention window, so a returning endpoint keeps
+        its transition fidelity even after its raw history has been purged.
+        """
+        wanted = {
+            (int(result.endpoint_id), str(result.check_mode)) for result in results
+        }
+        if not wanted:
             return {}
-        ranked = (
-            select(
-                EndpointHealthCheck.storage_endpoint_id.label("endpoint_id"),
-                EndpointHealthCheck.check_mode.label("check_mode"),
-                EndpointHealthCheck.status.label("status"),
-                func.row_number()
-                .over(
-                    partition_by=(
-                        EndpointHealthCheck.storage_endpoint_id,
-                        EndpointHealthCheck.check_mode,
-                    ),
-                    order_by=(
-                        EndpointHealthCheck.checked_at.desc(),
-                        EndpointHealthCheck.id.desc(),
-                    ),
-                )
-                .label("position"),
-            )
-            .where(EndpointHealthCheck.storage_endpoint_id.in_(endpoint_ids))
-            .subquery()
-        )
+        endpoint_ids = sorted({endpoint_id for endpoint_id, _ in wanted})
         rows = self.db.execute(
             select(
-                ranked.c.endpoint_id,
-                ranked.c.check_mode,
-                ranked.c.status,
-            ).where(ranked.c.position == 1)
+                EndpointHealthLatest.storage_endpoint_id,
+                EndpointHealthLatest.check_mode,
+                EndpointHealthLatest.status,
+            ).where(EndpointHealthLatest.storage_endpoint_id.in_(endpoint_ids))
         )
         return {
             (int(endpoint_id), str(check_mode)): str(status)
             for endpoint_id, check_mode, status in rows
+            if (int(endpoint_id), str(check_mode)) in wanted
         }
 
     def create_transition_notifications(

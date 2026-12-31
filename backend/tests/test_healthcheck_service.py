@@ -773,3 +773,162 @@ def test_status_segment_incomplete_cumulative_is_not_given_an_exact_total(db_ses
     assert segment.latency_total_ms is None
     assert segment.latency_sample_count == 4
     assert segment.avg_latency_ms == 2
+
+
+def test_latest_entry_latency_window_aggregates_in_sql(db_session):
+    endpoint_id = _seed_endpoint_id(db_session, name="Latest window endpoint")
+    base = utcnow()
+    # Rows outside the 24 h window and from another check mode must not leak
+    # into the http window aggregates; they exist before staging so the window
+    # queries can see them.
+    db_session.add_all(
+        [
+            EndpointHealthCheck(
+                storage_endpoint_id=endpoint_id,
+                checked_at=base - timedelta(days=2),
+                http_status=200,
+                latency_ms=9999,
+                check_mode="http",
+                status=HealthCheckStatus.UP.value,
+            ),
+            EndpointHealthCheck(
+                storage_endpoint_id=endpoint_id,
+                checked_at=base - timedelta(minutes=5),
+                http_status=200,
+                latency_ms=5,
+                check_mode="s3",
+                status=HealthCheckStatus.UP.value,
+            ),
+        ]
+    )
+    db_session.flush()
+
+    service = HealthCheckPersistenceService(db_session)
+    service.stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.UP, checked_at=base - timedelta(minutes=30),
+                latency_ms=100, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.DOWN, checked_at=base - timedelta(minutes=20),
+                latency_ms=None, http_status=503, error_message="probe failed", check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.UP, checked_at=base - timedelta(minutes=10),
+                latency_ms=200, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.DEGRADED, checked_at=base,
+                latency_ms=300, http_status=200, error_message=None, check_mode="http",
+            ),
+        ]
+    )
+    db_session.flush()
+    latest = db_session.scalars(
+        select(EndpointHealthLatest).where(
+            EndpointHealthLatest.storage_endpoint_id == endpoint_id,
+            EndpointHealthLatest.check_mode == "http",
+        )
+    ).one()
+    # The down probe carries no latency and stays excluded, the stale row and
+    # the s3 row stay outside the window aggregates, and the average is the
+    # single rounding of the exact window sum: round((100 + 200 + 300) / 3).
+    assert latest.min_latency_ms == 100
+    assert latest.avg_latency_ms == 200
+    assert latest.max_latency_ms == 300
+    assert latest.status == HealthCheckStatus.DEGRADED.value
+    assert latest.latency_ms == 300
+
+
+def test_latest_entry_average_keeps_single_rounding_of_the_window_sum(db_session):
+    # The SQL window sum keeps the previous banker's rounding of the Python
+    # materialization: round(1.5) = 2 and round(0.5) = 0.
+    endpoint_a = _seed_endpoint_id(db_session, name="Window rounding A")
+    endpoint_b = _seed_endpoint_id(db_session, name="Window rounding B")
+    base = utcnow()
+    service = HealthCheckPersistenceService(db_session)
+    service.stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint_a, status=HealthCheckStatus.UP, checked_at=base - timedelta(minutes=1),
+                latency_ms=1, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_a, status=HealthCheckStatus.UP, checked_at=base,
+                latency_ms=2, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_b, status=HealthCheckStatus.UP, checked_at=base - timedelta(minutes=1),
+                latency_ms=0, http_status=200, error_message=None, check_mode="http",
+            ),
+            HealthCheckResult(
+                endpoint_id=endpoint_b, status=HealthCheckStatus.UP, checked_at=base,
+                latency_ms=1, http_status=200, error_message=None, check_mode="http",
+            ),
+        ]
+    )
+    db_session.flush()
+    latest_a = db_session.scalars(
+        select(EndpointHealthLatest).where(
+            EndpointHealthLatest.storage_endpoint_id == endpoint_a,
+            EndpointHealthLatest.check_mode == "http",
+        )
+    ).one()
+    latest_b = db_session.scalars(
+        select(EndpointHealthLatest).where(
+            EndpointHealthLatest.storage_endpoint_id == endpoint_b,
+            EndpointHealthLatest.check_mode == "http",
+        )
+    ).one()
+    assert latest_a.avg_latency_ms == 2
+    assert latest_b.avg_latency_ms == 0
+
+
+def test_latest_entry_latency_window_includes_the_boundary_row(db_session):
+    # The window start is inclusive: a raw row exactly one day old feeds the
+    # aggregates, while a row one second older stays out.
+    endpoint_id = _seed_endpoint_id(db_session, name="Window boundary endpoint")
+    base = utcnow()
+    db_session.add_all(
+        [
+            EndpointHealthCheck(
+                storage_endpoint_id=endpoint_id,
+                checked_at=base - timedelta(days=1, seconds=1),
+                http_status=200,
+                latency_ms=999,
+                check_mode="http",
+                status=HealthCheckStatus.UP.value,
+            ),
+            EndpointHealthCheck(
+                storage_endpoint_id=endpoint_id,
+                checked_at=base - timedelta(days=1),
+                http_status=200,
+                latency_ms=500,
+                check_mode="http",
+                status=HealthCheckStatus.UP.value,
+            ),
+        ]
+    )
+    db_session.flush()
+
+    HealthCheckPersistenceService(db_session).stage_results(
+        [
+            HealthCheckResult(
+                endpoint_id=endpoint_id, status=HealthCheckStatus.UP, checked_at=base,
+                latency_ms=10, http_status=200, error_message=None, check_mode="http",
+            ),
+        ]
+    )
+    db_session.flush()
+    latest = db_session.scalars(
+        select(EndpointHealthLatest).where(
+            EndpointHealthLatest.storage_endpoint_id == endpoint_id,
+            EndpointHealthLatest.check_mode == "http",
+        )
+    ).one()
+    # round((500 + 10) / 2) = 255 and max 500 prove the boundary row is in;
+    # pulling in the 999 row one second older would give avg 503 and max 999.
+    assert latest.min_latency_ms == 10
+    assert latest.avg_latency_ms == 255
+    assert latest.max_latency_ms == 500

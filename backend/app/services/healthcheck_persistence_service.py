@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -66,19 +66,25 @@ class HealthCheckPersistenceService:
 
     def _update_latest_entry(self, result: HealthCheckResult) -> None:
         window_start = result.checked_at - timedelta(days=1)
-        rows = self.db.execute(
-            select(EndpointHealthCheck.status, EndpointHealthCheck.latency_ms).where(
+        # Aggregate the rolling 24 h latency window in SQL instead of
+        # materializing every raw row of the window: the average keeps the
+        # single Python rounding of the stored values, and the query stays
+        # bounded by the (endpoint, mode, checked_at) index.
+        aggregates = self.db.execute(
+            select(
+                func.min(EndpointHealthCheck.latency_ms),
+                func.sum(EndpointHealthCheck.latency_ms),
+                func.max(EndpointHealthCheck.latency_ms),
+                func.count(EndpointHealthCheck.latency_ms),
+            ).where(
                 EndpointHealthCheck.storage_endpoint_id == result.endpoint_id,
                 EndpointHealthCheck.check_mode == result.check_mode,
                 EndpointHealthCheck.checked_at >= window_start,
                 EndpointHealthCheck.checked_at <= result.checked_at,
+                EndpointHealthCheck.latency_ms.is_not(None),
+                EndpointHealthCheck.status != HealthCheckStatus.DOWN.value,
             )
-        ).all()
-        latencies = [
-            int(latency)
-            for status, latency in rows
-            if latency is not None and status != HealthCheckStatus.DOWN.value
-        ]
+        ).one()
 
         entry_statement = select(EndpointHealthLatest).where(
             EndpointHealthLatest.storage_endpoint_id == result.endpoint_id,
@@ -91,7 +97,7 @@ class HealthCheckPersistenceService:
                 storage_endpoint_id=result.endpoint_id,
                 check_mode=result.check_mode,
             )
-        self._apply_latest_entry_values(entry, result, latencies)
+        self._apply_latest_entry_values(entry, result, aggregates)
         if created:
             try:
                 add_and_flush_in_savepoint(self.db, entry)
@@ -100,14 +106,14 @@ class HealthCheckPersistenceService:
                 entry = self.db.scalars(entry_statement).first()
                 if entry is None:
                     raise
-                self._apply_latest_entry_values(entry, result, latencies)
+                self._apply_latest_entry_values(entry, result, aggregates)
         self.db.add(entry)
 
     @staticmethod
     def _apply_latest_entry_values(
         entry: EndpointHealthLatest,
         result: HealthCheckResult,
-        latencies: list[int],
+        latency_aggregates: tuple,
     ) -> None:
         entry.checked_at = result.checked_at
         entry.status = result.status.value
@@ -118,9 +124,14 @@ class HealthCheckPersistenceService:
             if result.error_message is not None
             else None
         )
-        entry.min_latency_ms = min(latencies) if latencies else None
-        entry.avg_latency_ms = int(round(sum(latencies) / len(latencies))) if latencies else None
-        entry.max_latency_ms = max(latencies) if latencies else None
+        min_latency_ms, latency_total_ms, max_latency_ms, sample_count = latency_aggregates
+        entry.min_latency_ms = int(min_latency_ms) if min_latency_ms is not None else None
+        entry.avg_latency_ms = (
+            int(round(int(latency_total_ms) / int(sample_count)))
+            if sample_count
+            else None
+        )
+        entry.max_latency_ms = int(max_latency_ms) if max_latency_ms is not None else None
         entry.updated_at = utcnow()
 
     def _update_status_segment(self, result: HealthCheckResult) -> None:
