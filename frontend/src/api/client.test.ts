@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import client, {
   API_REQUEST_TIMEOUT_MS,
+  ApiError,
   AUTH_REFRESH_TIMEOUT_MS,
   buildApiRequestUrl,
   buildApiRequestHeaders,
@@ -14,6 +15,7 @@ import client, {
   timeoutForRequestProfile,
 } from "./client";
 import { CLIENT_STORAGE_KEYS } from "../utils/clientStorage";
+import { isCancelledError } from "../utils/apiError";
 import { readStoredUser, setSessionUserCache } from "../utils/workspaces";
 import { openSseStream } from "./sseApiStream";
 import {
@@ -238,5 +240,140 @@ describe("session refresh failures", () => {
     expect(retryInit?.signal).toBe(controller.signal);
     expect(retryInit?.credentials).toBe("include");
     expect(new Headers(retryInit?.headers).get("Accept")).toBe("text/event-stream");
+  });
+});
+
+describe("cancellation and HTTP error contract", () => {
+  it("honors an already aborted signal without dispatching a network request", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 200 }));
+    const controller = new AbortController();
+    const reason = new DOMException("caller cancelled", "AbortError");
+    controller.abort(reason);
+
+    const failure = await client.get("/users/me", { signal: controller.signal }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).message).toBe("Failed to fetch");
+    expect((failure as ApiError).cause).toBe(reason);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("propagates a cancellation that becomes effective during the body read", async () => {
+    const controller = new AbortController();
+    const response = new Response("partial", { status: 200 });
+    const blobRead = vi.spyOn(response, "blob").mockImplementation(
+      () =>
+        new Promise<Blob>((_resolve, reject) => {
+          controller.signal.addEventListener(
+            "abort",
+            () => reject(controller.signal.reason),
+            { once: true },
+          );
+        }),
+    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+
+    const pending = client.get<Blob>("/browser/buckets/archive/download", {
+      responseType: "blob",
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(blobRead).toHaveBeenCalled());
+    // Browsers deliver their own realm's AbortError as the abort reason; the
+    // explicit reason keeps this assertion faithful to that single-realm shape.
+    controller.abort(new DOMException("The operation was aborted.", "AbortError"));
+
+    await expect(pending).rejects.toSatisfy(isCancelledError);
+  });
+
+  it("keeps an expired deadline distinguishable as a timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(init.signal?.reason ?? new DOMException("aborted", "AbortError")),
+              { once: true },
+            );
+          }),
+      );
+
+      const pending = client.get("/users/me", { timeout: 30 });
+      const timeoutCheck = expect(pending).rejects.toMatchObject({ message: "Request timeout", code: "ETIMEDOUT" });
+      await vi.advanceTimersByTimeAsync(30);
+      await timeoutCheck;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("decodes a JSON error detail for a download requested as a blob", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Object is being archived" }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    await expect(
+      client.get("/browser/buckets/archive/download", { responseType: "blob" }),
+    ).rejects.toMatchObject({
+      response: { status: 409, data: { detail: "Object is being archived" } },
+    });
+  });
+
+  it("still returns the binary payload of a successful blob download", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("archive-bytes", {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      }),
+    );
+
+    const { data } = await client.get<Blob>("/browser/buckets/archive/download", { responseType: "blob" });
+    expect(data).toBeInstanceOf(Blob);
+    expect(await data.text()).toBe("archive-bytes");
+  });
+
+  it("does not cancel the shared cookie refresh when one request is cancelled", async () => {
+    setSessionUserCache({ id: 42, authType: "password" });
+    let releaseRefresh: (() => void) | undefined;
+    const heldRefresh = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    let refreshCount = 0;
+    const requestCounts = new Map<string, number>();
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.includes("/auth/refresh")) {
+        refreshCount += 1;
+        return heldRefresh.then(() => new Response(null, { status: 204 }));
+      }
+      if (init?.signal?.aborted) {
+        return Promise.reject(init.signal.reason ?? new DOMException("aborted", "AbortError"));
+      }
+      const count = requestCounts.get(url) ?? 0;
+      requestCounts.set(url, count + 1);
+      if (count === 0) return Promise.resolve(new Response("", { status: 401 }));
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+
+    const controller = new AbortController();
+    const cancelled = client.get("/users/me", { signal: controller.signal });
+    const shared = client.get("/organizations");
+    const cancelledCheck = expect(cancelled).rejects.toMatchObject({ message: "Failed to fetch" });
+    await vi.waitFor(() => expect(refreshCount).toBe(1));
+    controller.abort();
+    releaseRefresh?.();
+
+    await expect(shared).resolves.toMatchObject({ data: { ok: true }, status: 200 });
+    await cancelledCheck;
+    expect(refreshCount).toBe(1);
+    expect(readStoredUser()?.id).toBe(42);
   });
 });

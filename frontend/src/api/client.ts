@@ -154,16 +154,29 @@ function isAuthEndpoint(url: string): boolean {
 function combineSignal(signal: AbortSignal | undefined, timeout: number): { signal?: AbortSignal; cleanup: () => void } {
   if (!signal && timeout <= 0) return { cleanup: () => undefined };
   const controller = new AbortController();
-  const abort = () => controller.abort(signal?.reason);
-  signal?.addEventListener("abort", abort, { once: true });
-  const timer = timeout > 0 ? window.setTimeout(() => controller.abort("timeout"), timeout) : null;
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      signal?.removeEventListener("abort", abort);
-      if (timer !== null) window.clearTimeout(timer);
-    },
+  let timer: number | null = null;
+  const release = () => {
+    signal?.removeEventListener("abort", onCallerAbort);
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
   };
+  const onCallerAbort = () => {
+    controller.abort(signal?.reason);
+    release();
+  };
+  if (signal?.aborted) {
+    // An already-effective cancellation must propagate immediately with its
+    // reason; the abort event will never fire again on a settled signal.
+    controller.abort(signal.reason);
+  } else {
+    signal?.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  if (timeout > 0 && !controller.signal.aborted) {
+    timer = window.setTimeout(() => controller.abort("timeout"), timeout);
+  }
+  return { signal: controller.signal, cleanup: release };
 }
 
 export function buildApiRequestHeaders(method: string, configured?: HeadersInit): Headers {
@@ -263,6 +276,10 @@ async function request<T>(method: string, path: string, data?: unknown, config: 
   try {
     let response: Response;
     try {
+      if (combined.signal?.aborted) {
+        // Honor an already-effective cancellation before dispatching any request.
+        throw combined.signal.reason;
+      }
       response = await fetchApiResponse(url, {
         method,
         headers,
@@ -277,13 +294,16 @@ async function request<T>(method: string, path: string, data?: unknown, config: 
         cause: error,
       });
     }
-    const parsed = await parseResponse(response, config.responseType);
     const responseHeaders = Object.fromEntries(response.headers.entries());
     if (!response.ok) {
+      // Error bodies are decoded as JSON or text independently of the requested
+      // success format, so a JSON detail returned for a Blob download stays usable.
+      const errorData = await parseResponse(response);
       throw new ApiError(`Request failed with status ${response.status}`, {
-        response: { status: response.status, data: parsed, headers: responseHeaders },
+        response: { status: response.status, data: errorData, headers: responseHeaders },
       });
     }
+    const parsed = await parseResponse(response, config.responseType);
     return { data: parsed as T, status: response.status, headers: responseHeaders };
   } finally {
     combined.cleanup();
