@@ -15,11 +15,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import BrowserObjectExplorer from "./BrowserObjectExplorer";
 import BrowserObjectSearchHeader from "./BrowserObjectSearchHeader";
-import BrowserFoldersPanel from "./BrowserFoldersPanel";
-import BrowserToolbar from "./BrowserToolbar";
-import BrowserNoticesPanel from "./BrowserNoticesPanel";
 import BrowserObjectsIssueDescription from "./BrowserObjectsIssueDescription";
 import { useBrowserBulkAttributes } from "./useBrowserBulkAttributes";
 import { useBrowserBulkRestore } from "./useBrowserBulkRestore";
@@ -67,11 +63,7 @@ import { useBrowserWorkspaceAccountAction } from "./useBrowserWorkspaceAccountAc
 import { useBrowserWorkspaceSidebarBody } from "./useBrowserWorkspaceSidebarBody";
 import { createBrowserActionExecution } from "./browserActionExecution";
 import { useBrowserActionStates } from "./useBrowserActionStates";
-import BrowserContextMenu from "./BrowserContextMenu";
-import BrowserObjectDetailsSurface from "./BrowserObjectDetailsSurface";
-import BrowserOperationsSurface from "./BrowserOperationsSurface";
-import BrowserMobileSelectionActions from "./BrowserMobileSelectionActions";
-import BrowserPageDialogs from "./BrowserPageDialogs";
+import BrowserPageView from "./BrowserPageView";
 import {
   DEFAULT_FOLDERS_PANEL_WIDTH_PX,
 } from "./browserRootUiState";
@@ -97,8 +89,6 @@ const MOBILE_OBJECT_LIST_MEDIA_QUERY = "(max-width: 767px)";
 
 const DEFAULT_STREAMING_ZIP_THRESHOLD_MB = 200;
 
-const browserShellClasses =
-  "flex min-h-0 flex-1 flex-col overflow-hidden";
 export default function BrowserPage({
   contextIdForApi: contextIdOverride,
   executionContextKind: executionContextKindOverride,
@@ -1318,12 +1308,6 @@ export default function BrowserPage({
   const showFolderToggle = showPanelToggles && canUseFoldersPanel;
   const isActionBarVisible = selectedCount > 0;
   const showContextToolbarActions = !isActionBarVisible;
-  const browserChromeShellClasses = isMobileViewport
-    ? "relative z-20 shrink-0 pb-1.5"
-    : "relative z-20 shrink-0 pb-2";
-  const browserContentShellClasses = isMobileViewport
-    ? "relative z-0 flex min-h-0 flex-1 flex-col overflow-hidden"
-    : "relative z-0 flex min-h-0 flex-1 flex-col overflow-hidden pb-3";
   const toolbarSelectionSummary = text("{count} selected", { count: selectedCount.toLocaleString(intlLocale) });
   const hasToolbarOperationsAction = hasOperationsPanelContent;
   const hasToolbarStatusSection = Boolean(accessBadge) || hasToolbarOperationsAction;
@@ -1372,370 +1356,342 @@ export default function BrowserPage({
 
 
   return (
-    <div
-      className={
-        isMobileViewport
-          ? "flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden"
-          : "flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden"
-      }
-    >
-      {isEmbeddedBrowserPath ? (
-        <h2 className="sr-only">{isPortalBrowserSurface ? text("Portal browser") : text("Browser")}</h2>
-      ) : (
-        <h1 className="sr-only">{isPortalBrowserSurface ? text("Portal browser") : text("Browser")}</h1>
-      )}
-      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
-        <div className={browserShellClasses}>
-        <div className={browserChromeShellClasses}>
-          <BrowserToolbar
-            compactMode={compactMode}
-            mobileViewport={isMobileViewport}
-            showBucketSelector={
-              !(
-                isPortalBrowserSurface &&
-                isEmbeddedBrowserPath &&
-                resolvedLockedBucketName
-              )
-            }
-            bucketSelector={{
-              rootRef: bucketMenuRef,
-              filterInputRef: bucketMenuFilterRef,
-              lockedBucketName: resolvedLockedBucketName,
-              hasContext: hasExecutionContext,
-              open: showBucketMenu,
-              buttonLabel: bucketButtonLabel,
-              buttonActionLabel: bucketButtonActionLabel,
-              needsAttention: bucketSelectorNeedsAttention,
-              workspaceNoun: selectorWorkspaceNoun,
-              workspaceNounPlural: selectorWorkspaceNounPlural,
-              workspaceNounTitle: selectorWorkspaceNounTitle,
-              bucketManagementEnabled,
-              filter: bucketFilter,
-              loading: loadingBuckets,
-              hasError: Boolean(bucketError),
-              totalCount: bucketTotalCount,
-              total: bucketMenuTotal,
-              items: bucketMenuItems,
-              activeBucketName: bucketName,
-              displayNameByBucket: bucketDisplayNameByName,
-              canLoadMore: canLoadMoreBucketResults,
-              loadingMore: bucketMenuLoadingMore,
-              onToggle: toggleBucketMenu,
-              onCreateBucket: openCreateBucketDialog,
-              onFilterChange: setBucketFilter,
-              onRetry: () => void refreshBucketList(),
-              onSelectBucket: handleBucketChange,
-              onLoadMore: handleBucketMenuLoadMore,
-            }}
-            pathNavigator={{
-              inputRef: pathInputRef,
-              editing: isEditingPath,
-              value: pathDraft,
-              disabled: !bucketName,
-              suggestions: pathSuggestions,
-              suggestionsLoading: pathSuggestionsLoading,
-              activeSuggestionIndex: pathSuggestionIndex,
-              breadcrumbs,
-              canGoUp,
-              favorite:
-                isMainBrowserPath && accountUser
-                  ? {
-                      active: isCurrentFavorite,
-                      busy: browserFavoritesBusy,
-                      disabled: !canToggleCurrentFavorite,
-                      onToggle: () => {
-                        void toggleCurrentFavorite();
-                      },
-                    }
-                  : undefined,
-              onStartEditing: startEditingPath,
-              onChange: setPathDraft,
-              onBlur: commitPathDraft,
-              onKeyDown: handlePathKeyDown,
-              onHoverSuggestion: setPathSuggestionIndex,
-              onSelectSuggestion: (suggestion) =>
-                applyPathSuggestion(suggestion, { commit: true }),
-              onGoUp: handleGoUp,
-              onSelectPrefix: handleSelectPrefix,
-            }}
-            deletedObjects={{
-              showToggle: Boolean(
-                !isPortalProfile &&
-                  deletedObjectsOptions?.showToggle &&
-                  isVersioningEnabled &&
-                  bucketName,
-              ),
-              showDeleted: showDeletedObjects,
-              showRestore: Boolean(
-                deletedObjectsOptions?.onRestorePrefix &&
-                  pathActionStates.restore.visible &&
-                  showDeletedObjects &&
-                  isVersioningEnabled &&
-                  bucketName &&
-                  normalizedPrefix,
-              ),
-              restoreEnabled: pathActionStates.restore.enabled,
-            }}
-            contextActions={{
-              visible: showContextToolbarActions,
-              canUploadFiles: toolbarCanUploadFiles,
-              canUploadFolder: toolbarCanUploadFolder,
-              canCreateFolder: toolbarCanCreateFolder,
-              canRefresh: pathActionStates.refresh.enabled,
-            }}
-            selectionActions={{
-              visible: isActionBarVisible,
-              mobileViewport: isMobileViewport,
-              summary: toolbarSelectionSummary,
-              canOpen: toolbarCanOpen,
-              canCopy: toolbarCanCopy,
-              canDownload: toolbarCanDownload,
-              canDelete: toolbarCanDelete,
-            }}
-            menuResetKey={JSON.stringify([
+    <BrowserPageView
+      headingLabel={isPortalBrowserSurface ? text("Portal browser") : text("Browser")}
+      isEmbeddedBrowserPath={isEmbeddedBrowserPath}
+      isMobileViewport={isMobileViewport}
+      layoutContainerRef={layoutContainerRef}
+      layoutTemplateColumns={layoutTemplateColumns}
+      toolbar={{
+        compactMode,
+        mobileViewport: isMobileViewport,
+        showBucketSelector: !(
+          isPortalBrowserSurface &&
+          isEmbeddedBrowserPath &&
+          resolvedLockedBucketName
+        ),
+        bucketSelector: {
+          rootRef: bucketMenuRef,
+          filterInputRef: bucketMenuFilterRef,
+          lockedBucketName: resolvedLockedBucketName,
+          hasContext: hasExecutionContext,
+          open: showBucketMenu,
+          buttonLabel: bucketButtonLabel,
+          buttonActionLabel: bucketButtonActionLabel,
+          needsAttention: bucketSelectorNeedsAttention,
+          workspaceNoun: selectorWorkspaceNoun,
+          workspaceNounPlural: selectorWorkspaceNounPlural,
+          workspaceNounTitle: selectorWorkspaceNounTitle,
+          bucketManagementEnabled,
+          filter: bucketFilter,
+          loading: loadingBuckets,
+          hasError: Boolean(bucketError),
+          totalCount: bucketTotalCount,
+          total: bucketMenuTotal,
+          items: bucketMenuItems,
+          activeBucketName: bucketName,
+          displayNameByBucket: bucketDisplayNameByName,
+          canLoadMore: canLoadMoreBucketResults,
+          loadingMore: bucketMenuLoadingMore,
+          onToggle: toggleBucketMenu,
+          onCreateBucket: openCreateBucketDialog,
+          onFilterChange: setBucketFilter,
+          onRetry: () => void refreshBucketList(),
+          onSelectBucket: handleBucketChange,
+          onLoadMore: handleBucketMenuLoadMore,
+        },
+        pathNavigator: {
+          inputRef: pathInputRef,
+          editing: isEditingPath,
+          value: pathDraft,
+          disabled: !bucketName,
+          suggestions: pathSuggestions,
+          suggestionsLoading: pathSuggestionsLoading,
+          activeSuggestionIndex: pathSuggestionIndex,
+          breadcrumbs,
+          canGoUp,
+          favorite:
+            isMainBrowserPath && accountUser
+              ? {
+                  active: isCurrentFavorite,
+                  busy: browserFavoritesBusy,
+                  disabled: !canToggleCurrentFavorite,
+                  onToggle: () => {
+                    void toggleCurrentFavorite();
+                  },
+                }
+              : undefined,
+          onStartEditing: startEditingPath,
+          onChange: setPathDraft,
+          onBlur: commitPathDraft,
+          onKeyDown: handlePathKeyDown,
+          onHoverSuggestion: setPathSuggestionIndex,
+          onSelectSuggestion: (suggestion) =>
+            applyPathSuggestion(suggestion, { commit: true }),
+          onGoUp: handleGoUp,
+          onSelectPrefix: handleSelectPrefix,
+        },
+        deletedObjects: {
+          showToggle: Boolean(
+            !isPortalProfile &&
+              deletedObjectsOptions?.showToggle &&
+              isVersioningEnabled &&
               bucketName,
-              prefix,
-              Array.from(selectedIds),
-            ])}
-            moreMenu={{
-              view: canConfigureRootBrowserDensity
-                ? {
-                    compactMode,
-                    onSetCompactMode: setCompactMode,
-                  }
-                : undefined,
-              status: {
-                visible: hasToolbarStatusSection,
-                accessBadge,
-                operationsCount: hasToolbarOperationsAction
-                  ? operationsPanelTotalCount
-                  : undefined,
-                onOpenOperations: openOperationsDetailsModal,
-              },
-              layout: {
-                folders: showFolderToggle
-                  ? { checked: showFolders, onToggle: toggleFoldersPanel }
-                  : undefined,
-              },
-              columns: hasToolbarColumnsSection
-                ? {
-                    summary: toolbarColumnsSummary,
-                    columns: COLUMN_DEFINITIONS,
-                    visibleColumnIds: visibleColumnSet,
-                    onToggleColumn: handleToggleVisibleColumn,
-                    onReset: handleResetVisibleColumns,
-                  }
-                : undefined,
-              pathActions: toolbarPathActions,
-              selectionActions: hasToolbarSelectionActions
-                ? toolbarSelectionActions
-                : [],
-              selectionOverflow: isActionBarVisible,
-              sse: showSseControls
-                ? {
-                    enabled: true,
-                    active: sseActive,
-                    onOpen: openSseCustomerModal,
-                  }
-                : undefined,
-            }}
-            fileInputRef={fileInputRef}
-            folderInputRef={folderInputRef}
-            onFileInputChange={handleFileInputChange}
-            onFolderInputChange={handleFolderInputChange}
-            onRunPathAction={runPathAction}
-            onRunSelectionAction={runSelectionAction}
-          />
-        </div>
+          ),
+          showDeleted: showDeletedObjects,
+          showRestore: Boolean(
+            deletedObjectsOptions?.onRestorePrefix &&
+              pathActionStates.restore.visible &&
+              showDeletedObjects &&
+              isVersioningEnabled &&
+              bucketName &&
+              normalizedPrefix,
+          ),
+          restoreEnabled: pathActionStates.restore.enabled,
+        },
+        contextActions: {
+          visible: showContextToolbarActions,
+          canUploadFiles: toolbarCanUploadFiles,
+          canUploadFolder: toolbarCanUploadFolder,
+          canCreateFolder: toolbarCanCreateFolder,
+          canRefresh: pathActionStates.refresh.enabled,
+        },
+        selectionActions: {
+          visible: isActionBarVisible,
+          mobileViewport: isMobileViewport,
+          summary: toolbarSelectionSummary,
+          canOpen: toolbarCanOpen,
+          canCopy: toolbarCanCopy,
+          canDownload: toolbarCanDownload,
+          canDelete: toolbarCanDelete,
+        },
+        menuResetKey: JSON.stringify([
+          bucketName,
+          prefix,
+          Array.from(selectedIds),
+        ]),
+        moreMenu: {
+          view: canConfigureRootBrowserDensity
+            ? {
+                compactMode,
+                onSetCompactMode: setCompactMode,
+              }
+            : undefined,
+          status: {
+            visible: hasToolbarStatusSection,
+            accessBadge,
+            operationsCount: hasToolbarOperationsAction
+              ? operationsPanelTotalCount
+              : undefined,
+            onOpenOperations: openOperationsDetailsModal,
+          },
+          layout: {
+            folders: showFolderToggle
+              ? { checked: showFolders, onToggle: toggleFoldersPanel }
+              : undefined,
+          },
+          columns: hasToolbarColumnsSection
+            ? {
+                summary: toolbarColumnsSummary,
+                columns: COLUMN_DEFINITIONS,
+                visibleColumnIds: visibleColumnSet,
+                onToggleColumn: handleToggleVisibleColumn,
+                onReset: handleResetVisibleColumns,
+              }
+            : undefined,
+          pathActions: toolbarPathActions,
+          selectionActions: hasToolbarSelectionActions
+            ? toolbarSelectionActions
+            : [],
+          selectionOverflow: isActionBarVisible,
+          sse: showSseControls
+            ? {
+                enabled: true,
+                active: sseActive,
+                onOpen: openSseCustomerModal,
+              }
+            : undefined,
+        },
+        fileInputRef,
+        folderInputRef,
+        onFileInputChange: handleFileInputChange,
+        onFolderInputChange: handleFolderInputChange,
+        onRunPathAction: runPathAction,
+        onRunSelectionAction: runSelectionAction,
+      }}
 
-        <BrowserNoticesPanel
-          bucketError={bucketError}
-          statusMessage={statusMessage}
-          corsInformation={corsInformation}
-          warnings={warnings}
-          mobileViewport={isMobileViewport}
-          compactTransferStatus={accessBadge?.label ?? null}
-          hasCorsAction={hasCorsAction}
-          corsActionTriggerRef={corsActionTriggerRef}
-          corsActionPopoverRef={corsActionPopoverRef}
-          showCorsActionPopover={showCorsActionPopover}
-          toggleCorsActionPopover={toggleCorsActionPopover}
-          uiOrigin={uiOrigin}
-          corsFixing={corsFixing}
-          onEnsureCors={handleEnsureCors}
-        />
+      notices={{
+        bucketError,
+        statusMessage,
+        corsInformation,
+        warnings,
+        mobileViewport: isMobileViewport,
+        compactTransferStatus: accessBadge?.label ?? null,
+        hasCorsAction,
+        corsActionTriggerRef,
+        corsActionPopoverRef,
+        showCorsActionPopover,
+        toggleCorsActionPopover,
+        uiOrigin,
+        corsFixing,
+        onEnsureCors: handleEnsureCors,
+      }}
 
-        <div className={browserContentShellClasses}>
-          <div
-            ref={layoutContainerRef}
-            data-testid="browser-layout"
-            className="relative grid min-h-0 flex-1 grid-rows-1 gap-3"
-            style={{ gridTemplateColumns: layoutTemplateColumns }}
-          >
-            {isFoldersPanelVisible && (
-              <BrowserFoldersPanel
-                currentBucket={currentBucketPanelItem}
-                activePrefix={normalizedPrefix}
-                currentBucketUnavailable={currentBucketUnavailable}
-                treeRootNode={treeRootNode}
-                workspaceNoun={workspaceNoun}
-                onClose={toggleFoldersPanel}
-                onRefresh={handleRefresh}
-                onSelectPrefix={handleSelectPrefix}
-                onToggleTreeNode={handleToggleTreeNode}
-                resize={{
-                  active: foldersPanelResizeActive,
-                  widthPx: resolvedFoldersWidth,
-                  onAdjustWidth: adjustFoldersPanelWidth,
-                  onPointerDown: startFoldersPanelResize,
-                  onResetWidth: resetFoldersPanelWidth,
-                }}
-              />
-            )}
-            <div className="flex min-h-0 h-full min-w-0 flex-1 flex-col gap-3">
-              <BrowserObjectExplorer
-                viewportRef={objectsListViewportRef}
-                dragging={dragging}
-                mobile={isMobileViewport}
-                bucketName={bucketName}
-                normalizedPrefix={normalizedPrefix}
-                workspaceNoun={workspaceNoun}
-                workspaceObjectNounPlural={workspaceObjectNounPlural}
-                items={listItems}
-                selectedIds={selectedSet}
-                viewedItemId={objectDetailsTarget?.item.id}
-                viewedItemPosition={previewNavigation?.position}
-                loading={objectsLoading}
-                loadingMore={objectsLoadingMore}
-                canLoadMore={canLoadMoreObjectResults}
-                objectsIsTruncated={objectsIsTruncated}
-                deletedObjectsIsTruncated={deletedObjectsIsTruncated}
-                showDeletedObjects={showDeletedObjects}
-                showParentFolder={Boolean(
-                  canGoUp &&
-                    bucketName &&
-                    showFolderItems &&
-                    !isSearchingInWholeBucket,
-                )}
-                hasActiveSearchFilters={hasActiveSearchFilters}
-                searchStatusChips={activeSearchStatusChips}
-                issue={
-                  objectsIssue
-                    ? {
-                        title: objectsIssue.title,
-                        description: (
-                          <BrowserObjectsIssueDescription
-                            description={objectsIssue.description}
-                            technicalDetail={objectsIssue.technicalDetail}
-                            expanded={showObjectsIssueTechnicalDetails}
-                            onExpandedChange={setShowObjectsIssueTechnicalDetails}
-                          />
-                        ),
-                      }
-                    : null
-                }
-                lazyColumnCache={lazyColumnCache}
-                isPortalProfile={isPortalProfile}
-                table={{
-                  scaffold: {
-                    minWidthPx: tableLayout.minWidthPx,
-                    selectionColumnWidthPx: SELECTION_COLUMN_WIDTH_PX,
-                    nameColumnWidthPx: tableLayout.nameColumnWidthPx,
-                    actionsColumnWidthPx: tableLayout.actionsColumnWidthPx,
-                    columns: tableLayout.visibleColumnDefinitions,
-                    columnWidthsPx: tableLayout.columnWidthsPx,
-                    headerPaddingClasses: headerPadding,
-                    allSelected,
-                    selectionDisabled: selectableListItems.length === 0,
-                    nameHeader: renderNameHeaderContent(),
-                    sortKey,
-                    sortDirection,
-                    activeResizeColumnId:
-                      activeColumnResize?.columnId ?? null,
-                    onToggleAll: toggleAllSelection,
-                    onSort: handleSortToggle,
-                    onStartResize: startColumnResize,
-                    onResetColumnWidth: resetColumnWidth,
-                    onHeaderContextMenu: handleHeaderContextMenu,
-                  },
-                  row: {
-                    compactMode,
-                    rowHeightClasses,
-                    rowCellClasses,
-                    iconBoxClasses,
-                    nameGapClasses,
-                    primaryItemButtonHeightClasses,
-                  },
-                }}
-                resolveItemActions={resolveItemActionStates}
-                onDragEnter={handleDragEnter}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onPathContextMenu={handlePathContextMenu}
-                onListBackgroundClick={handleListBackgroundClick}
-                onListKeyDown={handleListKeyDown}
-                onGoUp={handleGoUp}
-                onItemContextMenu={handleItemContextMenu}
-                onToggleSelection={(item, extendRange) =>
-                  handleItemCheckboxClick(item.id, extendRange)
-                }
-                onItemNameClick={handleItemNameClick}
-                onRunItemAction={runItemAction}
-                onOpenActions={handleItemActionsButtonClick}
-                onLoadMore={handleLoadMoreObjectResults}
-              />
-            </div>
-
-          </div>
-        </div>
-      </div>
-      </div>
-      {isMobileViewport && selectedCount > 0 && (
-        <BrowserMobileSelectionActions
-          actions={toolbarSelectionFullActions}
-          canDownload={toolbarCanDownload}
-          canOpen={toolbarCanOpen}
-          onDownload={handleToolbarDownload}
-          onOpen={handleToolbarOpen}
-          onRunAction={runSelectionAction}
-          summary={toolbarSelectionSummary}
-        />
-      )}
-      <BrowserContextMenu
-        contextMenu={contextMenu}
-        contextMenuRef={contextMenuRef}
-        pathActionStates={pathActionStates}
-        onClose={closeContextMenu}
-        onResolveItemActions={resolveItemActionStates}
-        onResolveSelectionActions={resolveSelectionActionStates}
-        onRunPathAction={runPathAction}
-        onRunItemAction={runItemAction}
-        onRunSelectionAction={runSelectionAction}
-        canConfigureDensity={canConfigureRootBrowserDensity}
-        canConfigureColumns={canConfigureRootBrowserColumns}
-        compactMode={compactMode}
-        onSetCompactMode={setCompactMode}
-        columnOptions={COLUMN_DEFINITIONS.map((column) => ({
+      folders={{
+        visible: isFoldersPanelVisible,
+        currentBucket: currentBucketPanelItem,
+        activePrefix: normalizedPrefix,
+        currentBucketUnavailable,
+        treeRootNode,
+        workspaceNoun,
+        onClose: toggleFoldersPanel,
+        onRefresh: handleRefresh,
+        onSelectPrefix: handleSelectPrefix,
+        onToggleTreeNode: handleToggleTreeNode,
+        resize: {
+          active: foldersPanelResizeActive,
+          widthPx: resolvedFoldersWidth,
+          onAdjustWidth: adjustFoldersPanelWidth,
+          onPointerDown: startFoldersPanelResize,
+          onResetWidth: resetFoldersPanelWidth,
+        },
+      }}
+      explorer={{
+        viewportRef: objectsListViewportRef,
+        dragging,
+        mobile: isMobileViewport,
+        bucketName,
+        normalizedPrefix,
+        workspaceNoun,
+        workspaceObjectNounPlural,
+        items: listItems,
+        selectedIds: selectedSet,
+        viewedItemId: objectDetailsTarget?.item.id,
+        viewedItemPosition: previewNavigation?.position,
+        loading: objectsLoading,
+        loadingMore: objectsLoadingMore,
+        canLoadMore: canLoadMoreObjectResults,
+        objectsIsTruncated,
+        deletedObjectsIsTruncated,
+        showDeletedObjects,
+        showParentFolder: Boolean(
+          canGoUp &&
+            bucketName &&
+            showFolderItems &&
+            !isSearchingInWholeBucket,
+        ),
+        hasActiveSearchFilters,
+        searchStatusChips: activeSearchStatusChips,
+        issue: objectsIssue
+          ? {
+              title: objectsIssue.title,
+              description: (
+                <BrowserObjectsIssueDescription
+                  description={objectsIssue.description}
+                  technicalDetail={objectsIssue.technicalDetail}
+                  expanded={showObjectsIssueTechnicalDetails}
+                  onExpandedChange={setShowObjectsIssueTechnicalDetails}
+                />
+              ),
+            }
+          : null,
+        lazyColumnCache,
+        isPortalProfile,
+        table: {
+          scaffold: {
+            minWidthPx: tableLayout.minWidthPx,
+            selectionColumnWidthPx: SELECTION_COLUMN_WIDTH_PX,
+            nameColumnWidthPx: tableLayout.nameColumnWidthPx,
+            actionsColumnWidthPx: tableLayout.actionsColumnWidthPx,
+            columns: tableLayout.visibleColumnDefinitions,
+            columnWidthsPx: tableLayout.columnWidthsPx,
+            headerPaddingClasses: headerPadding,
+            allSelected,
+            selectionDisabled: selectableListItems.length === 0,
+            nameHeader: renderNameHeaderContent(),
+            sortKey,
+            sortDirection,
+            activeResizeColumnId:
+              activeColumnResize?.columnId ?? null,
+            onToggleAll: toggleAllSelection,
+            onSort: handleSortToggle,
+            onStartResize: startColumnResize,
+            onResetColumnWidth: resetColumnWidth,
+            onHeaderContextMenu: handleHeaderContextMenu,
+          },
+          row: {
+            compactMode,
+            rowHeightClasses,
+            rowCellClasses,
+            iconBoxClasses,
+            nameGapClasses,
+            primaryItemButtonHeightClasses,
+          },
+        },
+        resolveItemActions: resolveItemActionStates,
+        onDragEnter: handleDragEnter,
+        onDragOver: handleDragOver,
+        onDragLeave: handleDragLeave,
+        onDrop: handleDrop,
+        onPathContextMenu: handlePathContextMenu,
+        onListBackgroundClick: handleListBackgroundClick,
+        onListKeyDown: handleListKeyDown,
+        onGoUp: handleGoUp,
+        onItemContextMenu: handleItemContextMenu,
+        onToggleSelection: (item, extendRange) =>
+          handleItemCheckboxClick(item.id, extendRange),
+        onItemNameClick: handleItemNameClick,
+        onRunItemAction: runItemAction,
+        onOpenActions: handleItemActionsButtonClick,
+        onLoadMore: handleLoadMoreObjectResults,
+      }}
+      mobileSelection={
+        isMobileViewport && selectedCount > 0
+          ? {
+              actions: toolbarSelectionFullActions,
+              canDownload: toolbarCanDownload,
+              canOpen: toolbarCanOpen,
+              onDownload: handleToolbarDownload,
+              onOpen: handleToolbarOpen,
+              onRunAction: runSelectionAction,
+              summary: toolbarSelectionSummary,
+            }
+          : null
+      }
+      contextMenu={{
+        contextMenu,
+        contextMenuRef,
+        pathActionStates,
+        onClose: closeContextMenu,
+        onResolveItemActions: resolveItemActionStates,
+        onResolveSelectionActions: resolveSelectionActionStates,
+        onRunPathAction: runPathAction,
+        onRunItemAction: runItemAction,
+        onRunSelectionAction: runSelectionAction,
+        canConfigureDensity: canConfigureRootBrowserDensity,
+        canConfigureColumns: canConfigureRootBrowserColumns,
+        compactMode,
+        onSetCompactMode: setCompactMode,
+        columnOptions: COLUMN_DEFINITIONS.map((column) => ({
           id: column.id,
           label: column.label,
-        }))}
-        visibleColumns={visibleColumnSet}
-        onToggleVisibleColumn={(columnId) => {
+        })),
+        visibleColumns: visibleColumnSet,
+        onToggleVisibleColumn: (columnId) => {
           handleToggleVisibleColumn(columnId as BrowserColumnId);
-        }}
-        onResetVisibleColumns={() => {
+        },
+        onResetVisibleColumns: () => {
           handleResetVisibleColumns();
-        }}
-      />
-      <BrowserObjectDetailsSurface
-        target={objectDetailsTarget}
-        navigation={previewNavigation}
-        bucketName={bucketName}
-        onClose={closeObjectDetailsDrawer}
-        isStorageSpaceContext={isStorageSpaceContext}
-        advancedProfile={resolvedFunctionalProfile === "advanced"}
-        storageSpace={{
+        },
+      }}
+      details={{
+        target: objectDetailsTarget,
+        navigation: previewNavigation,
+        bucketName,
+        onClose: closeObjectDetailsDrawer,
+        isStorageSpaceContext,
+        advancedProfile: resolvedFunctionalProfile === "advanced",
+        storageSpace: {
           portalAccountId: portalAccountIdForApi,
           bucket: currentBucketPanelItem,
           canModifyObjects:
@@ -1743,8 +1699,8 @@ export default function BrowserPage({
             resolvedCapabilityFacts.canRestoreObjects,
           onMessage: setStatusMessage,
           onRefreshObjects: refreshCurrentListing,
-        }}
-        object={{
+        },
+        object: {
           contextId: contextIdForApi,
           versioningEnabled: isVersioningEnabled,
           sseCustomerKeyBase64,
@@ -1765,18 +1721,18 @@ export default function BrowserPage({
             resolvedFunctionalProfile === "advanced" ? "advanced" : "standard",
           onDirtyChange: setObjectDetailsDirty,
           requestOptions: browserRequestOptions,
-        }}
-        path={{
+        },
+        path: {
           contextId: contextIdForApi,
           listAllObjectsForPrefix,
           requestOptions: browserRequestOptions,
           versioningEnabled: isVersioningEnabled,
           onCopyPath: (path) => void handleCopyPath(path),
-        }}
-      />
-      <BrowserPageDialogs
-        archivePreparation={archivePreparation}
-        bucketConfiguration={{
+        },
+      }}
+      dialogs={{
+        archivePreparation,
+        bucketConfiguration: {
           bucketName: configBucketName,
           contextId: contextIdForApi,
           enabled: bucketConfigurationEnabled,
@@ -1784,28 +1740,28 @@ export default function BrowserPage({
           workspaceSurface,
           onClose: closeBucketConfigurationDrawer,
           onDirtyChange: setBucketConfigurationDirty,
-        }}
-        bucketName={bucketName}
-        bulkAttributes={bulkAttributesModal}
-        bulkRestore={bulkRestoreModal}
-        cleanup={cleanupModal}
-        confirmDialog={confirmDialogModal}
-        copyDialog={copyDialogModal}
-        createBucket={createBucketModal}
-        createFolder={createFolderModal}
-        currentPath={currentPath}
-        hasExecutionContext={hasExecutionContext}
-        isVersioningEnabled={isVersioningEnabled}
-        multipartUploads={multipartUploadsModal}
-        normalizedPrefix={normalizedPrefix}
-        onCancelArchivePreparation={cancelArchivePreparation}
-        onDownloadVersion={handleDownloadVersion}
-        onDeleteVersion={handleDeleteVersion}
-        onRestoreVersion={handleRestoreVersion}
-        onSavePreparedArchive={savePreparedArchive}
-        prefixVersions={prefixVersionsModal}
-        showSseCustomerModal={showSseCustomerModal}
-        sseCustomerKey={{
+        },
+        bucketName,
+        bulkAttributes: bulkAttributesModal,
+        bulkRestore: bulkRestoreModal,
+        cleanup: cleanupModal,
+        confirmDialog: confirmDialogModal,
+        copyDialog: copyDialogModal,
+        createBucket: createBucketModal,
+        createFolder: createFolderModal,
+        currentPath,
+        hasExecutionContext,
+        isVersioningEnabled,
+        multipartUploads: multipartUploadsModal,
+        normalizedPrefix,
+        onCancelArchivePreparation: cancelArchivePreparation,
+        onDownloadVersion: handleDownloadVersion,
+        onDeleteVersion: handleDeleteVersion,
+        onRestoreVersion: handleRestoreVersion,
+        onSavePreparedArchive: savePreparedArchive,
+        prefixVersions: prefixVersionsModal,
+        showSseCustomerModal,
+        sseCustomerKey: {
           value: sseCustomerKeyInput,
           visible: sseCustomerKeyVisible,
           error: sseCustomerKeyError,
@@ -1819,15 +1775,15 @@ export default function BrowserPage({
           onClear: clearSseCustomerKey,
           onActivate: activateSseCustomerKey,
           onClose: closeSseCustomerModal,
-        }}
-      />
-      <BrowserOperationsSurface
-        overview={operationOverview}
-        cancelOperation={cancelOperation}
-        cancelUploadGroup={cancelUploadGroup}
-        cancelUploadOperation={cancelOperationController}
-        removeQueuedUpload={removeQueuedUpload}
-      />
-    </div>
+        },
+      }}
+      operations={{
+        overview: operationOverview,
+        cancelOperation,
+        cancelUploadGroup,
+        cancelUploadOperation: cancelOperationController,
+        removeQueuedUpload,
+      }}
+    />
   );
 }
