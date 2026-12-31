@@ -30,6 +30,7 @@ export type OrganizationResource = {
   description: string | null;
   rgw_identifier: string;
   rgw_tenant: string;
+  email: string | null;
   /** Exact decimal byte string; converts to an approximate number for display only. */
   quota_bytes: string;
 };
@@ -62,6 +63,9 @@ export type OrganizationMember = OrganizationPrincipal & {
   avatar: UserAvatarDescriptor | null;
   is_active: boolean;
   can_disable: boolean;
+  can_update: boolean;
+  can_enable: boolean;
+  can_receive_grants: boolean;
   invitation?: UserInvitation | null;
 };
 export type OrganizationGroup = OrganizationPrincipal & {
@@ -78,9 +82,7 @@ export type DelegatedOrganization = OrganizationSummary & {
   can_provision_accounts: boolean;
   can_provision_s3_users: boolean;
 };
-export type DelegatedWorkspaceGrant = {
-  principal_kind: PrincipalKind;
-  principal_id: number;
+export type OrganizationGrantAccess = {
   manager_role: "account_administrator" | null;
   manager_access: boolean;
   portal_role: "portal_user" | "portal_manager" | null;
@@ -88,19 +90,33 @@ export type DelegatedWorkspaceGrant = {
   provider_managed: boolean;
 };
 
-export type OrganizationMemberGrant = {
+export type DelegatedWorkspaceGrant = OrganizationGrantAccess & {
+  principal_kind: PrincipalKind;
+  principal_id: number;
+};
+
+export type OrganizationResourceGrant = OrganizationGrantAccess & {
   resource_kind: NativeResourceKind;
   resource_id: number;
   resource_name: string;
-  manager_role: "account_administrator" | null;
-  manager_access: boolean;
-  portal_role: "portal_user" | "portal_manager" | null;
-  browser_mode: "portal" | "personal_iam" | "personal_key" | "account_root" | "shared_key" | null;
-  provider_managed: boolean;
+};
+
+export type OrganizationMemberGrant = OrganizationResourceGrant & {
   granted_via: "direct" | "group";
   group_id: number | null;
   group_name: string | null;
 };
+
+export type DelegatedGrantWrite = {
+  manager_role: OrganizationGrantAccess["manager_role"];
+  portal_role: OrganizationGrantAccess["portal_role"];
+  browser_mode: "portal" | "personal_iam" | null;
+} | {
+  manager_access: boolean;
+  browser_mode: "personal_key" | null;
+};
+
+export type DelegatedMemberUpdate = { full_name?: string | null; email?: string };
 
 export type AttachmentPreview = {
   blockers: string[];
@@ -203,6 +219,18 @@ export async function getDelegatedOrganizationMember(
   return (await client.get<OrganizationMember>(`${organizationPath(id)}/users/${userId}`, { signal })).data;
 }
 
+export async function listOrganizationMemberGroups(
+  id: number, userId: number, signal: AbortSignal,
+): Promise<OrganizationPrincipal[]> {
+  return (await client.get<OrganizationPrincipal[]>(`${organizationPath(id)}/users/${userId}/groups`, { signal })).data;
+}
+
+export async function getDelegatedOrganizationGroup(
+  id: number, groupId: number, signal: AbortSignal,
+): Promise<OrganizationGroup> {
+  return (await client.get<OrganizationGroup>(`${organizationPath(id)}/groups/${groupId}`, { signal })).data;
+}
+
 export async function listDelegatedOrganizationGroups(
   id: number,
   params?: { page?: number; page_size?: number; search?: string },
@@ -237,12 +265,38 @@ export async function inviteOrganizationMember(id: number, payload: InviteUserId
   return (await client.post<OrganizationMember>(`${organizationPath(id)}/users/invitations`, payload)).data;
 }
 
+export async function updateOrganizationMember(
+  id: number, userId: number, payload: DelegatedMemberUpdate,
+): Promise<OrganizationMember> {
+  return (await client.put<OrganizationMember>(`${organizationPath(id)}/users/${userId}`, payload)).data;
+}
+
+export async function setOrganizationMemberActive(
+  id: number, userId: number, active: boolean,
+): Promise<OrganizationMember> {
+  const action = active ? "enable" : "disable";
+  return (await client.post<OrganizationMember>(
+    `${organizationPath(id)}/users/${userId}/${action}`, { confirmed: true },
+  )).data;
+}
+
 export async function listOrganizationMemberGrants(
   id: number, userId: number, signal: AbortSignal,
 ): Promise<OrganizationMemberGrant[]> {
   return (await client.get<OrganizationMemberGrant[]>(`${organizationPath(id)}/users/${userId}/grants`, { signal })).data;
 }
 
+export async function listOrganizationGroupGrants(
+  id: number, groupId: number, signal: AbortSignal,
+): Promise<OrganizationResourceGrant[]> {
+  return (await client.get<OrganizationResourceGrant[]>(`${organizationPath(id)}/groups/${groupId}/grants`, { signal })).data;
+}
+
+export async function setOrganizationResourceGrant(
+  resourcePath: string, principalKind: PrincipalKind, principalId: number, payload: DelegatedGrantWrite,
+): Promise<void> {
+  await client.put(`${resourcePath}/grants/${principalKind}/${principalId}`, payload);
+}
 export async function listOrganizations(
   params?: {
     page?: number;

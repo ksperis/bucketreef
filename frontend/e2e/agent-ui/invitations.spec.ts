@@ -41,14 +41,14 @@ async function receivedInvitation(inbox: APIRequestContext, email: string, organ
   return { link: link!, id: summary!.ID };
 }
 
-async function adminHeaders(page: Page) {
+async function sessionHeaders(page: Page) {
   const csrf = (await page.context().cookies()).find(({ name }) => name === "csrf_token");
-  expect(Boolean(csrf), "Bootstrap established a browser session").toBe(true);
+  expect(Boolean(csrf), "Browser session has a CSRF cookie").toBe(true);
   return { Origin: E2E_FRONTEND_BASE_URL, "X-CSRF-Token": csrf!.value };
 }
 
 async function createOrganization(page: Page, name: string) {
-  const response = await page.request.post("/api/admin/organizations", { headers: await adminHeaders(page), data: { name } });
+  const response = await page.request.post("/api/admin/organizations", { headers: await sessionHeaders(page), data: { name } });
   expect(response.status()).toBe(201);
   return (await response.json() as { id: number }).id;
 }
@@ -128,6 +128,7 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
   const organizationName = "Invitation Research";
   const standardEmail = "invited.ui@example.com";
   const memberEmail = "invited.member@example.com";
+  const correctedMemberEmail = "corrected.member@example.com";
   const failureEmail = "invited.retry@example.com";
   const desktop = await browser.newContext({
     baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "dark", storageState: anonymousStorage,
@@ -148,13 +149,13 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
       await expect(page.getByText("This invitation has already been accepted. Disable the account from its record to remove access.")).toBeVisible();
     });
 
-    await test.step("An organization delegate sends and replaces a scoped invitation", async () => {
+    await test.step("An organization delegate corrects an invitation and manages the activated member", async () => {
       const organizationId = await createOrganization(page, organizationName);
       const otherId = await createOrganization(page, "Private organization");
       const delegate = await findUiUser(page, E2E_USER_EMAIL);
       expect(delegate.role).toBe("ui_user");
       const grant = await page.request.put(`/api/admin/organizations/${organizationId}/administrators/user/${delegate.id}`, {
-        headers: await adminHeaders(page),
+        headers: await sessionHeaders(page),
       });
       expect(grant.status()).toBe(204);
 
@@ -176,7 +177,11 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
       await delegatePage.getByRole("button", { name: "Resend invitation", exact: true }).click();
       const replacement = await receivedInvitation(request, memberEmail, organizationName, first.id);
       expect(first.link !== replacement.link, "Resending issues a fresh link").toBe(true);
-      expect(delegateErrors.length, "No application errors in the Organization workspace").toBe(0);
+      await delegatePage.getByRole("tab", { name: "Profile", exact: true }).click();
+      await delegatePage.getByLabel("Email", { exact: true }).fill(correctedMemberEmail);
+      await delegatePage.getByRole("button", { name: "Save and resend invitation" }).click();
+      await expect(delegatePage.getByRole("tab", { name: "Security", exact: true })).toHaveAttribute("aria-selected", "true");
+      const corrected = await receivedInvitation(request, correctedMemberEmail, organizationName);
 
       const recipientContext = await browser.newContext({
         baseURL: E2E_FRONTEND_BASE_URL, colorScheme: "light", storageState: anonymousStorage,
@@ -184,13 +189,40 @@ test("delivers Admin and Organization invitations, consumes links once, and reco
       });
       try {
         const recipient = await recipientContext.newPage();
-        await openInvitation(recipient, first.link);
+        await openInvitation(recipient, replacement.link);
         await submitPassword(recipient);
         await expect(recipient.getByText(unavailable)).toBeVisible();
-        await verifyRecipient(recipient, replacement.link, memberEmail, organizationId, false);
+        await verifyRecipient(recipient, corrected.link, correctedMemberEmail, organizationId, false);
       } finally {
         await recipientContext.close();
       }
+
+      const activatedMember = await findUiUser(page, correctedMemberEmail);
+      const delegateHeaders = await sessionHeaders(delegatePage);
+      const group = await delegatePage.request.post(`/api/organizations/${organizationId}/groups`, {
+        headers: delegateHeaders, data: { name: "Groupe recherche", user_ids: [activatedMember.id] },
+      });
+      expect(group.status()).toBe(201);
+      expect((await delegatePage.request.patch("/api/users/me", {
+        headers: delegateHeaders, data: { ui_language: "fr" },
+      })).status()).toBe(200);
+      await delegatePage.setViewportSize({ width: 1100, height: 800 });
+      await delegatePage.reload();
+      await expect(delegatePage.locator("html")).toHaveAttribute("lang", "fr");
+      await delegatePage.getByRole("button", { name: "Afficher", exact: true }).click();
+      await expect(delegatePage.getByRole("tab", { name: "Profil", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(delegatePage.getByLabel("Email", { exact: true })).toHaveAttribute("readonly");
+      await delegatePage.getByRole("tab", { name: "Sécurité", exact: true }).click();
+      await delegatePage.getByRole("button", { name: "Désactiver", exact: true }).click();
+      await delegatePage.getByRole("dialog").getByRole("button", { name: "Désactiver", exact: true }).click();
+      await delegatePage.getByRole("button", { name: "Réactiver", exact: true }).click();
+      await delegatePage.getByRole("dialog").getByRole("button", { name: "Réactiver", exact: true }).click();
+      await expect(delegatePage.getByRole("tabpanel").getByText("Actif", { exact: true })).toBeVisible();
+      await delegatePage.getByRole("tab", { name: "Groupes", exact: true }).click();
+      await delegatePage.getByRole("link", { name: "Groupe recherche", exact: true }).click();
+      await delegatePage.getByRole("tab", { name: "Accès aux ressources", exact: true }).click();
+      await expect(delegatePage.getByText("Aucun droit d’accès.", { exact: true })).toBeVisible();
+      expect(delegateErrors.length, "No application errors in the Organization workspace").toBe(0);
     });
 
     await test.step("A guaranteed SMTP refusal leaves a recoverable inactive account", async () => {

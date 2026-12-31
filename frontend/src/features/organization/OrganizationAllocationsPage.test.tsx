@@ -103,7 +103,7 @@ describe("OrganizationAllocationsPage", () => {
     const primary = mocks.organization!.allocations[0];
     primary.resources = [{
       kind: "account", id: 3, name: "Lab account", description: null,
-      rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: String(GIB),
+      rgw_identifier: "RGW3", rgw_tenant: "", email: null, quota_bytes: String(GIB),
     }];
     mocks.organization!.allocations.push(allocation(6, "Ceph eu"));
     renderAllocationsPage();

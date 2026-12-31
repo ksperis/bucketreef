@@ -19,9 +19,10 @@ from app.core.db_transactions import run_replayable_db_unit
 from app.core.domain_errors import ResourceConflictError, ResourceNotFoundError
 from app.core.security import get_password_hash
 from app.db import Organization, UiUserInvitation, User
-from app.models.user import UserCreateIdentity, validate_password_policy
+from app.models.user import UserCreateIdentity, UserUpdate, validate_password_policy
 from app.models.user_invitation import InvitationDelivery, InvitationState
 from app.services.audit_service import AuditService
+from app.services.auth_session_service import AuthSessionService
 from app.services.smtp_mailer import SMTPMailer
 from app.services.user_invitation_email import (
     invitation_language,
@@ -32,6 +33,7 @@ from app.services.user_invitation_email import (
 from app.services.user_invitation_state import has_external_identity, invitation_delivery, invitation_state
 from app.services.user_provisioning_service import UserProvisioningService, is_ui_user_email_uniqueness_conflict
 from app.services.user_query_service import UserQueryService
+from app.services.user_update_service import UserUpdateService
 from app.utils.time import utcnow
 
 
@@ -123,22 +125,39 @@ class UserInvitationService:
     def resend(
         self, user_id: int, *, actor_id: int,
         authorize: Callable[[Session, User], None], organization_id: int | None = None,
+        identity_update: UserUpdate | None = None,
     ) -> None:
         token = secrets.token_urlsafe(32)
 
-        def persist(db: Session) -> _Attempt:
+        def persist(db: Session) -> _Attempt | None:
             user, row, organization = self._manage(db, user_id, authorize, organization_id)
             if organization and not organization.is_active:
                 raise ResourceConflictError("The organization is inactive.")
             if invitation_delivery(row, utcnow()) == "sending":
                 raise ResourceConflictError("An invitation email is already being sent.")
+            if identity_update is not None:
+                # The identity and replacement link commit together, under the
+                # same locks used by acceptance. SMTP happens after the commit.
+                try:
+                    changed = UserUpdateService(db).stage_identity_updates(user, identity_update)
+                except ValueError:
+                    raise ResourceConflictError("Email address is unavailable.") from None
+                if not changed:
+                    return None  # The address is already correct; do not send a duplicate email.
+                AuthSessionService(db).revoke_all_for_user_in_transaction(user, "user_security_changed")
             return self._stage_attempt(
                 row, user, organization, mailer=invitation_mailer(db), origin=invitation_origin(user.role),
                 token=token, language=row.language,
             )
 
-        attempt = run_replayable_db_unit(self.db, persist)
-        self._deliver(actor_id, "ui_user_invitation_resent", attempt, token, delegated=organization_id is not None)
+        try:
+            attempt = run_replayable_db_unit(self.db, persist)
+        except IntegrityError as exc:
+            if identity_update is not None and is_ui_user_email_uniqueness_conflict(exc):
+                raise ResourceConflictError("Email address is unavailable.") from None
+            raise
+        if attempt is not None:
+            self._deliver(actor_id, "ui_user_invitation_resent", attempt, token, delegated=organization_id is not None)
 
     def revoke(
         self, user_id: int, *, actor_id: int,

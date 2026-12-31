@@ -189,9 +189,11 @@ class AuditService:
         *,
         account_id: Optional[int],
         account_name: Optional[str],
+        commit: bool,
     ) -> None:
         try:
-            with rollback_on_error(self.db):
+            boundary = rollback_on_error(self.db) if commit else self.db.begin_nested()
+            with boundary:
                 WebhookEventPublisher(self.db).publish_audit_event(
                     scope=payload.scope,
                     action=payload.action,
@@ -205,7 +207,7 @@ class AuditService:
                     message=payload.message,
                     metadata=audit_metadata_object(payload.audit_metadata),
                     occurred_at=payload.created_at,
-                    commit=True,
+                    commit=commit,
                 )
         except WebhookQueueError as exc:
             logger.warning(
@@ -233,7 +235,9 @@ class AuditService:
         organization_id: int | None = None,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
+        commit: bool = True,
     ) -> None:
+        """Record an event, or stage it with a mutation when the audit is authoritative."""
         if not should_persist_audit_action(action):
             return
 
@@ -273,13 +277,17 @@ class AuditService:
             ip_address=ip_address,
             user_agent=user_agent,
         )
-        if not self._persist_log(payload):
+        if not commit:
+            self.db.add(payload)
+            self.db.flush()
+        elif not self._persist_log(payload):
             return
 
         self._publish_webhook(
             payload,
             account_id=resolved_account_id,
             account_name=resolved_account_name,
+            commit=commit,
         )
 
     def list_logs(

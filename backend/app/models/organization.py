@@ -2,15 +2,15 @@
 # Licensed under the Apache License, Version 2.0
 import re
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
-    BeforeValidator, ConfigDict, EmailStr, Field, PlainSerializer, StringConstraints, WithJsonSchema,
+    BeforeValidator, ConfigDict, EmailStr, Field, PlainSerializer, StringConstraints, WithJsonSchema, model_validator,
 )
 
 from app.models.admin_listing import AdminPaginatedListingRequest, AdminSortableListingRequest
-from app.models.base import ApiModel
+from app.models.base import ApiModel, reject_explicit_null_fields
 from app.models.pagination import PaginatedResponse
 from app.models.ui_group import UiGroupAvatar
 from app.models.user import UserAvatar
@@ -107,6 +107,7 @@ class OrganizationResource(ApiModel):
     rgw_identifier: str
     rgw_tenant: str
     quota_bytes: ByteQuantity
+    email: str | None = None
 
 
 class StorageAllocationSummary(ApiModel):
@@ -157,6 +158,9 @@ class OrganizationMember(OrganizationPrincipal):
     avatar: UserAvatar | None = None
     is_active: bool
     can_disable: bool
+    can_update: bool
+    can_enable: bool
+    can_receive_grants: bool
     invitation: InvitationDetails | None = None
 
 
@@ -213,6 +217,18 @@ class DelegatedMemberCreate(DelegatedMemberIdentity):
     password: str
 
 
+class DelegatedMemberUpdate(ApiModel):
+    """Patch the display name, or correct the sign-in address of an open invitation."""
+
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] | None = None
+    email: EmailStr | None = None
+
+    @model_validator(mode="after")
+    def reject_null_email(self) -> Self:
+        reject_explicit_null_fields(self, ("email",))
+        return self
+
+
 class DelegatedMemberInvite(DelegatedMemberIdentity, InvitationPreferences):
     pass
 
@@ -228,9 +244,7 @@ class DelegatedUserGrant(ApiModel):
     browser_mode: Literal["personal_key"] | None
 
 
-class OrganizationWorkspaceGrant(ApiModel):
-    principal_kind: OrganizationPrincipalKind
-    principal_id: int
+class OrganizationGrantAccess(ApiModel):
     manager_role: ManagerAccountRoleValue | None = None
     manager_access: bool = False
     portal_role: PortalAccountRoleValue | None = None
@@ -238,17 +252,20 @@ class OrganizationWorkspaceGrant(ApiModel):
     provider_managed: bool = False
 
 
-class OrganizationMemberGrant(ApiModel):
-    """Workspace access a delegated member received, directly or through a group."""
+class OrganizationWorkspaceGrant(OrganizationGrantAccess):
+    principal_kind: OrganizationPrincipalKind
+    principal_id: int
 
+
+class OrganizationResourceGrant(OrganizationGrantAccess):
     resource_kind: NativeResourceKind
     resource_id: int
     resource_name: str
-    manager_role: ManagerAccountRoleValue | None = None
-    manager_access: bool = False
-    portal_role: PortalAccountRoleValue | None = None
-    browser_mode: Literal["portal", "personal_iam", "personal_key", "account_root", "shared_key"] | None = None
-    provider_managed: bool = False
+
+
+class OrganizationMemberGrant(OrganizationResourceGrant):
+    """Workspace access a delegated member received, directly or through a group."""
+
     granted_via: Literal["direct", "group"] = "direct"
     group_id: int | None = None
     group_name: str | None = None

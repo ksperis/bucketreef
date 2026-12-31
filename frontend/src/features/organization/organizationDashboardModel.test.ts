@@ -98,16 +98,16 @@ describe("organization dashboard model", () => {
         allocation({
           id: 5,
           resources: [
-            { kind: "account", id: 1, name: "big", description: null, rgw_identifier: "big", rgw_tenant: "t", quota_bytes: String(3 * GIB) },
-            { kind: "account", id: 2, name: "small", description: null, rgw_identifier: "small", rgw_tenant: "t", quota_bytes: String(GIB) },
+            { kind: "account", id: 1, name: "big", description: null, rgw_identifier: "big", rgw_tenant: "t", email: null, quota_bytes: String(3 * GIB) },
+            { kind: "account", id: 2, name: "small", description: null, rgw_identifier: "small", rgw_tenant: "t", email: null, quota_bytes: String(GIB) },
           ],
         }),
         allocation({
           id: 6,
           storage_endpoint_name: "Ceph secondary",
           resources: [
-            { kind: "s3_user", id: 3, name: "middle", description: null, rgw_identifier: "middle", rgw_tenant: "t", quota_bytes: String(2 * GIB) },
-            { kind: "s3_user", id: 4, name: "tiny", description: null, rgw_identifier: "tiny", rgw_tenant: "t", quota_bytes: String(GIB / 2) },
+            { kind: "s3_user", id: 3, name: "middle", description: null, rgw_identifier: "middle", rgw_tenant: "t", email: null, quota_bytes: String(2 * GIB) },
+            { kind: "s3_user", id: 4, name: "tiny", description: null, rgw_identifier: "tiny", rgw_tenant: "t", email: null, quota_bytes: String(GIB / 2) },
           ],
         }),
       ],
@@ -126,8 +126,8 @@ describe("organization dashboard model", () => {
       allocations: [allocation({
         id: 5,
         resources: [
-          { kind: "account", id: 1, name: "aaa", description: null, rgw_identifier: "a", rgw_tenant: "t", quota_bytes: "9007199254740992" },
-          { kind: "account", id: 2, name: "bbb", description: null, rgw_identifier: "b", rgw_tenant: "t", quota_bytes: "9007199254740993" },
+          { kind: "account", id: 1, name: "aaa", description: null, rgw_identifier: "a", rgw_tenant: "t", email: null, quota_bytes: "9007199254740992" },
+          { kind: "account", id: 2, name: "bbb", description: null, rgw_identifier: "b", rgw_tenant: "t", email: null, quota_bytes: "9007199254740993" },
         ],
       })],
     });
@@ -141,11 +141,11 @@ describe("organization dashboard model", () => {
     const members: OrganizationMember[] = [
       {
         id: 1, name: "Adam", email: "adam@example.com", full_name: "Adam", avatar: null,
-        is_active: false, can_disable: false,
+        is_active: false, can_disable: false, can_update: true, can_enable: false, can_receive_grants: false,
       },
       {
         id: 2, name: "Zoe", email: "zoe@example.com", full_name: "Zoe", avatar: null,
-        is_active: true, can_disable: true,
+        is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
       },
     ];
     const groups: OrganizationGroup[] = [

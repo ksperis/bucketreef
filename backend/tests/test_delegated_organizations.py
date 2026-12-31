@@ -1,11 +1,15 @@
 # Copyright (c) 2026 Laurent Barbe
 # Licensed under the Apache License, Version 2.0
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import event, select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.domain_errors import ResourceConflictError
@@ -13,7 +17,7 @@ from app.db import (
     AuditLog, AuthSession, CostModel, CostStorageDaily, CostUsageDaily, Organization, QuotaUsageHourly,
     S3Account, S3Session, S3User, StorageAllocation, StorageAllocationOperation,
     StorageEndpoint, UiAsset, UiGroup, UiGroupOrganizationAdminGrant, UiGroupS3Account, UiGroupS3User,
-    User, UserOrganizationAdminGrant, UserS3Account, UserS3User, UserUiGroup,
+    UiUserInvitation, User, UserOrganizationAdminGrant, UserS3Account, UserS3User, UserUiGroup,
 )
 from app.main import app
 from app.models.organization import DelegatedGroupListingRequest, DelegatedMemberListingRequest
@@ -29,10 +33,15 @@ from app.services.effective_access_service import EffectiveAccessService
 from app.services.organization_allocation_alert_service import OrganizationAllocationAlertService
 from app.services.organization_delegation_service import OrganizationDelegationService
 from app.services.organization_reporting_service import OrganizationReportingService
+from app.services.smtp_mailer import SMTPMailer
 from app.services.storage_allocation_ledger import allocation_budget, finish_allocation_operation
 from app.utils.time import utcnow
 from tests.auth_test_utils import authenticate_ui_client, clear_ui_client, trusted_origin_headers
 from tests.storage_endpoint_features import persisted_endpoint_features
+
+
+ACCEPT_INVITATION = "/api/auth/invitations/accept"
+INVITATION_PASSWORD = "a local test password"
 
 
 @pytest.fixture
@@ -93,6 +102,32 @@ def orgs(db_session):
 def _session(client, db, user):
     result = authenticate_ui_client(client, db, user)
     return trusted_origin_headers(csrf_token=result.csrf_token)
+
+
+@pytest.fixture
+def smtp_outbox(db_session, monkeypatch):
+    settings = load_app_settings_for_db(db_session)
+    settings.general.quota_alerts_enabled = False
+    settings.quota_notifications.smtp_host = "127.0.0.1"
+    settings.quota_notifications.smtp_from_email = "bucketreef@example.com"
+    save_app_settings_for_db(db_session, settings)
+    monkeypatch.setattr(get_settings(), "smtp_password", None)
+    outbox = []
+
+    def capture(_mailer, *, recipients, subject, body):
+        assert not db_session.in_transaction()
+        outbox.append((recipients, subject, body))
+
+    monkeypatch.setattr(SMTPMailer, "send", capture)
+    return outbox
+
+
+def _invitation_token(message):
+    return parse_qs(urlsplit(message[2].splitlines()[-1]).fragment)["token"][0]
+
+
+def _accept_invitation(client, token, password=INVITATION_PASSWORD):
+    return client.post(ACCEPT_INVITATION, headers=trusted_origin_headers(), json={"token": token, "password": password})
 
 
 def test_delegate_sees_only_granted_scopes_and_machine_tokens_are_denied(client, db_session, orgs, monkeypatch):
@@ -199,7 +234,15 @@ def test_delegate_manages_scoped_groups_grants_and_member_revocation(client, db_
     assert db_session.get(AuthSession, member_session.session.id, populate_existing=True).revoked_at is not None
     logs = db_session.scalars(select(AuditLog).where(AuditLog.scope == "organization")).all()
     assert {row.audit_metadata["organization_id"] for row in logs} == {a.id, other.organization_id}
-    assert all(row.entity_id == str(row.audit_metadata["organization_id"]) for row in logs)
+    # Member lifecycle rows carry the member entity, so the delegation trail
+    # proves who deactivated whom; every other organization row keeps the
+    # organization entity.
+    assert all(
+        row.entity_type == "ui_user" and row.entity_id == str(member.id)
+        if row.action == "organization_member_disable"
+        else row.entity_type == "organization" and row.entity_id == str(row.audit_metadata["organization_id"])
+        for row in logs
+    )
     assert all(row.user_id == delegate.id for row in logs)
 
 
@@ -258,6 +301,10 @@ def test_member_grant_aggregate_is_scoped_and_shows_group_inheritance(client, db
         assert inherited["group_id"] == protected_group.id and inherited["group_name"] == protected_group.name
     assert user_inherited["manager_access"] is True and user_inherited["browser_mode"] == "shared_key"
     assert user_inherited["provider_managed"] is True
+    member_groups = f"/api/organizations/{a.id}/users/{member.id}/groups"
+    assert client.get(member_groups, headers=headers).json() == [
+        {"id": protected_group.id, "name": protected_group.name},
+    ]
     # Forged or out-of-scope principals and non-delegated organizations are refused.
     assert client.get(f"/api/organizations/{a.id}/users/{other.id}/grants", headers=headers).status_code == 404
     assert client.get(f"/api/organizations/{a.id}/users/{delegate.id}/grants", headers=headers).status_code == 404
@@ -392,6 +439,10 @@ def test_delegated_provisioning_passes_extended_fields(client, db_session, orgs,
     assert user_payload.email == "rgw-user@example.com" and user_payload.quota_max_objects == 0
     # The durable intent owns the RGW user UID; the delegate only chooses a display name.
     assert user_payload.uid and user_payload.uid != "Delegated user"
+    resources = client.get(f"/api/organizations/{a.id}", headers=headers).json()["allocations"][0]["resources"]
+    assert {(row["kind"], row["email"]) for row in resources if row["email"]} == {
+        ("account", "contact@example.com"), ("s3_user", "rgw-user@example.com"),
+    }
     # A delegate can never choose the RGW identity of an allocated user.
     forged = client.post(f"{base}/s3-users", headers=headers, json={
         "name": "Forged user", "quota_bytes": 1, "uid": "custom-uid", "request_id": str(uuid4()),
@@ -1207,3 +1258,230 @@ def test_delegated_group_inventory_paginates_and_resolves_member_names(client, d
 
     search = client.get(f"{base}/groups", params={"search": "reading"}, headers=headers).json()
     assert [row["name"] for row in search["items"]] == ["Research readers"]
+
+
+def test_delegated_member_rename_and_open_invitation_email_correction(
+    client, db_session, orgs, smtp_outbox, monkeypatch,
+):
+    a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user, delegate = orgs[:9]
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    invited = client.post(f"{base}/users/invitations", headers=headers, json={
+        "email": "Typo@Example.com", "full_name": "Typo Member",
+    })
+    assert invited.status_code == 201, invited.json()
+    member_id = invited.json()["id"]
+    assert invited.json()["email"] == "typo@example.com"
+    assert invited.json()["invitation"]["state"] == "pending"
+    assert invited.json()["can_update"] is True and invited.json()["can_enable"] is False
+    old_token = _invitation_token(smtp_outbox[-1])
+
+    renamed = client.put(f"{base}/users/{member_id}", headers=headers, json={"full_name": "Renamed Member"})
+    assert renamed.status_code == 200, renamed.json()
+    assert renamed.json()["name"] == "Renamed Member" and renamed.json()["full_name"] == "Renamed Member"
+    # A rename leaves the open invitation untouched: the same link still works.
+    assert renamed.json()["invitation"]["state"] == "pending"
+    assert len(smtp_outbox) == 1
+    taken = client.post(f"{base}/users/invitations", headers=headers, json={"email": "taken@example.com"})
+    assert taken.status_code == 201, taken.json()
+    duplicate = client.put(f"{base}/users/{member_id}", headers=headers, json={"email": "taken@example.com"})
+    assert duplicate.status_code == 409
+    assert client.get(f"{base}/users/{member_id}", headers=headers).json()["email"] == "typo@example.com"
+
+    def reject_delivery(*_args, **_kwargs):
+        raise ConnectionRefusedError()
+
+    with monkeypatch.context() as smtp:
+        smtp.setattr(SMTPMailer, "send", reject_delivery)
+        corrected = client.put(f"{base}/users/{member_id}", headers=headers, json={
+            "email": "FIXED@example.com",
+        })
+    assert corrected.status_code == 200, corrected.json()
+    assert corrected.json()["email"] == "fixed@example.com"
+    assert corrected.json()["invitation"]["state"] == "pending"
+    assert corrected.json()["invitation"]["delivery"] == "failed"
+    assert corrected.json()["invitation"]["can_resend"] is True
+
+    resent = client.post(f"{base}/users/{member_id}/invitation/resend", headers=headers)
+    assert resent.status_code == 200, resent.json()
+    assert smtp_outbox[-1][0] == ["fixed@example.com"]
+    new_token = _invitation_token(smtp_outbox[-1])
+    persisted = db_session.get(UiUserInvitation, member_id, populate_existing=True)
+    assert persisted.email == "fixed@example.com" and persisted.token_digest is not None
+
+    # The retired address link stops working; the corrected one activates.
+    clear_ui_client(client)
+    stale = _accept_invitation(client, old_token)
+    assert stale.status_code == 404 and stale.json()["detail"]["code"] == "invitation_unavailable"
+    assert _accept_invitation(client, new_token).status_code == 204
+
+    # Once the identity is established, only the display name stays editable.
+    headers = _session(client, db_session, delegate)
+    renamed_again = client.put(f"{base}/users/{member_id}", headers=headers, json={"full_name": "Established Member"})
+    assert renamed_again.status_code == 200 and renamed_again.json()["name"] == "Established Member"
+    locked = client.put(f"{base}/users/{member_id}", headers=headers, json={"email": "again@example.com"})
+    assert locked.status_code == 409
+    cleared = client.put(f"{base}/users/{member_id}", headers=headers, json={"full_name": None})
+    assert cleared.status_code == 200 and cleared.json()["name"] == "fixed@example.com"
+
+
+def test_delegated_member_reenable_requires_a_delegated_disable(client, db_session, orgs, monkeypatch):
+    a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user, delegate, provider, member = orgs[:11]
+    legacy = User(email="legacy@example.test", role="ui_user", organization_id=a.id, is_active=False)
+    db_session.add(legacy)
+    db_session.commit()
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    rows = {row["email"]: row for row in client.get(f"{base}/users", headers=headers).json()["items"]}
+    # A deactivation reason that delegation never established stays with the provider.
+    assert rows["legacy@example.test"]["can_enable"] is False
+    assert rows["legacy@example.test"]["can_update"] is True
+    assert client.post(f"{base}/users/{legacy.id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+
+    monkeypatch.delitem(app.dependency_overrides, get_current_ui_admin)
+    provider_headers = _session(client, db_session, provider)
+    assert client.patch(f"/api/admin/users/{member.id}", headers=provider_headers, json={"is_active": False}).status_code == 200
+    headers = _session(client, db_session, delegate)
+    rows = {row["email"]: row for row in client.get(f"{base}/users", headers=headers).json()["items"]}
+    assert rows["member@example.test"]["can_enable"] is False
+    assert client.post(f"{base}/users/{member.id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
+    assert client.post(f"{base}/users/{member.id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+
+    created = client.post(f"{base}/users", headers=headers, json={
+        "email": "joiner@example.com", "full_name": "Joiner", "password": INVITATION_PASSWORD,
+    })
+    assert created.status_code == 201, created.json()
+    joiner_id = created.json()["id"]
+    disabled = client.post(f"{base}/users/{joiner_id}/disable", headers=headers, json={"confirmed": True})
+    assert disabled.status_code == 200 and disabled.json()["can_enable"] is True
+    enabled = client.post(f"{base}/users/{joiner_id}/enable", headers=headers, json={"confirmed": True})
+    assert enabled.status_code == 200 and enabled.json()["is_active"] is True and enabled.json()["can_enable"] is False
+    assert client.post(f"{base}/users/{joiner_id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+
+    assert client.post(f"{base}/users/{joiner_id}/disable", headers=headers, json={"confirmed": True}).status_code == 200
+    # A provider touch after the delegated disable refreshes the trail and re-locks the member.
+    provider_headers = _session(client, db_session, provider)
+    assert client.patch(
+        f"/api/admin/users/{joiner_id}", headers=provider_headers, json={"full_name": "Renamed by provider"},
+    ).status_code == 200
+    headers = _session(client, db_session, delegate)
+    assert client.post(f"{base}/users/{joiner_id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+    # A repeat disable must not create new provenance for an already-inactive member.
+    assert client.post(f"{base}/users/{joiner_id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
+    assert client.post(f"{base}/users/{joiner_id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+
+
+def test_concurrent_delegated_disables_create_one_version_bound_audit(db_session, orgs):
+    a, _, _, _, _, _, _, _, delegate, _, member, *_ = orgs
+    member.hashed_password = "local-credential"
+    db_session.commit()
+    organization_id, actor_id, user_id = a.id, delegate.id, member.id
+    bind = db_session.get_bind()
+    start = Barrier(2, timeout=10)
+
+    def disable():
+        with Session(bind=bind, autoflush=False) as db:
+            start.wait()
+            try:
+                return OrganizationDelegationService(db, actor_id).set_member_active(
+                    organization_id, user_id, active=False,
+                )
+            except ResourceConflictError:
+                return None
+
+    db_session.rollback()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: disable(), range(2)))
+    assert [row.can_enable for row in results if row is not None] == [True]
+    audit = db_session.scalars(select(AuditLog).where(AuditLog.action == "organization_member_disable")).one()
+    user = db_session.get(User, user_id, populate_existing=True)
+    assert audit.audit_metadata["auth_version"] == user.auth_version
+    assert audit.organization_id == organization_id
+
+    # The audit remains the latest but a later credential invalidation supersedes its proof.
+    AuthSessionService(db_session).revoke_all_for_user(user, "test_credential_invalidation")
+    service = OrganizationDelegationService(db_session, actor_id)
+    assert not service.member(organization_id, user_id).can_enable
+    with pytest.raises(ResourceConflictError, match="The provider manages the status"):
+        service.set_member_active(organization_id, user_id, active=True)
+
+
+def test_delegated_member_status_guards(client, db_session, orgs, smtp_outbox, monkeypatch):
+    a, _b, _c, _alloc_a, _alloc_b, _account_a, _account_b, _rgw_user, delegate, provider = orgs[:10]
+    other = orgs[11]
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    invited = client.post(f"{base}/users/invitations", headers=headers, json={"email": "pending@example.com"})
+    assert invited.status_code == 201, invited.json()
+    pending_id = invited.json()["id"]
+    # Neither a pending nor a revoked invitation is a real deactivation.
+    assert client.post(f"{base}/users/{pending_id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
+    revoked = client.post(f"{base}/users/{pending_id}/invitation/revoke", headers=headers, json={"confirmed": True})
+    assert revoked.status_code == 200
+    assert client.post(f"{base}/users/{pending_id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
+    assert client.post(f"{base}/users/{pending_id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+
+    # Foreign-organization members stay invisible for identity and status writes.
+    assert client.put(f"{base}/users/{other.id}", headers=headers, json={"full_name": "Nope"}).status_code == 404
+    assert client.post(f"{base}/users/{other.id}/enable", headers=headers, json={"confirmed": True}).status_code == 404
+
+    # Organization administrators stay provider-managed, active or not.
+    admin_member = User(email="admin.member@example.test", role="ui_user", organization_id=a.id)
+    db_session.add(admin_member)
+    db_session.flush()
+    db_session.add(UserOrganizationAdminGrant(organization_id=a.id, user_id=admin_member.id))
+    db_session.commit()
+    headers = _session(client, db_session, delegate)
+    rows = {row["id"]: row for row in client.get(f"{base}/users", headers=headers).json()["items"]}
+    assert rows[admin_member.id]["can_update"] is False and rows[admin_member.id]["can_disable"] is False
+    assert client.put(f"{base}/users/{admin_member.id}", headers=headers, json={"full_name": "Nope"}).status_code == 409
+    assert client.post(f"{base}/users/{admin_member.id}/disable", headers=headers, json={"confirmed": True}).status_code == 409
+    monkeypatch.delitem(app.dependency_overrides, get_current_ui_admin)
+    provider_headers = _session(client, db_session, provider)
+    assert client.patch(f"/api/admin/users/{admin_member.id}", headers=provider_headers, json={"is_active": False}).status_code == 200
+    headers = _session(client, db_session, delegate)
+    rows = {row["id"]: row for row in client.get(f"{base}/users", headers=headers).json()["items"]}
+    assert rows[admin_member.id]["can_enable"] is False
+    assert client.post(f"{base}/users/{admin_member.id}/enable", headers=headers, json={"confirmed": True}).status_code == 409
+
+
+def test_delegated_group_grant_inventory_matches_resource_writes(client, db_session, orgs):
+    a, b, _c, alloc_a, _alloc_b, account_a, _account_b, rgw_user, delegate = orgs[:9]
+    protected_group = orgs[13]
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}"
+    created = client.post(f"{base}/groups", headers=headers, json={"name": "Storage readers"})
+    assert created.status_code == 201, created.json()
+    group_id = created.json()["id"]
+    account_path = f"{base}/allocations/{alloc_a.id}/resources/account/{account_a.id}"
+    user_path = f"{base}/allocations/{alloc_a.id}/resources/s3_user/{rgw_user.id}"
+    assert client.get(f"{base}/groups/{group_id}/grants", headers=headers).json() == []
+    assert client.put(
+        f"{account_path}/grants/group/{group_id}", headers=headers,
+        json={"manager_role": "account_administrator", "portal_role": None, "browser_mode": None},
+    ).status_code == 204
+    assert client.put(
+        f"{user_path}/grants/group/{group_id}", headers=headers,
+        json={"manager_access": True, "browser_mode": None},
+    ).status_code == 204
+    inventory = client.get(f"{base}/groups/{group_id}/grants", headers=headers).json()
+    assert {(row["resource_kind"], row["resource_id"]) for row in inventory} == {
+        ("account", account_a.id), ("s3_user", rgw_user.id),
+    }
+    by_kind = {row["resource_kind"]: row for row in inventory}
+    assert by_kind["account"]["manager_role"] == "account_administrator"
+    assert by_kind["account"]["provider_managed"] is False
+    assert by_kind["s3_user"]["manager_access"] is True
+    # The fixture's protected group exposes its browser grant as provider-managed.
+    protected_inventory = client.get(f"{base}/groups/{protected_group.id}/grants", headers=headers).json()
+    assert protected_inventory == [{
+        "resource_kind": "s3_user", "resource_id": rgw_user.id, "resource_name": rgw_user.name,
+        "manager_role": None, "manager_access": True, "portal_role": None, "browser_mode": "shared_key",
+        "provider_managed": True,
+    }]
+    assert client.put(
+        f"{user_path}/grants/group/{protected_group.id}", headers=headers,
+        json={"manager_access": False, "browser_mode": None},
+    ).status_code == 409
+    # A foreign organization cannot read the inventory of this group.
+    assert client.get(f"/api/organizations/{b.id}/groups/{group_id}/grants", headers=headers).status_code == 404

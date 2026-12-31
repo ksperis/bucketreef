@@ -63,7 +63,7 @@ function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocati
     available_bytes: String(3 * GIB),
     reconciliation_required: false,
     resources: [
-      { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: String(GIB) },
+      { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", email: null, quota_bytes: String(GIB) },
     ],
     ...overrides,
   };
@@ -184,11 +184,11 @@ describe("OrganizationDashboardPage", () => {
     inventoryMembers = [
       {
         id: 10, name: "Marie Curie", email: "marie.curie@example.com", full_name: "Marie Curie", avatar: null,
-        is_active: true, can_disable: true,
+        is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
       },
       {
         id: 11, name: "Louis Leight", email: "louis.leight@example.com", full_name: "Louis Leight", avatar: null,
-        is_active: false, can_disable: false,
+        is_active: false, can_disable: false, can_update: true, can_enable: false, can_receive_grants: false,
       },
     ];
     inventoryGroups = [
@@ -257,8 +257,8 @@ describe("OrganizationDashboardPage", () => {
     ];
     mocks.organization!.allocations = [allocation({
       resources: [
-        { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", quota_bytes: String(GIB) },
-        { kind: "s3_user", id: 2, name: "lab-user", description: null, rgw_identifier: "lab-user", rgw_tenant: "research", quota_bytes: String(GIB / 4) },
+        { kind: "account", id: 1, name: "lab-account", description: null, rgw_identifier: "lab-account", rgw_tenant: "research", email: null, quota_bytes: String(GIB) },
+        { kind: "s3_user", id: 2, name: "lab-user", description: null, rgw_identifier: "lab-user", rgw_tenant: "research", email: null, quota_bytes: String(GIB / 4) },
       ],
     })];
     renderDashboard();

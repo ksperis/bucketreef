@@ -43,23 +43,36 @@ identity, email and status. **Create member** mints a local ordinary UI user
 for the organization: the delegate chooses the email, the optional display
 name and either sets an initial password or chooses **Email invitation**. Creation
 keeps the ordinary role and does not add storage grants. Email uniqueness is
-global, so an existing platform identity is refused. Members are re-enabled
-by the provider only; the page can disable an active member, which revokes
-their sessions and workspace access. Opening a member shows their status,
-email and the workspace grants they received, directly or inherited from an
-organization group, with the Manager, Portal and Browser rights and the group
-provenance. The **Groups** page lists the organization groups with their
-members. **New group** and **Edit** open the full editor
-for the name, description and members on the existing delegated endpoints;
-membership of a group managed by the provider stays read-only, and deleting a
-group also removes its workspace grants.
+global, so an existing platform identity is refused. The member editor has four
+tabs:
+
+- **Profile** edits the display name for an ordinary local member. An established
+  sign-in address stays read-only.
+- **Security** shows account and invitation status. Disabling an active member
+  revokes their sessions and workspace access. A delegate can re-enable a local
+  member only when the latest member audit event proves that this organization
+  disabled the current version of the account. Older deactivations, provider
+  deactivations, organization administrators and federated identities stay under
+  provider control.
+- **Groups** lists the member’s organization groups and links to their editors.
+- **Resource access** shows direct and inherited Manager, Portal and Browser
+  grants. Edit a direct grant here, or follow its group link to edit an
+  inherited grant at the source. Provider-managed grants are read-only.
+
+The **Groups** page lists organization groups with their members. **New group**
+and **Edit** open the full editor for the name, description and members. The
+**Resource access** tab on a saved group edits its grants. Membership of a group
+managed by the provider stays read-only. Deleting a group also removes its
+workspace grants.
 
 For an invited member, the account stays inactive until the recipient chooses
-their password using a single-use link valid for **48 hours**. Open the member
-to check delivery, resend a fresh link, or revoke the pending invitation.
-Organization suspension blocks acceptance. Invitations use the platform's
-[SMTP relay](../operations/quota-monitoring.md#smtp-configuration); correct
-delivery failures before resending from the same member record.
+their password using a single-use link valid for **48 hours**. While the
+invitation is open, correct a mistyped email address in **Profile** to replace
+the old link and send a new one to the corrected address. In **Security**, check
+delivery, resend a fresh link, or revoke the invitation. An inactive invitee
+cannot be re-enabled manually. Organization suspension blocks acceptance.
+Invitations use the platform's [SMTP relay](../operations/quota-monitoring.md#smtp-configuration);
+after a delivery failure, retry from the same member record.
 
 The **RGW Accounts** and **RGW Users** pages list the native identities of
 the organization in a flat inventory derived from its allocations: name,
@@ -69,8 +82,9 @@ account** and **Create RGW user** open a creation dialog with the allocation,
 name, description, email contact, storage quota and object quota; creation
 reserves capacity in the allocation ledger and confirms the quota in RGW
 before publishing the local resource. Each row's **Edit** opens the full
-resource editor: identity details, storage quota changes applied as tracked
-operations within the available capacity, workspace access grants, and a
+resource editor: identity details including the stored email contact, storage
+quota changes applied as tracked operations within the available capacity,
+workspace access grants, and a
 confirmed native deletion that only succeeds while the RGW identity is
 empty. Key management stays a provider operation.
 
@@ -83,11 +97,12 @@ belongs to a storage allocation, access-key login is disabled platform-wide,
 so browser sessions become the only way to sign in, administrators included.
 
 Delegated administrators can manage in-scope groups and workspace grants,
-create local ordinary members with a password or invitation, disable existing
-ordinary members, provision native identities, change their
+create local ordinary members with a password or invitation, edit local profiles,
+disable existing ordinary members and reverse eligible delegated deactivations,
+provision native identities, change their
 finite byte quotas, and delete an allocated RGW identity once it is empty.
 They cannot change allocation capacity, select an endpoint or a tenant,
-transfer resources, re-enable members, create federated or privileged
+transfer resources, recover established accounts, create federated or privileged
 identities, modify the members of
 delegation groups, grant shared credentials, or delete RGW data.
 Reconciliation remains a provider operation. An explicit workspace grant is

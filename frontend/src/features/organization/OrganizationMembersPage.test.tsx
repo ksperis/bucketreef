@@ -15,23 +15,27 @@ const mocks = vi.hoisted(() => ({
   getDelegatedOrganization: vi.fn(),
   listDelegatedOrganizationMembers: vi.fn(),
   getDelegatedOrganizationMember: vi.fn(),
+  listOrganizationMemberGroups: vi.fn(),
   listOrganizationMemberGrants: vi.fn(),
   clientPost: vi.fn(),
+  clientPut: vi.fn(),
   cancelStepUp: false,
   stepUpAttempts: 0,
 }));
 
-vi.mock("../../api/organizations", () => ({
+vi.mock("../../api/organizations", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../api/organizations")>(),
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
   listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
   getDelegatedOrganizationMember: mocks.getDelegatedOrganizationMember,
+  listOrganizationMemberGroups: mocks.listOrganizationMemberGroups,
   listOrganizationMemberGrants: mocks.listOrganizationMemberGrants,
 }));
 
 vi.mock("../../api/client", () => ({
-  default: { post: mocks.clientPost },
+  default: { post: mocks.clientPost, put: mocks.clientPut },
   isApiError: (error: unknown) => Boolean((error as { response?: { status?: number } })?.response),
 }));
 
@@ -53,7 +57,7 @@ vi.mock("../../auth/useRecentWebAuthnStepUp", () => ({
 function member(overrides: Partial<OrganizationMember> = {}): OrganizationMember {
   return {
     id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
-    is_active: true, can_disable: true, ...overrides,
+    is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true, ...overrides,
   };
 }
 
@@ -68,6 +72,11 @@ const inheritedGrant: OrganizationMemberGrant = {
   manager_role: null, manager_access: false, portal_role: "portal_manager",
   browser_mode: "shared_key", provider_managed: true, granted_via: "group",
   group_id: 9, group_name: "Lab group",
+};
+
+const pendingInvitation: NonNullable<OrganizationMember["invitation"]> = {
+  state: "pending", delivery: "sent", issued_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-03T10:00:00Z",
+  accepted_at: null, revoked_at: null, can_resend: true, can_revoke: true,
 };
 
 function summary(id: number, name: string): OrganizationSummary {
@@ -154,6 +163,7 @@ describe("OrganizationMembersPage", () => {
     mocks.listDelegatedOrganizationMembers.mockImplementation((_id: number, params?: Record<string, unknown>) =>
       Promise.resolve(membersResponse(params)));
     mocks.getDelegatedOrganizationMember.mockImplementation((_id: number, userId: number) => memberResponse(userId));
+    mocks.listOrganizationMemberGroups.mockImplementation(() => Promise.resolve([{ id: 9, name: "Lab group" }]));
     mocks.listOrganizationMemberGrants.mockImplementation(() => Promise.resolve([directGrant, inheritedGrant]));
     mocks.clientPost.mockImplementation(() => Promise.resolve({ data: member({ id: 8 }) }));
   });
@@ -316,7 +326,9 @@ describe("OrganizationMembersPage", () => {
     const user = await openDetail();
 
     expect(await screen.findByRole("heading", { name: "Lab member" })).toBeVisible();
-    expect(screen.getByText("lab.member@example.com")).toBeVisible();
+    expect(screen.getByLabelText("Email")).toHaveValue("lab.member@example.com");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
+    await user.click(screen.getByRole("tab", { name: "Resource access" }));
     expect(screen.getByText("Received grants")).toBeVisible();
     expect(await screen.findByText(/Lab account/)).toBeVisible();
     expect(screen.getByText(/Account administrator/)).toBeVisible();
@@ -325,7 +337,9 @@ describe("OrganizationMembersPage", () => {
     expect(screen.getByText(/RGW user/)).toBeVisible();
     expect(screen.getByText(/Portal manager/)).toBeVisible();
     expect(screen.getByText(/Shared key access/)).toBeVisible();
-    expect(screen.getByText(/Via Lab group/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Via Lab group" })).toHaveAttribute(
+      "href", "/organization/1/groups?group=9&tab=access",
+    );
     expect(screen.getByText(/The provider manages this workspace grant\./)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -345,6 +359,7 @@ describe("OrganizationMembersPage", () => {
     // A mutation refetches the inventory; the row is no longer in the window.
     inventoryMembers = [];
     singleMember = member();
+    await user.click(screen.getByRole("tab", { name: "Security" }));
     await user.click(screen.getByRole("button", { name: "Disable" }));
     const dialog = await screen.findByRole("dialog", { name: "Disable member" });
     await user.click(within(dialog).getByRole("button", { name: "Disable" }));
@@ -362,6 +377,7 @@ describe("OrganizationMembersPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Lab member" })).toBeVisible();
     inventoryMembers = [];
+    await user.click(screen.getByRole("tab", { name: "Security" }));
     await user.click(screen.getByRole("button", { name: "Disable" }));
     const dialog = await screen.findByRole("dialog", { name: "Disable member" });
     await user.click(within(dialog).getByRole("button", { name: "Disable" }));
@@ -380,7 +396,8 @@ describe("OrganizationMembersPage", () => {
     renderMembers();
     const user = await openDetail();
 
-    expect(await screen.findByText("The provider re-enables inactive members.")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Security" }));
+    expect(await screen.findByText("Only the provider can re-enable this member.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Back" }));
   });
@@ -388,7 +405,8 @@ describe("OrganizationMembersPage", () => {
   it("shows the empty grants state without any received grant", async () => {
     mocks.listOrganizationMemberGrants.mockImplementation(() => Promise.resolve([]));
     renderMembers();
-    await openDetail();
+    const user = await openDetail();
+    await user.click(screen.getByRole("tab", { name: "Resource access" }));
 
     expect(await screen.findByText("No workspace grants")).toBeVisible();
   });
@@ -399,7 +417,8 @@ describe("OrganizationMembersPage", () => {
       failGrants ? Promise.reject(new Error("offline")) : Promise.resolve([directGrant])
     ));
     renderMembers();
-    await openDetail();
+    const user = await openDetail();
+    await user.click(screen.getByRole("tab", { name: "Resource access" }));
 
     expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
     failGrants = false;
@@ -424,6 +443,7 @@ describe("OrganizationMembersPage", () => {
     renderMembers();
     const user = await openDetail();
 
+    await user.click(screen.getByRole("tab", { name: "Security" }));
     await user.click(await screen.findByRole("button", { name: "Disable" }));
     const dialog = await screen.findByRole("dialog", { name: "Disable member" });
     await user.click(within(dialog).getByRole("button", { name: "Disable" }));
@@ -431,5 +451,49 @@ describe("OrganizationMembersPage", () => {
     await waitFor(() => {
       expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/users/7/disable", { confirmed: true });
     });
+  });
+
+  it("corrects an invited email and shows the delivery result under Security", async () => {
+    inventoryMembers = [member({
+      is_active: false, can_disable: false, can_receive_grants: false, invitation: pendingInvitation,
+    })];
+    mocks.clientPut.mockImplementationOnce(async () => {
+      inventoryMembers = [{ ...inventoryMembers[0], email: "fixed@example.com",
+        invitation: { ...pendingInvitation, delivery: "failed" } }];
+      return { data: inventoryMembers[0] };
+    });
+    renderMembers();
+    const user = await openDetail();
+    const email = screen.getByLabelText("Email");
+    await user.clear(email);
+    await user.type(email, "fixed@example.com");
+    await user.click(screen.getByRole("button", { name: "Save and resend invitation" }));
+
+    expect(await screen.findByRole("button", { name: "Resend invitation" })).toBeEnabled();
+    expect(screen.getByText(/invitation email could not be sent/)).toBeVisible();
+    expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/users/7", { email: "fixed@example.com" });
+  });
+
+  it("confirms reactivation only when the server reports eligibility", async () => {
+    inventoryMembers = [member({ is_active: false, can_disable: false, can_enable: true, can_receive_grants: false })];
+    mocks.clientPost.mockImplementationOnce(async () => {
+      inventoryMembers = [member()];
+      return { data: inventoryMembers[0] };
+    });
+    renderMembers();
+    const user = await openDetail();
+    await user.click(screen.getByRole("tab", { name: "Security" }));
+    await user.click(screen.getByRole("button", { name: "Re-enable" }));
+    const dialog = screen.getByRole("dialog", { name: "Re-enable member" });
+    await user.click(within(dialog).getByRole("button", { name: "Re-enable" }));
+    expect(mocks.clientPost).toHaveBeenCalledWith("/organizations/1/users/7/enable", { confirmed: true });
+    expect(await screen.findByText("Active")).toBeVisible();
+  });
+
+  it("links member group memberships to their editor", async () => {
+    renderMembers();
+    const user = await openDetail();
+    await user.click(screen.getByRole("tab", { name: "Groups" }));
+    expect(await screen.findByRole("link", { name: "Lab group" })).toHaveAttribute("href", "/organization/1/groups?group=9");
   });
 });

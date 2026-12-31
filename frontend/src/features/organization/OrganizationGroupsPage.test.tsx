@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
-  DelegatedOrganization, OrganizationGroup, OrganizationMember, OrganizationSummary,
+  DelegatedOrganization, OrganizationGroup, OrganizationMember, OrganizationResourceGrant, OrganizationSummary,
 } from "../../api/organizations";
 import { LanguageProvider } from "../../components/language";
 import OrganizationGroupsPage from "./OrganizationGroupsPage";
@@ -15,17 +15,22 @@ const mocks = vi.hoisted(() => ({
   getDelegatedOrganization: vi.fn(),
   listDelegatedOrganizationGroups: vi.fn(),
   listDelegatedOrganizationMembers: vi.fn(),
+  getDelegatedOrganizationGroup: vi.fn(),
+  listOrganizationGroupGrants: vi.fn(),
   clientPost: vi.fn(),
   clientPut: vi.fn(),
   clientDelete: vi.fn(),
 }));
 
-vi.mock("../../api/organizations", () => ({
+vi.mock("../../api/organizations", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../api/organizations")>(),
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
   organizationPath: (id: number) => `/organizations/${id}`,
   listDelegatedOrganizationGroups: mocks.listDelegatedOrganizationGroups,
   listDelegatedOrganizationMembers: mocks.listDelegatedOrganizationMembers,
+  getDelegatedOrganizationGroup: mocks.getDelegatedOrganizationGroup,
+  listOrganizationGroupGrants: mocks.listOrganizationGroupGrants,
 }));
 
 vi.mock("../../api/client", () => ({
@@ -53,7 +58,12 @@ const providerGroup: OrganizationGroup = {
 
 const labMember: OrganizationMember = {
   id: 7, name: "Lab member", email: "lab.member@example.com", full_name: "Lab member", avatar: null,
-  is_active: true, can_disable: true,
+  is_active: true, can_disable: true, can_update: true, can_enable: false, can_receive_grants: true,
+};
+
+const providerGrant: OrganizationResourceGrant = {
+  resource_kind: "s3_user", resource_id: 3, resource_name: "Lab RGW user",
+  manager_role: null, manager_access: true, portal_role: null, browser_mode: "shared_key", provider_managed: true,
 };
 
 function summary(id: number, name: string): OrganizationSummary {
@@ -70,10 +80,10 @@ function page<T>(rows: T[], params?: Record<string, unknown>) {
   return { items: rows.slice(start, start + size), total: rows.length, page: Number(params?.page ?? 1), page_size: size, has_next: false };
 }
 
-function renderGroups() {
+function renderGroups(path = "/organization/1/groups") {
   return render(
     <LanguageProvider>
-      <MemoryRouter initialEntries={["/organization/1/groups"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/organization/:organizationId/groups" element={(
             <OrganizationWorkspaceProvider>
@@ -125,6 +135,8 @@ describe("OrganizationGroupsPage", () => {
     mocks.clientPost.mockImplementation(() => Promise.resolve({ data: {} }));
     mocks.clientPut.mockImplementation(() => Promise.resolve({ data: {} }));
     mocks.clientDelete.mockImplementation(() => Promise.resolve({ data: {} }));
+    mocks.getDelegatedOrganizationGroup.mockResolvedValue(providerGroup);
+    mocks.listOrganizationGroupGrants.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -236,6 +248,41 @@ describe("OrganizationGroupsPage", () => {
 
     await waitFor(() => {
       expect(mocks.clientDelete).toHaveBeenCalledWith("/organizations/1/groups/9", { data: { confirmed: true } });
+    });
+  });
+
+  it("opens a linked group’s grants and keeps protected rights read-only", async () => {
+    mocks.listOrganizationGroupGrants.mockResolvedValue([providerGrant]);
+    renderGroups("/organization/1/groups?group=10&tab=access");
+
+    expect(await screen.findByText("Lab RGW user")).toBeVisible();
+    expect(screen.getByText(/The provider manages this workspace grant/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Edit grant/ })).not.toBeInTheDocument();
+    expect(mocks.getDelegatedOrganizationGroup).toHaveBeenCalledWith(1, 10, expect.any(AbortSignal));
+    expect(mocks.listOrganizationGroupGrants).toHaveBeenCalledWith(1, 10, expect.any(AbortSignal));
+  });
+
+  it("writes a group grant through the same allocated resource endpoint as the resource editor", async () => {
+    const organization = mocks.organization!;
+    organization.allocations = [{
+      id: 8, storage_endpoint_id: 2, storage_endpoint_name: "Ceph", capacity_bytes: "10",
+      scope_kind: "zone", scope_key: "z", assigned_bytes: "0", reserved_bytes: "0", available_bytes: "10",
+      reconciliation_required: false, resources: [{
+        kind: "s3_user", id: 3, name: "Lab RGW user", description: null, email: null,
+        rgw_identifier: "lab", rgw_tenant: "", quota_bytes: "0",
+      }],
+    }];
+    renderGroups();
+    const user = userEvent.setup();
+    await screen.findByText("Lab group");
+    await user.click(within(row("Lab group")).getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("tab", { name: "Resource access" }));
+    await user.selectOptions(await screen.findByLabelText("Add workspace grant"), "s3_user:3");
+    await user.click(screen.getByRole("checkbox", { name: "Manager" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(mocks.clientPut).toHaveBeenCalledWith("/organizations/1/allocations/8/resources/s3_user/3/grants/group/9", {
+      manager_access: true, browser_mode: null,
     });
   });
 });

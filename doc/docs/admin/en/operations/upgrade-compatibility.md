@@ -202,6 +202,15 @@ Downgrading drops invitation records and invalidates outstanding links.
 Accounts created by invitation remain in the database with their current
 activation state. Review outstanding accounts before a downgrade.
 
+## Delegated Organization editors
+
+Deploy the matching frontend and backend together. The Organization member API
+now exposes edit and reactivation capabilities, and the member and group editors
+can manage workspace grants through the existing allocated-resource API. There
+is no schema migration for this change. Members disabled before this release
+stay under provider control because their audit entries do not prove a delegated
+transition for the current account version. See [Organizations](../platform/organizations.md#delegated-administration).
+
 ## Allocation operation origin
 
 Apply `0303_allocation_operation_origin` with the matching backend. The migration

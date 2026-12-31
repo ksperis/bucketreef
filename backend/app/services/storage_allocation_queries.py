@@ -18,6 +18,7 @@ def allocation_resource_summary(resource: S3Account | S3User) -> OrganizationRes
         kind="account" if is_account else "s3_user", id=resource.id, name=resource.name,
         description=resource.description, rgw_tenant=resource.rgw_tenant, quota_bytes=resource.allocated_quota_bytes,
         rgw_identifier=resource.rgw_account_id if is_account else resource.rgw_user_uid,
+        email=resource.email,
     )
 
 
@@ -41,7 +42,7 @@ def list_allocation_summaries(
             lazyload("*"),
             load_only(
                 model.storage_allocation_id, model.name, model.description,
-                model.rgw_tenant, model.allocated_quota_bytes, identifier,
+                model.rgw_tenant, model.allocated_quota_bytes, identifier, model.email,
             ),
         ).where(model.storage_allocation_id.in_(allocation_ids)).order_by(model.name, model.id))
         for resource in rows:

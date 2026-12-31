@@ -64,11 +64,11 @@ vi.mock("../../components/GeneralSettingsContext", () => ({
 const GIB = 1024 * 1024 * 1024;
 
 function accountResource(id: number, name: string, quota: number): OrganizationResource {
-  return { kind: "account", id, name, description: null, rgw_identifier: `RGW${id}`, rgw_tenant: "", quota_bytes: String(quota) };
+  return { kind: "account", id, name, description: null, rgw_identifier: `RGW${id}`, rgw_tenant: "", email: null, quota_bytes: String(quota) };
 }
 
 function s3UserResource(id: number, name: string, quota: number): OrganizationResource {
-  return { kind: "s3_user", id, name, description: null, rgw_identifier: `UID${id}`, rgw_tenant: "", quota_bytes: String(quota) };
+  return { kind: "s3_user", id, name, description: null, rgw_identifier: `UID${id}`, rgw_tenant: "", email: null, quota_bytes: String(quota) };
 }
 
 function allocation(id: number, endpoint: string, resources: OrganizationResource[], overrides: Partial<StorageAllocation> = {}): StorageAllocation {

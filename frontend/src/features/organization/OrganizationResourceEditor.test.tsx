@@ -26,7 +26,8 @@ vi.mock("../../api/client", () => ({
   isApiError: () => false,
 }));
 
-vi.mock("../../api/organizations", () => ({
+vi.mock("../../api/organizations", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../api/organizations")>(),
   organizationPath: (id: number) => `/organizations/${id}`,
   listDelegatedOrganizations: mocks.listDelegatedOrganizations,
   getDelegatedOrganization: mocks.getDelegatedOrganization,
@@ -56,7 +57,7 @@ const RESOURCE_PATH = "/organizations/1/allocations/5/resources/account/3";
 
 const resource: OrganizationResource = {
   kind: "account", id: 3, name: "Lab account", description: null,
-  rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: String(2 * GIB),
+  rgw_identifier: "RGW3", rgw_tenant: "", email: "contact@example.com", quota_bytes: String(2 * GIB),
 };
 
 const allocation: StorageAllocation = {
@@ -68,7 +69,7 @@ const allocation: StorageAllocation = {
 
 const labUser: OrganizationMember = {
   id: 9, name: "Lab user", email: "lab.user@example.com", full_name: "Lab user", avatar: null,
-  is_active: true, can_disable: false,
+  is_active: true, can_disable: false, can_update: false, can_enable: false, can_receive_grants: true,
 };
 
 const organization: DelegatedOrganization = {
@@ -161,6 +162,7 @@ describe("OrganizationResourceEditor", () => {
     renderEditor();
 
     const details = section("Account details");
+    expect(within(details).getByText("contact@example.com")).toBeVisible();
     await user.clear(within(details).getByLabelText("Name"));
     await user.type(within(details).getByLabelText("Name"), "Renamed account");
     await user.type(within(details).getByLabelText("Description"), "Renamed description");

@@ -6,15 +6,13 @@ import type {
   OrganizationResource, PrincipalKind, StorageAllocation,
 } from "../../api/organizations";
 import {
-  listDelegatedOrganizationGroups, listDelegatedOrganizationMembers, organizationPath,
+  listDelegatedOrganizationGroups, listDelegatedOrganizationMembers, organizationPath, setOrganizationResourceGrant,
 } from "../../api/organizations";
-import { useGeneralSettings } from "../../components/GeneralSettingsContext";
 import PaginationControls from "../../components/PaginationControls";
 import ToolbarSearchInput from "../../components/ToolbarSearchInput";
-import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
+import WorkflowPage, { WorkflowMetadata, WorkflowSection } from "../../components/WorkflowPage";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import UiButton from "../../components/ui/UiButton";
-import UiCheckboxField from "../../components/ui/UiCheckboxField";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
@@ -26,6 +24,7 @@ import { useAdminI18n } from "../admin/adminI18n";
 import { OrganizationQuotaInput, canSetAllocationQuota, type OrganizationAction } from "../admin/OrganizationFields";
 import useAllocationRequests, { allocationOperationPending } from "../shared/useAllocationRequests";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
+import OrganizationGrantFields from "./OrganizationGrantFields";
 
 type Props = {
   path: string;
@@ -104,6 +103,7 @@ export default function OrganizationResourceEditor({
         {dialogError && <UiInlineMessage tone="error">{dialogError}</UiInlineMessage>}
         <WorkflowSection title={text(resource.kind === "account" ? "Account details" : "User details")}
           description={<code className="break-all font-mono text-xs">{resource.rgw_identifier}</code>}>
+          <WorkflowMetadata items={[{ label: text("Email contact"), value: resource.email || text("None") }]} />
           <form className="space-y-3" onSubmit={(event) => {
             event.preventDefault();
             void runInWorkflow(async () => {
@@ -185,7 +185,6 @@ function GrantEditor({ account, path, organizationId, grants, onSaved, busy, per
   perform: OrganizationAction;
 }) {
   const { text } = useAdminI18n();
-  const { generalSettings } = useGeneralSettings();
   const [kind, setKind] = useState<PrincipalKind>("user");
   const [id, setId] = useState<number | null>(null);
   const [selectedUser, setSelectedUser] = useState<OrganizationMember | null>(null);
@@ -245,72 +244,14 @@ function GrantEditor({ account, path, organizationId, grants, onSaved, busy, per
         />
       </fieldset>
       {existing?.provider_managed && <p>{text("The provider manages this workspace grant.")}</p>}
-      {id !== null && !existing?.provider_managed && <GrantFields
+      {id !== null && !existing?.provider_managed && <OrganizationGrantFields
         key={`${kind}:${id}:${JSON.stringify(existing ?? null)}`}
-        account={account} existing={existing} disabled={busy}
-        allowGrant={kind === "user" ? selectedUser?.is_active !== false : true}
-        managerEnabled={generalSettings.manager_enabled} portalEnabled={generalSettings.portal_enabled}
-        browserEnabled={generalSettings.browser_enabled && generalSettings.browser_root_enabled}
-        portalBrowserEnabled={generalSettings.browser_portal_enabled}
+        kind={account ? "account" : "s3_user"} existing={existing} disabled={busy}
+        allowGrant={kind === "group" || selectedUser?.can_receive_grants === true}
         save={(payload) => void perform(async () => {
-          await client.put(`${path}/grants/${kind}/${id}`, payload);
+          await setOrganizationResourceGrant(path, kind, id, payload);
           await onSaved();
         })} />}
     </div>
-  );
-}
-
-function GrantFields({ account, existing, disabled, allowGrant, managerEnabled, portalEnabled, browserEnabled,
-  portalBrowserEnabled, save }: {
-  account: boolean;
-  existing?: DelegatedWorkspaceGrant;
-  disabled: boolean;
-  allowGrant: boolean;
-  managerEnabled: boolean;
-  portalEnabled: boolean;
-  browserEnabled: boolean;
-  portalBrowserEnabled: boolean;
-  save: (payload: Record<string, unknown>) => void;
-}) {
-  const { text } = useAdminI18n();
-  const [manager, setManager] = useState(Boolean(existing?.manager_access || existing?.manager_role));
-  const [portal, setPortal] = useState(existing?.portal_role ?? "");
-  const [browser, setBrowser] = useState(existing?.browser_mode ?? "");
-  const accountPayload = {
-    manager_role: manager ? "account_administrator" : null,
-    portal_role: portal || null,
-    browser_mode: browser || null,
-  };
-  return (
-    <form className="space-y-3" onSubmit={(event) => {
-      event.preventDefault();
-      save(account ? accountPayload : { manager_access: manager, browser_mode: browser || null });
-    }}>
-      {allowGrant && <fieldset disabled={disabled} className="space-y-3">
-        {(managerEnabled || manager) && <UiCheckboxField checked={manager}
-          onChange={(event) => setManager(event.target.checked)}>{text("Manager")}</UiCheckboxField>}
-        {account && (portalEnabled || portal) && <UiSelect label={text("Portal role")} value={portal}
-          onChange={(event) => setPortal(event.target.value as typeof portal)}>
-          <option value="">{text("None")}</option>
-          <option value="portal_user">{text("Portal user")}</option>
-          <option value="portal_manager">{text("Portal manager")}</option>
-        </UiSelect>}
-        {(browserEnabled || browser) && <UiSelect label={text("Browser mode")} value={browser}
-          onChange={(event) => setBrowser(event.target.value as typeof browser)}>
-          <option value="">{text("None")}</option>
-          {account
-            ? <>
-              {(portalEnabled && portalBrowserEnabled || browser === "portal") &&
-                <option value="portal">{text("Portal")}</option>}
-              <option value="personal_iam">{text("Personal IAM")}</option>
-            </>
-            : <option value="personal_key">{text("Personal key")}</option>}
-        </UiSelect>}
-        <UiButton type="submit" disabled={disabled}>{text("Save")}</UiButton>
-      </fieldset>}
-      {existing && <UiButton variant="secondary" disabled={disabled} onClick={() => save(account
-        ? { manager_role: null, portal_role: null, browser_mode: null }
-        : { manager_access: false, browser_mode: null })}>{text("Remove grant")}</UiButton>}
-    </form>
   );
 }

@@ -138,6 +138,12 @@ export function organizationPagePath(organizationId: number, page: OrganizationP
   return segment ? `/organization/${organizationId}/${segment}` : `/organization/${organizationId}`;
 }
 
+export function organizationGroupEditorPath(organizationId: number, groupId: number, access = false): string {
+  const query = new URLSearchParams({ group: String(groupId) });
+  if (access) query.set("tab", "access");
+  return `${organizationPagePath(organizationId, "groups")}?${query}`;
+}
+
 export function organizationPageContract(
   organizationId: number,
   page: OrganizationPageId,

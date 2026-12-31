@@ -3,11 +3,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import client, { isApiError } from "../../api/client";
 import {
   getDelegatedOrganizationMember, inviteOrganizationMember, listDelegatedOrganizationMembers,
-  listOrganizationMemberGrants, organizationPath,
-  type DelegatedOrganization, type OrganizationMember, type OrganizationMemberGrant,
+  organizationPath, setOrganizationMemberActive,
+  type DelegatedOrganization, type OrganizationMember,
 } from "../../api/organizations";
-import { changeUserInvitation, type InvitationAction } from "../../api/userInvitations";
-import type { UiLanguage } from "../../components/language";
 import AdminPrincipalIdentity from "../admin/AdminPrincipalIdentity";
 import PageHeader from "../../components/PageHeader";
 import ToolbarSearchInput from "../../components/ToolbarSearchInput";
@@ -24,17 +22,16 @@ import UiButton from "../../components/ui/UiButton";
 import UiInlineMessage from "../../components/ui/UiInlineMessage";
 import UiInput from "../../components/ui/UiInput";
 import UiSelect from "../../components/ui/UiSelect";
-import WorkflowPage, { WorkflowSection } from "../../components/WorkflowPage";
 import { useConfirmActionDialog } from "../../components/useConfirmActionDialog";
 import usePaginatedOptions, { type PaginatedOptionsQuery } from "../../hooks/usePaginatedOptions";
-import { extractApiError, extractApiErrorCode } from "../../utils/apiError";
-import { type AdminTextValues, useAdminI18n } from "../admin/adminI18n";
-import { BROWSER_ACCESS_LABELS } from "../shared/browserAccessLabels";
+import { extractApiError } from "../../utils/apiError";
+import { useAdminI18n } from "../admin/adminI18n";
 import { useSharedI18n } from "../shared/sharedI18n";
-import UserInvitationPanel, { UserInvitationBadge } from "../shared/UserInvitationPanel";
+import { UserInvitationBadge } from "../shared/UserInvitationPanel";
 import { userInvitationError } from "../shared/userInvitationError";
 import { useOrganizationPageBreadcrumbs } from "./organizationBreadcrumbs";
 import { useOrganizationInventoryRefresh, useOrganizationWorkspace } from "./OrganizationContext";
+import OrganizationMemberEditor from "./OrganizationMemberEditor";
 
 export default function OrganizationMembersPage() {
   const { organization, organizationId } = useOrganizationWorkspace();
@@ -94,10 +91,11 @@ function useSelectedMember(
 function OrganizationMembers({ organization }: { organization: DelegatedOrganization }) {
   const { text } = useAdminI18n();
   const { locale, text: sharedText } = useSharedI18n();
-  const { busy, perform, refreshDetail, revision } = useOrganizationWorkspace();
+  const { busy, perform, revision } = useOrganizationWorkspace();
   const { requestConfirmation, confirmationDialog } = useConfirmActionDialog();
   const breadcrumbs = useOrganizationPageBreadcrumbs();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [invitedId, setInvitedId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -127,7 +125,8 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
     title: text("Disable member"),
     description: text("Revoke this member’s UI sessions and workspace access."),
     confirmLabel: text("Disable"),
-    onConfirm: () => perform(() => client.post(`${base}/users/${target.id}/disable`, { confirmed: true })),
+    cancelLabel: text("Cancel"),
+    onConfirm: () => perform(() => setOrganizationMemberActive(organizationId, target.id, false)),
   });
   const openCreate = () => {
     setEmail("");
@@ -141,7 +140,7 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
     setCreating(false);
     setDialogError(null);
   };
-  const performInvitation = async (mutation: () => Promise<void>, creatingInvite: boolean, onError?: (error: string) => void) => {
+  const performInvitation = async (mutation: () => Promise<void>) => {
     if (submitting.current || busy) return;
     submitting.current = true;
     try {
@@ -149,12 +148,11 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
         try {
           await mutation();
         } catch (cause) {
-          if (extractApiErrorCode(cause) === "invitation_already_accepted") refreshDetail();
-          const message = userInvitationError(cause, sharedText, creatingInvite);
+          const message = userInvitationError(cause, sharedText, true);
           if (message) throw new Error(message);
           throw cause;
         }
-      }, onError);
+      }, setDialogError);
     } finally {
       submitting.current = false;
     }
@@ -167,9 +165,10 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
     if (sendInvitation) {
       void performInvitation(async () => {
         const invited = await inviteOrganizationMember(organizationId, { ...identity, language: locale });
+        setInvitedId(invited.id);
         setSelectedId(invited.id);
         closeCreate();
-      }, true, setDialogError);
+      });
       return;
     }
     void perform(async () => {
@@ -191,38 +190,12 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
         </div>
       );
     }
-    return (
-      <WorkflowPage title={member.name}
-        breadcrumbs={breadcrumbs("members", { label: member.name })}
-        backLabel={text("Back")} backDisabled={busy} onBack={() => setSelectedId(null)}>
-        <div className="space-y-4">
-          <WorkflowSection title={text("Member")}>
-            <p>{text(member.is_active ? "Active" : "Inactive")}</p>
-            <p className={uiMutedTextClass}>{member.email}</p>
-            {!member.is_active && !member.invitation?.can_revoke && (
-              <p className={uiMutedTextClass}>{text("The provider re-enables inactive members.")}</p>
-            )}
-            {member.can_disable && <UiButton variant="danger" disabled={busy} onClick={() => disable(member)}>
-              {text("Disable")}
-            </UiButton>}
-          </WorkflowSection>
-          {member.invitation && (
-            <UserInvitationPanel
-              key={member.id}
-              invitation={member.invitation}
-              busy={busy}
-              onChange={(action: InvitationAction) => performInvitation(async () => {
-                await changeUserInvitation(`${base}/users`, member.id, action);
-              }, false)}
-            />
-          )}
-          <WorkflowSection title={text("Received grants")}>
-            <MemberGrants organizationId={organizationId} member={member} />
-          </WorkflowSection>
-        </div>
-        {confirmationDialog}
-      </WorkflowPage>
-    );
+    return <OrganizationMemberEditor key={member.id} organization={organization} current={member}
+      initialTab={member.id === invitedId ? "security" : "profile"}
+      onBack={() => {
+        setSelectedId(null);
+        setInvitedId(null);
+      }} />;
   }
 
   const columns: Array<DataTableColumn<OrganizationMember>> = [
@@ -246,9 +219,12 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
     {
       id: "status",
       label: text("Status"),
-      render: (user) => user.invitation
-        ? <UserInvitationBadge invitation={user.invitation} />
-        : text(user.is_active ? "Active" : "Inactive"),
+      render: (user) => (
+        <span className="flex flex-wrap items-center gap-2">
+          {text(user.is_active ? "Active" : "Inactive")}
+          {user.invitation && <UserInvitationBadge invitation={user.invitation} />}
+        </span>
+      ),
     },
     {
       id: "actions",
@@ -352,61 +328,4 @@ function OrganizationMembers({ organization }: { organization: DelegatedOrganiza
       {confirmationDialog}
     </div>
   );
-}
-
-function MemberGrants({ organizationId, member }: { organizationId: number; member: OrganizationMember }) {
-  const { locale, text } = useAdminI18n();
-  const [grants, setGrants] = useState<OrganizationMemberGrant[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const abort = new AbortController();
-    void listOrganizationMemberGrants(organizationId, member.id, abort.signal).then((rows) => {
-      if (!abort.signal.aborted) {
-        setGrants(rows);
-        setError(null);
-      }
-    }).catch((cause) => {
-      if (!abort.signal.aborted) setError(extractApiError(cause, text("Could not load workspace grants.")));
-    });
-    return () => abort.abort();
-  }, [organizationId, member.id, retry, text]);
-  if (error) return <UiInlineMessage tone="error">{error}{" "}
-    <UiButton variant="secondary" onClick={() => {
-      setError(null);
-      setRetry((value) => value + 1);
-    }}>{text("Retry")}</UiButton>
-  </UiInlineMessage>;
-  if (grants === null) return <p role="status">{text("Loading…")}</p>;
-  if (!grants.length) return <p>{text("No workspace grants")}</p>;
-  return (
-    <ul className="space-y-2">
-      {grants.map((grant) => <li
-        key={`${grant.resource_kind}:${grant.resource_id}:${grant.granted_via}:${grant.group_id ?? 0}`}
-      >
-        <strong>{grant.resource_name}</strong>
-        {` · ${text(grant.resource_kind === "account" ? "Account" : "RGW user")}`}
-        <span className={uiMutedTextClass}>
-          {` · ${grantLabels(grant, text, locale).join(" · ")}`}
-          {` · ${grant.granted_via === "group"
-            ? text("Via {group}", { group: grant.group_name ?? "" })
-            : text("Direct")}`}
-          {grant.provider_managed && ` · ${text("The provider manages this workspace grant.")}`}
-        </span>
-      </li>)}
-    </ul>
-  );
-}
-
-function grantLabels(
-  grant: OrganizationMemberGrant,
-  text: (message: string, values?: AdminTextValues) => string,
-  locale: UiLanguage,
-): string[] {
-  const labels: string[] = [];
-  if (grant.manager_role === "account_administrator") labels.push(text("Account administrator"));
-  else if (grant.manager_access) labels.push(text("Manager"));
-  if (grant.portal_role) labels.push(text(grant.portal_role === "portal_manager" ? "Portal manager" : "Portal user"));
-  if (grant.browser_mode) labels.push(BROWSER_ACCESS_LABELS[grant.browser_mode][locale]);
-  return labels;
 }

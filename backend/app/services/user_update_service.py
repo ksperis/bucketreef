@@ -45,13 +45,14 @@ class UserUpdateService:
         self.query = UserQueryService(db)
         self.associations = UserAssociationsService(db)
 
-    def _apply_identity_updates(
+    def stage_identity_updates(
         self,
         user: User,
         payload: UserUpdate,
         *,
         password_hash: str | None = None,
     ) -> bool:
+        """Apply identity fields and report whether credentials must be invalidated."""
         security_changed = False
         if payload.email:
             # Compare and store the canonical address so an email differing
@@ -107,7 +108,7 @@ class UserUpdateService:
         before = capture_personal_keys(self.db, owner_ids=[user.id]) if (
             payload.model_fields_set & {"account_links", "s3_user_links", "group_ids", "role"}
         ) else set()
-        security_changed = self._apply_identity_updates(
+        security_changed = self.stage_identity_updates(
             user,
             payload,
             password_hash=password_hash,
@@ -165,6 +166,7 @@ class UserUpdateService:
         def update_once(write_db: Session) -> tuple[int, bool, list[int]]:
             write_service = UserUpdateService(write_db)
             current = write_service.query.require_by_id(user_id)
+            write_db.refresh(current, with_for_update={"of": User})
             security_changed, retire = write_service._apply_update_mutations(
                 current,
                 payload,
@@ -182,12 +184,18 @@ class UserUpdateService:
         return user, security_changed, retire
 
     def update_user(
-        self, user_id: int, payload: UserUpdate, *, authorize: Callable[[User], None] | None = None,
+        self, user_id: int, payload: UserUpdate, *,
+        authorize: Callable[[User], None] | None = None,
+        stage_related_changes: Callable[[User], None] | None = None,
     ) -> User:
         user = self.query.require_by_id(user_id)
-        if authorize is not None:
+        locked_write = authorize is not None or stage_related_changes is not None or payload.is_active is not None
+        if locked_write:
             acquire_portal_role_write_transaction(self.db)
+        if authorize is not None:
             authorize(user)
+        elif locked_write:
+            self.db.refresh(user, with_for_update={"of": User})
         was_active = user.is_active
         affected_portal_account_ids = set(
             self.associations.affected_portal_account_ids(
@@ -207,13 +215,16 @@ class UserUpdateService:
             account_ids=affected_portal_account_ids,
         )
         try:
-            if authorize is None and self._can_retry_without_portal_side_effects(payload, portal_roles_before):
+            if not locked_write and self._can_retry_without_portal_side_effects(payload, portal_roles_before):
                 user, security_changed, retire = self._persist_retryable_update(user_id, payload)
             else:
-                if authorize is None:
+                if not locked_write:
                     acquire_portal_role_write_transaction(self.db)
+                    self.db.refresh(user, with_for_update={"of": User})
                 security_changed, retire = self._apply_update_mutations(user, payload)
                 self.db.add(user)
+                if stage_related_changes is not None:
+                    stage_related_changes(user)
                 self.db.flush()
                 commit_portal_role_changes(
                     self.db,

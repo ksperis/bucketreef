@@ -14,10 +14,11 @@ from app.models.access_audit import AccessAuditListingRequest, PaginatedAccessAu
 from app.models.organization import (
     AllocationDeletion, AllocationOperationOut, AllocationQuotaWrite, DelegatedAccountGrant, DelegatedGroupListingRequest,
     DelegatedGroupWrite, DelegatedMemberCreate, DelegatedMemberInvite, DelegatedMemberListingRequest,
-    DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite, DelegatedUserGrant,
-    NativeResourceKind, OrganizationActionConfirmation, OrganizationGroup, OrganizationMember, OrganizationMemberGrant,
-    OrganizationPrincipalKind, OrganizationResource, OrganizationSummary,
-    OrganizationWorkspaceGrant, PaginatedDelegatedGroupsResponse, PaginatedDelegatedMembersResponse,
+    DelegatedMemberUpdate, DelegatedOrganizationDetail, DelegatedProvision, DelegatedResourceWrite,
+    DelegatedUserGrant, NativeResourceKind, OrganizationActionConfirmation, OrganizationGroup, OrganizationMember,
+    OrganizationMemberGrant, OrganizationPrincipal, OrganizationPrincipalKind, OrganizationResource, OrganizationResourceGrant,
+    OrganizationSummary, OrganizationWorkspaceGrant, PaginatedDelegatedGroupsResponse,
+    PaginatedDelegatedMembersResponse,
 )
 from app.models.organization_reporting import OrganizationAuditEvent, OrganizationReport
 from app.models.s3_account import S3AccountCreate
@@ -62,9 +63,15 @@ def _sensitive_actor(request: Request, db: Db, actor: Actor) -> User:
 SensitiveActor = Annotated[User, Depends(_sensitive_actor)]
 
 
-def _audit(db: Session, actor: User, organization_id: int, action: str, **data) -> None:
+def _audit(
+    db: Session, actor: User, organization_id: int, action: str, *, member_id: int | None = None, **data,
+) -> None:
+    if member_id is not None:
+        data.update(principal_kind="user", principal_id=member_id)
     AuditService(db).record_action(
-        user=actor, scope="organization", action=action, entity_type="organization", entity_id=str(organization_id),
+        user=actor, scope="organization", action=action,
+        entity_type="ui_user" if member_id is not None else "organization",
+        entity_id=str(member_id if member_id is not None else organization_id),
         organization_id=organization_id, metadata={"organization_id": organization_id, **data},
         request_id=data.get("operation_id"),
         status={"failed": "failure", "uncertain": "partial", "applying": "partial", "reserved": "partial"}.get(
@@ -111,6 +118,12 @@ def get_member(organization_id: int, user_id: int, db: Db, actor: Actor) -> Orga
         return OrganizationDelegationService(db, actor.id).member(organization_id, user_id)
 
 
+@router.get("/{organization_id}/users/{user_id}/groups", response_model=list[OrganizationPrincipal])
+def list_member_groups(organization_id: int, user_id: int, db: Db, actor: Actor):
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).member_groups(organization_id, user_id)
+
+
 @router.get("/{organization_id}/groups", response_model=PaginatedDelegatedGroupsResponse)
 def list_groups(
     organization_id: int,
@@ -119,6 +132,12 @@ def list_groups(
 ) -> PaginatedDelegatedGroupsResponse:
     with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).groups(organization_id, query)
+
+
+@router.get("/{organization_id}/groups/{group_id}", response_model=OrganizationGroup)
+def get_group(organization_id: int, group_id: int, db: Db, actor: Actor) -> OrganizationGroup:
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).group(organization_id, group_id)
 
 
 @router.get("/{organization_id}/allocations/{allocation_id}/operations/{operation_id}", response_model=AllocationOperationOut)
@@ -237,12 +256,30 @@ def create_member(organization_id: int, payload: DelegatedMemberCreate, db: Db, 
         return member
 
 
+@router.put("/{organization_id}/users/{user_id}", response_model=OrganizationMember)
+def update_member(
+    organization_id: int, user_id: int, payload: DelegatedMemberUpdate, db: Db, actor: SensitiveActor,
+):
+    with organization_route_errors(), invitation_route_errors():
+        service = OrganizationDelegationService(db, actor.id)
+        service.update_member(organization_id, user_id, payload)
+        _audit(
+            db, actor, organization_id, "organization_member_update",
+            member_id=user_id, fields=sorted(payload.model_fields_set),
+        )
+        return service.member(organization_id, user_id)
+
+
 @router.post("/{organization_id}/users/{user_id}/disable", response_model=OrganizationMember)
 def disable_user(organization_id: int, user_id: int, payload: OrganizationActionConfirmation, db: Db, actor: SensitiveActor):
     with organization_route_errors():
-        member = OrganizationDelegationService(db, actor.id).disable_member(organization_id, user_id)
-        _audit(db, actor, organization_id, "organization_member_disable", principal_kind="user", principal_id=member.id)
-        return member
+        return OrganizationDelegationService(db, actor.id).set_member_active(organization_id, user_id, active=False)
+
+
+@router.post("/{organization_id}/users/{user_id}/enable", response_model=OrganizationMember)
+def enable_user(organization_id: int, user_id: int, payload: OrganizationActionConfirmation, db: Db, actor: SensitiveActor):
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).set_member_active(organization_id, user_id, active=True)
 
 
 @router.post("/{organization_id}/users/invitations", response_model=OrganizationMember, status_code=status.HTTP_201_CREATED)
@@ -269,6 +306,12 @@ def revoke_member_invitation(
 def list_member_grants(organization_id: int, user_id: int, db: Db, actor: Actor):
     with organization_route_errors():
         return OrganizationDelegationService(db, actor.id).member_grants(organization_id, user_id)
+
+
+@router.get("/{organization_id}/groups/{group_id}/grants", response_model=list[OrganizationResourceGrant])
+def list_group_grants(organization_id: int, group_id: int, db: Db, actor: Actor):
+    with organization_route_errors():
+        return OrganizationDelegationService(db, actor.id).group_grants(organization_id, group_id)
 
 
 def _provision(

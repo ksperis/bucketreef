@@ -37,7 +37,7 @@ const PATH = "/admin/organizations/1/allocations/5";
 
 const resource: OrganizationResource = {
   kind: "account", id: 3, name: "Lab account", description: null,
-  rgw_identifier: "RGW3", rgw_tenant: "", quota_bytes: String(2 * GIB),
+  rgw_identifier: "RGW3", rgw_tenant: "", email: null, quota_bytes: String(2 * GIB),
 };
 
 function allocation(overrides: Partial<StorageAllocation> = {}): StorageAllocation {
