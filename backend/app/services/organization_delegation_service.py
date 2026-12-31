@@ -51,9 +51,11 @@ from app.services.user_associations_service import UserAssociationsService
 from app.services.user_update_service import UserUpdateService
 from app.services.user_provisioning_service import UserProvisioningService
 from app.services.user_invitation_service import UserInvitationService
+from app.services.user_password_reset_service import UserPasswordResetService
 from app.utils.name_ordering import name_order_by
 from app.utils.normalize import normalize_optional_email
 from app.services.user_invitation_state import has_external_identity, invitation_details
+from app.services.user_password_reset_state import password_reset_details
 from app.utils.account_roles import portal_account_role_rank
 from app.utils.rgw_identifiers import validate_rgw_account_name
 from app.utils.sql_search import text_search_predicate
@@ -578,6 +580,7 @@ class OrganizationDelegationService:
         if not users:
             return []
         invitations = invitation_details(self.db, users)
+        password_resets = password_reset_details(self.db, users)
         avatars = AssetService(self.db).user_avatar_descriptors(users)
         admin_ids = self._admin_member_ids(
             users, organization.id, organization_is_active=organization.is_active,
@@ -599,6 +602,9 @@ class OrganizationDelegationService:
             invitation = invitations.get(user.id)
             if invitation and not self._can_manage_invitation_with(user, admin_ids):
                 invitation = invitation.model_copy(update={"can_resend": False, "can_revoke": False})
+            password_reset = password_resets.get(user.id)
+            if password_reset and not self._can_manage_invitation_with(user, admin_ids):
+                password_reset = password_reset.model_copy(update={"can_resend": False, "can_revoke": False})
             members.append(OrganizationMember(
                 id=user.id, name=user.full_name or user.email, email=user.email, full_name=user.full_name,
                 avatar=avatars.get(user.id), is_active=user.is_active,
@@ -607,6 +613,7 @@ class OrganizationDelegationService:
                 can_enable=user.id in enable_ids,
                 can_receive_grants=_can_receive_workspace_grants(user),
                 invitation=invitation,
+                password_reset=password_reset,
             ))
         return members
 
@@ -665,6 +672,19 @@ class OrganizationDelegationService:
         )
         return self.member(organization_id, user_id)
 
+    def change_member_password_reset(
+        self, organization_id: int, user_id: int, *, revoke: bool,
+    ) -> OrganizationMember:
+        self.organization(organization_id)
+
+        resets = UserPasswordResetService(self.db)
+        change = resets.revoke if revoke else resets.request
+        change(
+            user_id, actor_id=self.actor_id, organization_id=organization_id,
+            authorize=lambda db, user: self._authorize_member_password_reset(db, user, organization_id),
+        )
+        return self.member(organization_id, user_id)
+
     def _lock_member(self, organization_id: int, member: User) -> None:
         self._active_organization(organization_id, locked=True)
         self.db.refresh(member, with_for_update={"of": User})
@@ -699,6 +719,14 @@ class OrganizationDelegationService:
         service.organization(organization_id)
         if not service._can_manage_invitation(user, organization_id):
             raise ResourceConflictError("The provider manages invitations for this UI user.")
+
+    def _authorize_member_password_reset(self, db: Session, user: User, organization_id: int) -> None:
+        service = OrganizationDelegationService(db, self.actor_id)
+        organization = service.organization(organization_id)
+        if not organization.is_active:
+            raise ResourceConflictError("The organization is inactive.")
+        if not service._can_manage_invitation(user, organization_id):
+            raise ResourceConflictError("The provider manages the credentials of this UI user.")
 
     def set_member_active(self, organization_id: int, user_id: int, *, active: bool) -> OrganizationMember:
         self._active_organization(organization_id)

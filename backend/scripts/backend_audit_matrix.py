@@ -284,6 +284,7 @@ def collect_rows(backend_root: Path) -> list[RouteAuditRow]:
             })
             signals["delegated_user_password_reset_audit"] = _calls_service_method(node, {
                 "UserPasswordResetService": {"request", "revoke", "accept"},
+                "OrganizationDelegationService": {"change_member_password_reset"},
             })
             signals["delegated_purge_stream"] = any(
                 _calls_named_function(node, helper_name)

@@ -30,6 +30,7 @@ from app.routers.identity_security_policy import require_self_service_security_a
 from app.routers.organization_errors import organization_route_errors
 from app.routers.organization_operation_audit import allocation_operation_audit
 from app.routers.user_invitation_errors import invitation_route_errors
+from app.routers.user_password_reset_errors import password_reset_route_errors
 from app.services.app_settings_service import load_app_settings_for_db
 from app.services.access_audit_service import AccessAuditService
 from app.services.audit_service import AuditService
@@ -309,6 +310,24 @@ def revoke_member_invitation(
 ):
     with invitation_route_errors():
         return OrganizationDelegationService(db, actor.id).change_member_invitation(organization_id, user_id, revoke=True)
+
+
+@router.post("/{organization_id}/users/{user_id}/password-reset", response_model=OrganizationMember)
+def request_member_password_reset(organization_id: int, user_id: int, db: Db, actor: SensitiveActor):
+    with password_reset_route_errors():
+        return OrganizationDelegationService(db, actor.id).change_member_password_reset(
+            organization_id, user_id, revoke=False,
+        )
+
+
+@router.post("/{organization_id}/users/{user_id}/password-reset/revoke", response_model=OrganizationMember)
+def revoke_member_password_reset(
+    organization_id: int, user_id: int, payload: InvitationRevocation, db: Db, actor: SensitiveActor,
+):
+    with password_reset_route_errors():
+        return OrganizationDelegationService(db, actor.id).change_member_password_reset(
+            organization_id, user_id, revoke=True,
+        )
 
 
 @router.get("/{organization_id}/users/{user_id}/grants", response_model=list[OrganizationMemberGrant])

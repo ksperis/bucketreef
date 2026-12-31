@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.security import get_password_hash, verify_password
-from app.db import AuditLog, AuthSession, UiUserPasswordReset, User
+from app.db import AuditLog, AuthSession, Organization, UiUserPasswordReset, User, UserOrganizationAdminGrant
 from app.main import app
 from app.routers import auth_common
 from app.routers.dependencies import get_current_ui_admin
@@ -311,3 +311,81 @@ def test_password_reset_acceptance_uses_the_auth_rate_limit(client, monkeypatch)
     limited = _accept(client, "bad-token-three")
     assert limited.status_code == 429
     assert int(limited.headers["Retry-After"]) > 0
+
+
+def test_org_delegate_manages_member_password_reset_within_scope(client, db_session, smtp_outbox):
+    settings = load_app_settings_for_db(db_session)
+    settings.general.organizations_enabled = True
+    save_app_settings_for_db(db_session, settings)
+    a, b = Organization(name="Research"), Organization(name="Private")
+    db_session.add_all([a, b])
+    db_session.flush()
+    # The delegate belongs to the organization they administer, so targeting
+    # themselves reaches the provider-management guard rather than the scope one.
+    delegate = _seed_user(db_session, "delegate@example.com", organization_id=a.id)
+    db_session.add(UserOrganizationAdminGrant(organization_id=a.id, user_id=delegate.id))
+    db_session.flush()
+    member = _seed_user(db_session, "org.member@example.com", organization_id=a.id)
+    foreign = _seed_user(db_session, "org.foreign@example.com", organization_id=b.id)
+    admin_member = _seed_user(db_session, "org.admin@example.com", organization_id=a.id)
+    db_session.add(UserOrganizationAdminGrant(organization_id=a.id, user_id=admin_member.id))
+    db_session.commit()
+    headers = _session(client, db_session, delegate)
+    base = f"/api/organizations/{a.id}/users"
+
+    # A foreign organization and a foreign member are not found through this grant.
+    assert client.post(f"/api/organizations/{b.id}/users/{member.id}/password-reset", headers=headers).status_code == 404
+    assert client.post(f"{base}/{foreign.id}/password-reset", headers=headers).status_code == 404
+    # A delegate never resets their own password, and organization administrators
+    # stay provider-managed.
+    assert client.post(f"{base}/{delegate.id}/password-reset", headers=headers).status_code == 409
+    assert client.post(f"{base}/{admin_member.id}/password-reset", headers=headers).status_code == 409
+
+    issued = client.post(f"{base}/{member.id}/password-reset", headers=headers)
+    assert issued.status_code == 200, issued.json()
+    assert issued.json()["password_reset"]["state"] == "pending"
+    token = _token(smtp_outbox[-1])
+    assert smtp_outbox[-1][0] == ["org.member@example.com"]
+
+    rows = {row["id"]: row for row in client.get(f"{base}", headers=headers).json()["items"]}
+    assert rows[member.id]["password_reset"]["state"] == "pending"
+    assert rows[member.id]["password_reset"]["can_revoke"]
+    assert rows[admin_member.id]["password_reset"] is None
+
+    # An inactive organization hides the whole delegated scope.
+    a.is_active = False
+    db_session.commit()
+    assert client.post(f"{base}/{member.id}/password-reset", headers=headers).status_code == 404
+    a.is_active = True
+    db_session.commit()
+
+    # Inactive or password-less targets are refused before any staging.
+    member.is_active = False
+    db_session.commit()
+    assert client.post(f"{base}/{member.id}/password-reset", headers=headers).status_code == 409
+    member.is_active = True
+    member.hashed_password = None
+    db_session.commit()
+    assert client.post(f"{base}/{member.id}/password-reset", headers=headers).status_code == 409
+    member.hashed_password = get_password_hash(OLD_PASSWORD)
+    db_session.commit()
+
+    # The link staged before the refusals is still the current one; the
+    # refusals themselves staged nothing.
+    revoked = client.post(f"{base}/{member.id}/password-reset/revoke", headers=headers, json={"confirmed": True})
+    assert revoked.status_code == 200
+    assert revoked.json()["password_reset"]["state"] == "revoked"
+    assert _accept(client, token).json() == UNAVAILABLE
+    assert client.post(f"{base}/{member.id}/password-reset/revoke", headers=headers, json={"confirmed": True}).status_code == 409
+
+    # A fresh request re-arms the account after revocation.
+    issued = client.post(f"{base}/{member.id}/password-reset", headers=headers)
+    assert issued.status_code == 200
+    assert issued.json()["password_reset"]["state"] == "pending"
+    assert _token(smtp_outbox[-1]) != token
+
+    logs = db_session.scalars(select(AuditLog).where(
+        AuditLog.action.like("ui_user_password_reset_%"), AuditLog.scope == "organization",
+    )).all()
+    assert {row.action for row in logs} >= {"ui_user_password_reset_issued", "ui_user_password_reset_revoked"}
+    assert all(token not in str(row.audit_metadata) for row in logs)

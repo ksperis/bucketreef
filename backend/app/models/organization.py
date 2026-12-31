@@ -15,6 +15,7 @@ from app.models.pagination import PaginatedResponse
 from app.models.ui_group import UiGroupAvatar
 from app.models.user import UserAvatar
 from app.models.user_invitation import InvitationDetails, InvitationPreferences
+from app.models.user_password_reset import PasswordResetDetails
 from app.utils.account_roles import ManagerAccountRoleValue, PortalAccountRoleValue
 
 
@@ -162,6 +163,7 @@ class OrganizationMember(OrganizationPrincipal):
     can_enable: bool
     can_receive_grants: bool
     invitation: InvitationDetails | None = None
+    password_reset: PasswordResetDetails | None = None
 
 
 class OrganizationGroup(OrganizationPrincipal):
