@@ -21,14 +21,12 @@ import { useBrowserBulkAttributes } from "./useBrowserBulkAttributes";
 import { useBrowserBulkRestore } from "./useBrowserBulkRestore";
 import { useBrowserBucketPanelViewport } from "./useBrowserBucketPanelViewport";
 import { useBrowserBucketCatalog } from "./useBrowserBucketCatalog";
-import { useBrowserBucketInteractions } from "./useBrowserBucketInteractions";
 import { useBrowserBucketMenu } from "./useBrowserBucketMenu";
 import { useBrowserClipboard } from "./useBrowserClipboard";
 import { useBrowserConfirmDialog } from "./useBrowserConfirmDialog";
 import { useBrowserContextMenu } from "./useBrowserContextMenu";
 import { useBrowserCopyActions } from "./useBrowserCopyActions";
 import { useBrowserCopyDialog } from "./useBrowserCopyDialog";
-import { useBrowserCreateBucket } from "./useBrowserCreateBucket";
 import { useBrowserCreateFolder } from "./useBrowserCreateFolder";
 import { useBrowserDeleteItems } from "./useBrowserDeleteItems";
 import { useBrowserDownloads } from "./useBrowserDownloads";
@@ -39,6 +37,7 @@ import { useBrowserListingRefresh } from "./useBrowserListingRefresh";
 import { useBrowserListingVisibility } from "./useBrowserListingVisibility";
 import { useBrowserLeaveGuard } from "./useBrowserLeaveGuard";
 import { useBrowserMultipartUploads } from "./useBrowserMultipartUploads";
+import { useBrowserNavigation } from "./useBrowserNavigation";
 import { useBrowserNotices } from "./useBrowserNotices";
 import { useBrowserFavoritesRuntime } from "./useBrowserFavoritesRuntime";
 import { useBrowserDetailsDrawerState } from "./useBrowserDetailsDrawerState";
@@ -47,7 +46,6 @@ import { useBrowserObjectPresentation } from "./useBrowserObjectPresentation";
 import { useBrowserOperationOverview } from "./useBrowserOperationOverview";
 import { useBrowserOperationRegistry } from "./useBrowserOperationRegistry";
 import { useBrowserPanelLayout } from "./useBrowserPanelLayout";
-import { useBrowserPathRuntime } from "./useBrowserPathRuntime";
 import { useBrowserPrefixVersions } from "./useBrowserPrefixVersions";
 import { useBrowserQueuedUpload } from "./useBrowserQueuedUpload";
 import { useBrowserRuntimeData } from "./useBrowserRuntimeData";
@@ -213,6 +211,15 @@ export default function BrowserPage({
     searchActive: showBucketMenu || showWorkspaceSidebar,
     usePortalWorkspaceLabels,
   });
+  // Single source for the bucket/prefix pair consumed by scope-sensitive
+  // hooks; the search key intentionally ignores the execution context shape.
+  const browserScope = useMemo(
+    () => ({
+      key: JSON.stringify([contextIdForApi, bucketName, prefix]),
+      searchKey: JSON.stringify([bucketName, prefix]),
+    }),
+    [contextIdForApi, bucketName, prefix],
+  );
   const {
     buttonActionLabel: bucketButtonActionLabel,
     buttonLabel: bucketButtonLabel,
@@ -312,7 +319,7 @@ export default function BrowserPage({
     statusMessage,
     warningMessage,
   } = useBrowserNotices({
-    scopeKey: JSON.stringify([contextIdForApi, bucketName, prefix]),
+    scopeKey: browserScope.key,
   });
   const copyDialogModal = useBrowserCopyDialog({ onStatus: setStatusMessage });
   const openCopyDialog = copyDialogModal.open;
@@ -346,7 +353,7 @@ export default function BrowserPage({
     typeFilter,
   } = useBrowserSearch({
     isPortalProfile,
-    scopeKey: JSON.stringify([bucketName, prefix]),
+    scopeKey: browserScope.searchKey,
   });
   const {
     hideDeletedObjects,
@@ -423,7 +430,7 @@ export default function BrowserPage({
     setObjectDirty: setObjectDetailsDirty,
   } = useBrowserDetailsDrawerState({
     onRequestDiscardChanges: requestDiscardDrawerChanges,
-    scopeKey: JSON.stringify([contextIdForApi, bucketName, prefix]),
+    scopeKey: browserScope.key,
     versioningEnabled: isStorageSpaceContext || isVersioningEnabled,
   });
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
@@ -601,7 +608,7 @@ export default function BrowserPage({
   } = useBrowserSelection({
     items,
     listItems,
-    scopeKey: JSON.stringify([contextIdForApi, bucketName, prefix]),
+    scopeKey: browserScope.key,
   });
   const {
     closeContextMenu,
@@ -620,6 +627,7 @@ export default function BrowserPage({
   const {
     breadcrumbs,
     canGoUp,
+    createBucketModal,
     currentPath,
     editor: {
       activeSuggestionIndex: pathSuggestionIndex,
@@ -636,21 +644,35 @@ export default function BrowserPage({
       value: pathDraft,
     },
     goUp: handleGoUp,
+    openBucketConfiguration: openBucketConfigurationDrawer,
+    openCreateBucket: openCreateBucketDialog,
+    selectBucketFromMenu: handleBucketChange,
     selectPrefix: handleSelectPrefix,
-  } = useBrowserPathRuntime({
-    contextId: contextIdForApi,
+  } = useBrowserNavigation({
+    bucketConfigurationEnabled,
+    bucketManagementEnabled,
     bucketName,
-    prefix,
+    closeBucketMenu,
+    contextId: contextIdForApi,
+    contextKey: browserContextKey,
+    contextSwitchInFlight,
+    hasExecutionContext,
     localPrefixes: prefixes,
-    enabled: hasExecutionContext,
+    lockedBucketName: resolvedLockedBucketName,
+    normalizedPath,
+    openBucketConfigurationTarget,
+    prefix,
+    refreshBucketList,
     requestOptions: browserRequestOptions,
     requestTransition: requestDetailsDrawerTransition,
-    setPrefix,
     selectionReady,
-    contextSwitchInFlight,
-    normalizedPath,
-    contextKey: browserContextKey,
-    lockedBucketName: resolvedLockedBucketName,
+    selectBucket,
+    setBucketFilter,
+    setCorsError: setCorsFixError,
+    setCorsStatus,
+    setPrefix,
+    setStatusMessage,
+    uiOrigin,
   });
   const {
     createPublicLinkForItem,
@@ -845,36 +867,6 @@ export default function BrowserPage({
   const handleListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     handleSelectionKeyDown(event, openItemPrimaryAction);
   };
-
-  const createBucketModal = useBrowserCreateBucket({
-    contextIdForApi,
-    currentBucketName: bucketName,
-    enabled: bucketManagementEnabled,
-    hasContext: hasExecutionContext,
-    requestOptions: browserRequestOptions,
-    uiOrigin,
-    onCreated: async (createdBucketName) => {
-      await refreshBucketList({ preferredBucket: createdBucketName });
-    },
-    setCorsError: setCorsFixError,
-    setCorsStatus,
-    setStatusMessage,
-  });
-  const openCreateBucketForm = createBucketModal.open;
-  const {
-    openBucketConfiguration: openBucketConfigurationDrawer,
-    openCreateBucket: openCreateBucketDialog,
-    selectBucketFromMenu: handleBucketChange,
-  } = useBrowserBucketInteractions({
-    bucketConfigurationEnabled,
-    bucketManagementEnabled,
-    closeBucketMenu,
-    openBucketConfigurationTarget,
-    openCreateBucketForm,
-    requestDetailsDrawerTransition,
-    selectBucket,
-    setBucketFilter,
-  });
 
   const {
     accountUser,
