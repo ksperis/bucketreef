@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".mjs"]);
 const EXCLUDED_DIRS = new Set([
   "coverage",
   "dist",
+  "dist-demo",
   "node_modules",
   "output",
   "playwright-report",
@@ -21,6 +23,15 @@ const SIGNALS = [
   ["innerHTML", "innerHTML"],
   ["TODO", "TODO"],
   ["FIXME", "FIXME"],
+];
+const SURFACE_PREFIXES = [
+  "admin",
+  "manager",
+  "portal",
+  "browser",
+  "ceph-admin",
+  "storage-ops",
+  "organization",
 ];
 
 function resolveFrontendRoot() {
@@ -50,6 +61,39 @@ function walkFiles(dir, output = []) {
   return output;
 }
 
+// Inventory only tracked sources: local builds (dist, dist-demo), coverage and
+// editor artifacts must never change the counts. Falls back to a filesystem
+// walk with the exclusion list when git is unavailable.
+function trackedFiles(root) {
+  const result = spawnSync("git", ["ls-files", "-z", "--", "."], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 128 * 1024 * 1024,
+  });
+  if (result.status !== 0 || typeof result.stdout !== "string") {
+    return null;
+  }
+  return result.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((rel) => path.join(root, rel))
+    .filter((file) => fs.existsSync(file));
+}
+
+function codeFiles(root) {
+  const tracked = trackedFiles(root);
+  if (tracked !== null) {
+    return {
+      files: tracked.filter((file) => CODE_EXTENSIONS.has(path.extname(file))),
+      source: "git-tracked files",
+    };
+  }
+  return {
+    files: walkFiles(root).filter((file) => CODE_EXTENSIONS.has(path.extname(file))),
+    source: "filesystem walk (fallback; git unavailable)",
+  };
+}
+
 function countLines(file) {
   const text = fs.readFileSync(file, "utf8");
   if (text.length === 0) return 0;
@@ -58,10 +102,6 @@ function countLines(file) {
 
 function relative(root, file) {
   return path.relative(root, file).split(path.sep).join("/");
-}
-
-function codeFilesUnder(root) {
-  return walkFiles(root).filter((file) => CODE_EXTENSIONS.has(path.extname(file)));
 }
 
 function isTestSourceFile(frontendRoot, file) {
@@ -84,8 +124,8 @@ function byTopLevel(root, files, depth) {
   return [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-function signalCounts(files) {
-  const inventoryScript = path.join(resolveFrontendRoot(), "scripts", "refactor-inventory.mjs");
+function signalCounts(frontendRoot, files) {
+  const inventoryScript = path.join(frontendRoot, "scripts", "refactor-inventory.mjs");
   const scannedFiles = files.filter((file) => file !== inventoryScript);
   return SIGNALS.map(([label, pattern]) => {
     let occurrences = 0;
@@ -102,46 +142,77 @@ function signalCounts(files) {
   });
 }
 
-function routeRows(frontendRoot) {
+function surfaceOf(fullPath) {
+  const pathOnly = fullPath.split("#")[0];
+  const firstSegment = pathOnly.split("/").filter(Boolean)[0] ?? "";
+  return SURFACE_PREFIXES.includes(firstSegment) ? firstSegment : "shared";
+}
+
+// Authoritative route surface counts come from the real route graph
+// (createAppRoutes), walked with the same join rule as the route snapshot
+// test: index routes count as their own entry, children inherit the joined
+// parent path, and formatting or nesting changes in router.tsx cannot alter
+// the result.
+async function routeGraphEntries(frontendRoot) {
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: frontendRoot,
+    configFile: path.join(frontendRoot, "vite.config.ts"),
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "silent",
+  });
+  try {
+    const module = await server.ssrLoadModule("/src/router.tsx");
+    const entries = [];
+    const walk = (routeList, base) => {
+      for (const route of routeList) {
+        const current = route.path
+          ? route.path.startsWith("/")
+            ? route.path
+            : `${base === "/" ? "" : base}/${route.path}`.replace(/\/+/g, "/")
+          : base || "/";
+        if (route.index) {
+          entries.push(`${current}#index`);
+        } else if (route.path) {
+          entries.push(current);
+        }
+        walk(route.children ?? [], current);
+      }
+    };
+    walk(module.createAppRoutes(), "");
+    return entries;
+  } finally {
+    await server.close();
+  }
+}
+
+// Indicative fallback only: the lexical parse misses index routes and can be
+// perturbed by formatting or nesting changes in router.tsx.
+function lexicalRouteSurfaces(frontendRoot) {
   const routerPath = path.join(frontendRoot, "src", "router.tsx");
   if (!fs.existsSync(routerPath)) return [];
-
   const lines = fs.readFileSync(routerPath, "utf8").split(/\r\n|\r|\n/);
-  const rows = [];
+  const surfaces = [];
   let currentSurface = "shared";
-
-  function surfaceFromPath(pathValue) {
-    return (
-      pathValue.startsWith("/admin") || pathValue.startsWith("admin")
-        ? "admin"
-        : pathValue.startsWith("/manager") || pathValue.startsWith("manager")
-          ? "manager"
-          : pathValue.startsWith("/portal") || pathValue.startsWith("portal")
-            ? "portal"
-            : pathValue.startsWith("/browser") || pathValue.startsWith("browser")
-              ? "browser"
-              : pathValue.startsWith("/ceph-admin") || pathValue.startsWith("ceph-admin")
-                ? "ceph-admin"
-                : pathValue.startsWith("/storage-ops") || pathValue.startsWith("storage-ops")
-                ? "storage-ops"
-                : pathValue.startsWith("/organization") || pathValue.startsWith("organization")
-                ? "organization"
-                : "shared"
-    );
-  }
-
   for (const line of lines) {
     if (!line.includes("<Route")) continue;
     const pathValue = /\bpath="([^"]+)"/.exec(line)?.[1];
     if (!pathValue) continue;
     if (pathValue.startsWith("/")) {
-      currentSurface = surfaceFromPath(pathValue);
+      currentSurface = surfaceOf(pathValue);
     }
-    const surface = pathValue.startsWith("/") ? surfaceFromPath(pathValue) : currentSurface;
-    const element = /\belement=\{<([A-Za-z0-9_]+)/.exec(line)?.[1] ?? "";
-    rows.push({ path: pathValue, surface, element: element ?? "" });
+    surfaces.push(pathValue.startsWith("/") ? surfaceOf(pathValue) : currentSurface);
   }
-  return rows;
+  return surfaces;
+}
+
+function surfaceTotals(surfaces) {
+  const totals = new Map();
+  for (const surface of surfaces) {
+    totals.set(surface, (totals.get(surface) ?? 0) + 1);
+  }
+  return [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 function printList(title, rows, formatter, limit = rows.length) {
@@ -153,8 +224,8 @@ function printList(title, rows, formatter, limit = rows.length) {
 
 const frontendRoot = resolveFrontendRoot();
 const srcRoot = path.join(frontendRoot, "src");
-const frontendFiles = codeFilesUnder(frontendRoot);
-const srcFiles = codeFilesUnder(srcRoot);
+const { files: frontendFiles, source: fileSource } = codeFiles(frontendRoot);
+const { files: srcFiles } = codeFiles(srcRoot);
 const productionSrcFiles = srcFiles.filter(
   (file) => !isTestSourceFile(frontendRoot, file),
 );
@@ -166,14 +237,10 @@ const largest = productionSrcFiles
   .sort((a, b) => b.lines - a.lines || a.file.localeCompare(b.file));
 const srcAreaTotals = byTopLevel(srcRoot, productionSrcFiles, 2);
 const topLevelTotals = byTopLevel(frontendRoot, frontendFiles, 1);
-const routes = routeRows(frontendRoot);
-const routeSurfaceTotals = routes.reduce((acc, route) => {
-  acc.set(route.surface, (acc.get(route.surface) ?? 0) + 1);
-  return acc;
-}, new Map());
 
 console.log("# Frontend Refactor Inventory");
 console.log(`Generated from: ${frontendRoot}`);
+console.log(`File enumeration: ${fileSource}`);
 console.log(`Frontend code files: ${frontendFiles.length}`);
 console.log(`Frontend code lines: ${frontendFiles.reduce((sum, file) => sum + countLines(file), 0)}`);
 console.log(`Production source files: ${productionSrcFiles.length}`);
@@ -186,11 +253,23 @@ printList("Largest Production src Areas", srcAreaTotals, ([area, lines]) => `${a
 printList("Largest Production Files", largest, ({ file, lines }) => `${file}: ${lines} lines`, 20);
 printList(
   "Production Hardening Signals",
-  signalCounts(productionSrcFiles),
+  signalCounts(frontendRoot, productionSrcFiles),
   ({ label, occurrences, files }) => `${label}: ${occurrences} occurrences in ${files} files`
 );
+
+let routeSurfaces;
+let routeSource;
+try {
+  routeSurfaces = (await routeGraphEntries(frontendRoot)).map(surfaceOf);
+  routeSource = "route graph (createAppRoutes), index routes included";
+} catch (error) {
+  routeSurfaces = lexicalRouteSurfaces(frontendRoot);
+  routeSource = `lexical parse of src/router.tsx (indicative; route graph unavailable: ${error?.message ?? error})`;
+}
 printList(
   "Route Surface Counts",
-  [...routeSurfaceTotals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+  surfaceTotals(routeSurfaces),
   ([surface, count]) => `${surface}: ${count} routed path(s)`
 );
+console.log(`\nRoute count source: ${routeSource}`);
+console.log(`Routed entries: ${routeSurfaces.length}`);
