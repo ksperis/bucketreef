@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.4.3 - 2027-01-01
+
+### Fixed
+
+- Update the frontend's transitive js-yaml, ws, minimatch and glob-matcher dependencies to address npm audit findings.
+- Update the Cloudflare deployment tooling's transitive ws dependency through a scoped override while retaining the current Wrangler version.
+
+### Upgrade notes
+
+- Deploy the matching backend, frontend and scheduler together. This maintenance update adds no database migration.
+
 ## 0.4.2 - 2026-12-23
 
 ### Added

@@ -8,6 +8,7 @@ Current release dates come from the changelog; reconstructed historical dates re
 
 | Version | Date | Notes | Publications |
 | --- | --- | --- | --- |
+| [0.4.3](#release-0-4-3) | 2027-01-01 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.3) |
 | [0.4.2](#release-0-4-2) | 2026-12-23 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.2) |
 | [0.4.1](#release-0-4-1) | 2026-12-17 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.1) |
 | [0.4.0](#release-0-4-0) | 2026-12-16 (changelog) | Changelog | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.4.0) |
@@ -46,6 +47,22 @@ Current release dates come from the changelog; reconstructed historical dates re
 | [0.1.2](#release-0-1-2) | 2026-01-09 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.2) |
 | [0.1.1](#release-0-1-1) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.1) |
 | [0.1.0](#release-0-1-0) | 2026-01-06 (commit) | Reconstructed | [GitHub](https://github.com/ksperis/bucketreef/releases/tag/v0.1.0) |
+
+## 0.4.3 {#release-0-4-3}
+
+[GitHub release](https://github.com/ksperis/bucketreef/releases/tag/v0.4.3)
+
+Compare v0.4.2 → v0.4.3: [GitHub](https://github.com/ksperis/bucketreef/compare/v0.4.2...v0.4.3)
+
+
+### Fixed
+
+- Update the frontend's transitive js-yaml, ws, minimatch and glob-matcher dependencies to address npm audit findings.
+- Update the Cloudflare deployment tooling's transitive ws dependency through a scoped override while retaining the current Wrangler version.
+
+### Upgrade notes
+
+- Deploy the matching backend, frontend and scheduler together. This maintenance update adds no database migration.
 
 ## 0.4.2 {#release-0-4-2}
 
