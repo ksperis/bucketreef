@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Laurent Barbe
  * Licensed under the Apache License, Version 2.0
  */
-import { ReactNode, useCallback, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { WorkspaceErrorContext } from "./errors/WorkspaceErrorContext";
 import { logout as logoutRequest } from "../api/auth";
@@ -16,6 +16,13 @@ import { useGeneralSettings } from "./GeneralSettingsContext";
 import { resolveWorkspaceProfilePath } from "../navigation/workspacePages";
 import { useShellI18n } from "./shellMessages";
 import { useWorkspaceNavigation } from "./EnvironmentSwitcher";
+import { PRODUCT_NAME } from "../constants/product";
+import {
+  WorkspacePageProvider,
+  composeDocumentTitle,
+  hasDocumentTitlePage,
+  useArrivalSignal,
+} from "./workspacePageContext";
 import Topbar from "./Topbar";
 import type { TopbarControlDescriptor } from "./topbarControlsLayout";
 import UiDrawer from "./ui/UiDrawer";
@@ -90,6 +97,7 @@ export default function Layout({
   );
   const [viewNonce, setViewNonce] = useState(0);
   const [pendingViewReset, setPendingViewReset] = useState<{ destination: string } | null>(null);
+  const arrival = useArrivalSignal(location.pathname);
   const unsavedViews = useUnsavedViews();
   const navigate = useNavigate();
   const applyViewReset = useCallback((destination: string) => {
@@ -143,10 +151,18 @@ export default function Layout({
       {documentationUrl ? <WorkspaceDocumentationLink href={documentationUrl} /> : null}
     </div>
   ) : undefined;
+  const workspacePageValue = useMemo(() => ({ title: headerTitle, arrival }), [headerTitle, arrival]);
 
   useEffect(() => {
     setMobileSidebarOpen(false);
   }, [location.pathname, location.search, location.hash]);
+
+  useEffect(() => {
+    // A page header claims its own pathname before this effect runs; a
+    // surface without a page header keeps a workspace-level document title.
+    if (hasDocumentTitlePage(location.pathname)) return;
+    document.title = composeDocumentTitle(headerTitle, PRODUCT_NAME);
+  }, [location.pathname, headerTitle]);
 
   useEffect(() => {
     if (!shouldShowSidebar) {
@@ -247,11 +263,13 @@ export default function Layout({
                 inlineAction={heroInlineAction}
               />
             )}
-            <div key={viewNonce} className="flex min-h-0 min-w-0 flex-1 flex-col space-y-4">
-              <WorkspaceErrorContext.Provider value={`/${location.pathname.split("/")[1]}`}>
-                {children ?? <Outlet />}
-              </WorkspaceErrorContext.Provider>
-            </div>
+            <WorkspacePageProvider value={workspacePageValue}>
+              <div key={viewNonce} className="flex min-h-0 min-w-0 flex-1 flex-col space-y-4">
+                <WorkspaceErrorContext.Provider value={`/${location.pathname.split("/")[1]}`}>
+                  {children ?? <Outlet />}
+                </WorkspaceErrorContext.Provider>
+              </div>
+            </WorkspacePageProvider>
           </main>
         </div>
       </div>

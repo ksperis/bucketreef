@@ -85,7 +85,7 @@ workspace-specific visual themes when a shared product pattern fits.
 
 | Need | Default pattern | Notes |
 | --- | --- | --- |
-| Page title, description, breadcrumbs, and primary actions | `PageHeader` | Keep primary actions top-level only when they start the main workflow for the page. |
+| Page title, description, breadcrumbs, and primary actions | `PageHeader` | Keep primary actions top-level only when they start the main workflow for the page. Own the document title (page title · workspace name · product name) and the navigation arrival point: a shell navigation focuses the page title, while filters, pagination and object navigation keep focus in their control and a same-path view reset never re-announces the page. |
 | Sibling page modes or metric sections | `PageTabs variant="line"` | Use the shared line baseline for top-level page navigation. Keep `bar` for compact embedded controls and `card` when the tab content is a contained tool. |
 | Lists and inventory pages | `DataTableShell`, `ui-data-table`, `uiTableContainerClass` | Keep tables compact. Use explicit empty and unavailable states. |
 | Search, filters, and column controls | `ListToolbar`, `ActiveFiltersBar`, shared compact toolbar classes | Advanced filters should not introduce frontend-only behavior unless the backend data is already present and bounded. |

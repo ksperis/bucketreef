@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
 import Layout from "../Layout";
+import PageHeader from "../PageHeader";
 import { useUnsavedChangesGuard } from "../useUnsavedChangesGuard";
 import { SIDEBAR_COMPACT_WIDTH, SIDEBAR_DEFAULT_WIDTH } from "../sidebarSizing";
 import { CLIENT_STORAGE_KEYS } from "../../utils/clientStorage";
@@ -516,5 +517,52 @@ describe("Layout", () => {
     expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
     expect(screen.getByTestId("location-probe")).toHaveTextContent("/metrics");
     expect(screen.getByRole("button", { name: "count:0" })).toBeInTheDocument();
+  });
+
+  it("keeps a workspace document title when the page has no page header", () => {
+    renderWorkspaceLayout("/browser");
+
+    expect(document.title).toBe("Workspace · BucketReef");
+  });
+
+  it("lets the page header claim the document title with its workspace", () => {
+    render(
+      <MemoryRouter initialEntries={["/manager/buckets"]}>
+        <Routes>
+          <Route path="/manager/buckets" element={<Layout headerTitle="Manager" />}>
+            <Route index element={<PageHeader title="Buckets" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(document.title).toBe("Buckets · Manager · BucketReef");
+  });
+
+  it("moves the focus to the new page title when the shell navigation arrives", () => {
+    render(
+      <MemoryRouter initialEntries={["/manager"]}>
+        <Routes>
+          <Route path="/manager" element={<Layout headerTitle="Manager" />}>
+            <Route
+              index
+              element={(
+                <>
+                  <PageHeader title="Dashboard" />
+                  <Link to="/manager/buckets">Open buckets</Link>
+                </>
+              )}
+            />
+            <Route path="buckets" element={<PageHeader title="Buckets" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const openLink = screen.getByRole("link", { name: "Open buckets" });
+    openLink.focus();
+    fireEvent.click(openLink);
+
+    expect(screen.getByRole("heading", { name: "Buckets" })).toHaveFocus();
   });
 });

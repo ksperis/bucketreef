@@ -1,7 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
-import { MemoryRouter } from "react-router-dom";
+import { useState } from "react";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import PageHeader from "../PageHeader";
+import { WorkspacePageProvider, useArrivalSignal } from "../workspacePageContext";
 
 describe("PageHeader", () => {
   it("renders title, description, breadcrumbs and actions", () => {
@@ -138,5 +140,135 @@ describe("PageHeader", () => {
     );
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("gives the document the localized page title with its workspace and product name", () => {
+    const { rerender } = render(
+      <WorkspacePageProvider value={{ title: "Manager", arrival: 0 }}>
+        <MemoryRouter>
+          <PageHeader title="Buckets" />
+        </MemoryRouter>
+      </WorkspacePageProvider>
+    );
+    expect(document.title).toBe("Buckets · Manager · BucketReef");
+
+    rerender(
+      <WorkspacePageProvider value={{ title: "Manager", arrival: 0 }}>
+        <MemoryRouter>
+          <PageHeader title="Répertoires" />
+        </MemoryRouter>
+      </WorkspacePageProvider>
+    );
+    expect(document.title).toBe("Répertoires · Manager · BucketReef");
+  });
+
+  it("keeps the product name in the document title without a workspace", () => {
+    render(
+      <MemoryRouter>
+        <PageHeader title="Sign in" />
+      </MemoryRouter>
+    );
+    expect(document.title).toBe("Sign in · BucketReef");
+  });
+
+  it("moves the focus to the new page title when the shell navigation arrives", () => {
+    function ArrivalHarness() {
+      const location = useLocation();
+      const arrival = useArrivalSignal(location.pathname);
+      return (
+        <WorkspacePageProvider value={{ title: "Manager", arrival }}>
+          <Routes>
+            <Route
+              path="/start"
+              element={(
+                <>
+                  <PageHeader title="Start" />
+                  <Link to="/next">Continue</Link>
+                </>
+              )}
+            />
+            <Route path="/next" element={<PageHeader title="Next" />} />
+          </Routes>
+        </WorkspacePageProvider>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={["/start"]}>
+        <ArrivalHarness />
+      </MemoryRouter>
+    );
+
+    const continueLink = screen.getByRole("link", { name: "Continue" });
+    continueLink.focus();
+    fireEvent.click(continueLink);
+
+    expect(screen.getByRole("heading", { name: "Next" })).toHaveFocus();
+  });
+
+  it("keeps the focus in a control when only the query changes", () => {
+    function QueryHarness() {
+      const location = useLocation();
+      const arrival = useArrivalSignal(location.pathname);
+      return (
+        <WorkspacePageProvider value={{ title: "Manager", arrival }}>
+          <Routes>
+            <Route
+              path="/filtered"
+              element={(
+                <>
+                  <PageHeader title="Filtered" />
+                  <button type="button" autoFocus>Filter</button>
+                  <Link to="/filtered?page=2">Page 2</Link>
+                </>
+              )}
+            />
+          </Routes>
+        </WorkspacePageProvider>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={["/filtered"]}>
+        <QueryHarness />
+      </MemoryRouter>
+    );
+
+    const filterButton = screen.getByRole("button", { name: "Filter" });
+    expect(filterButton).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("link", { name: "Page 2" }));
+
+    expect(screen.getByRole("heading", { name: "Filtered" })).toBeInTheDocument();
+    expect(filterButton).toHaveFocus();
+  });
+
+  it("never re-announces a page that remounts on the same pathname", () => {
+    function RemountHarness() {
+      const [nonce, setNonce] = useState(0);
+      const location = useLocation();
+      const arrival = useArrivalSignal(location.pathname);
+      return (
+        <WorkspacePageProvider value={{ title: "Manager", arrival }}>
+          <PageHeader key={nonce} title="Filtered" />
+          <button type="button" onClick={() => setNonce((current) => current + 1)}>Reset view</button>
+        </WorkspacePageProvider>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={["/filtered"]}>
+        <RemountHarness />
+      </MemoryRouter>
+    );
+
+    const resetButton = screen.getByRole("button", { name: "Reset view" });
+    resetButton.focus();
+    fireEvent.click(resetButton);
+
+    // The remounted heading never takes the keyboard back from the control
+    // that launched the same-path view reset.
+    expect(screen.getByRole("heading", { name: "Filtered" })).toBeInTheDocument();
+    expect(resetButton).toHaveFocus();
   });
 });

@@ -3,11 +3,18 @@
  * Licensed under the Apache License, Version 2.0
  */
 import { ListActionButton, ListActionLink } from "./list/ListControls";
-import { ReactNode, type MouseEventHandler } from "react";
-import { Link, useInRouterContext } from "react-router-dom";
+import { type ReactNode, type MouseEventHandler, useEffect, useRef, type RefObject } from "react";
+import { Link, useInRouterContext, useLocation } from "react-router-dom";
 import UiButton, { UiButtonLink, type UiButtonVariant } from "./ui/UiButton";
 import { useI18n } from "../i18n";
 import { cx, uiMutedTextClass, uiTitleTextClass } from "./ui/styles";
+import { PRODUCT_NAME } from "../constants/product";
+import {
+  composeDocumentTitle,
+  markDocumentTitlePage,
+  useWorkspaceArrival,
+  useWorkspaceTitle,
+} from "./workspacePageContext";
 
 export type PageBreadcrumb = { label: string; to?: string; onClick?: MouseEventHandler<HTMLAnchorElement> };
 type Action = {
@@ -33,6 +40,24 @@ export type PageHeaderProps = {
   keepActionsInlineOnMobile?: boolean;
 };
 
+// The page heading is the arrival point of a shell navigation: focus moves
+// to it when the workspace reaches another page. A remount or a same-path
+// view reset keeps the arrival value it mounted with, so the page is never
+// re-announced after a draft guard.
+function PageArrivalFocus({ headingRef }: { headingRef: RefObject<HTMLHeadingElement | null> }) {
+  const { pathname } = useLocation();
+  const arrival = useWorkspaceArrival();
+  const mountedWithArrival = useRef(arrival);
+
+  useEffect(() => {
+    markDocumentTitlePage(pathname);
+    if (arrival === mountedWithArrival.current) return;
+    headingRef.current?.focus();
+  }, [arrival, pathname, headingRef]);
+
+  return null;
+}
+
 export default function PageHeader({
   title,
   description,
@@ -48,6 +73,12 @@ export default function PageHeader({
 }: PageHeaderProps) {
   const { t } = useI18n();
   const inRouterContext = useInRouterContext();
+  const workspaceTitle = useWorkspaceTitle();
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    document.title = composeDocumentTitle(title, workspaceTitle, PRODUCT_NAME);
+  }, [title, workspaceTitle]);
   const canAdaptActions = (adaptiveActions ?? !rightContent) && !keepActionsInlineOnMobile;
   const actionCount = actions.length + (rightContent ? 1 : 0);
   const adaptiveSingleAction = canAdaptActions && actionCount === 1;
@@ -142,7 +173,7 @@ export default function PageHeader({
           </nav>
         )}
         <div className="ui-page-header-title flex min-w-0 flex-wrap items-center gap-2">
-          <h1 className={cx("min-w-0 text-[17px] font-bold leading-6 [overflow-wrap:anywhere]", uiTitleTextClass)}>{title}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className={cx("min-w-0 text-[17px] font-bold leading-6 [overflow-wrap:anywhere]", uiTitleTextClass)}>{title}</h1>
           {inlineContent ? <div className="ui-wrap-row">{inlineContent}</div> : null}
         </div>
         {description ? <p className={cx("ui-page-header-description mt-1 max-w-3xl text-xs leading-5", adaptiveSingleAction && "max-sm:mt-0", uiMutedTextClass)}>{description}</p> : null}
@@ -164,6 +195,7 @@ export default function PageHeader({
           {renderActions()}
         </div>
       ) : null}
+      {inRouterContext ? <PageArrivalFocus headingRef={headingRef} /> : null}
     </header>
   );
 }
