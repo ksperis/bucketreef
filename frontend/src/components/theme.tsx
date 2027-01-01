@@ -87,3 +87,11 @@ export function useTheme() {
   }
   return ctx;
 }
+
+/**
+ * Active theme when a ThemeProvider is mounted, null on detached surfaces
+ * such as embedded previews or unit tests.
+ */
+export function useOptionalTheme(): Theme | null {
+  return useContext(ThemeContext)?.theme ?? null;
+}

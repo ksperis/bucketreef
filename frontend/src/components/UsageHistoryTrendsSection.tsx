@@ -22,6 +22,7 @@ import { MetricsCard, MetricsChartPanel } from "./MetricsCard";
 import MetricsUnavailableCard from "./MetricsUnavailableCard";
 import { MetricsSnapshotCard } from "./MetricsTrafficOverview";
 import UiSegmentedControl from "./ui/UiSegmentedControl";
+import { useChartPalette } from "./chartPalette";
 import type { ChartTooltipProps } from "./chartTooltip";
 import type { UiLanguage } from "./language";
 import { usageHistoryMessage, useUsageHistoryI18n, type UsageHistoryMessageKey, type UsageHistoryText } from "./usageHistoryMessage";
@@ -110,6 +111,7 @@ export default function UsageHistoryTrendsSection({
   }, [chartData, window]);
   const summary = trends?.summary;
   const hasData = chartData.length > 0;
+  const palette = useChartPalette();
   const helper = text(WINDOW_OPTIONS.find((option) => option.value === window)?.helper ?? "storedSnapshots");
   const subtitle = description ?? text("trendsDescription", { helper });
 
@@ -192,17 +194,17 @@ export default function UsageHistoryTrendsSection({
         >
           <ResponsiveContainer width="100%" height={280}>
             <AreaChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
               <XAxis
                 dataKey="timestampMs"
                 type="number"
                 domain={domain ?? ["auto", "auto"]}
                 scale="time"
                 tickFormatter={(value) => formatAxisTimestamp(value, window, locale)}
-                stroke="#94A3B8"
+                stroke={palette.axis}
                 minTickGap={32}
               />
-              <YAxis tickFormatter={(value) => formatBytesAxis(Number(value) || 0)} stroke="#94A3B8" />
+              <YAxis tickFormatter={(value) => formatBytesAxis(Number(value) || 0)} stroke={palette.axis} />
               <Tooltip content={<UsageHistoryTooltip window={window} metric="storage" locale={locale} />} />
               <Area type="monotone" dataKey="used_bytes" name={labels?.storageLineName ?? text("storage")} stroke="#4F46E5" fill="#4F46E5" fillOpacity={0.16} />
             </AreaChart>
@@ -219,17 +221,17 @@ export default function UsageHistoryTrendsSection({
         >
           <ResponsiveContainer width="100%" height={280}>
             <LineChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
               <XAxis
                 dataKey="timestampMs"
                 type="number"
                 domain={domain ?? ["auto", "auto"]}
                 scale="time"
                 tickFormatter={(value) => formatAxisTimestamp(value, window, locale)}
-                stroke="#94A3B8"
+                stroke={palette.axis}
                 minTickGap={32}
               />
-              <YAxis tickFormatter={(value) => formatCompactNumber(Number(value) || 0)} stroke="#94A3B8" />
+              <YAxis tickFormatter={(value) => formatCompactNumber(Number(value) || 0)} stroke={palette.axis} />
               <Tooltip content={<UsageHistoryTooltip window={window} metric="inventory" locale={locale} />} />
               <Legend />
               <Line type="monotone" dataKey="used_objects" name={labels?.objectLineName ?? text("objects")} stroke="#0EA5E9" strokeWidth={2} dot={false} />

@@ -60,6 +60,7 @@ import {
 } from "../../api/cost";
 import { useAdminPageBreadcrumbs } from "./adminBreadcrumbs";
 import { useAdminI18n } from "./adminI18n";
+import { useChartPalette } from "../../components/chartPalette";
 import {
   formatCostCoverage,
   formatCostCoverageBreakdown,
@@ -124,6 +125,7 @@ function subjectTypeLabel(subjectType: string): string {
 
 export default function CostPage() {
   const { intlLocale, text: adminText } = useAdminI18n();
+  const palette = useChartPalette();
   const adminBreadcrumbs = useAdminPageBreadcrumbs();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -727,9 +729,9 @@ export default function CostPage() {
                       <div className="mt-3 h-64">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={endpointChartData} layout="vertical" onClick={handleEndpointChartClick}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis type="number" tick={{ fontSize: 11 }} />
-                            <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 11 }} />
+                            <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                            <XAxis type="number" tick={{ fontSize: 11 }} stroke={palette.axis} />
+                            <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 11 }} stroke={palette.axis} />
                             <Tooltip formatter={(value) => formatCostCurrency(Number(value), analytics.summary.cost?.currency, intlLocale)} />
                             <Bar dataKey="cost" fill="#2563eb" cursor="pointer" />
                           </BarChart>
@@ -746,9 +748,9 @@ export default function CostPage() {
                     <div className="mt-3 h-72">
                       <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={historyChartData}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
+                          <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                          <XAxis dataKey="month" tick={{ fontSize: 11 }} stroke={palette.axis} />
+                          <YAxis tick={{ fontSize: 11 }} stroke={palette.axis} />
                           <Tooltip formatter={(value) => formatCostCurrency(Number(value), analytics.summary.cost?.currency, intlLocale)} />
                           <Area type="monotone" dataKey="storage" stackId="cost" fill="#2563eb" stroke="#2563eb" />
                           <Area type="monotone" dataKey="egress" stackId="cost" fill="#f97316" stroke="#f97316" />
@@ -766,9 +768,9 @@ export default function CostPage() {
                       <div className="mt-3 h-72">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={topSubjectChartData} layout="vertical" onClick={handleSubjectChartClick}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis type="number" tick={{ fontSize: 11 }} />
-                            <YAxis dataKey="name" type="category" width={140} tick={{ fontSize: 11 }} />
+                            <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                            <XAxis type="number" tick={{ fontSize: 11 }} stroke={palette.axis} />
+                            <YAxis dataKey="name" type="category" width={140} tick={{ fontSize: 11 }} stroke={palette.axis} />
                             <Tooltip formatter={(value) => formatCostCurrency(Number(value), analytics.summary.cost?.currency, intlLocale)} />
                             <Bar dataKey="cost" fill="#0f766e" cursor="pointer" />
                           </BarChart>

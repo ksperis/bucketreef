@@ -779,7 +779,7 @@ body {
   }
 
   .ui-elevated-field {
-    @apply rounded-md border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-700 dark:bg-slate-900;
+    @apply rounded-md border border-[color:var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-[var(--ui-text)] shadow-sm;
   }
 
   .ui-metric {

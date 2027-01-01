@@ -18,6 +18,7 @@ import {
 
 import type { BucketUsageStatsDistributionEntry } from "../../api/bucketUsageStats";
 import { MetricsChartPanel, MetricsEmptyState } from "../../components/MetricsCard";
+import { useChartPalette } from "../../components/chartPalette";
 import type { ChartTooltipProps } from "../../components/chartTooltip";
 import { cx } from "../../components/ui/styles";
 import { formatBytes, formatCompactNumber, formatPercentage } from "../../utils/format";
@@ -120,14 +121,15 @@ export function UsageStatsDistributionBars({
   text?: BucketUsageStatsTextOverride;
 }) {
   const { distributionLabel } = useBucketUsageStatsI18n(translateText);
+  const palette = useChartPalette();
   if (entries.length === 0) return <UsageStatsEmptyChart compact={height < 180} text={translateText} />;
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={entries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" opacity={0.22} />
+        <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
         <XAxis
           dataKey="label"
-          stroke="#94A3B8"
+          stroke={palette.axis}
           minTickGap={16}
           tick={{ fontSize: 11 }}
           tickFormatter={(label) => {
@@ -136,7 +138,7 @@ export function UsageStatsDistributionBars({
           }}
         />
         <YAxis
-          stroke="#94A3B8"
+          stroke={palette.axis}
           tickFormatter={(value) => (bytesAxis ? formatBytes(Number(value) || 0) : formatCompactNumber(Number(value) || 0))}
           tick={{ fontSize: 11 }}
         />

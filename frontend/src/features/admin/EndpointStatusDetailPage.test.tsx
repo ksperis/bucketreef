@@ -132,4 +132,30 @@ describe("EndpointStatusDetailPage latency chart", () => {
     });
     expect(await screen.findByText(/latency from daily aggregates\./i)).toBeInTheDocument();
   });
+
+  it("binds the latency legend markers to the shared series definitions", async () => {
+    renderPage();
+
+    expect(await screen.findByText("Rollup latency")).toBeInTheDocument();
+    const averageSwatch = screen.getByText("Rollup latency").firstElementChild;
+    expect(averageSwatch).toHaveStyle({ backgroundColor: "rgb(59, 130, 246)" });
+
+    const degradedSwatch = screen.getByText("Degraded window").firstElementChild;
+    expect(degradedSwatch).toHaveStyle({
+      backgroundColor: "rgba(245, 158, 11, 0.18)",
+      borderColor: "rgba(245, 158, 11, 0.6)",
+    });
+
+    const downSwatch = screen.getByText("Down window").firstElementChild;
+    expect(downSwatch).toHaveStyle({
+      backgroundColor: "rgba(244, 63, 94, 0.2)",
+      borderColor: "rgba(244, 63, 94, 0.6)",
+    });
+
+    const windowControl = screen.getByRole("group", { name: "Endpoint detail window" });
+    fireEvent.click(within(windowControl).getByRole("button", { name: "30d" }));
+    expect(await screen.findByText("P95 latency")).toBeInTheDocument();
+    const p95Swatch = screen.getByText("P95 latency").firstElementChild;
+    expect(p95Swatch).toHaveStyle({ borderColor: "rgb(249, 115, 22)" });
+  });
 });

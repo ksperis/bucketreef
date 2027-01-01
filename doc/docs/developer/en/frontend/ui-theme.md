@@ -31,6 +31,12 @@ The frontend theme is anchored by the shared shell and UI tokens in
   `--ui-border-soft`, `--ui-text`, `--ui-text-muted`, `--ui-hover`,
   `--ui-selected-bg`, `--ui-focus-ring`, and `--ui-shadow-soft` over local
   Tailwind color chains.
+- Charts read their axis lines, tick labels, and grid lines from the shared
+  chart reading palette (`chartPalette.ts`), which mirrors `--ui-text-muted`
+  and `--ui-border` in light and dark, and their tooltips from the same
+  surface tokens. Keep series on their business colors and distinguish them
+  with legend text, symbols, or line styles rather than color alone; within a
+  chart, a legend marker and its series mark share one definition.
 
 ## Primitives
 

@@ -23,6 +23,7 @@ import {
 import PageBanner from "../../components/PageBanner";
 import PageShell from "../../components/PageShell";
 import UiSegmentedControl from "../../components/ui/UiSegmentedControl";
+import { useChartPalette } from "../../components/chartPalette";
 import { adminPageBreadcrumbs } from "./adminBreadcrumbs";
 import DataTableShell, { type DataTableColumn } from "../../components/list/DataTableShell";
 import ListSectionCard from "../../components/list/ListSectionCard";
@@ -54,6 +55,20 @@ import { useEndpointStatusDetailResources } from "./useEndpointStatusDetailResou
 const RAW_CHECKS_PAGE_SIZE = 25;
 const DETAIL_WINDOW_VALUES = ["day", "week", "month", "quarter", "half_year"] as const satisfies readonly HealthWindow[];
 type DetailWindow = (typeof DETAIL_WINDOW_VALUES)[number];
+
+// The latency chart legend, bands and curves share these definitions so a
+// marker, its legend entry and the series mark never drift apart. Series keep
+// their business colors, complemented by the legend text and the dashed P95
+// line style.
+const LATENCY_LINE_COLORS = {
+  average: "#3B82F6",
+  p95: "#F97316",
+} as const;
+
+const LATENCY_BAND_STYLES = {
+  down: { fill: "rgba(244, 63, 94, 0.20)", swatchBorder: "rgba(244, 63, 94, 0.60)" },
+  degraded: { fill: "rgba(245, 158, 11, 0.18)", swatchBorder: "rgba(245, 158, 11, 0.60)" },
+} as const;
 
 type RawCheckRow = EndpointHealthRawCheck & { rowKey: string };
 type IncidentRow = EndpointHealthIncident & { rowKey: string };
@@ -149,6 +164,7 @@ export default function EndpointStatusDetailPage() {
 
   const latencyRangeStartMs = useMemo(() => toTimestampMs(series?.start ?? ""), [series?.start]);
   const latencyRangeEndMs = useMemo(() => toTimestampMs(series?.end ?? ""), [series?.end]);
+  const palette = useChartPalette();
 
   const latencyStatusBands = useMemo(
     () =>
@@ -570,21 +586,33 @@ export default function EndpointStatusDetailPage() {
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 ui-caption text-slate-500 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-0.5 w-4 rounded bg-blue-500" />
+                    <span className="h-0.5 w-4 rounded" style={{ backgroundColor: LATENCY_LINE_COLORS.average }} />
                     {text(latencyDisplayMode === "rollup" ? "rollupLatency" : "averageLatency")}
                   </span>
                   {latencyDisplayMode === "daily" && (
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-0.5 w-4 border-t border-dashed border-orange-500" />
+                      <span className="h-0.5 w-4 border-t border-dashed" style={{ borderColor: LATENCY_LINE_COLORS.p95 }} />
                       {text("p95Latency")}
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-4 rounded-sm border border-amber-500/60 bg-amber-400/30" />
+                    <span
+                      className="h-2.5 w-4 rounded-sm border"
+                      style={{
+                        backgroundColor: LATENCY_BAND_STYLES.degraded.fill,
+                        borderColor: LATENCY_BAND_STYLES.degraded.swatchBorder,
+                      }}
+                    />
                     {text("degradedWindow")}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-4 rounded-sm border border-rose-500/60 bg-rose-400/30" />
+                    <span
+                      className="h-2.5 w-4 rounded-sm border"
+                      style={{
+                        backgroundColor: LATENCY_BAND_STYLES.down.fill,
+                        borderColor: LATENCY_BAND_STYLES.down.swatchBorder,
+                      }}
+                    />
                     {text("downWindow")}
                   </span>
                 </div>
@@ -600,12 +628,12 @@ export default function EndpointStatusDetailPage() {
                               key={`${band.status}-${band.startMs}-${band.endMs}-${index}`}
                               x1={band.startMs}
                               x2={band.endMs}
-                              fill={band.status === "down" ? "rgba(244, 63, 94, 0.20)" : "rgba(245, 158, 11, 0.18)"}
+                              fill={band.status === "down" ? LATENCY_BAND_STYLES.down.fill : LATENCY_BAND_STYLES.degraded.fill}
                               strokeOpacity={0}
                               ifOverflow="extendDomain"
                             />
                           ))}
-                          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                          <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} vertical={false} />
                           <XAxis
                             dataKey="timestampMs"
                             type="number"
@@ -615,11 +643,11 @@ export default function EndpointStatusDetailPage() {
                             tickCount={latencyXAxisTickCount}
                             minTickGap={latencyXAxisMinTickGap}
                             interval="preserveStartEnd"
-                            stroke="#94A3B8"
+                            stroke={palette.axis}
                           />
                           <YAxis
                             tickFormatter={(value) => `${value} ms`}
-                            stroke="#94A3B8"
+                            stroke={palette.axis}
                             allowDecimals={false}
                             domain={[
                               0,
@@ -631,7 +659,7 @@ export default function EndpointStatusDetailPage() {
                             type="monotone"
                             dataKey="latency_ms"
                             name={text(latencyDisplayMode === "rollup" ? "rollupLatency" : "averageLatency")}
-                            stroke="#3B82F6"
+                            stroke={LATENCY_LINE_COLORS.average}
                             strokeWidth={2}
                             dot={latencySeries.length === 1 ? { r: 3 } : false}
                             connectNulls={false}
@@ -641,7 +669,7 @@ export default function EndpointStatusDetailPage() {
                               type="monotone"
                               dataKey="p95_latency_ms"
                               name={text("p95Latency")}
-                              stroke="#F97316"
+                              stroke={LATENCY_LINE_COLORS.p95}
                               strokeWidth={2}
                               strokeDasharray="5 5"
                               dot={false}

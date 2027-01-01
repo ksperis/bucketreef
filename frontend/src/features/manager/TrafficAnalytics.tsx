@@ -24,6 +24,7 @@ import TrafficBytesChart from "../../components/TrafficBytesChart";
 import UiSegmentedControl from "../../components/ui/UiSegmentedControl";
 import { formatBytes, formatCompactNumber, formatPercentage } from "../../utils/format";
 import { extractApiError } from "../../utils/apiError";
+import { useChartPalette } from "../../components/chartPalette";
 import {
   Bar,
   BarChart,
@@ -330,6 +331,7 @@ type CategoryChartProps = {
 
 function CategoryChart({ categories, loading }: CategoryChartProps) {
   const { text } = useManagerI18n();
+  const palette = useChartPalette();
   const chartData = categories.map((entry) => ({
     ...entry,
     total: entry.bytes_in + entry.bytes_out,
@@ -338,9 +340,9 @@ function CategoryChart({ categories, loading }: CategoryChartProps) {
     <ChartCard title={text("Top request categories")} subtitle={text("By transferred volume")} loading={loading} hasData={chartData.length > 0}>
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={chartData} layout="vertical" margin={{ left: 60 }}>
-          <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-          <XAxis type="number" tickFormatter={(value) => formatBytes(value)} stroke="#94A3B8" />
-          <YAxis type="category" dataKey="category" stroke="#94A3B8" />
+          <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+          <XAxis type="number" tickFormatter={(value) => formatBytes(value)} stroke={palette.axis} />
+          <YAxis type="category" dataKey="category" stroke={palette.axis} />
           <Tooltip formatter={(value) => formatBytes(Number(value))} />
           <Bar dataKey="total" fill="#14B8A6">
             {chartData.map((entry, index) => (

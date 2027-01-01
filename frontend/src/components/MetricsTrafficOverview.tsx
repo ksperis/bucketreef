@@ -32,6 +32,7 @@ import TrafficBytesChart from "./TrafficBytesChart";
 import UiSegmentedControl from "./ui/UiSegmentedControl";
 import { cx, uiMenuClass } from "./ui/styles";
 import { formatChartTooltipTimestamp, type ChartTooltipProps } from "./chartTooltip";
+import { useChartPalette } from "./chartPalette";
 import { useMetricsI18n, type MetricsMessageKey } from "./metricsMessage";
 import { buildTrafficTimeline, trafficTimelineDomain } from "./trafficTimeline";
 
@@ -120,6 +121,7 @@ export default function MetricsTrafficOverview({
   labels,
 }: MetricsTrafficOverviewProps) {
   const { text } = useMetricsI18n();
+  const palette = useChartPalette();
   const resolvedTitle = title ?? text("trafficTitle");
   const ingressLabel = labels?.ingress ?? text("ingress");
   const egressLabel = labels?.egress ?? text("egress");
@@ -196,17 +198,17 @@ export default function MetricsTrafficOverview({
             <ChartCard title={labels?.callVolumeTitle ?? text("callVolume")} subtitle={labels?.callVolumeSubtitle ?? text("opsPerSlot")} loading={loading} hasData={hasData}>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={timeline} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
                   <XAxis
                     dataKey="timestampMs"
                     type="number"
                     domain={domain ?? ["auto", "auto"]}
                     scale="time"
                     tickFormatter={(value) => formatOpsAxisTimestamp(value, window)}
-                    stroke="#94A3B8"
+                    stroke={palette.axis}
                     minTickGap={26}
                   />
-                  <YAxis tickFormatter={(value) => formatCompactNumber(Number(value) || 0)} stroke="#94A3B8" />
+                  <YAxis tickFormatter={(value) => formatCompactNumber(Number(value) || 0)} stroke={palette.axis} />
                   <Tooltip content={<OpsTooltip window={window} />} />
                   <Bar dataKey="ops" name={labels?.callVolumeBarName ?? text("opsTitle")} fill="#14B8A6" />
                 </BarChart>

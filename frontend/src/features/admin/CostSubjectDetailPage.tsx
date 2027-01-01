@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { getCostSubjectDetail, type AdminCostSubjectDetail } from "../../api/cost";
+import { useChartPalette } from "../../components/chartPalette";
 import { ListActionLink } from "../../components/list/ListControls";
 import InlineSummary from "../../components/InlineSummary";
 import { MetricsLegendList } from "../../components/MetricsCard";
@@ -40,7 +41,6 @@ import {
 } from "./costPresentation";
 
 const COMPONENT_COLORS = ["#2563eb", "#f97316", "#14b8a6", "#8b5cf6"];
-const CHART_AXIS_COLOR = "#94A3B8";
 const CHART_TOOLTIP_STYLE = {
   backgroundColor: "var(--ui-surface)",
   borderColor: "var(--ui-border)",
@@ -54,6 +54,7 @@ function signedCurrency(value: number, currency: string | null | undefined, intl
 
 export default function CostSubjectDetailPage() {
   const { intlLocale, text: adminText } = useAdminI18n();
+  const palette = useChartPalette();
   const params = useParams();
   const [searchParams] = useSearchParams();
   const subjectId = Number(params.subjectId ?? "");
@@ -309,14 +310,14 @@ export default function CostSubjectDetailPage() {
                 <div className="mt-3 h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={requestBreakdown} layout="vertical">
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
                       <XAxis
                         type="number"
-                        stroke={CHART_AXIS_COLOR}
+                        stroke={palette.axis}
                         tick={{ fontSize: 11 }}
                         tickFormatter={(value) => formatCompactNumber(Number(value) || 0)}
                       />
-                      <YAxis dataKey="name" type="category" width={110} stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} />
+                      <YAxis dataKey="name" type="category" width={110} stroke={palette.axis} tick={{ fontSize: 11 }} />
                       <Tooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(value) => formatCompactNumber(Number(value))} />
                       <Bar dataKey="value" name={adminText("Requests")} fill="#16a34a" />
                     </BarChart>
@@ -337,9 +338,9 @@ export default function CostSubjectDetailPage() {
               <div className="mt-3 h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={historySeries}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis dataKey="month" stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} />
-                    <YAxis stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                    <XAxis dataKey="month" stroke={palette.axis} tick={{ fontSize: 11 }} />
+                    <YAxis stroke={palette.axis} tick={{ fontSize: 11 }} />
                     <Tooltip
                       contentStyle={CHART_TOOLTIP_STYLE}
                       formatter={(value) => formatCostCurrency(Number(value), detail.cost?.currency, intlLocale)}
@@ -374,10 +375,10 @@ export default function CostSubjectDetailPage() {
                   <div className="mt-3 h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={dailySeries}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                        <XAxis dataKey="label" stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                        <XAxis dataKey="label" stroke={palette.axis} tick={{ fontSize: 11 }} />
                         <YAxis
-                          stroke={CHART_AXIS_COLOR}
+                          stroke={palette.axis}
                           tick={{ fontSize: 11 }}
                           tickFormatter={(value) => formatBytes(Number(value) || 0)}
                           domain={["dataMin", "dataMax"]}
@@ -394,9 +395,9 @@ export default function CostSubjectDetailPage() {
                   <div className="mt-3 h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={dailySeries}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                        <XAxis dataKey="label" stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} />
-                        <YAxis stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} tickFormatter={(value) => formatBytes(Number(value) || 0)} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                        <XAxis dataKey="label" stroke={palette.axis} tick={{ fontSize: 11 }} />
+                        <YAxis stroke={palette.axis} tick={{ fontSize: 11 }} tickFormatter={(value) => formatBytes(Number(value) || 0)} />
                         <Tooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(value) => formatBytes(Number(value))} />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
                         <Bar dataKey="bytes_out" name={adminText("Egress")} fill="#f97316" />
@@ -411,9 +412,9 @@ export default function CostSubjectDetailPage() {
                   <div className="mt-3 h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={dailySeries}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                        <XAxis dataKey="label" stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} />
-                        <YAxis stroke={CHART_AXIS_COLOR} tick={{ fontSize: 11 }} tickFormatter={(value) => formatCompactNumber(Number(value) || 0)} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                        <XAxis dataKey="label" stroke={palette.axis} tick={{ fontSize: 11 }} />
+                        <YAxis stroke={palette.axis} tick={{ fontSize: 11 }} tickFormatter={(value) => formatCompactNumber(Number(value) || 0)} />
                         <Tooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(value) => formatCompactNumber(Number(value))} />
                         <Bar dataKey="ops_total" fill="#16a34a" />
                       </BarChart>
